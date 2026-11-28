@@ -513,7 +513,7 @@ impl Run {
                 {
                     0
                 }
-                Err(error) => return Err(io(error)),
+                Err(error) => return Err(self.after_deadline(io(error))),
             };
             if read == 0 {
                 return match &mut body {
@@ -612,6 +612,17 @@ impl Run {
                     .err()
                     .unwrap_or(TransportError::Cancelled),
             })
+    }
+
+    /// A socket error once the total deadline has passed is that timeout:
+    /// some platforms (Windows) can fail a read that overruns it with an
+    /// uncategorized error instead of a timeout.
+    fn after_deadline(&self, error: TransportError) -> TransportError {
+        if self.past_deadline() {
+            TransportError::Timeout(TimeoutKind::Total)
+        } else {
+            error
+        }
     }
 
     fn past_deadline(&self) -> bool {

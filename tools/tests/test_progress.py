@@ -115,7 +115,7 @@ class ProgressTests(unittest.TestCase):
         self.assertNotIn("<script>", svg)
         self.assertIn("&lt;script&gt;", svg)
         self.assertIn("aria-labelledby", svg)
-        self.assertIn("25 subsystems", svg)
+        self.assertIn("26 subsystems", svg)
         height = float(tree.attrib["height"])
         ns = {"svg": "http://www.w3.org/2000/svg"}
         self.assertTrue(all(float(node.attrib["y"]) < height for node in tree.findall(".//svg:text", ns)))

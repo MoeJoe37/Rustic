@@ -575,17 +575,14 @@ the ledger entry and this document updated.
 | HAR-13 | Budgets of §12 as benchmarks in the performance harness | Benchmarks recorded on reference devices | HAR-06, HAR-09 |
 | HAR-14 | Harness acceptance: keyboard-only and screen-reader runs on Windows, macOS and Linux; review against [PRODUCT.md](PRODUCT.md) | Review document; evidence for `release.complete` | All |
 
-## 14. Open decisions
+## 14. Decisions and open questions
 
-- **Progress catalog.** The harness has no capability of its own in
-  `progress/catalog.json`. It is evidence for `release.complete` (M13) and
-  M8's `platform.*` rows. Adding a `harness.*` group changes the
-  denominator and needs a reviewed catalog version
-  ([PROGRESS.md](PROGRESS.md)). This is the maintainer's call. Until then
-  harness work moves no percentage.
-- **Default search engine.** First run asks the user. DuckDuckGo is
-  preselected and is the schema default for profiles created
-  non-interactively. Confirm or change.
+- **Progress catalog** (decided 2026-11-28: it counts). The harness is the
+  `harness` subsystem of catalog `engine-v5`, 2% of the engine, one
+  capability per HAR task, `harness.acceptance` a mandatory gate
+  ([PROGRESS.md](PROGRESS.md#engine-v5-browser-harness-2026-11-28)).
+- **Default search engine** (decided 2026-11-28). DuckDuckGo: preselected in
+  the first-run picker and the schema default.
 - **Sync.** Not planned. Any sync would need end-to-end encryption and its
   own ADR.
 - **Internal pages with scripts.** §8.12 keeps them script-free. If a page

@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "catalog_version": "engine-v4",
+  "catalog_version": "engine-v5",
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
   "milestones": [
     {
@@ -7191,7 +7191,7 @@
     {
       "id": "platform",
       "label": "Platform hosts",
-      "weight": 4,
+      "weight": 3,
       "features": [
         {
           "id": "platform.crosschecks",
@@ -8272,9 +8272,169 @@
       ]
     },
     {
+      "id": "harness",
+      "label": "Browser harness",
+      "weight": 2,
+      "features": [
+        {
+          "id": "harness.foundation",
+          "label": "Std-only harness crate: WCAG-checked design tokens, settings schema with policy, keymap and address-field interpretation (HAR-01)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "pub fn violations"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/settings.rs",
+              "marker": "pub const SCHEMA"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/keymap.rs",
+              "marker": "pub fn reserved"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/omnibox.rs",
+              "marker": "pub fn interpret"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "fn every_theme_meets_its_contrast_thresholds"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/settings.rs",
+              "marker": "fn policy_wins_locks_and_lifts"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/keymap.rs",
+              "marker": "fn reserved_chords_cannot_be_taken_by_pages_or_rebound"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/omnibox.rs",
+              "marker": "fn schemes_are_navigated_as_typed_except_script_and_data"
+            }
+          ]
+        },
+        {
+          "id": "harness.model",
+          "label": "The M8 browser model and shortcuts running on the harness with no behaviour change (HAR-02)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.strip",
+          "label": "Trusted strip drawn from tokens: themes, icons, origin plate, RTL and UI scale (HAR-03)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.settings",
+          "label": "Persistent settings, administrator policy locations and the settings page (HAR-04)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.permissions",
+          "label": "Site permissions, anchored prompts, site information and auto-revoke (HAR-05)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.history",
+          "label": "History, frecency suggestions, inline completion and clearing browsing data (HAR-06)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.bookmarks",
+          "label": "Bookmarks tree, bar, manager and bookmark import/export (HAR-07)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.downloads",
+          "label": "Downloads panel and page, dangerous types and platform quarantine marks (HAR-08)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.sessions",
+          "label": "Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.tools",
+          "label": "Per-site zoom, view source, reader mode, print and save page (HAR-10)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.integration",
+          "label": "Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.languages",
+          "label": "Interface languages, plurals, right-to-left strip and fuzzed harness parsers (HAR-12)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.performance",
+          "label": "Harness budgets as benchmarks on reference devices (HAR-13)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "harness.acceptance",
+          "label": "Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
       "id": "release",
       "label": "Embedding & release",
-      "weight": 3,
+      "weight": 2,
       "features": [
         {
           "id": "release.embedding",

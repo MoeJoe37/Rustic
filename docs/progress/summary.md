@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 56.41%** = 55.23% verified complete + 1.18% partial credit. 125/228 capabilities complete, 10 in progress.
+**Overall completion: 55.86%** = 54.68% verified complete + 1.18% partial credit. 126/242 capabilities complete, 10 in progress.
 
-Catalog: `engine-v4`. Source fingerprint: `e6095ee74d3fb7a32671c91a5aea39b2535a27755b181f768a76babd02f6d208`.
+Catalog: `engine-v5`. Source fingerprint: `9c029c00bbbb6d2af1647129b06cce4597f612053e8d777a00500911235c41b5`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -10,20 +10,20 @@ Catalog: `engine-v4`. Source fingerprint: `e6095ee74d3fb7a32671c91a5aea39b2535a2
 
 | Milestone | Capabilities complete | Progress | Verified | Share of engine |
 | --- | --- | --- | --- | --- |
-| M1 Document core | 28/28 | 100.00% | 100.00% | 7.28% |
+| M1 Document core | 28/28 | 100.00% | 100.00% | 7.24% |
 | M2 CSS & computed style | 8/8 | 100.00% | 100.00% | 4.77% |
 | M3 Static renderer | 17/17 | 100.00% | 100.00% | 7.74% |
 | M4 ECMAScript runtime | 13/13 | 100.00% | 100.00% | 8.90% |
 | M5 Scripted documents | 11/11 | 100.00% | 100.00% | 4.60% |
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
-| M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 7.00% |
+| M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.38% |
 | M9 Compatibility expansion | 12/54 | 31.52% | 30.29% | 22.35% |
-| M10 Embedding & beta release | 0/9 | 18.40% | 0.00% | 3.67% |
-| M11 Web platform parity | 1/30 | 4.15% | 4.15% | 14.74% |
-| M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.64% |
-| M13 Desktop engine 1.0 | 0/1 | 0.00% | 0.00% | 0.45% |
-| M14 Mobile devices & 1.0 | 0/9 | 7.09% | 0.00% | 3.27% |
+| M10 Embedding & beta release | 0/9 | 20.80% | 0.00% | 3.24% |
+| M11 Web platform parity | 1/30 | 4.22% | 4.22% | 14.50% |
+| M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.55% |
+| M13 Desktop engine 1.0 | 1/15 | 5.26% | 5.26% | 2.30% |
+| M14 Mobile devices & 1.0 | 0/9 | 8.14% | 0.00% | 2.85% |
 
 ## Subsystems
 
@@ -47,13 +47,14 @@ Catalog: `engine-v4`. Source fingerprint: `e6095ee74d3fb7a32671c91a5aea39b2535a2
 | Storage & workers | 3/8 | 0 | 24.00% | 24.00% | 3% | 0.72 |
 | Security & IPC | 7/11 | 1 | 67.44% | 62.79% | 5% | 3.37 |
 | Compositor & GPU | 3/5 | 1 | 76.92% | 61.53% | 3% | 2.30 |
-| Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 4% | 2.66 |
+| Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
 | Accessibility | 3/5 | 1 | 75.00% | 64.28% | 2% | 1.50 |
 | DevTools | 4/4 | 0 | 100.00% | 100.00% | 1% | 1.00 |
 | Extensions (MV2) | 0/11 | 0 | 0.00% | 0.00% | 3% | 0.00 |
 | uBO port & filtering | 0/8 | 0 | 0.00% | 0.00% | 2% | 0.00 |
 | Performance leadership | 1/14 | 0 | 4.68% | 4.68% | 8% | 0.37 |
-| Embedding & release | 0/9 | 0 | 0.00% | 0.00% | 3% | 0.00 |
+| Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
+| Embedding & release | 0/9 | 0 | 0.00% | 0.00% | 2% | 0.00 |
 
 ## Capability evidence
 
@@ -296,15 +297,15 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 
 ### Platform hosts
 
-- **complete** `platform.crosschecks` — Android/iOS shared-core cross-compilation · size 1 · M1 · 0.16% of engine ([source](../../.github/workflows/ci.yml), [test](../../.github/workflows/ci.yml))
-- **complete** `platform.linux` — Linux runtime and native host acceptance · size 3 · M8 · 0.50% of engine ([source](../../crates/rustic-shell/src/lib.rs), [source](../../docs/adr/0065-desktop-window-host.md), [test](../../crates/rustic-shell/src/lib.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-cli/src/broker.rs), [source](../../docs/adr/0069-long-lived-renderer.md), [test](../../crates/rustic-cli/tests/live.rs), [test](../../crates/rustic-cli/tests/live.rs), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../tests/corpus/corpus.js), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [test](../../crates/rustic-cli/tests/view.rs))
-- **complete** `platform.windows` — Windows runtime and native host acceptance · size 3 · M8 · 0.50% of engine ([source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-text/src/native.rs), [source](../../crates/rustic-cli/src/fonts.rs), [test](../../crates/rustic-text/tests/opentype.rs), [source](../../tests/corpus/corpus.js), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [test](../../crates/rustic-cli/tests/view.rs))
-- **complete** `platform.macos` — macOS runtime and native host acceptance · size 3 · M8 · 0.50% of engine ([source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-text/src/native.rs), [source](../../crates/rustic-cli/src/fonts.rs), [test](../../crates/rustic-text/tests/opentype.rs), [source](../../tests/corpus/corpus.js), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-renderer/src/main.rs), [source](../../crates/rustic-cli/src/broker.rs), [source](../../crates/rustic-sandbox/src/seatbelt.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-sandbox/src/seatbelt.rs))
-- **planned** `platform.android` — Android runtime and native host acceptance · size 3 · M14 · 0.50% of engine
-- **planned** `platform.ios` — iOS/iPadOS runtime and native host acceptance · size 3 · M14 · 0.50% of engine
-- **complete** `platform.lifecycle` — Surface, input/IME and background lifecycle parity on desktop · size 3 · M8 · 0.50% of engine ([source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/src/browser.rs), [source](../../crates/rustic-cli/src/view.rs), [source](../../crates/rustic-ipc/src/protocol.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs))
-- **complete** `platform.native` — Native font/codec/OS service adapters · size 3 · M8 · 0.50% of engine ([source](../../docs/adr/0078-platform-font-services.md), [source](../../crates/rustic-cli/src/fonts.rs), [test](../../crates/rustic-native/tests/fonts.rs), [test](../../crates/rustic-cli/src/fonts.rs), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-text/src/native.rs), [test](../../crates/rustic-text/tests/opentype.rs), [source](../../crates/rustic-native/src/direct_write.rs), [source](../../crates/rustic-native/src/core_text.rs), [source](../../crates/rustic-cli/src/fonts.rs))
-- **planned** `platform.device` — Signed mobile artifacts, device/simulator suites and store/OS policy · size 2 · M14 · 0.33% of engine
+- **complete** `platform.crosschecks` — Android/iOS shared-core cross-compilation · size 1 · M1 · 0.12% of engine ([source](../../.github/workflows/ci.yml), [test](../../.github/workflows/ci.yml))
+- **complete** `platform.linux` — Linux runtime and native host acceptance · size 3 · M8 · 0.37% of engine ([source](../../crates/rustic-shell/src/lib.rs), [source](../../docs/adr/0065-desktop-window-host.md), [test](../../crates/rustic-shell/src/lib.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-cli/src/broker.rs), [source](../../docs/adr/0069-long-lived-renderer.md), [test](../../crates/rustic-cli/tests/live.rs), [test](../../crates/rustic-cli/tests/live.rs), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../tests/corpus/corpus.js), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [test](../../crates/rustic-cli/tests/view.rs))
+- **complete** `platform.windows` — Windows runtime and native host acceptance · size 3 · M8 · 0.37% of engine ([source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-text/src/native.rs), [source](../../crates/rustic-cli/src/fonts.rs), [test](../../crates/rustic-text/tests/opentype.rs), [source](../../tests/corpus/corpus.js), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [test](../../crates/rustic-cli/tests/view.rs))
+- **complete** `platform.macos` — macOS runtime and native host acceptance · size 3 · M8 · 0.37% of engine ([source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-text/src/native.rs), [source](../../crates/rustic-cli/src/fonts.rs), [test](../../crates/rustic-text/tests/opentype.rs), [source](../../tests/corpus/corpus.js), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-renderer/src/main.rs), [source](../../crates/rustic-cli/src/broker.rs), [source](../../crates/rustic-sandbox/src/seatbelt.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-sandbox/src/seatbelt.rs))
+- **planned** `platform.android` — Android runtime and native host acceptance · size 3 · M14 · 0.37% of engine
+- **planned** `platform.ios` — iOS/iPadOS runtime and native host acceptance · size 3 · M14 · 0.37% of engine
+- **complete** `platform.lifecycle` — Surface, input/IME and background lifecycle parity on desktop · size 3 · M8 · 0.37% of engine ([source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/src/browser.rs), [source](../../crates/rustic-cli/src/view.rs), [source](../../crates/rustic-ipc/src/protocol.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs))
+- **complete** `platform.native` — Native font/codec/OS service adapters · size 3 · M8 · 0.37% of engine ([source](../../docs/adr/0078-platform-font-services.md), [source](../../crates/rustic-cli/src/fonts.rs), [test](../../crates/rustic-native/tests/fonts.rs), [test](../../crates/rustic-cli/src/fonts.rs), [source](../../docs/adr/0074-browser-shell-and-native-hosts.md), [source](../../crates/rustic-text/src/native.rs), [test](../../crates/rustic-text/tests/opentype.rs), [source](../../crates/rustic-native/src/direct_write.rs), [source](../../crates/rustic-native/src/core_text.rs), [source](../../crates/rustic-cli/src/fonts.rs))
+- **planned** `platform.device` — Signed mobile artifacts, device/simulator suites and store/OS policy · size 2 · M14 · 0.25% of engine
 
 ### Accessibility
 
@@ -365,14 +366,31 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **planned** `perf.startup` — Startup and new-tab time with snapshots and code caching · size 2 · M12 · 0.25% of engine
 - **planned** `perf.gate` — Benchmark leadership gate against Blink, Gecko and WebKit on every desktop reference device · size 5 · M12 · 0.62% of engine
 
+### Browser harness
+
+- **complete** `harness.foundation` — Std-only harness crate: WCAG-checked design tokens, settings schema with policy, keymap and address-field interpretation (HAR-01) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/tokens.rs), [source](../../crates/rustic-harness/src/settings.rs), [source](../../crates/rustic-harness/src/keymap.rs), [source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/tokens.rs), [test](../../crates/rustic-harness/src/settings.rs), [test](../../crates/rustic-harness/src/keymap.rs), [test](../../crates/rustic-harness/src/omnibox.rs))
+- **planned** `harness.model` — The M8 browser model and shortcuts running on the harness with no behaviour change (HAR-02) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.strip` — Trusted strip drawn from tokens: themes, icons, origin plate, RTL and UI scale (HAR-03) · size 3 · M13 · 0.18% of engine
+- **planned** `harness.settings` — Persistent settings, administrator policy locations and the settings page (HAR-04) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.permissions` — Site permissions, anchored prompts, site information and auto-revoke (HAR-05) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.history` — History, frecency suggestions, inline completion and clearing browsing data (HAR-06) · size 3 · M13 · 0.18% of engine
+- **planned** `harness.bookmarks` — Bookmarks tree, bar, manager and bookmark import/export (HAR-07) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.downloads` — Downloads panel and page, dangerous types and platform quarantine marks (HAR-08) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.sessions` — Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09) · size 3 · M13 · 0.18% of engine
+- **planned** `harness.tools` — Per-site zoom, view source, reader mode, print and save page (HAR-10) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.integration` — Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11) · size 3 · M13 · 0.18% of engine
+- **planned** `harness.languages` — Interface languages, plurals, right-to-left strip and fuzzed harness parsers (HAR-12) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.performance` — Harness budgets as benchmarks on reference devices (HAR-13) · size 2 · M13 · 0.12% of engine
+- **planned** `harness.acceptance` — Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14) · size 3 · M13 · 0.18% of engine
+
 ### Embedding & release
 
-- **planned** `release.embedding` — Versioned ownership/thread/cancellation embedding contract · size 3 · M10 · 0.27% of engine
-- **planned** `release.compatibility` — Representative sites and complete declared conformance gates · size 5 · M10 · 0.45% of engine
-- **planned** `release.performance` — Measured time, memory, reliability and energy budgets for the beta · size 3 · M10 · 0.27% of engine
-- **planned** `release.artifacts` — Reproducible signed desktop artifacts and updates · size 3 · M10 · 0.27% of engine
-- **planned** `release.comparison` — Published controlled Blink/Gecko/WebKit speed, memory and energy comparison reports · size 3 · M12 · 0.27% of engine
-- **planned** `release.complete` — Desktop 1.0 acceptance on Windows, macOS and Linux · size 5 · M13 · 0.45% of engine
-- **planned** `release.mobile` — Final full-engine 1.0 acceptance on all five platforms, including Android and iOS devices · size 3 · M14 · 0.27% of engine
-- **planned** `release.inventory` — Feature parity inventory against Blink, Gecko and WebKit from pinned browser-compat-data · size 3 · M11 · 0.27% of engine
-- **planned** `release.interop` — WPT parity gate: at least the best engine's pass rate on every required directory · size 5 · M11 · 0.45% of engine
+- **planned** `release.embedding` — Versioned ownership/thread/cancellation embedding contract · size 3 · M10 · 0.18% of engine
+- **planned** `release.compatibility` — Representative sites and complete declared conformance gates · size 5 · M10 · 0.30% of engine
+- **planned** `release.performance` — Measured time, memory, reliability and energy budgets for the beta · size 3 · M10 · 0.18% of engine
+- **planned** `release.artifacts` — Reproducible signed desktop artifacts and updates · size 3 · M10 · 0.18% of engine
+- **planned** `release.comparison` — Published controlled Blink/Gecko/WebKit speed, memory and energy comparison reports · size 3 · M12 · 0.18% of engine
+- **planned** `release.complete` — Desktop 1.0 acceptance on Windows, macOS and Linux · size 5 · M13 · 0.30% of engine
+- **planned** `release.mobile` — Final full-engine 1.0 acceptance on all five platforms, including Android and iOS devices · size 3 · M14 · 0.18% of engine
+- **planned** `release.inventory` — Feature parity inventory against Blink, Gecko and WebKit from pinned browser-compat-data · size 3 · M11 · 0.18% of engine
+- **planned** `release.interop` — WPT parity gate: at least the best engine's pass rate on every required directory · size 5 · M11 · 0.30% of engine

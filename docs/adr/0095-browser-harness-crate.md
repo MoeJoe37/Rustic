@@ -66,8 +66,9 @@ and compile on every target, including the mobile cross-checks. Until
 HAR-02, two keymaps exist (`browser.rs::shortcut` and
 `rustic_harness::keymap`). `defaults_keep_the_m8_browser_shortcuts` holds
 them to the same answers for every M8 chord, so they cannot drift before
-the old one is removed. The harness has no progress-catalog capability
-of its own (HARNESS.md §14).
+the old one is removed. Progress counts it as the `harness`
+subsystem of catalog `engine-v5` (2% of the engine, one capability per HAR
+task; [PROGRESS.md](../PROGRESS.md#engine-v5-browser-harness-2026-11-28)).
 
 ## Validation
 

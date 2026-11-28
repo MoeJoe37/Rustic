@@ -900,8 +900,9 @@ permissions, Shields, internal pages, theming, keyboard commands,
 languages and their accessibility, in the std-only `rustic-harness` crate
 ([ADR 0095](adr/0095-browser-harness-crate.md)). Architecture, design
 system and task table: [HARNESS.md](HARNESS.md#13-m13-plan). HAR-01 (the
-crate, tokens, settings, keymap and address field) is done; its acceptance
-(HAR-14) is evidence for `release.complete`.
+crate, tokens, settings, keymap and address field) is done. Progress tracks
+it as the `harness` subsystem (catalog `engine-v5`), and its acceptance
+(`harness.acceptance`, HAR-14) is a mandatory gate beside `release.complete`.
 
 Platforms: Windows x64 and ARM64; macOS x64 and ARM64; Linux x64 and aarch64.
 The 32-bit x86, RISC-V and big-endian tiers keep passing the full test suite

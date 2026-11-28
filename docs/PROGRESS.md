@@ -63,6 +63,34 @@ implementations to raise the number.
   the overall percentage). An outlined cell is in progress; its blue fill is its
   verified step fraction.
 
+## engine-v5 browser harness (2026-11-28)
+
+[ADR 0095](adr/0095-browser-harness-crate.md) and [HARNESS.md](HARNESS.md)
+plan the complete browser around the engine for M13 (HAR-01–HAR-14). The
+maintainer decided that this work counts toward progress. Every engine-v4
+capability ID, size, status, step and evidence entry is kept. The change
+adds:
+
+- the subsystem **Browser harness** (`harness`, 14 capabilities, sizes summing
+  to 33, all M13): `harness.foundation` (HAR-01, complete with source and
+  test evidence in `crates/rustic-harness`), then `model`, `strip`,
+  `settings`, `permissions`, `history`, `bookmarks`, `downloads`,
+  `sessions`, `tools`, `integration`, `languages`, `performance` and
+  `acceptance`, one per HAR task;
+- `harness.acceptance` joins the mandatory gates the generator requires.
+
+The harness gets 2% of the engine: 1 point from **Platform hosts** (4% → 3%),
+whose UI-01 shell scope the harness now carries to a full browser, and
+1 point from **Embedding & release** (3% → 2%), whose `release.complete`
+browser acceptance is now measured by `harness.acceptance`. Both points
+come from existing scope, so the new subsystem cannot raise the total on
+its own. With the same work, engine-v4 measured **56.41%** (125/228)
+and engine-v5 measures **55.86%** (126/242). The drop is the larger target:
+Platform hosts was two-thirds done, and the harness is 6.06% done. M13 moves
+from 0/1 to 1/15 (5.26%). Other milestones' shares shift with the weights
+(M8 7.00% → 6.38% of the engine, M10 18.40% → 20.80% progress, M14
+7.09% → 8.14%); no capability's status changed.
+
 ## engine-v4 mobile deferral (2026-11-22)
 
 [ADR 0067](adr/0067-mobile-devices-last.md) puts Android and iOS device work

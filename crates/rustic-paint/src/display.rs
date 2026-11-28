@@ -103,19 +103,29 @@ pub struct Resources<'a> {
     /// Decoded content of replaced elements, by element. Elements without
     /// an entry paint no content (only their background and border).
     pub images: HashMap<NodeId, Arc<Image>>,
+    /// Computed styles of SVG elements inside outermost `svg` elements
+    /// (which have no boxes), for author style sheets to reach them.
+    pub svg_styles: HashMap<NodeId, Arc<ComputedStyle>>,
 }
 
-/// Closed quadratic contours filled with the nonzero rule, such as the
-/// glyphs of one text fragment.
+/// Closed quadratic contours filled with the nonzero rule (or, for SVG
+/// `fill-rule: evenodd`, the even-odd rule), such as the glyphs of one
+/// text fragment.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Path {
     contours: Vec<Vec<PathPoint>>,
+    even_odd: bool,
 }
 
 impl Path {
     /// The contours, each implicitly closed.
     pub fn contours(&self) -> &[Vec<PathPoint>] {
         &self.contours
+    }
+
+    /// Whether the path fills with the even-odd rule.
+    pub fn even_odd(&self) -> bool {
+        self.even_odd
     }
 
     fn points(&self) -> usize {
@@ -822,6 +832,7 @@ struct Builder<'a> {
     limits: PaintLimits,
     cancellation: &'a CancellationToken,
     fonts: Fonts<'a>,
+    svg_styles: &'a HashMap<NodeId, Arc<ComputedStyle>>,
     paths: Vec<Path>,
     path_points: usize,
     /// Outlines by (face, glyph), each read once.
@@ -1008,8 +1019,17 @@ impl Builder<'_> {
         Some(self.clips.len() - 1)
     }
 
-    /// Store `contours` (polygons in CSS pixels) as a path.
+    /// Store `contours` (polygons in CSS pixels) as a nonzero path.
     fn polygon_path(&mut self, contours: Vec<Vec<(f64, f64)>>) -> Result<usize, PaintError> {
+        self.polygon_path_with(contours, false)
+    }
+
+    /// Store `contours` as a path filled by the even-odd rule or not.
+    fn polygon_path_with(
+        &mut self,
+        contours: Vec<Vec<(f64, f64)>>,
+        even_odd: bool,
+    ) -> Result<usize, PaintError> {
         let points: usize = contours.iter().map(Vec::len).sum();
         self.path_points = self
             .path_points
@@ -1029,6 +1049,7 @@ impl Builder<'_> {
                         .collect()
                 })
                 .collect(),
+            even_odd,
         };
         self.paths.push(path);
         Ok(self.paths.len() - 1)
@@ -1151,17 +1172,85 @@ impl Builder<'_> {
             x: narrow(fragment.clip.x, x0, x1),
             y: narrow(fragment.clip.y, y0, y1),
         };
-        for shape in crate::svg::paint(document, fragment.node, content, current) {
-            let index = self.polygon_path(shape.contours)?;
-            self.push(DisplayItem {
-                source_box: source,
-                node: fragment.node,
-                role: ItemRole::Background,
-                shape: Shape::Path(index),
-                color: shape.color,
-                clip,
-                rounded_clip: fragment.rounded_clip,
-            })?;
+        // Layers the SVG opened, closed here if it left any open.
+        let mut open: Vec<DisplayCommand> = Vec::new();
+        let font = crate::svg::Font {
+            size: style.font_size_px(),
+            families: match style.get(P::FontFamily) {
+                V::FontFamily(families) => families
+                    .iter()
+                    .map(|f| match f {
+                        rustic_css::FamilyName::Named(n) => n.clone(),
+                        rustic_css::FamilyName::Generic(g) => g.name().to_owned(),
+                    })
+                    .collect::<Vec<_>>()
+                    .into(),
+                _ => crate::svg::Font::default().families,
+            },
+            weight: match style.get(P::FontWeight) {
+                V::FontWeight(rustic_css::FontWeight::Number(n)) => *n,
+                V::FontWeight(rustic_css::FontWeight::Bold) => 700.0,
+                _ => 400.0,
+            },
+            italic: !matches!(
+                style.get(P::FontStyle),
+                V::FontStyle(rustic_css::FontStyle::Normal)
+            ),
+        };
+        for op in crate::svg::paint(
+            document,
+            fragment.node,
+            content,
+            current,
+            self.fonts,
+            font,
+            self.svg_styles,
+        ) {
+            match op {
+                crate::svg::Op::Fill {
+                    contours,
+                    color,
+                    even_odd,
+                } => {
+                    let index = self.polygon_path_with(contours, even_odd)?;
+                    self.push(DisplayItem {
+                        source_box: source,
+                        node: fragment.node,
+                        role: ItemRole::Background,
+                        shape: Shape::Path(index),
+                        color,
+                        clip,
+                        rounded_clip: fragment.rounded_clip,
+                    })?;
+                }
+                crate::svg::Op::BeginClip(contours) => {
+                    let index = self.polygon_path(contours)?;
+                    self.command(DisplayCommand::BeginClip {
+                        source_box: source,
+                        node: fragment.node,
+                        shape: Shape::Path(index),
+                    })?;
+                    open.push(DisplayCommand::EndClip);
+                }
+                crate::svg::Op::BeginGroup(opacity) => {
+                    self.command(DisplayCommand::BeginGroup {
+                        source_box: source,
+                        node: fragment.node,
+                        opacity,
+                        blend: BlendMode::Normal,
+                        filter: None,
+                    })?;
+                    open.push(DisplayCommand::EndGroup);
+                }
+                crate::svg::Op::EndClip | crate::svg::Op::EndGroup => {
+                    if let Some(end) = open.pop() {
+                        self.command(end)?;
+                    }
+                }
+            }
+        }
+        while let Some(end) = open.pop() {
+            self.command(end)?;
         }
         Ok(())
     }
@@ -1793,6 +1882,7 @@ impl DisplayList {
         let resources = Resources {
             fonts,
             images: HashMap::new(),
+            svg_styles: HashMap::new(),
         };
         Self::build_with(
             document,
@@ -1825,6 +1915,7 @@ impl DisplayList {
             limits,
             cancellation,
             fonts,
+            svg_styles: &resources.svg_styles,
             paths: Vec::new(),
             path_points: 0,
             outlines: HashMap::new(),

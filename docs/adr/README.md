@@ -104,6 +104,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0092](0092-wasm-function-table-imports.md) | Shared Wasm function tables, function addresses and indirect calls | Accepted for M9 |
 | [0093](0093-wasm-reference-interop.md) | Traced Wasm reference-valued calls and shared globals | Accepted for M9 |
 | [0094](0094-wasm-progressive-response-decoding.md) | Progressive Wasm Fetch decoding and bounded body pulls | Accepted for M9 |
+| [0095](0095-browser-harness-crate.md) | Browser application model in its own std-only `rustic-harness` crate: tokens, settings, keymap, address field; the broker performs its effects | Accepted for M13 (HAR-01) |
 
 ## Records by area
 

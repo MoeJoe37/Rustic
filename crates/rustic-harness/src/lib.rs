@@ -1,0 +1,63 @@
+//! The browser harness: the application model of the Rustic browser
+//! (M13, [ADR 0095](../../../docs/adr/0095-browser-harness-crate.md),
+//! [HARNESS.md](../../../docs/HARNESS.md)).
+//!
+//! The harness owns what a browser *is* apart from its engine: settings,
+//! the visual design tokens its trusted UI is drawn with, the commands a
+//! user can give and the keys bound to them, and how text typed into the
+//! address field becomes a navigation or a search. It holds no pixels,
+//! opens no windows, parses no documents and runs no page code.
+//!
+//! The crate depends on `std` alone. Engine crates, `rustic-shell` and
+//! `rustic-cli` may depend on it; it never depends on them. The broker in
+//! `rustic-cli` translates platform input into harness [`keymap::Chord`]s,
+//! asks the harness what they mean, and carries out the resulting
+//! navigations with the engine. Persistence is bytes in and bytes out
+//! ([`settings::Settings::to_text`]); the caller writes them through
+//! `rustic-storage`.
+//!
+//! Modules:
+//! - [`tokens`]: color roles, themes, spacing and sizing, with the WCAG
+//!   contrast arithmetic that checks every theme.
+//! - [`settings`]: the typed settings schema, validation, policy locks and
+//!   the versioned text format.
+//! - [`keymap`]: browser commands, key chords, per-platform default
+//!   bindings, user overrides and the chords a page may never take.
+//! - [`omnibox`]: classification of address-field input into a URL, a
+//!   search, an internal page or nothing.
+
+pub mod keymap;
+pub mod omnibox;
+pub mod settings;
+pub mod tokens;
+
+/// The operating-system family whose conventions the harness follows.
+///
+/// It is a value, not a `cfg`, so every platform's keymap and tokens are
+/// tested on every host.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum Platform {
+    /// Windows.
+    Windows,
+    /// macOS.
+    MacOs,
+    /// Linux and the BSDs.
+    Linux,
+}
+
+impl Platform {
+    /// The platform this build runs on (Linux conventions for any Unix
+    /// that is not macOS).
+    pub const fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else {
+            Self::Linux
+        }
+    }
+
+    /// Every platform, for tests and the settings page.
+    pub const ALL: [Self; 3] = [Self::Windows, Self::MacOs, Self::Linux];
+}

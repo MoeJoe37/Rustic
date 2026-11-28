@@ -1,0 +1,16 @@
+[package]
+name = "rustic-harness"
+description = "Rustic's browser application model: settings, design tokens, commands, keymap and the address field, with no engine, window or OS dependency (ADR 0095)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Deliberately empty (ADR 0095): the harness depends on no engine, window
+# or platform crate. Integration lives in rustic-cli.
+[dependencies]
+
+[lints]
+workspace = true

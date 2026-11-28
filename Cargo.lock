@@ -2106,6 +2106,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustic-harness"
+version = "0.1.0"
+
+[[package]]
 name = "rustic-html"
 version = "0.1.0"
 dependencies = [

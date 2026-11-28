@@ -352,6 +352,13 @@ See [JS.md](JS.md#mathsumprecise-m9) for the contract and reproduction command.
 </details>
 
 <details>
+<summary>Desktop engine 1.0 (M13): 1 section</summary>
+
+- [HAR-01 — Browser harness crate](#har-01--browser-harness-crate)
+
+</details>
+
+<details>
 <summary>Desktop alpha (M8): 5 sections</summary>
 
 - [UI-05 — Hardware compositor (wgpu)](#ui-05--hardware-compositor-wgpu)
@@ -2757,6 +2764,24 @@ passing file. The source and test evidence completes the catalog's Intl
 service step. The existing 128 KiB limit test still passes after removing temporary
 global and Date prototype shape transitions at realm startup. The ARM64
 benchmark record is from QEMU emulation (TD-125).
+
+## HAR-01 — Browser harness crate
+
+Added 2026-11-28 (`crates/rustic-harness`,
+[ADR 0095](adr/0095-browser-harness-crate.md),
+[HARNESS.md](HARNESS.md)). The first M13 slice of the browser harness: a
+std-only crate with no workspace or external dependency. It is not yet
+wired into `rustic view`; HAR-02 moves the M8 browser model onto it.
+
+| Contract | Behavior | Regression evidence |
+| --- | --- | --- |
+| Design tokens | Light, dark and high-contrast palettes by role; text roles ≥ 4.5:1 on every surface (7:1 high contrast), boundary and focus ≥ 3:1; OS high contrast overrides a chosen theme; metrics on a 4 px grid, targets ≥ 24 px; reduced motion zeroes durations | `every_theme_meets_its_contrast_thresholds`, `contrast_matches_the_wcag_reference_values`, `os_contrast_preference_wins_and_system_follows_the_os`, `metrics_sit_on_the_grid_and_targets_are_large_enough` |
+| Settings schema | 33 settings, one definition each; unique section-prefixed keys in section order; valid defaults; values validated before any change; choosing the default clears the override | `the_schema_is_consistent`, `values_are_validated_before_anything_changes`, `choosing_the_default_clears_the_override` |
+| Settings layers and files | Policy over user over default; policy locks keys and is never written to the user file; `rustic-settings 1` text round-trips; damaged files recover line by line (header, malformed, unknown, invalid, duplicate) | `policy_wins_locks_and_lifts`, `text_round_trips`, `damaged_files_recover_line_by_line` |
+| Keymap | 32 commands; per-platform defaults keep every M8 `browser.rs` shortcut; reserved chords (close/open tab and window, private window, quit, Alt+F4) cannot reach pages or be rebound; bare printable keys refused; overrides round-trip and bad lines are reported | `defaults_keep_the_m8_browser_shortcuts`, `reserved_chords_cannot_be_taken_by_pages_or_rebound`, `overrides_round_trip_through_text`, `every_command_has_a_default_chord_on_every_platform` |
+| Address field | Navigation, search, internal page, local path or refusal; `javascript:`/`data:` refused even across pasted line breaks; loopback and IP literals `http://`, other hosts `https://`; single-label hosts search unless they have a port; engine table equals the `search.engine` choices; linear on long input | `hosts_become_https_and_loopback_http`, `schemes_are_navigated_as_typed_except_script_and_data`, `ambiguous_text_is_searched`, `engines_match_the_search_setting`, `long_input_is_handled_without_blowup` |
+
+Open: HAR-02 to HAR-14 ([plan](HARNESS.md#13-m13-plan)).
 
 ## UI-05 — Hardware compositor (wgpu)
 

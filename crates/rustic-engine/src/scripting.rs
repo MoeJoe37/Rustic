@@ -324,6 +324,14 @@ impl PageTree for ScriptTree {
         }
     }
 
+    fn media_environment(&self) -> rustic_css::MediaEnvironment {
+        self.layout
+            .try_borrow()
+            .ok()
+            .and_then(|layout| layout.media_environment())
+            .unwrap_or_default()
+    }
+
     fn read(&self) -> Option<Ref<'_, Document>> {
         Ref::filter_map(self.state.try_borrow().ok()?, |state| match state {
             ScriptTreeState::Parsing(parser) => parser.live_document(),
@@ -1373,6 +1381,12 @@ impl<C: Clock> ScriptedDocument<C> {
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
         let fired = page::fire_scroll_events(agent);
         self.page_result(fired)?;
+        self.checkpoint()?;
+        // "Evaluate media queries and report changes" follows the scroll
+        // steps.
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        let evaluated = page::evaluate_media_queries(agent);
+        self.page_result(evaluated)?;
         self.checkpoint()?;
         // "Update animations and send events", before the callbacks;
         // scroll-driven timelines take this frame's scroll positions.

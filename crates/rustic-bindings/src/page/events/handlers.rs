@@ -273,7 +273,8 @@ fn activate(agent: &mut Agent, target: Target, entry: PrivateArray, index: usize
                 })?;
             }
         }
-        entry.set(agent, LISTENER, listener.0.value())
+        entry.set(agent, LISTENER, listener.0.value())?;
+        crate::page::media_queries::listener_added(agent, target.value)
     })
 }
 

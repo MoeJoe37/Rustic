@@ -20,6 +20,7 @@ mod errors;
 mod forms;
 mod handlers;
 mod input;
+mod media;
 mod path;
 mod state;
 mod ui;
@@ -52,6 +53,7 @@ pub(in crate::page) use handlers::install_named as install_named_handlers;
 pub(in crate::page) use input::fire_trusted;
 pub use input::{AssistiveAction, InputEvent, KeyInput, Modifiers};
 pub(super) use input::{connected, deliver, install_controls, reaches_root};
+pub(in crate::page) use media::fire_media_change;
 
 use state::{Event, Phase};
 
@@ -149,6 +151,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     state::install(agent)?;
     ui::install(agent)?;
     animation::install(agent)?;
+    media::install(agent)?;
     errors::install(agent)
 }
 
@@ -291,6 +294,14 @@ fn listener_list(agent: &mut Agent, target: Value) -> JsResult<Option<ListenerLi
                 .map(ListenerList),
         )
     })
+}
+
+/// Whether `target` has any active event listener (including handlers).
+pub(in crate::page) fn has_listeners(agent: &mut Agent, target: Value) -> JsResult<bool> {
+    match listener_list(agent, target)? {
+        Some(list) => Ok(list.head(agent)?.is_some()),
+        None => Ok(false),
+    }
 }
 
 fn listener_callback(agent: &mut Agent, value: Value) -> JsResult<Option<Value>> {
@@ -454,6 +465,7 @@ fn add_listener(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Valu
                 })?;
             }
         }
+        super::media_queries::listener_added(agent, target.value)?;
         Ok(Value::UNDEFINED)
     })
 }

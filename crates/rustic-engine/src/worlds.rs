@@ -92,6 +92,10 @@ impl PageTree for WorldTree {
     fn animations_changed(&self) {
         self.tree.animations_changed();
     }
+
+    fn media_environment(&self) -> rustic_css::MediaEnvironment {
+        self.tree.media_environment()
+    }
 }
 
 /// An isolated world over a scripted document. Run script in it only

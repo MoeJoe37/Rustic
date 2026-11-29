@@ -2208,11 +2208,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
             ComputeContext::with_fonts(fonts)
         })
     };
-    let mut environment = MediaEnvironment::screen(width, height);
-    if limits.print {
-        environment.media_type = rustic_css::MediaType::Print;
-    }
-    environment.resolution = view.scale().get();
+    let mut environment = media_environment(view, limits.print);
     // Font-relative units in media queries use the same granted fonts.
     environment.initial_font = compute.initial_font_ratios();
     cascade.set_environment(environment);
@@ -2703,6 +2699,18 @@ fn cssom_value(
     computed.to_string()
 }
 
+/// The media features of `view`: its layout viewport, scale and media
+/// type, shared by the cascade and `matchMedia()`.
+fn media_environment(view: rustic_layout::View, print: bool) -> MediaEnvironment {
+    let viewport = view.viewport();
+    let mut environment = MediaEnvironment::screen(viewport.width().get(), viewport.height().get());
+    if print {
+        environment.media_type = rustic_css::MediaType::Print;
+    }
+    environment.resolution = view.scale().get();
+    environment
+}
+
 impl LayoutSource for LocalLayout {
     fn measure_layout(
         &self,
@@ -2719,6 +2727,16 @@ impl LayoutSource for LocalLayout {
         animations: &RefCell<rustic_style::AnimationController>,
     ) -> Result<LayoutGeometry, LayoutReadError> {
         self.measure(document, mode, Some(animations))
+    }
+
+    fn media_environment(&self) -> Option<MediaEnvironment> {
+        let mut environment = media_environment(self.limits.script_view, self.limits.print);
+        environment.initial_font = crate::fonts::explicit()
+            .map_or_else(ComputeContext::default, |fonts| {
+                ComputeContext::with_fonts(fonts)
+            })
+            .initial_font_ratios();
+        Some(environment)
     }
 }
 

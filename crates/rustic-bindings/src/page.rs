@@ -40,6 +40,7 @@ mod fetch;
 mod fonts;
 mod html_collections;
 mod inline_style;
+mod media_queries;
 mod mixins;
 mod mutation_observer;
 mod node_tree;
@@ -296,6 +297,11 @@ pub trait PageTree: Debug {
     /// Animated values may have changed without a DOM mutation, so cached
     /// layout reads are stale.
     fn animations_changed(&self) {}
+    /// The media features that `matchMedia()` queries evaluate against:
+    /// the layout viewport, resolution and media type the renderer uses.
+    fn media_environment(&self) -> rustic_css::MediaEnvironment {
+        rustic_css::MediaEnvironment::default()
+    }
 }
 
 #[derive(Debug)]
@@ -366,6 +372,8 @@ struct Page {
     selection: selection::SelectionState,
     /// Editing hosts, design mode and the undo history.
     editing: editing::Editing,
+    /// `MediaQueryList` objects for change reporting.
+    media_queries: media_queries::MediaQueries,
 }
 
 impl ExecutionHost for Page {
@@ -789,6 +797,8 @@ fn install_page(
             PropertyDescriptor::accessor(get, set, true, true),
         )?;
     }
+    media_queries::install(agent)?;
+    let media_queries = media_queries::MediaQueries::new(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
     animations.set_document_timeline(document_timeline);
@@ -837,6 +847,7 @@ fn install_page(
         token_lists,
         selection: selection::SelectionState::default(),
         editing: editing::Editing::default(),
+        media_queries,
     }))?;
     animations::register_document_timeline(agent, document_timeline)
 }
@@ -924,6 +935,13 @@ pub fn set_time(agent: &mut Agent, now: std::time::Duration) -> JsResult<()> {
 /// Deliver a trusted event owned by the scripted document lifecycle.
 pub fn deliver_lifecycle(agent: &mut Agent, event: LifecycleEvent) -> JsResult<()> {
     events::deliver_lifecycle(agent, event)
+}
+
+/// CSSOM View "evaluate media queries and report changes", a step of the
+/// rendering update after the scroll steps: fire `change` at each
+/// `MediaQueryList` whose result changed.
+pub fn evaluate_media_queries(agent: &mut Agent) -> JsResult<()> {
+    media_queries::evaluate(agent)
 }
 
 /// The Resize Observer steps of a rendering turn: after animation frame

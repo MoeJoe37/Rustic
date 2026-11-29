@@ -284,9 +284,13 @@ fn absent_and_empty_suffixes_remain_distinct() {
 
 #[test]
 fn explicit_unsupported_features_and_invalid_hosts_fail_without_fallback() {
-    assert_eq!(
-        Url::parse("blob:https://host/id", None),
-        Err(ParseError::UnsupportedBlob)
+    let blob = Url::parse("blob:https://host:8443/id", None).unwrap();
+    assert_eq!(blob.origin().serialize(), "https://host:8443");
+    assert!(
+        Url::parse("blob:ftp://host/id", None)
+            .unwrap()
+            .origin()
+            .is_opaque()
     );
     assert_eq!(
         parse("https://مثال.test/").serialize(),

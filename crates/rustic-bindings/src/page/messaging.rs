@@ -27,6 +27,7 @@ use rustic_js::runtime::{
 use rustic_url::Url;
 
 use super::events::{self, PrivateArray, define_method, fire_at_object, message_event, with_root};
+use super::fetch::page_origin;
 use super::structured_clone::{self, clone_abrupt};
 use super::{illegal_constructor, install_interface, prototype, required_arg, with_page};
 use crate::webidl::to_usv_string;
@@ -558,18 +559,6 @@ pub(super) fn receive(agent: &mut Agent, record: &HostRecord) -> Result<Value, C
 }
 
 // ---- window.postMessage ---------------------------------------------------
-
-/// The serialization of the page's origin, or `"null"` without a URL.
-fn page_origin(agent: &mut Agent) -> JsResult<String> {
-    with_page(agent, |_, page| {
-        Ok(page
-            .fetch
-            .borrow()
-            .as_ref()
-            .and_then(|fetch| fetch.base_url())
-            .map_or_else(|| "null".to_owned(), |url| url.origin().serialize()))
-    })
-}
 
 /// `window.postMessage(message, targetOrigin, transfer)` and
 /// `window.postMessage(message, options)`.

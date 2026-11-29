@@ -22,6 +22,7 @@ mod activation;
 mod animations;
 mod attributes;
 mod blob;
+mod blob_url;
 mod character_data;
 mod collections;
 mod computed_style;
@@ -342,6 +343,7 @@ struct Page {
     fetch: RefCell<Option<Rc<dyn fetch::FetchHost>>>,
     websockets: websocket::Sockets,
     messaging: messaging::Messaging,
+    blob_urls: blob_url::BlobUrls,
     wasm_compilation: RefCell<WasmCompilationPolicy>,
     /// Off-agent WebAssembly compilations and the host's wake-up for them.
     wasm_jobs: wasm::Jobs,
@@ -842,6 +844,7 @@ fn install_page(
         fetch: RefCell::new(None),
         websockets: websocket::Sockets::default(),
         messaging,
+        blob_urls: blob_url::BlobUrls::default(),
         wasm_compilation: RefCell::new(WasmCompilationPolicy::default()),
         wasm_jobs: wasm::Jobs::default(),
         wasm_links,

@@ -199,7 +199,6 @@ impl<'p> Run<'p> {
                 }
                 return self.file(rest, base.filter(|base| base.scheme == "file"));
             }
-            "blob" => return Err(ParseError::UnsupportedBlob),
             _ => {}
         }
         if default_port(&scheme).is_some() {

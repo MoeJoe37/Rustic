@@ -169,9 +169,6 @@ fn set_scheme(url: &mut Url, input: &str) -> Result<(), ParseError> {
     {
         return Ok(());
     }
-    if scheme == "blob" {
-        return Err(ParseError::UnsupportedBlob);
-    }
     if url.port == default_port(&scheme) {
         url.port = None;
     }

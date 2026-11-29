@@ -6,7 +6,7 @@ use std::rc::Rc;
 use rustic_js::runtime::{
     Agent, ErrorKind, JsResult, NativeFn, ObjectId, PropertyDescriptor, Value,
 };
-use rustic_url::{ParseError, Url, UrlComponent, UrlParser, parse_form};
+use rustic_url::{Url, UrlComponent, UrlParser, parse_form};
 
 use super::{
     events::{PrivateArray, define_method},
@@ -205,6 +205,20 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<Objects> {
         .expect("installed URL constructor");
     define_method(agent, constructor, "canParse", can_parse, 1)?;
     define_method(agent, constructor, "parse", parse, 1)?;
+    define_method(
+        agent,
+        constructor,
+        "createObjectURL",
+        super::blob_url::create,
+        1,
+    )?;
+    define_method(
+        agent,
+        constructor,
+        "revokeObjectURL",
+        super::blob_url::revoke,
+        1,
+    )?;
 
     let iterator = params::install(agent)?;
     agent.root(Value::object(iterator))?;
@@ -378,7 +392,6 @@ fn url_set<const SET: usize>(agent: &mut Agent, this: Value, args: &[Value]) -> 
         let base = current.url.as_ref().expect("URL record");
         let url = match parser.with_component(base, COMPONENTS[SET - PROTOCOL], &value) {
             Ok(url) => url,
-            Err(ParseError::UnsupportedBlob) => return Ok(Value::UNDEFINED),
             Err(_) => return limit_error(agent),
         };
         if SET == SEARCH {

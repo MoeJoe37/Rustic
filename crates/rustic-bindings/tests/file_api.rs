@@ -146,3 +146,30 @@ fn file_reader_reads_files_in_every_format() {
          url:data:text/plain;base64,aMOpIQ==|binary:104 195 169 33|loadend:4/4 2|buffer:0"
     );
 }
+
+#[test]
+fn blob_urls_resolve_through_fetch_until_revoked() {
+    let (mut agent, _tasks) = setup();
+    text(
+        &mut agent,
+        r#"
+        globalThis.log = [];
+        const url = URL.createObjectURL(new Blob(['body'], { type: 'text/x' }));
+        log.push(/^blob:null\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(url));
+        log.push(new URL('blob:https://a.test:81/x').origin);
+        fetch(url + '#frag').then(r => r.text().then(t => log.push(`${r.status} ${r.headers.get('content-type')} ${t}`)));
+        fetch(url, { method: 'POST' }).catch(e => log.push(`post ${e.name}`));
+        URL.revokeObjectURL(url + '#frag');
+        fetch(url).then(r => {
+            URL.revokeObjectURL(url);
+            return fetch(url);
+        }).catch(e => log.push(`revoked ${e.name}`));
+        try { URL.createObjectURL('x'); } catch (e) { log.push(e.name); }
+    "#,
+    );
+    agent.run_jobs().unwrap();
+    assert_eq!(
+        text(&mut agent, "log.join('|')"),
+        "true|https://a.test:81|TypeError|post TypeError|200 text/x body|revoked TypeError"
+    );
+}

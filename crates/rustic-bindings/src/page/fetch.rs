@@ -1744,12 +1744,41 @@ pub(super) fn settle(
 
 // ---- fetch() ----------------------------------------------------------------
 
+/// The serialization of the page's origin (from the fetch host's base URL),
+/// or `"null"` without one.
+pub(super) fn page_origin(agent: &mut Agent) -> JsResult<String> {
+    with_page(agent, |_, page| {
+        Ok(page
+            .fetch
+            .borrow()
+            .as_ref()
+            .and_then(|fetch| fetch.base_url())
+            .map_or_else(|| "null".to_owned(), |url| url.origin().serialize()))
+    })
+}
+
 fn fetch(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let promise = agent.new_host_promise()?;
     let outcome = (|| -> JsResult<Value> {
         let input = required_arg(agent, args, 0)?;
         let init = args.get(1).copied().unwrap_or(Value::UNDEFINED);
         let state = request_state(agent, input, init)?;
+        if state.url.scheme() == "blob" {
+            let Some(response) = super::blob_url::fetch(agent, &state.url, &state.method)? else {
+                return Err(type_error(agent, "Failed to fetch"));
+            };
+            let parts = ResponseParts {
+                kind: response.kind,
+                url: response.url.as_ref(),
+                status: response.status,
+                status_text: &response.status_text,
+                headers: &response.headers,
+                guard: GUARD_IMMUTABLE,
+                body: Some(&response.body),
+                redirected: response.redirected,
+            };
+            return new_response(agent, parts);
+        }
         let host = with_page(agent, |_, page| Ok(page.fetch.borrow().clone()))?;
         let Some(host) = host else {
             return Err(type_error(agent, "Failed to fetch: no network"));

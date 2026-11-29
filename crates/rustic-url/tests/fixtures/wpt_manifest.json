@@ -12,11 +12,9 @@
     "hash",
     "origin when supplied upstream"
   ],
-  "excluded_cases": 12,
-  "exclusion_reasons": {
-    "blob": 12
-  },
-  "fixture_sha256": "2f1eff0ac29e80b30c3a5e5e3e9f9b21bf2e2932fa767e15e6fd62e32c6e0afa",
+  "excluded_cases": 0,
+  "exclusion_reasons": {},
+  "fixture_sha256": "9f7a2a0246d7547980070835fbbb7c32c47f2f90e04e3ba06171dea9bb54c7a8",
   "license": "BSD-3-Clause; WPT-LICENSE.md",
   "negative_cases": 270,
   "not_checked": [
@@ -25,7 +23,7 @@
     "validation-error diagnostics (upstream records none)",
     "legacy query encodings"
   ],
-  "positive_cases": 617,
+  "positive_cases": 629,
   "selected_array_indices": [
     1,
     2,
@@ -719,6 +717,18 @@
     777,
     778,
     779,
+    780,
+    781,
+    782,
+    783,
+    785,
+    786,
+    788,
+    789,
+    790,
+    791,
+    792,
+    794,
     796,
     797,
     799,
@@ -915,8 +925,8 @@
     1013,
     1014
   ],
-  "selected_cases": 887,
-  "selection_policy": "all-records-except-blob-or-lone-surrogates-v3",
+  "selected_cases": 899,
+  "selection_policy": "all-records-except-lone-surrogates-v4",
   "source_git_blob": "c98300ec7815631e8ae5c7e2d0dbe676cb12b4c7",
   "source_sha256": "e9f53c341d498e64f8c4df212439ba9cffe55ac1c4fb566d27691ef71199d143",
   "source_url": "https://github.com/web-platform-tests/wpt/blob/8c17bfeb3e66a2986be16b0e004f85ace68db647/url/resources/urltestdata.json",

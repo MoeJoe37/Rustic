@@ -15,7 +15,7 @@ FIELDS = (
     "href", "protocol", "username", "password", "host", "hostname", "port",
     "pathname", "search", "hash",
 )
-POLICY = "all-records-except-blob-or-lone-surrogates-v3"
+POLICY = "all-records-except-lone-surrogates-v4"
 
 
 def exclusion(value: str) -> str | None:
@@ -23,11 +23,6 @@ def exclusion(value: str) -> str | None:
     # replacement-character handling in UTF-16 bindings.
     if any(0xD800 <= ord(char) <= 0xDFFF for char in value):
         return "lone_surrogate"
-    cleaned = value.strip("".join(chr(code) for code in range(33)))
-    cleaned = cleaned.replace("\t", "").replace("\r", "").replace("\n", "")
-    match = re.match(r"([a-zA-Z][a-zA-Z0-9+.-]*):", cleaned)
-    if match and match.group(1).lower() == "blob":
-        return "blob"
     return None
 
 

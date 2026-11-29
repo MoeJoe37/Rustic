@@ -84,9 +84,10 @@ def validate_expectations(expected: dict, cases: list[str]) -> None:
 
 
 def supported_meta(line: bytes) -> bool:
-    """Directives the Window variant can honor: a title, or a global list
-    that includes the Window scope this runner provides."""
-    if line.startswith(b"// META: title="):
+    """Directives the Window variant can honor: a title, `timeout=long`
+    (the runner's own time limit already covers long tests), or a global
+    list that includes the Window scope this runner provides."""
+    if line.startswith(b"// META: title=") or line.strip() == b"// META: timeout=long":
         return True
     prefix = b"// META: global="
     if line.startswith(prefix):

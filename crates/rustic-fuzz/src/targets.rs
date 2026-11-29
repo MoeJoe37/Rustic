@@ -1473,6 +1473,7 @@ impl Target for CssCascadeTarget {
                 properties: sheet.properties.clone(),
                 keyframes: sheet.keyframes.clone(),
                 font_faces: sheet.font_faces.clone(),
+                font_palette_values: sheet.font_palette_values.clone(),
                 base_url: sheet.base_url.clone(),
             });
             split.push(StyleSheet {
@@ -1484,6 +1485,7 @@ impl Target for CssCascadeTarget {
                 properties: sheet.properties.clone(),
                 keyframes: sheet.keyframes.clone(),
                 font_faces: sheet.font_faces.clone(),
+                font_palette_values: sheet.font_palette_values.clone(),
                 base_url: sheet.base_url.clone(),
             });
             if cascade_styles(&split) != reference {

@@ -72,12 +72,14 @@ pub struct ShapeOptions<'a> {
     pub features: &'a [FeatureSetting],
 }
 
-/// Default-ignorable and control characters that draw nothing.
+/// Default-ignorable characters and the white space controls (tab, line
+/// feed, carriage return) that draw nothing. Other control characters
+/// (category Cc) are visible: CSS Text 3 §4.1.1 requires a visible glyph,
+/// which shaping borrows from the font's `.notdef`.
 pub fn is_invisible(c: char) -> bool {
     matches!(
         u32::from(c),
-        0x00..=0x1F
-            | 0x7F..=0x9F
+        0x09 | 0x0A | 0x0D
             | 0xAD
             | 0x34F
             | 0x61C
@@ -96,6 +98,12 @@ pub fn is_invisible(c: char) -> bool {
             | 0x1D173..=0x1D17A
             | 0xE0000..=0xE0FFF
     )
+}
+
+/// Control characters (category Cc) other than tab, line feed and carriage
+/// return, which CSS Text 3 §4.1.1 makes visible.
+fn is_visible_control(c: char) -> bool {
+    c.is_control() && !matches!(c, '\t' | '\n' | '\r')
 }
 
 /// CSS Text 3 word-separator characters, which receive `word-spacing`.
@@ -427,6 +435,23 @@ pub fn shape_with_context(
             }
         }
         let scale = options.size / f64::from(face.units_per_em());
+        // Visible control characters (CSS Text 3 §4.1.1) draw `.notdef`
+        // whatever the shaper made of them.
+        for &(s, e, _, _) in &assignments[a..b] {
+            if e == s + 1 && is_visible_control(text[s]) {
+                let units = if options.vertical {
+                    f64::from(face.units_per_em())
+                } else {
+                    f64::from(face.advance(GlyphId(0)).unwrap_or(0))
+                };
+                grouped.entry(s).or_default().push(ShapedGlyph {
+                    glyph: GlyphId(0),
+                    advance: units * scale,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                });
+            }
+        }
         for (g, pos) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
             if g.glyph_id >= u32::from(face.glyph_count()) {
                 return Err(ShapeError::OpenType);
@@ -434,6 +459,9 @@ pub fn shape_with_context(
             let mut source = start + g.cluster as usize;
             if source >= end {
                 return Err(ShapeError::OpenType);
+            }
+            if is_visible_control(text[source]) {
+                continue;
             }
             if is_invisible(text[source]) {
                 source = (source..end)

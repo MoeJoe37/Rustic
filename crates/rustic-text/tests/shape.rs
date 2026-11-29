@@ -167,9 +167,9 @@ fn right_to_left_runs_try_mirrored_glyphs_first() {
 }
 
 #[test]
-fn invisible_controls_never_become_visible_notdef_glyphs() {
+fn white_space_controls_and_separators_draw_nothing() {
     let db = test_database();
-    for c in ['\0', '\t', '\n', '\u{7F}', '\u{85}', '\u{2028}', '\u{2029}'] {
+    for c in ['\t', '\n', '\r', '\u{2028}', '\u{2029}'] {
         let out = shape(&db, &[REGULAR], &[c, 'x', c], &options()).unwrap();
         assert_eq!(
             out.iter().map(|c| c.glyphs.len()).sum::<usize>(),
@@ -213,4 +213,30 @@ fn vertical_runs_advance_down_from_the_vertical_origin() {
     let (top, bottom) = (ink.y_max * 10.0 / em, ink.y_min * 10.0 / em);
     let origin = top + (height - (top - bottom)) / 2.0;
     assert!((g.y_offset + origin).abs() < 1e-6, "{g:?} {origin}");
+}
+
+#[test]
+fn control_characters_draw_the_notdef_glyph() {
+    let db = test_database();
+    let text = chars("x\u{1}y\u{7f}\u{85}\t\0");
+    let clusters = shape(&db, &[REGULAR], &text, &options()).unwrap();
+    let glyphs: Vec<(usize, Vec<u16>)> = clusters
+        .iter()
+        .map(|c| (c.range.start, c.glyphs.iter().map(|g| g.glyph.0).collect()))
+        .collect();
+    // U+0001, U+007F, U+0085 and U+0000 are visible (CSS Text 3 §4.1.1);
+    // tab is not.
+    for at in [1, 3, 4, 6] {
+        let Some((_, ids)) = glyphs.iter().find(|(s, _)| *s == at) else {
+            panic!("no cluster at {at}: {glyphs:?}");
+        };
+        assert_eq!(ids, &[0], "{glyphs:?}");
+        let advance: f64 = clusters
+            .iter()
+            .find(|c| c.range.start == at)
+            .unwrap()
+            .advance;
+        assert!(advance > 0.0);
+    }
+    assert!(is_invisible('\t') && !is_invisible('\u{1}'));
 }

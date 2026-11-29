@@ -2075,6 +2075,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustic-extensions"
+version = "0.1.0"
+dependencies = [
+ "rustic-base",
+ "rustic-devtools",
+ "rustic-engine",
+ "rustic-html",
+ "rustic-js",
+ "rustic-net",
+ "rustic-url",
+]
+
+[[package]]
 name = "rustic-fuzz"
 version = "0.1.0"
 dependencies = [

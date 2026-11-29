@@ -1188,6 +1188,7 @@ impl NetworkSession {
         );
         let response = result.map_err(|error| match error {
             NetworkError::BlockedByClientPolicy
+            | NetworkError::BlockedByClient
             | NetworkError::BlockedByResourcePolicy
             | NetworkError::Cors(_)
             | NetworkError::Preflight(_)

@@ -27,6 +27,9 @@ use crate::cors::{
     is_forbidden_method, is_forbidden_response_header_name, normalize_method, preflight_headers,
     validate_preflight,
 };
+use crate::intercept::{
+    BeforeRequest, Completion, HeadersReceived, InterceptRequest, RequestInterceptor,
+};
 use crate::redirect::{
     MAX_REDIRECTS, RedirectError, RedirectMode, location_url, rewrite_for_redirect,
 };
@@ -218,6 +221,9 @@ pub enum NetworkError {
     BlockedByResourcePolicy,
     /// The client's policy (CSP or mixed content) refused a hop.
     BlockedByClientPolicy,
+    /// A content blocker or extension cancelled the request
+    /// ([`crate::intercept`]).
+    BlockedByClient,
 }
 
 impl fmt::Display for NetworkError {
@@ -246,6 +252,7 @@ impl fmt::Display for NetworkError {
             Self::BlockedByClientPolicy => {
                 formatter.write_str("blocked by the document's content policy")
             }
+            Self::BlockedByClient => formatter.write_str("blocked by a content filter"),
         }
     }
 }
@@ -368,6 +375,8 @@ pub struct Fetcher {
     /// Bodies that finished streaming to their consumer, for the HTTP
     /// cache to store at the next chance (TD-165).
     fills: Arc<Mutex<Vec<CompletedFill>>>,
+    /// The broker's content filters and extension hooks (ADR 0096).
+    interceptor: Option<Arc<dyn RequestInterceptor>>,
 }
 
 /// A storable response whose body has been read to the end.
@@ -398,6 +407,42 @@ fn system_seconds() -> i64 {
         })
 }
 
+/// The facts an interceptor sees about the hop for `current`.
+fn intercept_facts<'a>(
+    request: &'a FetchRequest,
+    hop: &'a Hop,
+    current: &'a Url,
+    suffixes: &PublicSuffixList,
+) -> InterceptRequest<'a> {
+    let browser_initiated = matches!(request.origin.serialize().as_str(), "null")
+        && request.mode == RequestMode::Navigate;
+    InterceptRequest {
+        url: current,
+        method: &hop.method,
+        destination: request.destination,
+        navigation: request.mode == RequestMode::Navigate,
+        initiator: &request.origin,
+        third_party: !browser_initiated
+            && !suffixes.is_same_site(&request.origin, &current.origin()),
+        redirect_count: hop.url_list.len() - 1,
+        headers: &hop.headers,
+    }
+}
+
+/// An interceptor's redirect: the next hop requests `target`, counted
+/// toward the redirect limit like a network redirect, so redirect cycles
+/// between filters end.
+fn internal_redirect(hop: &mut Hop, target: Url) -> Result<(), NetworkError> {
+    if !matches!(target.scheme(), "http" | "https") {
+        return Err(NetworkError::Redirect(RedirectError::UnsupportedScheme));
+    }
+    if hop.url_list.len() > MAX_REDIRECTS {
+        return Err(NetworkError::Redirect(RedirectError::TooManyRedirects));
+    }
+    hop.url_list.push(target);
+    Ok(())
+}
+
 /// State that changes along a redirect chain.
 struct Hop {
     method: String,
@@ -423,7 +468,20 @@ impl Fetcher {
             clock: Box::new(system_seconds),
             accept_language: "en-US,en".to_owned(),
             fills: Arc::default(),
+            interceptor: None,
         }
+    }
+
+    /// Consult `interceptor` on every hop and response head of later
+    /// fetches (content filters and extension request hooks, ADR 0096), or
+    /// stop consulting one with `None`.
+    pub fn set_interceptor(&mut self, interceptor: Option<Arc<dyn RequestInterceptor>>) {
+        self.interceptor = interceptor;
+    }
+
+    /// The interceptor consulted on every hop, if any.
+    pub fn interceptor(&self) -> Option<&Arc<dyn RequestInterceptor>> {
+        self.interceptor.as_ref()
     }
 
     /// Store the bodies that finished streaming since the last call.
@@ -586,6 +644,37 @@ impl Fetcher {
                 RequestMode::Cors => hop.tainting = ResponseTainting::Cors,
             }
         }
+        if let Some(interceptor) = self.interceptor.clone() {
+            let verdict = interceptor.before_request(&intercept_facts(
+                request,
+                hop,
+                &current,
+                self.suffixes(),
+            ));
+            match verdict {
+                BeforeRequest::Continue => {}
+                BeforeRequest::Cancel => return Err(NetworkError::BlockedByClient),
+                BeforeRequest::Redirect(target) => {
+                    internal_redirect(hop, target)?;
+                    return Ok(Stage::NextHop);
+                }
+                BeforeRequest::Substitute { content_type, body } => {
+                    return Ok(Stage::Ready {
+                        head: crate::intercept::substitute_head(&content_type),
+                        exchange: Exchange::from_body(body),
+                        origin: request.origin.serialize(),
+                        current,
+                    });
+                }
+                BeforeRequest::SetHeaders(headers) => {
+                    hop.headers = crate::intercept::merge_headers(
+                        &hop.headers,
+                        &headers,
+                        crate::intercept::is_protected_request_header,
+                    );
+                }
+            }
+        }
         let serialized_origin = if hop.tainted_origin {
             "null".to_owned()
         } else {
@@ -646,6 +735,30 @@ impl Fetcher {
         current: &Url,
         serialized_origin: &str,
     ) -> Result<Option<FetchResponse>, NetworkError> {
+        let mut head = head;
+        if let Some(interceptor) = self.interceptor.clone() {
+            let hop = pending.hop.as_mut().expect("a running fetch");
+            let verdict = interceptor.headers_received(
+                &intercept_facts(&pending.request, hop, current, self.suffixes()),
+                &head,
+            );
+            match verdict {
+                HeadersReceived::Continue => {}
+                HeadersReceived::Cancel => return Err(NetworkError::BlockedByClient),
+                HeadersReceived::Redirect(target) => {
+                    drop(exchange);
+                    internal_redirect(hop, target)?;
+                    return Ok(None);
+                }
+                HeadersReceived::SetHeaders(headers) => {
+                    head = head.with_headers(crate::intercept::merge_headers(
+                        head.headers(),
+                        &headers,
+                        crate::intercept::is_protected_response_header,
+                    ));
+                }
+            }
+        }
         let request = &pending.request;
         let tainting = pending.hop.as_ref().expect("a running fetch").tainting;
         if tainting == ResponseTainting::Cors {
@@ -1348,17 +1461,36 @@ impl PendingFetch<'_> {
         if matches!(self.stage, Stage::Done) {
             return None;
         }
-        match self.advance(fetcher) {
-            Ok(None) => None,
-            Ok(Some(response)) => {
-                self.stage = Stage::Done;
-                Some(Ok(response))
-            }
-            Err(error) => {
-                self.stage = Stage::Done;
-                Some(Err(error))
-            }
+        let result = match self.advance(fetcher) {
+            Ok(None) => return None,
+            Ok(response) => response.map(Ok),
+            Err(error) => Some(Err(error)),
+        };
+        self.stage = Stage::Done;
+        if let (Some(interceptor), Some(result)) = (fetcher.interceptor.clone(), &result) {
+            let outcome = match result {
+                Ok(response) => Completion::Delivered(response.status()),
+                Err(_) => Completion::Failed,
+            };
+            let request = &self.request;
+            interceptor.completed(
+                &InterceptRequest {
+                    url: &request.url,
+                    method: &request.method,
+                    destination: request.destination,
+                    navigation: request.mode == RequestMode::Navigate,
+                    initiator: &request.origin,
+                    third_party: request.mode != RequestMode::Navigate
+                        && !fetcher
+                            .suffixes()
+                            .is_same_site(&request.origin, &request.url.origin()),
+                    redirect_count: 0,
+                    headers: &request.headers,
+                },
+                outcome,
+            );
         }
+        result
     }
 
     fn advance(&mut self, fetcher: &mut Fetcher) -> Result<Option<FetchResponse>, NetworkError> {

@@ -171,7 +171,7 @@ enum ScriptTreeState {
 }
 
 #[derive(Debug)]
-struct ScriptTree {
+pub(crate) struct ScriptTree {
     state: RefCell<ScriptTreeState>,
     current_script: Cell<Option<NodeId>>,
     // Keep root checks in a deterministic order under the native work budget.
@@ -183,6 +183,10 @@ struct ScriptTree {
     /// Running CSS transitions, CSS animations and script animations,
     /// shared by the bindings and the renderer.
     animations: Rc<RefCell<rustic_style::AnimationController>>,
+    /// Nodes wrapped by each agent running over this document: the page's
+    /// (key 0) and each isolated world's (ADR 0096). An agent's
+    /// collection keeps the others' nodes.
+    pub(crate) shared_roots: RefCell<std::collections::BTreeMap<u64, Vec<NodeId>>>,
 }
 
 /// The document's scroll positions.
@@ -195,6 +199,41 @@ pub struct ScrollState {
 }
 
 impl ScriptTree {
+    /// The roots an agent's collection must keep: the parser's, and the
+    /// nodes wrapped by every other agent over this document (`agent` 0 is
+    /// the page, others are isolated worlds).
+    pub(crate) fn retained_for(&self, agent: u64) -> Result<Vec<NodeId>, OutOfMemory> {
+        let mut roots = Vec::new();
+        if let ScriptTreeState::Parsing(parser) =
+            &*self.state.try_borrow().map_err(|_| OutOfMemory)?
+        {
+            let pending = self
+                .pending_classics
+                .try_borrow()
+                .map_err(|_| OutOfMemory)?;
+            for node in self.parser_roots(parser, &pending) {
+                roots.try_reserve(1).map_err(|_| OutOfMemory)?;
+                roots.push(node);
+            }
+        }
+        let shared = self.shared_roots.try_borrow().map_err(|_| OutOfMemory)?;
+        if shared.keys().any(|owner| *owner != agent) {
+            // A published node may since have been destroyed by its own
+            // agent's collection; only live nodes are roots.
+            let document = self.read().ok_or(OutOfMemory)?;
+            for (_, nodes) in shared.iter().filter(|(owner, _)| **owner != agent) {
+                roots.try_reserve(nodes.len()).map_err(|_| OutOfMemory)?;
+                roots.extend(
+                    nodes
+                        .iter()
+                        .copied()
+                        .filter(|&node| document.node(node).is_ok()),
+                );
+            }
+        }
+        Ok(roots)
+    }
+
     /// `None` for the viewport: the document element in no-quirks mode
     /// stands for it (CSSOM View `scrollTop`); other targets stay.
     fn scroll_target(&self, node: Option<NodeId>) -> Option<NodeId> {
@@ -314,20 +353,7 @@ impl PageTree for ScriptTree {
     }
 
     fn retained_nodes(&self) -> Result<Vec<NodeId>, OutOfMemory> {
-        let mut roots = Vec::new();
-        if let ScriptTreeState::Parsing(parser) =
-            &*self.state.try_borrow().map_err(|_| OutOfMemory)?
-        {
-            let pending = self
-                .pending_classics
-                .try_borrow()
-                .map_err(|_| OutOfMemory)?;
-            for node in self.parser_roots(parser, &pending) {
-                roots.try_reserve(1).map_err(|_| OutOfMemory)?;
-                roots.push(node);
-            }
-        }
-        Ok(roots)
+        self.retained_for(0)
     }
 
     fn current_script(&self) -> Option<NodeId> {
@@ -555,6 +581,7 @@ impl<C: Clock> ScriptedDocument<C> {
             layout: RefCell::new(LayoutReads::with_animations(Rc::clone(&animations))),
             scroll: RefCell::default(),
             animations,
+            shared_roots: RefCell::default(),
         });
         let owner = document
             .read()
@@ -1518,6 +1545,22 @@ impl<C: Clock> ScriptedDocument<C> {
         // A page without a DOM host has no activation to time.
         let _ = page::set_time(agent, now);
         Ok(())
+    }
+
+    pub(crate) fn check_alive(&mut self) -> Result<(), ScriptStop> {
+        self.check_live()
+    }
+
+    pub(crate) fn script_tree(&self) -> Rc<ScriptTree> {
+        Rc::clone(&self.document)
+    }
+
+    pub(crate) fn cancellation_token(&self) -> CancellationToken {
+        self.cancellation.clone()
+    }
+
+    pub(crate) fn page_agent(&self) -> Result<&Agent, ScriptStop> {
+        self.agent.as_ref().map_err(|reason| *reason)
     }
 
     fn check_live(&mut self) -> Result<(), ScriptStop> {

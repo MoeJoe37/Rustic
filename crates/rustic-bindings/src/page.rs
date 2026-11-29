@@ -823,6 +823,25 @@ fn install_page(
     animations::register_document_timeline(agent, document_timeline)
 }
 
+/// The nodes of the page's main document that have live script wrappers
+/// in `agent`. A host running several agents over one document (an
+/// extension's isolated worlds, ADR 0096) reports each agent's nodes to the
+/// others' collections through [`PageTree::retained_nodes`], so no agent
+/// destroys a detached node another still reaches.
+pub fn wrapped_nodes(agent: &Agent) -> Result<Vec<NodeId>, OutOfMemory> {
+    let host = agent.execution_host();
+    let Some(page) = host
+        .as_ref()
+        .and_then(|host| host.as_any().downcast_ref::<Page>())
+    else {
+        return Ok(Vec::new());
+    };
+    let wrappers = page.wrappers.try_borrow().map_err(|_| OutOfMemory)?;
+    let mut nodes = wrappers.live_wrapped_nodes(agent);
+    nodes.retain(|node| node.document() == page.main);
+    Ok(nodes)
+}
+
 /// Give the attached page its network for `fetch()`.
 pub fn attach_fetch(agent: &mut Agent, host: Rc<dyn FetchHost>) -> JsResult<()> {
     with_page(agent, |_, page| {

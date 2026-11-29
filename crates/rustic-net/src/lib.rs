@@ -37,12 +37,14 @@
 mod coding;
 pub mod cookie;
 pub mod cors;
+pub mod crypto;
 pub mod csp;
 pub mod data_url;
 pub mod fetch;
 pub mod fixture;
 mod headers;
 pub mod http_cache;
+pub mod intercept;
 pub mod isolation;
 mod limits;
 pub mod mime;

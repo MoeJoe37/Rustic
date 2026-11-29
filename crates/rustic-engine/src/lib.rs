@@ -14,6 +14,7 @@ mod scripting;
 mod tasks;
 mod timelines;
 mod window_tasks;
+mod worlds;
 
 pub use classic_scripts::{
     ClassicFetchError, ClassicRequestId, ClassicScriptLimits, ClassicScriptMode,
@@ -36,6 +37,7 @@ pub use scripting::{
     ScriptedDocument, ScrollState, TaskLimits,
 };
 pub use tasks::TimerId;
+pub use worlds::IsolatedWorld;
 
 /// Initial allocation budget for a headless viewport, in device pixels.
 pub const MAX_VIEWPORT_PIXELS: u64 = 16_777_216;

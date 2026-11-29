@@ -822,9 +822,7 @@ impl Connection {
                     Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
                 }
             }
-            if let Some(deadline) = close_sent
-                && Instant::now() >= deadline
-            {
+            if close_sent.is_some_and(|deadline| Instant::now() >= deadline) {
                 // The server never answered our Close (RFC 6455 §7.1.1).
                 return Ending::Failed(WebSocketError::Transport(TransportError::Timeout(
                     crate::TimeoutKind::Idle,
@@ -846,10 +844,11 @@ impl Connection {
                 };
                 match frame.opcode {
                     frame::PING => {
-                        if close_sent.is_none()
-                            && let Err(error) = self.send_frame(socket, frame::PONG, &frame.payload)
-                        {
-                            return Ending::Failed(error);
+                        if close_sent.is_none() {
+                            if let Err(error) = self.send_frame(socket, frame::PONG, &frame.payload)
+                            {
+                                return Ending::Failed(error);
+                            }
                         }
                     }
                     frame::PONG => {}

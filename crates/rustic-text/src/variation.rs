@@ -128,27 +128,19 @@ pub(crate) fn settings(
         Some((lo, hi)) => v.clamp(lo, hi),
         None => v,
     };
-    if let Some(w) = request.weight
-        && has(b"wght")
-    {
+    if let Some(w) = request.weight.filter(|_| has(b"wght")) {
         out.push((*b"wght", clamp(w, weight) as f32));
     }
-    if let Some(s) = request.stretch
-        && has(b"wdth")
-    {
+    if let Some(s) = request.stretch.filter(|_| has(b"wdth")) {
         out.push((*b"wdth", clamp(s, stretch) as f32));
     }
     if request.italic && has(b"ital") {
         out.push((*b"ital", 1.0));
     }
-    if let Some(angle) = request.oblique
-        && has(b"slnt")
-    {
+    if let Some(angle) = request.oblique.filter(|_| has(b"slnt")) {
         out.push((*b"slnt", -angle as f32));
     }
-    if let Some(size) = request.optical_size
-        && has(b"opsz")
-    {
+    if let Some(size) = request.optical_size.filter(|_| has(b"opsz")) {
         out.push((*b"opsz", size as f32));
     }
     out.extend(

@@ -329,9 +329,9 @@ impl ClientConnection {
     }
 
     fn frame(&mut self, frame: Frame, events: &mut Vec<Event>) -> Result<(), ErrorCode> {
-        if let Some(continuation) = &self.continuation
-            && (frame.kind != frame::CONTINUATION || frame.stream != continuation.stream)
-        {
+        if self.continuation.as_ref().is_some_and(|continuation| {
+            frame.kind != frame::CONTINUATION || frame.stream != continuation.stream
+        }) {
             return Err(ErrorCode::Protocol);
         }
         if !self.peer_settings_seen

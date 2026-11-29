@@ -215,8 +215,9 @@ fn palette_mix(args: &[&Value]) -> Option<PaletteMix> {
     let groups: Vec<&[&Value]> = args.split(|v| v.token() == Some(&Token::Comma)).collect();
     let mut groups = groups.as_slice();
     let mut method = None;
-    if let Some(first) = groups.first()
-        && first.first().is_some_and(|v| keyword(v, "in"))
+    if let Some(first) = groups
+        .first()
+        .filter(|first| first.first().is_some_and(|v| keyword(v, "in")))
     {
         let words: Vec<String> = first[1..]
             .iter()
@@ -326,9 +327,7 @@ fn tag(value: &Value) -> Option<FontTag> {
 /// `font-variation-settings: normal | [ <opentype-tag> <number> ]#`. The
 /// specified value keeps every setting; the last of an axis wins.
 pub(crate) fn variation_settings(parts: &[&Value]) -> Option<PropertyValue> {
-    if let [one] = parts
-        && keyword(one, "normal")
-    {
+    if matches!(parts, [one] if keyword(one, "normal")) {
         return Some(PropertyValue::FontVariationSettings(Vec::new()));
     }
     let mut out: Vec<VariationSetting> = Vec::new();
@@ -348,9 +347,7 @@ pub(crate) fn variation_settings(parts: &[&Value]) -> Option<PropertyValue> {
 /// `font-feature-settings: normal | [ <opentype-tag> [ <integer [0,∞]> |
 /// on | off ]? ]#`. Every setting is kept; the last of a feature wins.
 pub(crate) fn feature_settings(parts: &[&Value]) -> Option<PropertyValue> {
-    if let [one] = parts
-        && keyword(one, "normal")
-    {
+    if matches!(parts, [one] if keyword(one, "normal")) {
         return Some(PropertyValue::FontFeatureSettings(Vec::new()));
     }
     let mut out: Vec<FeatureSetting> = Vec::new();

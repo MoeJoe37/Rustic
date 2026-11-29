@@ -236,13 +236,14 @@ impl RequestInterceptor for InterceptorChain {
     fn before_request(&self, request: &InterceptRequest<'_>) -> BeforeRequest {
         let mut chosen: Option<BeforeRequest> = None;
         let mut headers: Option<Headers> = None;
+        let mut cancelled = false;
         for member in &self.members {
             let current = InterceptRequest {
                 headers: headers.as_ref().unwrap_or(request.headers),
                 ..*request
             };
             match member.before_request(&current) {
-                BeforeRequest::Cancel => return BeforeRequest::Cancel,
+                BeforeRequest::Cancel => cancelled = true,
                 BeforeRequest::Continue => {}
                 BeforeRequest::SetHeaders(replacement) => {
                     let merged =
@@ -253,6 +254,9 @@ impl RequestInterceptor for InterceptorChain {
                     chosen.get_or_insert(verdict);
                 }
             }
+        }
+        if cancelled {
+            return BeforeRequest::Cancel;
         }
         match (chosen, headers) {
             (Some(verdict), _) => verdict,
@@ -268,6 +272,7 @@ impl RequestInterceptor for InterceptorChain {
     ) -> HeadersReceived {
         let mut chosen: Option<HeadersReceived> = None;
         let mut headers: Option<Headers> = None;
+        let mut cancelled = false;
         for member in &self.members {
             let verdict = match &headers {
                 Some(current) => {
@@ -285,7 +290,7 @@ impl RequestInterceptor for InterceptorChain {
                 None => member.headers_received(request, head),
             };
             match verdict {
-                HeadersReceived::Cancel => return HeadersReceived::Cancel,
+                HeadersReceived::Cancel => cancelled = true,
                 HeadersReceived::Continue => {}
                 HeadersReceived::SetHeaders(replacement) => {
                     let current = headers.as_ref().unwrap_or(head.headers());
@@ -299,6 +304,9 @@ impl RequestInterceptor for InterceptorChain {
                     chosen.get_or_insert(verdict);
                 }
             }
+        }
+        if cancelled {
+            return HeadersReceived::Cancel;
         }
         match (chosen, headers) {
             (Some(verdict), _) => verdict,

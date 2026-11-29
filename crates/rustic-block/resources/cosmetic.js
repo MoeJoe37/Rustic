@@ -27,6 +27,20 @@ globalThis.__rusticBlockApply = (function () {
         return out;
     }
 
+    function attributeNames(element) {
+        if (typeof element.getAttributeNames === 'function') { return element.getAttributeNames(); }
+        var out = [];
+        var attributes = element.attributes || [];
+        for (var i = 0; i < attributes.length; i++) { out.push(attributes[i].name); }
+        return out;
+    }
+
+    function nextElement(node) {
+        node = node.nextSibling;
+        while (node && node.nodeType !== 1) { node = node.nextSibling; }
+        return node;
+    }
+
     function unique(elements) {
         var out = [];
         var seen = new Set();
@@ -44,11 +58,11 @@ globalThis.__rusticBlockApply = (function () {
         if (first === '+' || first === '~') {
             var rest = text.slice(1).trim();
             var out = [];
-            var sibling = element.nextElementSibling;
+            var sibling = nextElement(element);
             while (sibling) {
                 if (sibling.matches(rest)) { out.push(sibling); }
                 if (first === '+') { break; }
-                sibling = sibling.nextElementSibling;
+                sibling = nextElement(sibling);
             }
             return out;
         }
@@ -86,9 +100,9 @@ globalThis.__rusticBlockApply = (function () {
             var name = textTest(arg.name);
             var value = arg.value ? textTest(arg.value) : null;
             return elements.filter(function (e) {
-                var attributes = e.attributes;
-                for (var j = 0; j < attributes.length; j++) {
-                    if (name(attributes[j].name) && (!value || value(attributes[j].value))) { return true; }
+                var names = attributeNames(e);
+                for (var j = 0; j < names.length; j++) {
+                    if (name(names[j]) && (!value || value(e.getAttribute(names[j])))) { return true; }
                 }
                 return false;
             });
@@ -161,16 +175,16 @@ globalThis.__rusticBlockApply = (function () {
                 break;
             case 'remove-attr':
                 var name = textTest(action.arg);
-                var names = [];
-                for (var j = 0; j < e.attributes.length; j++) {
-                    if (name(e.attributes[j].name)) { names.push(e.attributes[j].name); }
-                }
-                names.forEach(function (n) { e.removeAttribute(n); });
+                attributeNames(e).filter(function (n) { return name(n); })
+                    .forEach(function (n) { e.removeAttribute(n); });
                 break;
             case 'remove-class':
                 var cls = textTest(action.arg);
-                toArray(e.classList).filter(function (c) { return cls(c); })
-                    .forEach(function (c) { e.classList.remove(c); });
+                var classes = String(e.getAttribute('class') || '').split(/\s+/);
+                var kept = classes.filter(function (c) { return c !== '' && !cls(c); });
+                if (kept.length !== classes.filter(function (c) { return c !== ''; }).length) {
+                    e.setAttribute('class', kept.join(' '));
+                }
                 break;
             }
         }

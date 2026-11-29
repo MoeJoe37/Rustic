@@ -107,3 +107,141 @@ fn variable_glyphs_paint_at_their_instance() {
     let light = text_extent(&page("<p>x</p>", &css(100)).list());
     assert_eq!(light, (5.0, 35.0));
 }
+
+const COLOR: &[u8] = include_bytes!("../../rustic-text/tests/fonts/color/RusticColorTest.ttf");
+
+/// Render one character of "Rustic Color Test" at 100px on white: the
+/// `sq` box covers x 5..85, y 0..80 and `dot` x 30..70, y 20..60.
+fn color_glyph(c: char, css: &str) -> rustic_raster::Surface {
+    let mut db = test_database();
+    db.load(COLOR.to_vec(), &FontLimits::default()).unwrap();
+    let context = ComputeContext::with_fonts(Arc::new(db.clone()));
+    let (doc, styles) = common::page_with_context(
+        &format!("<p>{c}</p>"),
+        &format!(
+            "* {{ margin: 0 }} html {{ background: white }} \
+             p {{ font: 100px/1 'Rustic Color Test'; color: rgb(10 120 30); {css} }}"
+        ),
+        context,
+    );
+    let tree = BoxTree::build(
+        &doc,
+        doc.root(),
+        &styles,
+        LayoutLimits::default(),
+        &CancellationToken::default(),
+    )
+    .unwrap();
+    let viewport = CssSize::new(100.0, 100.0).unwrap();
+    let layout = BlockLayout::compute_with_fonts(
+        &tree,
+        viewport,
+        LayoutLimits::default(),
+        &db,
+        &CancellationToken::default(),
+    )
+    .unwrap();
+    let list = DisplayList::build_with_fonts(
+        &doc,
+        &tree,
+        &layout,
+        viewport,
+        Some(&db),
+        PaintLimits::default(),
+        &CancellationToken::default(),
+    )
+    .unwrap();
+    rustic_raster::rasterize(
+        &list,
+        rustic_layout::DeviceScale::new(1.0).unwrap(),
+        rustic_raster::RasterLimits::default(),
+        &CancellationToken::default(),
+    )
+    .unwrap()
+}
+
+fn px(s: &rustic_raster::Surface, x: u32, y: u32) -> (u8, u8, u8) {
+    let p = s.pixel(x, y).unwrap();
+    (p.r, p.g, p.b)
+}
+
+#[test]
+fn colr_v0_layers_paint_in_palette_colors() {
+    let s = color_glyph('A', "");
+    assert_eq!(px(&s, 10, 10), (255, 0, 0));
+    assert_eq!(px(&s, 50, 40), (0, 0, 255));
+    assert_eq!(px(&s, 95, 40), (255, 255, 255));
+}
+
+#[test]
+fn font_palette_selects_light_and_dark_palettes() {
+    assert_eq!(
+        px(&color_glyph('A', "font-palette: dark"), 10, 10),
+        (255, 255, 0)
+    );
+    assert_eq!(
+        px(&color_glyph('A', "font-palette: light"), 10, 10),
+        (0, 0, 0)
+    );
+    assert_eq!(
+        px(&color_glyph('A', "font-palette: normal"), 10, 10),
+        (255, 0, 0)
+    );
+}
+
+#[test]
+fn colr_v1_linear_gradients_run_from_red_to_blue() {
+    let s = color_glyph('B', "");
+    let (r, _, b) = px(&s, 11, 40);
+    assert!(r > 230 && b < 30, "{:?}", px(&s, 11, 40));
+    let (r, _, b) = px(&s, 50, 40);
+    assert!(
+        (100..160).contains(&r) && (100..160).contains(&b),
+        "{:?}",
+        px(&s, 50, 40)
+    );
+    let (r, _, b) = px(&s, 84, 40);
+    assert!(r < 40 && b > 215, "{:?}", px(&s, 84, 40));
+    // The gradient stays inside the glyph.
+    assert_eq!(px(&s, 95, 40), (255, 255, 255));
+}
+
+#[test]
+fn colr_v1_radial_gradients_grow_from_the_center() {
+    let s = color_glyph('C', "");
+    let (r, _, b) = px(&s, 50, 40);
+    assert!(r > 230 && b < 30, "{:?}", px(&s, 50, 40));
+    let (r, _, b) = px(&s, 70, 40);
+    assert!(
+        (100..160).contains(&r) && (100..160).contains(&b),
+        "{:?}",
+        px(&s, 70, 40)
+    );
+    // Beyond the end circle the last color pads out.
+    assert_eq!(px(&s, 7, 2), (0, 0, 255));
+}
+
+#[test]
+fn colr_v1_sweep_gradients_turn_counterclockwise_from_east() {
+    let s = color_glyph('D', "");
+    // A quarter turn counterclockwise (north, up on screen) is mostly red,
+    // three quarters (south) mostly blue.
+    let (r, _, b) = px(&s, 50, 10);
+    assert!(r > b + 80, "north {:?}", px(&s, 50, 10));
+    let (r, _, b) = px(&s, 50, 70);
+    assert!(b > r + 80, "south {:?}", px(&s, 50, 70));
+}
+
+#[test]
+fn colr_v1_composites_foreground_and_transforms() {
+    // Blue multiplied over green is black.
+    let e = color_glyph('E', "");
+    assert_eq!(px(&e, 50, 40), (0, 0, 0));
+    assert_eq!(px(&e, 10, 10), (0, 255, 0));
+    // Entry 0xFFFF is the text color.
+    assert_eq!(px(&color_glyph('F', ""), 10, 10), (10, 120, 30));
+    // The dot moved 20px right.
+    let g = color_glyph('G', "");
+    assert_eq!(px(&g, 80, 40), (255, 0, 0));
+    assert_eq!(px(&g, 35, 40), (255, 255, 255));
+}

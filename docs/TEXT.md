@@ -160,6 +160,27 @@ Fixtures come from `tools/generate_color_fonts.py` (FontTools, run from a
 scratch virtual environment) into `crates/rustic-text/tests/fonts/color/`.
 What is left out is TD-251.
 
+### Color glyphs and palettes
+
+`Face::palettes` reads `CPAL` (colors and the light/dark background
+flags). `Face::color_glyph` walks a glyph's `COLR` paint graph with skrifa
+(v1 preferred over v0; skrifa rejects cycles and deep graphs) at the
+face's instance and returns `ColorOp`s in font units: clip outlines
+already transformed (`PaintGlyph` clips, clip boxes), fills with a solid,
+linear, radial or sweep `ColorBrush` and the brush-to-font transform,
+and layers with their composite mode. Palette entry 0xFFFF and missing
+entries are the text color; colors interpolate premultiplied. A glyph is
+capped at 4,096 operations and 262,144 clip points.
+
+Paint (`rustic-paint/src/colr.rs`) draws each color glyph after the
+fragment's plain glyphs: clips become clip layers of flattened polygons,
+solid fills cover the clip's bounds, gradients paint as one-color bands
+(64 per unit of offset, at most 512; slabs, discs painted so each point
+keeps the circle through it, two-degree sweep wedges) cut by the clip
+layers, and blend composites become blend groups. `font-palette: light`
+and `dark` pick the first flagged palette, anything else the default one.
+Approximations are TD-252.
+
 ## CLI and evidence
 
 `--font FILE` grants a local TTF/OTF/WOFF/WOFF2 file to rendering and computed

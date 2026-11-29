@@ -6,6 +6,10 @@
     {
       "path": "RusticVariableTest.ttf",
       "sha256": "65d86a2275c85edef6ce893bbd1a72a533ba46e227a21750d52bf2bcb95bcbf8"
+    },
+    {
+      "path": "RusticColorTest.ttf",
+      "sha256": "8e6a3852f78ade2853f27d9a83dbd1e98b4da9969d00b9982c0a51e00d42720a"
     }
   ]
 }

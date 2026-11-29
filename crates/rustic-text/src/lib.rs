@@ -22,6 +22,10 @@ pub mod bidi;
 pub mod bundled;
 mod cff;
 mod cmap;
+mod color;
+pub use color::{
+    Affine, ColorBrush, ColorComposite, ColorExtend, ColorOp, ColorPalette, ColorStopValue, Rgba,
+};
 mod containers;
 pub use containers::{collection_face, collection_len};
 mod discovery;

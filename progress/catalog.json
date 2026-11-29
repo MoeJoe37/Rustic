@@ -2586,8 +2586,34 @@
             },
             {
               "label": "COLRv0/COLRv1 color glyphs with CPAL palettes in paint",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-text/src/color.rs",
+                  "marker": "pub fn color_glyph"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-paint/src/colr.rs",
+                  "marker": "pub(crate) fn ops"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-text/tests/color.rs",
+                  "marker": "fn colr_v1_gradients_keep_their_geometry_and_color_lines"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn colr_v1_radial_gradients_grow_from_the_center"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn font_palette_selects_light_and_dark_palettes"
+                }
+              ]
             },
             {
               "label": "font-palette, palette-mix() and @font-palette-values (base-palette, override-colors)",

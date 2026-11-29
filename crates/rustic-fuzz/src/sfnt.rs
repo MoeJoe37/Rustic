@@ -21,6 +21,7 @@ pub(crate) fn seeds() -> impl Iterator<Item = Vec<u8>> {
         include_bytes!("../../rustic-text/tests/fonts/shaping/RusticCFFTest.woff").to_vec(),
         include_bytes!("../../rustic-text/tests/fonts/shaping/RusticCFFTest.woff2").to_vec(),
         include_bytes!("../../rustic-text/tests/fonts/color/RusticVariableTest.ttf").to_vec(),
+        include_bytes!("../../rustic-text/tests/fonts/color/RusticColorTest.ttf").to_vec(),
     ])
 }
 
@@ -43,6 +44,8 @@ impl Target for SfntTarget {
             b"gvar",
             b"avar",
             b"HVAR",
+            b"COLR",
+            b"CPAL",
             b"cmap",
             b"hmtx",
             b"loca",
@@ -145,6 +148,36 @@ impl Target for SfntTarget {
                         .any(|p| !p.x.is_finite() || !p.y.is_finite())
                 {
                     return Err(format!("varied glyph {g} breaks the outline budget"));
+                }
+            }
+        }
+        // Color glyphs: bounded operations, balanced clips and layers.
+        let palette = face
+            .palettes()
+            .into_iter()
+            .next()
+            .map(|p| p.colors)
+            .unwrap_or_default();
+        for g in 0..face.glyph_count().min(16) {
+            if let Ok(Some(ops)) = face.color_glyph(GlyphId(g), &coords, &palette, [0, 0, 0, 255]) {
+                let mut depth = 0i64;
+                for op in &ops {
+                    match op {
+                        rustic_text::ColorOp::PushClip(_) | rustic_text::ColorOp::PushLayer(_) => {
+                            depth += 1;
+                        }
+                        rustic_text::ColorOp::PopClip | rustic_text::ColorOp::PopLayer => {
+                            depth -= 1
+                        }
+                        rustic_text::ColorOp::Fill { transform, .. } => {
+                            if transform.iter().any(|v| !v.is_finite()) {
+                                return Err(format!("glyph {g} has a non-finite brush transform"));
+                            }
+                        }
+                    }
+                    if depth < 0 {
+                        return Err(format!("glyph {g} pops more than it pushes"));
+                    }
                 }
             }
         }

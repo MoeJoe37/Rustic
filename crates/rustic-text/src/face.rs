@@ -684,6 +684,11 @@ impl Face {
         )
     }
 
+    /// The decoded sfnt bytes.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.data
+    }
+
     /// The variation axes (`fvar`); empty for a static face.
     pub fn axes(&self) -> &[VariationAxis] {
         &self.axes

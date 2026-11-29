@@ -827,6 +827,38 @@ fn content_clip(f: &BlockFragment, clip: Clip) -> Clip {
     }
 }
 
+type ColorGlyphKey = (usize, u16, rustic_text::Coords, usize, [u8; 4]);
+
+/// The `CPAL` palette `font-palette` selects in `face` (CSS Fonts 4 §8):
+/// `light` and `dark` take the first palette flagged for that background,
+/// anything else (and a missing flagged palette) the default one.
+fn palette_index(face: &rustic_text::Face, style: &ComputedStyle) -> usize {
+    let palette = match style.get(P::FontPalette) {
+        V::FontPalette(p) => p,
+        _ => return 0,
+    };
+    let first = |p: &rustic_css::FontPalette| match p {
+        rustic_css::FontPalette::Mix(mix) => mix
+            .items
+            .first()
+            .map_or(rustic_css::FontPalette::Normal, |(p, _)| p.clone()),
+        other => other.clone(),
+    };
+    let wanted = first(palette);
+    let palettes = face.palettes();
+    let flagged = |light: bool| {
+        palettes
+            .iter()
+            .position(|p| if light { p.light } else { p.dark })
+            .unwrap_or(0)
+    };
+    match wanted {
+        rustic_css::FontPalette::Light => flagged(true),
+        rustic_css::FontPalette::Dark => flagged(false),
+        _ => 0,
+    }
+}
+
 struct Builder<'a> {
     commands: Vec<DisplayCommand>,
     limits: PaintLimits,
@@ -837,6 +869,9 @@ struct Builder<'a> {
     path_points: usize,
     /// Outlines by (face, glyph), each read once.
     outlines: HashMap<(usize, u16, rustic_text::Coords), rustic_text::Outline>,
+    /// Color glyph operations by (face, glyph, instance, palette, text
+    /// color); `None` for a glyph without a color representation.
+    color_glyphs: HashMap<ColorGlyphKey, Option<Arc<Vec<rustic_text::ColorOp>>>>,
     images: Vec<Arc<Image>>,
     clips: Vec<ClipNode>,
     rounded: Vec<RoundedRect>,
@@ -1638,10 +1673,42 @@ impl Builder<'_> {
             GlyphRotation::Counterclockwise => |x, y, u, v| (x - v, y - u),
         };
         let mut path = Path::default();
+        let mut colored: Vec<(f64, f64, Arc<Vec<rustic_text::ColorOp>>)> = Vec::new();
+        let palette = palette_index(face, style);
+        let ink = [fill.r, fill.g, fill.b, fill.a];
         for glyph in text.glyphs() {
             self.cancellation
                 .check()
                 .map_err(|_| PaintError::Cancelled)?;
+            let color_key = (
+                text.face(),
+                glyph.glyph.0,
+                text.coords().clone(),
+                palette,
+                ink,
+            );
+            let color_ops = match self.color_glyphs.entry(color_key) {
+                Entry::Occupied(entry) => entry.get().clone(),
+                Entry::Vacant(entry) => {
+                    let colors = face
+                        .palettes()
+                        .into_iter()
+                        .nth(palette)
+                        .map(|p| p.colors)
+                        .unwrap_or_default();
+                    // A malformed color glyph falls back to its outline.
+                    let ops = face
+                        .color_glyph(glyph.glyph, text.coords(), &colors, ink)
+                        .ok()
+                        .flatten()
+                        .map(Arc::new);
+                    entry.insert(ops).clone()
+                }
+            };
+            if let Some(ops) = color_ops {
+                colored.push((glyph.x, glyph.y, ops));
+                continue;
+            }
             let key = (text.face(), glyph.glyph.0, text.coords().clone());
             let outline = match self.outlines.entry(key) {
                 Entry::Occupied(entry) => entry.into_mut(),
@@ -1671,28 +1738,96 @@ impl Builder<'_> {
                 );
             }
         }
-        if path.contours.is_empty() {
-            return Ok(());
+        if !path.contours.is_empty() {
+            if !path
+                .contours
+                .iter()
+                .flatten()
+                .all(|p| p.x.is_finite() && p.y.is_finite())
+            {
+                return Err(PaintError::InvalidInput);
+            }
+            let index = self.paths.len();
+            self.push(DisplayItem {
+                source_box: text.source_box(),
+                node: text.node(),
+                role: ItemRole::Text,
+                shape: Shape::Path(index),
+                color: fill,
+                clip,
+                rounded_clip,
+            })?;
+            self.paths.push(path);
         }
-        if !path
-            .contours
-            .iter()
-            .flatten()
-            .all(|p| p.x.is_finite() && p.y.is_finite())
-        {
-            return Err(PaintError::InvalidInput);
+        for (x, y, ops) in colored {
+            // Font units to CSS pixels, as `place` maps outline points.
+            let s = scale;
+            let m: rustic_text::Affine = match text.rotation() {
+                GlyphRotation::None => [s, 0.0, 0.0, -s, x, y],
+                GlyphRotation::Clockwise => [0.0, s, s, 0.0, x, y],
+                GlyphRotation::Counterclockwise => [0.0, -s, -s, 0.0, x, y],
+            };
+            let size = text.font_size();
+            let em = (x - size, y - 2.0 * size, x + 2.0 * size, y + size);
+            self.color_glyph(&crate::colr::ops(&ops, &m, em), text, clip, rounded_clip)?;
         }
-        let index = self.paths.len();
-        self.push(DisplayItem {
-            source_box: text.source_box(),
-            node: text.node(),
-            role: ItemRole::Text,
-            shape: Shape::Path(index),
-            color: fill,
-            clip,
-            rounded_clip,
-        })?;
-        self.paths.push(path);
+        Ok(())
+    }
+
+    /// Paint one color glyph's operations (see [`crate::colr`]).
+    fn color_glyph(
+        &mut self,
+        ops: &[crate::colr::Op],
+        text: &TextFragment,
+        clip: Clip,
+        rounded_clip: Option<usize>,
+    ) -> Result<(), PaintError> {
+        use crate::colr::Op;
+        let (source_box, node) = (text.source_box(), text.node());
+        let mut open: Vec<DisplayCommand> = Vec::new();
+        for op in ops {
+            match op {
+                Op::Fill(polys, color) => {
+                    let index = self.polygon_path(polys.clone())?;
+                    self.push(DisplayItem {
+                        source_box,
+                        node,
+                        role: ItemRole::Text,
+                        shape: Shape::Path(index),
+                        color: *color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                }
+                Op::BeginClip(polys) => {
+                    let index = self.polygon_path(polys.clone())?;
+                    self.command(DisplayCommand::BeginClip {
+                        source_box,
+                        node,
+                        shape: Shape::Path(index),
+                    })?;
+                    open.push(DisplayCommand::EndClip);
+                }
+                Op::BeginGroup(blend) => {
+                    self.command(DisplayCommand::BeginGroup {
+                        source_box,
+                        node,
+                        opacity: 1.0,
+                        blend: *blend,
+                        filter: None,
+                    })?;
+                    open.push(DisplayCommand::EndGroup);
+                }
+                Op::EndClip | Op::EndGroup => {
+                    if let Some(end) = open.pop() {
+                        self.command(end)?;
+                    }
+                }
+            }
+        }
+        while let Some(end) = open.pop() {
+            self.command(end)?;
+        }
         Ok(())
     }
 }
@@ -1920,6 +2055,7 @@ impl DisplayList {
             paths: Vec::new(),
             path_points: 0,
             outlines: HashMap::new(),
+            color_glyphs: HashMap::new(),
             images: Vec::new(),
             clips: Vec::new(),
             rounded: Vec::new(),

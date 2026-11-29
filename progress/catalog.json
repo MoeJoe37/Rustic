@@ -4909,6 +4909,61 @@
               "path": "crates/rustic-wasm/tests/tables.rs",
               "marker": "fn function_table_host_growth_shares_the_instance_budget"
             }
+          ],
+          "steps": [
+            {
+              "label": "Window compile, validate and instantiate from bytes under MIME and CSP policy",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm.rs",
+                  "marker": "fn require_compilation("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/network.rs",
+                  "marker": "fn document_csp_gates_wasm_compilation_with_its_own_source_keyword"
+                }
+              ]
+            },
+            {
+              "label": "Progressive decoding of Fetch responses in both renderer modes",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm.rs",
+                  "marker": "fn feed_response("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/network.rs",
+                  "marker": "fn wasm_streaming_decodes_partial_network_bodies_in_both_renderer_modes"
+                }
+              ]
+            },
+            {
+              "label": "Byte compilation on a helper thread, settled by a Window task",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm/background.rs",
+                  "marker": "pub(super) fn start("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-engine/tests/wasm_compile.rs",
+                  "marker": "fn byte_compilation_settles_from_window_tasks_after_script_continues"
+                }
+              ]
+            },
+            {
+              "label": "Streaming compilation off the agent with networking task source completion",
+              "status": "planned",
+              "evidence": []
+            }
           ]
         },
         {

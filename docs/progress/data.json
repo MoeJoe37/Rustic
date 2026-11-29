@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "866665bc818436d2db4789460381173e2619a421b0efbe7b310ff20cd3d52220",
-  "percent": "57.10",
+  "source_fingerprint": "f0f2720317d7eebf2c513e9478ea35946c227fc8cc0dadb845319377ef97a6d8",
+  "percent": "57.30",
   "verified_percent": "55.27",
-  "partial_percent": "1.83",
+  "partial_percent": "2.03",
   "completed": 127,
   "in_progress": 12,
   "total": 242,
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 13,
       "total": 54,
-      "percent": "37.08",
+      "percent": "37.97",
       "verified_percent": "32.92",
-      "partial_percent": "4.16"
+      "partial_percent": "5.05"
     },
     {
       "id": "M10",
@@ -5513,7 +5513,62 @@
               "marker": "fn function_table_host_growth_shares_the_instance_budget"
             }
           ],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Window compile, validate and instantiate from bytes under MIME and CSP policy",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm.rs",
+                  "marker": "fn require_compilation("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/network.rs",
+                  "marker": "fn document_csp_gates_wasm_compilation_with_its_own_source_keyword"
+                }
+              ]
+            },
+            {
+              "label": "Progressive decoding of Fetch responses in both renderer modes",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm.rs",
+                  "marker": "fn feed_response("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/network.rs",
+                  "marker": "fn wasm_streaming_decodes_partial_network_bodies_in_both_renderer_modes"
+                }
+              ]
+            },
+            {
+              "label": "Byte compilation on a helper thread, settled by a Window task",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm/background.rs",
+                  "marker": "pub(super) fn start("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-engine/tests/wasm_compile.rs",
+                  "marker": "fn byte_compilation_settles_from_window_tasks_after_script_continues"
+                }
+              ]
+            },
+            {
+              "label": "Streaming compilation off the agent with networking task source completion",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "75.00",
           "engine_share": "0.26"
         },
         {
@@ -5705,10 +5760,10 @@
       "completed": 0,
       "in_progress": 7,
       "total": 8,
-      "contribution": "0.52",
-      "percent": "17.64",
+      "contribution": "0.72",
+      "percent": "24.26",
       "verified_percent": "0.00",
-      "partial_percent": "17.64"
+      "partial_percent": "24.26"
     },
     {
       "id": "web",

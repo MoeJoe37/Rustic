@@ -1,5 +1,6 @@
 //! Window WebAssembly byte compilation and module metadata.
 
+mod background;
 mod global;
 mod host;
 mod instance;
@@ -468,6 +469,10 @@ fn compile(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
         let source = agent.web_resizable_buffer_source(arg(args, 0))?;
         let options = options(agent, arg(args, 1))?;
         let bytes = snapshot(agent, source)?;
+        let (bytes, options) = match background::start(agent, bytes, options)? {
+            Ok(promise) => return Ok(promise),
+            Err(input) => input,
+        };
         let footprint = bytes.capacity() + options.footprint();
         let record = Input {
             bytes: RefCell::new(Some(bytes)),

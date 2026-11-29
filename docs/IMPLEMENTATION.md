@@ -3919,3 +3919,16 @@ Initializers for globals and segment offsets accept `i32` and `i64`
 immutable global, `ref.null`, `ref.func` and `v128.const`. Other operators
 remain non-constant. `crates/rustic-wasm/tests/constants.rs` checks global
 and data offset arithmetic.
+
+### WASM-11 — Byte compilation off the agent
+
+With an event loop, `WebAssembly.compile()` and `instantiate()` from bytes
+snapshot the input, check CSP, charge the work and start a bounded helper
+thread that decodes and validates the module. A zero-delay Window task
+collects the result, builds the Module and settles the promise, so script
+and other tasks run while the helper works. At most four helpers run per
+process; beyond that, or without an event loop, compilation stays in a
+promise job. Streaming compilation still decodes on the agent (TD-200).
+[ADR 0101](adr/0101-wasm-helper-thread-compilation.md)
+`crates/rustic-engine/tests/wasm_compile.rs` checks settlement order,
+input snapshots, rejection and `instantiate()` from bytes.

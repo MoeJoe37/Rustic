@@ -3362,11 +3362,16 @@ IME composition into pages is TD-197.
 [ADR 0080](adr/0080-window-wasm-module-compilation.md) first compiled
 admitted response bodies in a promise job. [ADR 0094](adr/0094-wasm-progressive-response-decoding.md)
 adds cancellable, incremental response decoding in both renderer modes.
-The promise reaction still performs pulls and compilation on the agent.
+[ADR 0101](adr/0101-wasm-helper-thread-compilation.md) moves byte
+compilation (`compile()` and `instantiate()` from bytes) to a bounded helper
+thread that a Window task collects. Streaming compilation still pulls and
+decodes in a promise reaction on the agent, and the collecting task polls
+the helper through zero-delay timers.
 
-**Pay the rest:** move response reading and compilation off the agent and
-settle the promise from the networking task source. Keep cancellation,
-MIME/CSP policy and result ownership checked at that boundary.
+**Pay the rest:** read and decode streamed responses off the agent too, and
+give the event loop a cross-thread completion source on the networking task
+source instead of polling. Keep cancellation, MIME/CSP policy and result
+ownership checked at that boundary.
 
 ### TD-230 — Editing caret model without layout
 

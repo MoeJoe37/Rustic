@@ -5019,8 +5019,19 @@
             },
             {
               "label": "Extended constant expressions",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/validate/body.rs",
+                  "marker": "Opcode::Core(0x0b | 0x41..=0x44 | 0x6a..=0x6c | 0x7c..=0x7e | 0xd0 | 0xd2)"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/constants.rs",
+                  "marker": "fn extended_constant_expressions_compute_globals_and_segment_offsets"
+                }
+              ]
             },
             {
               "label": "Typed function references and GC structs, arrays and i31",

@@ -3890,3 +3890,11 @@ the host boundary remain open (TD-234).
 `crates/rustic-wasm/tests/exceptions.rs` covers handlers, unwinding,
 rethrow, null references and validation.
 [ADR 0099](adr/0099-wasm-exceptions-in-one-invocation.md)
+
+### WASM-10 — Extended constant expressions
+
+Initializers for globals and segment offsets accept `i32` and `i64`
+`add`, `sub` and `mul` in addition to constants, `global.get` of an
+immutable global, `ref.null`, `ref.func` and `v128.const`. Other operators
+remain non-constant. `crates/rustic-wasm/tests/constants.rs` checks global
+and data offset arithmetic.

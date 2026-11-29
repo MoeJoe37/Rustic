@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "4299913166dd9e244155b9ef7e1345821e4197723c48ed260d2f32b615e2bbbb",
-  "percent": "56.69",
+  "source_fingerprint": "66dd217c6760d5c8ef44426464eb235f3e46b850c05c5669a5a2e245a3e662b2",
+  "percent": "56.78",
   "verified_percent": "54.68",
-  "partial_percent": "2.01",
+  "partial_percent": "2.10",
   "completed": 126,
   "in_progress": 13,
   "total": 242,
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "35.24",
+      "percent": "35.63",
       "verified_percent": "30.29",
-      "partial_percent": "4.95"
+      "partial_percent": "5.34"
     },
     {
       "id": "M10",
@@ -5624,8 +5624,19 @@
             },
             {
               "label": "Extended constant expressions",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/validate/body.rs",
+                  "marker": "Opcode::Core(0x0b | 0x41..=0x44 | 0x6a..=0x6c | 0x7c..=0x7e | 0xd0 | 0xd2)"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/constants.rs",
+                  "marker": "fn extended_constant_expressions_compute_globals_and_segment_offsets"
+                }
+              ]
             },
             {
               "label": "Typed function references and GC structs, arrays and i31",
@@ -5633,7 +5644,7 @@
               "evidence": []
             }
           ],
-          "credit": "50.00",
+          "credit": "62.50",
           "engine_share": "0.70"
         },
         {
@@ -5697,10 +5708,10 @@
       "completed": 0,
       "in_progress": 7,
       "total": 8,
-      "contribution": "0.35",
-      "percent": "11.76",
+      "contribution": "0.44",
+      "percent": "14.70",
       "verified_percent": "0.00",
-      "partial_percent": "11.76"
+      "partial_percent": "14.70"
     },
     {
       "id": "web",

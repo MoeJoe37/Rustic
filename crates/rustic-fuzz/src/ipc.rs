@@ -98,6 +98,7 @@ pub(crate) fn seeds() -> Vec<Vec<u8>> {
                 headers: vec![("Accept".into(), b"*/*".to_vec())],
                 body: vec![b'b'; (id % 5) as usize],
                 address: "127.0.0.1:8443".into(),
+                partition: "https://a.test".into(),
                 limits: ExchangeLimits {
                     window: id * 1024,
                     total_ms: (id % 2 == 0).then_some(id),
@@ -113,7 +114,7 @@ pub(crate) fn seeds() -> Vec<Vec<u8>> {
         for event in [
             NetworkEvent::Head(Box::new(Head {
                 id,
-                http11: id % 2 == 0,
+                version: if id % 2 == 0 { 11 } else { 20 },
                 status: 200 + id as u16,
                 reason: b"OK".to_vec(),
                 headers: vec![("Content-Type".into(), b"text/html".to_vec())],

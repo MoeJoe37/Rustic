@@ -58,18 +58,20 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     )
 }
 
-/// Whether `value` may be a `MessageEvent` source: the Window. Message
-/// ports join when `MessagePort` lands.
+/// Whether `value` may be a `MessageEvent` source: the Window or a
+/// `MessagePort`.
 fn is_message_source(agent: &mut Agent, value: Value) -> JsResult<bool> {
+    if is_message_port(agent, value) {
+        return Ok(true);
+    }
     with_page(agent, |agent, page| {
         Ok(value == page.window || value.as_object() == Some(agent.global_this()))
     })
 }
 
-/// Whether `value` is a `MessagePort` (none exist yet, so a non-empty
-/// `ports` member is a `TypeError`).
-fn is_message_port(_: &mut Agent, _: Value) -> bool {
-    false
+/// Whether `value` is a `MessagePort`.
+fn is_message_port(agent: &mut Agent, value: Value) -> bool {
+    crate::page::messaging::is_port(agent, value)
 }
 
 fn frozen_ports(agent: &mut Agent, ports: &[Value]) -> JsResult<Value> {

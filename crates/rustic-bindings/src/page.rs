@@ -41,6 +41,7 @@ mod fonts;
 mod html_collections;
 mod inline_style;
 mod media_queries;
+mod messaging;
 mod mixins;
 mod mutation_observer;
 mod node_tree;
@@ -336,6 +337,7 @@ struct Page {
     storage_objects: RefCell<[Option<(Value, rustic_js::runtime::HostRoot)>; 2]>,
     fetch: RefCell<Option<Rc<dyn fetch::FetchHost>>>,
     websockets: websocket::Sockets,
+    messaging: messaging::Messaging,
     wasm_compilation: RefCell<WasmCompilationPolicy>,
     wasm_links: ObjectId,
     wasm_calls: ObjectId,
@@ -806,6 +808,8 @@ fn install_page(
     }
     media_queries::install(agent)?;
     let media_queries = media_queries::MediaQueries::new(agent)?;
+    messaging::install(agent)?;
+    let messaging = messaging::Messaging::new(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
     animations.set_document_timeline(document_timeline);
@@ -830,6 +834,7 @@ fn install_page(
         storage_objects: RefCell::new([None, None]),
         fetch: RefCell::new(None),
         websockets: websocket::Sockets::default(),
+        messaging,
         wasm_compilation: RefCell::new(WasmCompilationPolicy::default()),
         wasm_links,
         wasm_calls,

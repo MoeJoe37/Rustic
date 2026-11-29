@@ -1,6 +1,6 @@
 //! `structuredClone()` (HTML §2.7.10) and the page's platform-object
 //! hooks for structured serialization: Blob and DOMException are
-//! serializable; transferable platform objects join with MessagePort.
+//! serializable; MessagePort is transferable.
 //!
 //! The engine serializes into self-contained records
 //! ([`rustic_js::runtime::Serialized`]); a failure that is not a script
@@ -65,6 +65,18 @@ impl CloneHost for PageCloneHost {
             Ok(agent.weak_map_get(page.fetch_records, Value::object(object)) != Value::UNDEFINED)
         })
         .unwrap_or(false)
+    }
+
+    fn transferable(&mut self, agent: &Agent, object: ObjectId) -> Option<bool> {
+        super::messaging::transferable(agent, object)
+    }
+
+    fn transfer(&mut self, agent: &mut Agent, object: ObjectId) -> Result<HostRecord, CloneError> {
+        super::messaging::transfer(agent, object)
+    }
+
+    fn receive(&mut self, agent: &mut Agent, record: HostRecord) -> Result<Value, CloneError> {
+        super::messaging::receive(agent, &record)
     }
 
     fn deserialize(&mut self, agent: &mut Agent, record: &HostRecord) -> Result<Value, CloneError> {

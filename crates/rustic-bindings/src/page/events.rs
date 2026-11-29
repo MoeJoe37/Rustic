@@ -470,6 +470,7 @@ fn add_listener(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Valu
             }
         }
         super::media_queries::listener_added(agent, target.value)?;
+        super::messaging::listener_added(agent, target.value)?;
         Ok(Value::UNDEFINED)
     })
 }

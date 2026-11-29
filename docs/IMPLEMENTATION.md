@@ -16,6 +16,19 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 network — WebSocket protocol (`network.protocols`, step 2 part 1)
+
+`rustic_net::websocket` implements the RFC 6455 client over the transport's
+policy, resolver and TLS adapter ([ADR 0100](adr/0100-websockets.md)):
+`Transport::open_websocket` checks the policy for the `http`/`https`
+equivalent before any socket opens, and a thread runs the handshake over
+HTTP/1.1 and the connection (masking, fragment reassembly, pings, close
+codes, the closing handshake, `max_body_bytes` per message, `buffer_window`
+backpressure). `FixtureServer::start_websocket` is a scripted echo server.
+Evidence: `websocket/frame.rs` tests and `tests/websocket.rs`. The
+WebSocket interface for scripts is the second part of this step. Limits:
+TD-235 (no compression, RFC 8441 or proxies).
+
 ## M9 network — HTTP/2 (`network.protocols`, step 1)
 
 `rustic_net::h2` implements HTTP/2 (RFC 9113) and HPACK (RFC 7541) without

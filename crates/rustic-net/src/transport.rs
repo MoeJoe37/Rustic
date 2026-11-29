@@ -102,6 +102,22 @@ impl Transport {
         self
     }
 
+    /// The address the policy grants for `url`, or why it refuses.
+    pub(crate) fn address_for(&self, url: &rustic_url::Url) -> Result<SocketAddr, TransportError> {
+        self.policy
+            .address(url, &*self.resolver)
+            .map_err(|error| match error {
+                PolicyError::NotResolved => TransportError::NameNotResolved,
+                PolicyError::NotPublic => TransportError::NotPublic,
+                _ => TransportError::Blocked,
+            })
+    }
+
+    /// The TLS configuration (see [`Self::with_tls`]).
+    pub(crate) fn tls_config(&self) -> Option<TlsConfig> {
+        self.tls()
+    }
+
     /// The TLS configuration, creating the platform one on first use.
     fn tls(&self) -> Option<TlsConfig> {
         self.tls.get_or_init(|| TlsConfig::platform().ok()).clone()
@@ -119,14 +135,7 @@ impl Transport {
     /// `https` verifies the server certificate (ADR 0051); a failure is
     /// [`TransportError::Certificate`] and is never retried over `http`.
     pub fn start(&self, request: Request) -> Result<Exchange, TransportError> {
-        let address = self
-            .policy
-            .address(request.url(), &*self.resolver)
-            .map_err(|error| match error {
-                PolicyError::NotResolved => TransportError::NameNotResolved,
-                PolicyError::NotPublic => TransportError::NotPublic,
-                _ => TransportError::Blocked,
-            })?;
+        let address = self.address_for(request.url())?;
         if let Some(connector) = &self.connector {
             return connector.start(request, address, &self.limits);
         }

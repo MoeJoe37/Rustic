@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use rustic_url::Url;
 
 pub use crate::fixture_h2::H2Options;
+pub use crate::fixture_ws::{WsScript, server_frame};
 
 /// Requests larger than this are answered with 431 and recorded truncated.
 const MAX_REQUEST_HEAD: usize = 64 * 1024;
@@ -116,6 +117,8 @@ pub(crate) struct Shared {
     tls: Option<Arc<rustls::ServerConfig>>,
     /// Serve HTTP/2 when the client negotiates it.
     h2: Option<H2Options>,
+    /// Serve every connection as a WebSocket.
+    ws: Option<WsScript>,
     routes: HashMap<String, Reply>,
     pub(crate) stop: AtomicBool,
     pub(crate) log: Mutex<Vec<RecordedRequest>>,
@@ -156,7 +159,28 @@ impl FixtureServer {
     /// targets get a 404. A route `"<target> if-none-match=<value>"` takes
     /// precedence for requests with that `If-None-Match` value.
     pub fn start<'a>(routes: impl IntoIterator<Item = (&'a str, Reply)>) -> io::Result<Self> {
-        Self::bind(routes, None, None)
+        Self::bind(routes, None, None, None)
+    }
+
+    /// A WebSocket server (`ws://127.0.0.1:<port>`): every connection is a
+    /// WebSocket handshake answered by `script`, then an echo server.
+    /// [`Self::url`] uses `ws`.
+    pub fn start_websocket(script: WsScript) -> io::Result<Self> {
+        Self::bind_ws(script, None)
+    }
+
+    /// Like [`Self::start_websocket`] over TLS (`wss`).
+    pub fn start_websocket_tls(
+        script: WsScript,
+        certificate_pem: &[u8],
+        key_pem: &[u8],
+    ) -> io::Result<Self> {
+        let config = server_config(certificate_pem, key_pem, &[b"http/1.1"])?;
+        Self::bind_ws(script, Some(Arc::new(config)))
+    }
+
+    fn bind_ws(script: WsScript, tls: Option<Arc<rustls::ServerConfig>>) -> io::Result<Self> {
+        Self::bind(std::iter::empty(), tls, None, Some(script))
     }
 
     /// Like [`Self::start`], but every connection is TLS with the given
@@ -168,7 +192,7 @@ impl FixtureServer {
         key_pem: &[u8],
     ) -> io::Result<Self> {
         let config = server_config(certificate_pem, key_pem, &[b"http/1.1"])?;
-        Self::bind(routes, Some(Arc::new(config)), None)
+        Self::bind(routes, Some(Arc::new(config)), None, None)
     }
 
     /// Like [`Self::start_tls`], but the server offers HTTP/2 by ALPN
@@ -182,19 +206,21 @@ impl FixtureServer {
         options: H2Options,
     ) -> io::Result<Self> {
         let config = server_config(certificate_pem, key_pem, &[b"h2", b"http/1.1"])?;
-        Self::bind(routes, Some(Arc::new(config)), Some(options))
+        Self::bind(routes, Some(Arc::new(config)), Some(options), None)
     }
 
     fn bind<'a>(
         routes: impl IntoIterator<Item = (&'a str, Reply)>,
         tls: Option<Arc<rustls::ServerConfig>>,
         h2: Option<H2Options>,
+        ws: Option<WsScript>,
     ) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let address = listener.local_addr()?;
         let shared = Arc::new(Shared {
             tls,
             h2,
+            ws,
             routes: routes
                 .into_iter()
                 .map(|(target, reply)| (target.to_owned(), reply))
@@ -222,10 +248,11 @@ impl FixtureServer {
 
     /// `http://127.0.0.1:<port>` (or `https` for a TLS server) plus `path`, parsed.
     pub fn url(&self, path: &str) -> Url {
-        let scheme = if self.shared.tls.is_some() {
-            "https"
-        } else {
-            "http"
+        let scheme = match (self.shared.tls.is_some(), self.shared.ws.is_some()) {
+            (true, false) => "https",
+            (false, false) => "http",
+            (true, true) => "wss",
+            (false, true) => "ws",
         };
         Url::parse(&format!("{scheme}://{}{path}", self.address), None)
             .expect("fixture URLs are valid")
@@ -277,6 +304,9 @@ fn serve(stream: TcpStream, shared: &Shared) {
         return;
     }
     match &shared.tls {
+        None if shared.ws.is_some() => {
+            crate::fixture_ws::serve(stream, shared, shared.ws.as_ref().expect("checked"));
+        }
         None => respond(stream, shared),
         Some(config) => {
             let Ok(connection) = rustls::ServerConnection::new(Arc::clone(config)) else {
@@ -300,6 +330,9 @@ fn serve(stream: TcpStream, shared: &Shared) {
                 }
             }
             match (&shared.h2, secure.conn.alpn_protocol()) {
+                _ if shared.ws.is_some() => {
+                    crate::fixture_ws::serve(secure, shared, shared.ws.as_ref().expect("checked"));
+                }
                 (Some(options), Some(b"h2")) => crate::fixture_h2::serve(secure, shared, options),
                 _ => respond(secure, shared),
             }

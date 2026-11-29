@@ -109,6 +109,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0097](0097-wasm-simd-interpreter.md) | WebAssembly fixed-width and relaxed SIMD in the interpreter with the deterministic relaxed profile | Accepted for M9 |
 | [0098](0098-http2.md) | HTTP/2 and HPACK as Rustic code; pooled connections keyed by origin, address, TLS configuration and top-level-site partition | Accepted for M9 |
 | [0099](0099-wasm-exceptions-in-one-invocation.md) | WebAssembly exception handling inside one invocation; exnref never leaves its frames | Accepted for M9 |
+| [0100](0100-websockets.md) | WebSockets as Rustic code over the transport's policy, TLS (HTTP/1.1 ALPN) and limits, with backpressure | Accepted for M9 |
 
 ## Records by area
 
@@ -132,7 +133,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Developer tools and automation (M8) | 0072 |
 | Accessibility and editing (M8) | 0073 |
 | WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099 |
-| Network protocols (M9) | 0098 |
+| Network protocols (M9) | 0098, 0100 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

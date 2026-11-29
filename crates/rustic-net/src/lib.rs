@@ -43,6 +43,7 @@ pub mod data_url;
 pub mod fetch;
 pub mod fixture;
 mod fixture_h2;
+mod fixture_ws;
 pub mod h2;
 mod headers;
 pub mod http_cache;
@@ -62,6 +63,7 @@ mod response;
 pub mod site;
 pub mod tls;
 mod transport;
+pub mod websocket;
 
 pub use headers::{HeaderError, Headers, is_token, is_valid_value as is_valid_header_value};
 pub use limits::{LimitsError, TransportLimits};

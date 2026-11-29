@@ -64,7 +64,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, language and web APIs | TD-203, TD-200, TD-223, TD-234, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
 | M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
-| M12 (performance leadership) | TD-224, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
+| M12 (performance leadership) | TD-235, TD-224, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
 | M14 (Android and iOS devices, ADR 0067) | None yet; the device and simulator half of the hosted-CI row's mobile entry is paid here | Device, simulator and Apple-entitlement work deferred to the last milestone; mobile compile checks and the Android emulator job stay in CI meanwhile |
 | Standing (guarded by a rule or a test, no payoff date) | TD-04, TD-08, TD-13, TD-34, TD-35, TD-73, TD-90, TD-114, TD-144 | Reviewed whenever the guarded code changes |
 
@@ -269,6 +269,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-200 | Deliberate | WebAssembly | The progressive decoder pulls response chunks and compiles in an agent promise reaction | Partly paid by ADR 0094, M9 |
 | TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window SharedArrayBuffer views cannot be posted to workers | Open, M9 language and web APIs |
 | TD-234 | Deliberate | WebAssembly | Exceptions stay inside one invocation: no tag imports, no Window `Tag`/`Exception`, no `exnref` in tables, globals or host calls, and no legacy `try`/`catch` | Open, M9 language and web APIs |
+| TD-235 | Deliberate | Network | WebSockets offer no `permessage-deflate` extension, never run over HTTP/2 (RFC 8441) or proxies | Open, M12 |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
@@ -3875,3 +3876,15 @@ metered by its own work, so it can succeed where a full layout would hit
 **Pay:** boundaries inside flex and grid items with definite sizes,
 several boundaries per update, and incremental runs of the writing-mode
 and multi-column passes.
+
+### TD-235 — WebSocket extensions, HTTP/2 and proxies
+
+The WebSocket client ([ADR 0100](adr/0100-websockets.md)) offers no
+extensions, so messages are never compressed with `permessage-deflate`
+(RFC 7692). Every WebSocket uses its own HTTP/1.1 connection; Extended
+CONNECT over HTTP/2 (RFC 8441) is not offered, and there is no proxy support.
+**Pay:** `permessage-deflate` over the bounded inflater with context
+takeover limits, RFC 8441 on pooled HTTP/2 connections, and proxy tunnels
+with the proxy work.
+**Trigger:** M12 measurements, or a compatibility report from an
+HTTP/2-only WebSocket server.

@@ -42,6 +42,11 @@ impl Signal {
     }
 
     fn bump(&self) {
+        self.bump_now();
+    }
+
+    /// Wake waiters now.
+    pub(crate) fn bump_now(&self) {
         *self.count.lock().unwrap_or_else(PoisonError::into_inner) += 1;
         self.bumped.notify_all();
     }

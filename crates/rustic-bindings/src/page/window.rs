@@ -23,6 +23,9 @@ pub enum TimerHandler<'a> {
     Source(StringId),
 }
 
+/// The steps of a native task: run with the datum it was queued with.
+pub type NativeTask = fn(&mut Agent, Value) -> JsResult<()>;
+
 /// Scheduling operations for a single Window realm.
 ///
 /// Implementations retain queued values through the agent's roots and release
@@ -45,6 +48,11 @@ pub trait WindowScheduler: Debug {
 
     /// Cancel a frame callback by its Window ID.
     fn cancel_frame(&self, agent: &mut Agent, id: u32) -> JsResult<()>;
+
+    /// Queue a native task for a host task source (WebSocket events,
+    /// message ports): `run(agent, datum)` runs as its own task, followed
+    /// by a microtask checkpoint, with `datum` rooted until it has run.
+    fn queue_task(&self, agent: &mut Agent, run: NativeTask, datum: Value) -> JsResult<()>;
 }
 
 pub(super) fn install(agent: &mut Agent, scheduler: bool) -> JsResult<Value> {
@@ -303,4 +311,22 @@ pub(super) fn schedule_native_timeout(
             .set_timer(agent, TimerHandler::Function(callback, &[]), delay, false)
             .map(drop)
     })
+}
+
+/// Queue a native task with a traced datum (see
+/// [`WindowScheduler::queue_task`]). Returns whether it was queued: a page
+/// without a scheduler has no event loop, so the task is dropped.
+pub(super) fn queue_native_task(
+    agent: &mut Agent,
+    run: NativeTask,
+    datum: Value,
+) -> JsResult<bool> {
+    let has_scheduler = with_page(agent, |_, page| Ok(page.scheduler.is_some()))?;
+    if !has_scheduler {
+        return Ok(false);
+    }
+    with_scheduler(agent, |agent, scheduler| {
+        scheduler.queue_task(agent, run, datum)
+    })?;
+    Ok(true)
 }

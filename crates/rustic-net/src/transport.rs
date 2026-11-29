@@ -85,6 +85,11 @@ impl Transport {
         self
     }
 
+    /// The connector exchanges run through, if any.
+    pub(crate) fn connector(&self) -> Option<&Arc<dyn Connector>> {
+        self.connector.as_ref()
+    }
+
     /// Run every exchange through `connector` (a network process) instead
     /// of on this process's threads. The policy is still checked here,
     /// before anything is handed over; the connector receives only the

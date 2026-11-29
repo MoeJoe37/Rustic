@@ -86,6 +86,11 @@ pub(crate) enum Task {
     /// HTML "notify about rejected promises": the tracker's events from one
     /// checkpoint, with each promise rooted until the task runs.
     PromiseRejections(Vec<(RejectionOperation, HostRoot)>),
+    /// A native task from a host task source, with its rooted datum.
+    Native {
+        run: rustic_bindings::page::NativeTask,
+        datum: HostRoot,
+    },
 }
 
 impl Task {
@@ -116,7 +121,8 @@ impl Task {
                 ..
             }
             | Self::ResourceCompletion(_)
-            | Self::PromiseRejections(_) => 0,
+            | Self::PromiseRejections(_)
+            | Self::Native { .. } => 0,
         }
     }
 }

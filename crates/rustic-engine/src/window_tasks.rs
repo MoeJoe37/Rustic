@@ -3,14 +3,14 @@
 use std::cell::RefCell;
 use std::time::Duration;
 
-use rustic_bindings::page::{TimerHandler, WindowScheduler};
+use rustic_bindings::page::{NativeTask, TimerHandler, WindowScheduler};
 use rustic_js::runtime::{
     Abrupt, Agent, ErrorKind, HostRoot, JsResult, OutOfMemory, PropertyKey, Value,
 };
 use rustic_js::{EvalError, Source};
 
 use crate::ScriptQueueError;
-use crate::tasks::ScriptQueue;
+use crate::tasks::{ScriptQueue, Task};
 
 #[derive(Debug)]
 pub(crate) struct WindowWork {
@@ -76,6 +76,19 @@ impl WindowScheduler for WindowWork {
     fn cancel_frame(&self, agent: &mut Agent, id: u32) -> JsResult<()> {
         if let Some(root) = self.queue.borrow_mut().cancel_frame(agent, id)? {
             agent.unroot(root);
+        }
+        Ok(())
+    }
+
+    fn queue_task(&self, agent: &mut Agent, run: NativeTask, datum: Value) -> JsResult<()> {
+        let mut queue = self.queue.borrow_mut();
+        queue
+            .check_admission(0)
+            .map_err(|error| queue_error(agent, error))?;
+        let datum = agent.root(datum)?;
+        if let Err(error) = queue.queue(Task::Native { run, datum }) {
+            agent.unroot(datum);
+            return Err(queue_error(agent, error));
         }
         Ok(())
     }

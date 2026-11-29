@@ -20,5 +20,8 @@ rustic-js = { path = "../rustic-js" }
 rustic-style = { path = "../rustic-style" }
 rustic-url = { path = "../rustic-url" }
 
+[dev-dependencies]
+rustic-net = { path = "../rustic-net" }
+
 [lints]
 workspace = true

@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "6007153f4d0212e9baae0b68b9863ea10bf36637933cca71ff8a80f110de8007",
-  "percent": "62.73",
+  "source_fingerprint": "682390653e892648f0da35bc256de95818088b6e105ba157876d24a84a87ee66",
+  "percent": "62.86",
   "verified_percent": "59.70",
-  "partial_percent": "3.03",
+  "partial_percent": "3.16",
   "completed": 144,
   "in_progress": 18,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 30,
       "total": 58,
-      "percent": "62.70",
+      "percent": "63.23",
       "verified_percent": "53.45",
-      "partial_percent": "9.25"
+      "partial_percent": "9.78"
     },
     {
       "id": "M10",
@@ -7585,8 +7585,29 @@
             },
             {
               "label": "WebSockets: RFC 6455 client, fixture server and the WebSocket interface",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/websocket.rs",
+                  "marker": "pub trait WebSocketHost"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/websocket.rs",
+                  "marker": "fn protocol_violations_fail_the_connection"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-engine/tests/websockets.rs",
+                  "marker": "fn websockets_open_exchange_messages_and_close"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/network.rs",
+                  "marker": "fn page_websockets_echo_through_the_session"
+                }
+              ]
             },
             {
               "label": "HTTP/3 over a reviewed QUIC transport, discovered by Alt-Svc",
@@ -7604,7 +7625,7 @@
               "evidence": []
             }
           ],
-          "credit": "20.00",
+          "credit": "40.00",
           "engine_share": "0.62"
         },
         {
@@ -7663,10 +7684,10 @@
       "completed": 6,
       "in_progress": 1,
       "total": 8,
-      "contribution": "3.12",
-      "percent": "78.12",
+      "contribution": "3.25",
+      "percent": "81.25",
       "verified_percent": "75.00",
-      "partial_percent": "3.12"
+      "partial_percent": "6.25"
     },
     {
       "id": "storage",

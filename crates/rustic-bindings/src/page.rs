@@ -61,6 +61,7 @@ mod url;
 mod view_transitions;
 mod wasm;
 mod web_storage;
+mod websocket;
 mod window;
 
 pub use activation::{
@@ -80,7 +81,8 @@ pub use fetch::{
 };
 pub use popups::{POPUP_CAPACITY, PopupRequest};
 pub use web_storage::{QuotaExceeded, StorageHost, StorageKind};
-pub use window::{TimerHandler, WindowScheduler};
+pub use websocket::{ScriptWebSocket, WebSocketHost};
+pub use window::{NativeTask, TimerHandler, WindowScheduler};
 
 /// A rendered layout read could not produce a result.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -331,6 +333,7 @@ struct Page {
     storage: RefCell<Option<Rc<dyn web_storage::StorageHost>>>,
     storage_objects: RefCell<[Option<(Value, rustic_js::runtime::HostRoot)>; 2]>,
     fetch: RefCell<Option<Rc<dyn fetch::FetchHost>>>,
+    websockets: websocket::Sockets,
     wasm_compilation: RefCell<WasmCompilationPolicy>,
     wasm_links: ObjectId,
     wasm_calls: ObjectId,
@@ -740,6 +743,7 @@ fn install_page(
     streams::install(agent)?;
     wasm::install(agent)?;
     let headers_iterator = fetch::install(agent)?;
+    websocket::install(agent)?;
     let urls = url::install(agent)?;
     let navigator = activation::install(agent)?;
     popups::install(agent)?;
@@ -822,6 +826,7 @@ fn install_page(
         storage: RefCell::new(None),
         storage_objects: RefCell::new([None, None]),
         fetch: RefCell::new(None),
+        websockets: websocket::Sockets::default(),
         wasm_compilation: RefCell::new(WasmCompilationPolicy::default()),
         wasm_links,
         wasm_calls,
@@ -877,6 +882,27 @@ pub fn attach_fetch(agent: &mut Agent, host: Rc<dyn FetchHost>) -> JsResult<()> 
         *page.fetch.borrow_mut() = Some(host);
         Ok(())
     })
+}
+
+/// Give the attached page its WebSocket connections. Without a host
+/// every `WebSocket` fails (an `error` event, then `close`).
+pub fn attach_websockets(agent: &mut Agent, host: Rc<dyn WebSocketHost>) -> JsResult<()> {
+    with_page(agent, |_, page| {
+        page.websockets.attach(host);
+        Ok(())
+    })
+}
+
+/// Queue tasks for WebSocket events the host has ready (the WebSocket task
+/// source); the number queued. The event loop calls this between tasks.
+pub fn poll_websockets(agent: &mut Agent) -> JsResult<usize> {
+    websocket::poll(agent)
+}
+
+/// Whether a `WebSocket` is connecting, open or closing, so the event loop
+/// should keep waiting for its events.
+pub fn has_live_websockets(agent: &mut Agent) -> JsResult<bool> {
+    with_page(agent, |_, page| Ok(page.websockets.has_live()))
 }
 
 /// Attach the document's CSP verdict for WebAssembly byte compilation.

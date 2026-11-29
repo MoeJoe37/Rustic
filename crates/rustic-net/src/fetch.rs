@@ -545,6 +545,68 @@ impl Fetcher {
         self.cookies.suffixes()
     }
 
+    /// The cookie request facts of a WebSocket handshake from a client with
+    /// `site_for_cookies` (WebSockets §4: a `GET` with credentials
+    /// `include`, never a navigation).
+    fn websocket_cookies(
+        &self,
+        http_url: &Url,
+        site_for_cookies: Option<&Origin>,
+        top_level_site: Option<Site>,
+    ) -> CookieFacts {
+        CookieFacts {
+            same_site: site_for_cookies
+                .is_none_or(|site| self.suffixes().is_same_site(site, &http_url.origin())),
+            top_level_navigation: false,
+            safe_method: true,
+            top_level_site,
+        }
+    }
+
+    /// Open a WebSocket for a client (WebSockets §4 "establish a WebSocket
+    /// connection"): `Origin` is the client's origin and the jar's cookies
+    /// for the `http`/`https` equivalent of the URL are attached. Pass the
+    /// handshake's response fields to [`Self::store_websocket_cookies`].
+    pub fn open_websocket(
+        &mut self,
+        mut request: crate::websocket::WebSocketRequest,
+        origin: &Origin,
+        site_for_cookies: Option<&Origin>,
+        top_level_site: Option<Site>,
+    ) -> Result<crate::websocket::WebSocket, crate::TransportError> {
+        let http_url = request.http_url();
+        let facts = self.websocket_cookies(&http_url, site_for_cookies, top_level_site);
+        let now = (self.clock)();
+        request
+            .header("Origin", origin.serialize().as_bytes())
+            .map_err(|_| crate::TransportError::Blocked)?;
+        if let Some(cookie) = self.cookies.cookie_header(&facts.context(&http_url), now) {
+            request
+                .header("Cookie", cookie.as_bytes())
+                .map_err(|_| crate::TransportError::Blocked)?;
+        }
+        self.transport.open_websocket(request)
+    }
+
+    /// Store the `Set-Cookie` fields of a WebSocket handshake response for
+    /// `url` (the `ws`/`wss` URL), as [`Self::open_websocket`] sent it.
+    pub fn store_websocket_cookies(
+        &mut self,
+        url: &Url,
+        headers: &Headers,
+        site_for_cookies: Option<&Origin>,
+        top_level_site: Option<Site>,
+    ) {
+        let http_url = crate::websocket::http_equivalent(url);
+        let facts = self.websocket_cookies(&http_url, site_for_cookies, top_level_site);
+        let now = (self.clock)();
+        let context = facts.context(&http_url);
+        for value in headers.get_all("set-cookie") {
+            let text: String = value.iter().map(|&byte| char::from(byte)).collect();
+            let _ = self.cookies.set_cookie(&text, &context, now);
+        }
+    }
+
     /// Run `request` (Fetch "main fetch" and what it calls).
     pub fn fetch(&mut self, request: FetchRequest) -> Result<FetchResponse, NetworkError> {
         self.fetch_checked(request, &mut |_, _| true)

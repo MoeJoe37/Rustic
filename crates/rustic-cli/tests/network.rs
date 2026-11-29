@@ -925,3 +925,58 @@ fn wasm_streaming_decodes_partial_network_bodies_in_both_renderer_modes() {
         );
     }
 }
+
+#[test]
+fn page_websockets_echo_through_the_session() {
+    use rustic_net::fixture::WsScript;
+    let sockets = FixtureServer::start_websocket(WsScript {
+        protocol: Some("chat".into()),
+        headers: vec![("Set-Cookie".into(), "ws=1".into())],
+        ..WsScript::default()
+    })
+    .unwrap();
+    let page = FixtureServer::start([(
+        "/",
+        Reply::response(
+            200,
+            &[("Content-Type", "text/html"), ("Set-Cookie", "page=1")],
+            b"<!doctype html><script>\
+              var log = [];\
+              var ws = new WebSocket('ws://w.test/chat', ['chat']);\
+              ws.binaryType = 'arraybuffer';\
+              ws.onopen = function () { log.push('open ' + ws.protocol); ws.send('hi'); ws.send(new Uint8Array([7, 8])); };\
+              ws.onmessage = function (e) {\
+                log.push(typeof e.data === 'string' ? e.data : new Uint8Array(e.data).join('-'));\
+                if (typeof e.data !== 'string') ws.close(1000, 'done');\
+              };\
+              ws.onclose = function (e) {\
+                log.push('close ' + e.code + ' ' + e.wasClean);\
+                document.documentElement.setAttribute('data-log', log.join('|'));\
+              };\
+              </script>",
+        ),
+    )])
+    .unwrap();
+    let page_grant = format!("http://a.test={}", page.address());
+    let socket_grant = format!("http://w.test={}", sockets.address());
+    let output = rustic(&[
+        "dump-dom",
+        "--run-scripts",
+        "--allow-origin",
+        &page_grant,
+        "--allow-origin",
+        &socket_grant,
+        "http://a.test/",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("value=\"open chat|hi|7-8|close 1000 true\""),
+        "{}\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let handshake = &sockets.requests()[0];
+    assert_eq!(handshake.target, "/chat");
+    assert_eq!(handshake.header("origin"), Some("http://a.test"));
+    assert_eq!(handshake.header("sec-websocket-protocol"), Some("chat"));
+}

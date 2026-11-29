@@ -2085,6 +2085,7 @@ dependencies = [
  "rustic-encoding",
  "rustic-html",
  "rustic-js",
+ "rustic-net",
  "rustic-style",
  "rustic-url",
 ]

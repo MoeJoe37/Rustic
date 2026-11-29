@@ -34,6 +34,27 @@ handle closes with 1001.
 The fixture server gains a scripted WebSocket echo mode
 (`FixtureServer::start_websocket`, `start_websocket_tls`).
 
+## The script interface and the host task source
+
+`WebSocket`, `MessageEvent` and `CloseEvent` live in `rustic-bindings`; the
+connection is the embedder's (`WebSocketHost::connect` returns a
+`ScriptWebSocket`, implemented by `rustic_net::websocket::WebSocket` and by
+the CLI's brokered socket). Events reach script through a host task source
+that any native interface can use: `WindowScheduler::queue_task(agent, run,
+datum)` roots `datum` and queues `Task::Native`, which the engine runs as
+its own task followed by a microtask checkpoint. The event loop calls
+`ScriptedDocument::poll_host_sources` between tasks; each poll takes at most
+one event per socket, so an unrun task holds the socket's next event in the
+connection's bounded queue and reading stops there.
+
+In a split run the renderer has no sockets: its WebSocket operations are
+requests to the broker, which keeps the decisions (CSP `connect-src`, mixed
+content, `Origin`, cookies) and passes the granted connection to the network
+process (`NetworkCommand::WsOpen`). The network process runs this client and
+relays events; it may hold at most `buffer_window` message bytes the broker
+has not returned as credit, and the broker revalidates every report
+(`WebSocketFeed`: event order, the window, written bytes, UTF-8 text).
+
 ## Alternatives considered
 
 - **tungstenite:** a reviewed, synchronous library that would fit the

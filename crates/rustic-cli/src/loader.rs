@@ -754,6 +754,9 @@ fn load_scripted_network_document(
         load.set_wasm_compilation_policy(session.csp().check_wasm_compilation())?;
     }
     load.set_fetch_host(Rc::new(crate::network::SessionFetch(Rc::clone(&session))))?;
+    load.set_websocket_host(Rc::new(crate::network::SessionWebSockets(Rc::clone(
+        &session,
+    ))))?;
     if let Some(storage) = session.storage_host().map_err(LoadError::Broker)? {
         load.set_storage_host(storage)?;
     }
@@ -1535,7 +1538,9 @@ fn run_ready(
     document: &mut rustic_engine::ScriptedDocument<ManualClock>,
     queued_turns: &mut usize,
 ) -> Result<(), LoadError> {
+    document.poll_host_sources()?;
     while document.run_next()?.is_some() {
+        document.poll_host_sources()?;
         *queued_turns += 1;
         if *queued_turns == MAX_SCRIPT_TIMER_TURNS {
             return Err(LoadError::ScriptTurnLimit);
@@ -1544,6 +1549,9 @@ fn run_ready(
     Ok(())
 }
 
+/// How long one settle waits, in real time, for open WebSockets' events.
+const MAX_HOST_SOURCE_WAIT: Duration = Duration::from_secs(30);
+
 /// Run queued tasks and due timers until none remain, within the load's
 /// task and timer-turn budgets.
 fn settle(
@@ -1551,19 +1559,29 @@ fn settle(
     queued_turns: &mut usize,
     turns: &mut usize,
 ) -> Result<(), LoadError> {
+    let signal = crate::network::websocket_signal();
+    let waiting_until = std::time::Instant::now() + MAX_HOST_SOURCE_WAIT;
     loop {
         if *queued_turns == MAX_SCRIPT_TIMER_TURNS {
             return Err(LoadError::ScriptTurnLimit);
         }
+        let seen = signal.count();
+        document.poll_host_sources()?;
         if document.run_next()?.is_some() {
             *queued_turns += 1;
             continue;
         }
-        let Some(delay) = document.time_until_next_timer()? else {
+        if let Some(delay) = document.time_until_next_timer()? {
+            advance_script_timer(document.clock(), delay, turns)?;
+            document.run_next()?;
+            continue;
+        }
+        // Open WebSockets: wait (in real time) for their next event.
+        if !document.has_live_host_sources()?
+            || !crate::network::wait_for_websocket(seen, waiting_until)
+        {
             return Ok(());
-        };
-        advance_script_timer(document.clock(), delay, turns)?;
-        document.run_next()?;
+        }
     }
 }
 

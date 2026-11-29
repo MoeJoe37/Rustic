@@ -21,9 +21,11 @@ mod forms;
 mod handlers;
 mod input;
 mod media;
+mod message;
 mod path;
 mod state;
 mod ui;
+
 pub(in crate::page) use animation::{
     ANIMATION_EVENT, TRANSITION_EVENT, fire_css, fire_playback, register_target,
 };
@@ -54,6 +56,7 @@ pub(in crate::page) use input::fire_trusted;
 pub use input::{AssistiveAction, InputEvent, KeyInput, Modifiers};
 pub(super) use input::{connected, deliver, install_controls, reaches_root};
 pub(in crate::page) use media::fire_media_change;
+pub(in crate::page) use message::{close_event, message_event};
 
 use state::{Event, Phase};
 
@@ -152,6 +155,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     ui::install(agent)?;
     animation::install(agent)?;
     media::install(agent)?;
+    message::install(agent)?;
     errors::install(agent)
 }
 

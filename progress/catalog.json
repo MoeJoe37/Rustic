@@ -7121,8 +7121,29 @@
             },
             {
               "label": "WebSockets: RFC 6455 client, fixture server and the WebSocket interface",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/websocket.rs",
+                  "marker": "pub trait WebSocketHost"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/websocket.rs",
+                  "marker": "fn protocol_violations_fail_the_connection"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-engine/tests/websockets.rs",
+                  "marker": "fn websockets_open_exchange_messages_and_close"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/network.rs",
+                  "marker": "fn page_websockets_echo_through_the_session"
+                }
+              ]
             },
             {
               "label": "HTTP/3 over a reviewed QUIC transport, discovered by Alt-Svc",

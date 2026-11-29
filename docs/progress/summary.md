@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 62.73%** = 59.70% verified complete + 3.03% partial credit. 144/246 capabilities complete, 18 in progress.
+**Overall completion: 62.86%** = 59.70% verified complete + 3.16% partial credit. 144/246 capabilities complete, 18 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `6007153f4d0212e9baae0b68b9863ea10bf36637933cca71ff8a80f110de8007`.
+Catalog: `engine-v6`. Source fingerprint: `682390653e892648f0da35bc256de95818088b6e105ba157876d24a84a87ee66`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `6007153f4d0212e9baae0b68b9863ea10bf36
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 30/58 | 62.70% | 53.45% | 23.38% |
+| M9 Compatibility expansion | 30/58 | 63.23% | 53.45% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -43,7 +43,7 @@ Catalog: `engine-v6`. Source fingerprint: `6007153f4d0212e9baae0b68b9863ea10bf36
 | Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
 | Graphics web APIs | 0/6 | 0 | 0.00% | 0.00% | 4% | 0.00 |
 | Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
-| Network & navigation | 6/8 | 1 | 78.12% | 75.00% | 4% | 3.12 |
+| Network & navigation | 6/8 | 1 | 81.25% | 75.00% | 4% | 3.25 |
 | Storage & workers | 3/8 | 0 | 24.00% | 24.00% | 3% | 0.72 |
 | Security & IPC | 7/11 | 1 | 67.44% | 62.79% | 5% | 3.37 |
 | Compositor & GPU | 3/5 | 1 | 76.92% | 61.53% | 3% | 2.30 |
@@ -278,9 +278,9 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `network.fetch` — Fetch, CORS and response filtering · size 5 · M6 · 0.62% of engine ([source](../../crates/rustic-net/src/cors.rs), [source](../../crates/rustic-net/src/cors.rs), [test](../../crates/rustic-net/src/cors.rs), [test](../../crates/rustic-net/src/cors.rs), [source](../../crates/rustic-net/src/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [source](../../crates/rustic-net/src/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-net/tests/transport.rs), [source](../../crates/rustic-bindings/src/page/fetch.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs), [test](../../crates/rustic-cli/tests/network.rs))
 - **complete** `network.cookies` — Cookies and partitioned HTTP cache · size 3 · M6 · 0.37% of engine ([source](../../crates/rustic-net/src/cookie/mod.rs), [source](../../crates/rustic-net/src/cookie/parse.rs), [test](../../crates/rustic-net/src/cookie/tests.rs), [test](../../crates/rustic-net/tests/fetch.rs), [source](../../crates/rustic-net/src/site.rs), [test](../../crates/rustic-net/tests/public_suffix.rs), [source](../../crates/rustic-net/src/http_cache.rs), [test](../../crates/rustic-net/tests/http_cache.rs), [test](../../crates/rustic-net/tests/http_cache.rs))
 - **complete** `network.policy` — CSP, MIME, secure contexts and mixed-content policy · size 3 · M6 · 0.37% of engine ([source](../../crates/rustic-net/src/csp.rs), [test](../../crates/rustic-net/src/csp/tests.rs), [test](../../crates/rustic-net/src/csp/tests.rs), [source](../../crates/rustic-net/src/mixed_content.rs), [test](../../crates/rustic-net/src/mixed_content.rs), [test](../../crates/rustic-net/src/mixed_content.rs), [source](../../crates/rustic-style/src/loading.rs), [source](../../crates/rustic-engine/src/inline_scripts.rs), [test](../../crates/rustic-cli/tests/network.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs), [source](../../crates/rustic-net/src/fetch.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-cli/tests/network.rs))
-- **in progress 20.00%** `network.protocols` — Required HTTP versions, WebSockets and referrer rules · size 5 · M9 · 0.62% of engine
+- **in progress 40.00%** `network.protocols` — Required HTTP versions, WebSockets and referrer rules · size 5 · M9 · 0.62% of engine
   - [x] HTTP/2 and HPACK with pooled, partitioned, flow-controlled connections (ADR 0098) ([source](../../crates/rustic-net/src/h2/client.rs), [source](../../crates/rustic-net/src/h2/hpack.rs), [source](../../crates/rustic-net/src/h2/pool.rs), [test](../../crates/rustic-net/src/h2/hpack.rs), [test](../../crates/rustic-net/src/h2/client/tests.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs))
-  - [ ] WebSockets: RFC 6455 client, fixture server and the WebSocket interface
+  - [x] WebSockets: RFC 6455 client, fixture server and the WebSocket interface ([source](../../crates/rustic-bindings/src/page/websocket.rs), [test](../../crates/rustic-net/tests/websocket.rs), [test](../../crates/rustic-engine/tests/websockets.rs), [test](../../crates/rustic-cli/tests/network.rs))
   - [ ] HTTP/3 over a reviewed QUIC transport, discovered by Alt-Svc
   - [ ] Cookie and HTTP cache compatibility fixtures (pinned WPT cases)
   - [ ] Protocol conformance gate: cancellation and cross-origin tests across HTTP versions

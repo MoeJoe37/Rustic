@@ -49,6 +49,29 @@ acceptance (EXT-09), the supported-API corpus (EXT-10), cache/worker/WebSocket
 coverage, native panels, measured budgets and the debt in TD-236–241,
 TD-245–248 and TD-250.
 
+## M9 network — the WebSocket interface (`network.protocols`, step 2 part 2)
+
+`WebSocket` (WebSockets Standard §3), `MessageEvent` and `CloseEvent` are
+in Window (`rustic-bindings` `page/websocket.rs`, `page/events/message.rs`).
+Connections belong to the embedder through `WebSocketHost` /
+`ScriptWebSocket`; their events reach script through a generic host task
+source: `WindowScheduler::queue_task(agent, NativeTask, datum)` queues a
+native task with a rooted datum that the engine pump runs as its own task
+with a microtask checkpoint (`Task::Native`). `ScriptedDocument::
+poll_host_sources` takes at most one event per socket and queues its task,
+so a page that does not run its tasks stops reading (backpressure), and
+`has_live_host_sources` tells the host to keep waiting. In the CLI the
+document session applies CSP `connect-src`, mixed content, `Origin` and
+cookies (`Fetcher::open_websocket`, `store_websocket_cookies`); in a split
+run the renderer asks the broker over IPC (`RendererMessage::WebSocket`) and
+the broker's transport hands the connection to the network process
+(`NetworkCommand::WsOpen`, message credit like body credit), so frames from
+servers are parsed only there. Evidence: `rustic-engine/tests/websockets.rs`
+(interfaces, events, failures, no host), `rustic-cli/tests/network.rs`
+`page_websockets_echo_through_the_session` (a page echoing text and binary
+messages through renderer, broker and network process), and the IPC round
+trips. Limits: TD-235 and TD-253.
+
 ## M9 network — WebSocket protocol (`network.protocols`, step 2 part 1)
 
 `rustic_net::websocket` implements the RFC 6455 client over the transport's

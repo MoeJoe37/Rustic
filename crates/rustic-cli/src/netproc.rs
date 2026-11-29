@@ -28,12 +28,16 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use rustic_base::EscapedText;
-use rustic_ipc::network::{ExchangeLimits, Head, NetworkCommand, NetworkEvent, Open};
+use rustic_ipc::network::{ExchangeLimits, Head, NetworkCommand, NetworkEvent, Open, WsOpen};
 use rustic_ipc::{Channel, IpcError, Limits, Receiver, Role, Sender};
 use rustic_net::remote::{
     Connector, ExchangeHooks, FeedError, RemoteFeed, error_code, error_from_code, remote_exchange,
 };
 use rustic_net::tls::TlsConfig;
+use rustic_net::websocket::{
+    Message, WebSocket, WebSocketError, WebSocketEvent, WebSocketFeed, WebSocketHooks,
+    WebSocketRequest, remote_websocket,
+};
 use rustic_net::{
     Exchange, Headers, HttpVersion, NetEvent, NetworkPolicy, Request, ResponseHead, Transport,
     TransportError, TransportLimits,
@@ -190,6 +194,91 @@ impl Connector for NetworkProcess {
         }
         Ok(exchange)
     }
+
+    fn open_websocket(
+        &self,
+        request: WebSocketRequest,
+        address: SocketAddr,
+        limits: &TransportLimits,
+    ) -> Result<WebSocket, TransportError> {
+        let link = self.link()?;
+        let id = link.next_id.fetch_add(1, Ordering::Relaxed);
+        let hooks = Arc::new(SocketHooks {
+            link: Arc::downgrade(&link),
+            id,
+        });
+        let (feed, socket) = remote_websocket(limits.buffer_window, hooks);
+        lock(&link.sockets).insert(id, Arc::new(Mutex::new(feed)));
+        let mut wire = wire_limits(limits);
+        // A message must fit one channel frame.
+        wire.max_body_bytes = wire.max_body_bytes.min(MAX_WS_MESSAGE);
+        let open = WsOpen {
+            id,
+            url: request.url().serialize(),
+            protocols: request.protocols().to_vec(),
+            headers: request
+                .headers()
+                .iter()
+                .map(|(name, value)| (name.to_owned(), value.to_vec()))
+                .collect(),
+            address: address.to_string(),
+            limits: wire,
+        };
+        if link.send(&NetworkCommand::WsOpen(Box::new(open))).is_err() {
+            link.fail_all("the network process stopped");
+        }
+        Ok(socket)
+    }
+}
+
+/// The largest WebSocket message that crosses from the network process.
+const MAX_WS_MESSAGE: u64 = (NETWORK_FRAME_BYTES - 64 * 1024) as u64;
+
+/// A broker WebSocket's commands, sent to the network process.
+struct SocketHooks {
+    link: Weak<Link>,
+    id: u64,
+}
+
+impl WebSocketHooks for SocketHooks {
+    fn send(&self, message: Message) {
+        if let Some(link) = self.link.upgrade() {
+            let (binary, data) = match message {
+                Message::Text(text) => (false, text.into_bytes()),
+                Message::Binary(bytes) => (true, bytes),
+            };
+            let _ = link.send(&NetworkCommand::WsSend {
+                id: self.id,
+                binary,
+                data,
+            });
+        }
+    }
+
+    fn close(&self, code: Option<u16>, reason: &str) {
+        if let Some(link) = self.link.upgrade() {
+            let _ = link.send(&NetworkCommand::WsClose {
+                id: self.id,
+                code,
+                reason: reason.to_owned(),
+            });
+        }
+    }
+
+    fn consumed(&self, bytes: usize) {
+        if let Some(link) = self.link.upgrade() {
+            let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
+            let _ = link.send(&NetworkCommand::Credit { id: self.id, bytes });
+        }
+    }
+
+    fn dropped(&self) {
+        if let Some(link) = self.link.upgrade() {
+            if lock(&link.sockets).remove(&self.id).is_some() {
+                let _ = link.send(&NetworkCommand::Cancel { id: self.id });
+            }
+        }
+    }
 }
 
 type Slot = Arc<Mutex<RemoteFeed>>;
@@ -202,6 +291,8 @@ struct Link {
     _filter: Option<crate::broker::SeccompFile>,
     sender: Mutex<Sender<Box<dyn Write + Send>>>,
     exchanges: Mutex<HashMap<u64, Slot>>,
+    /// WebSockets, numbered with the exchanges.
+    sockets: Mutex<HashMap<u64, Arc<Mutex<WebSocketFeed>>>>,
     next_id: AtomicU64,
     dead: AtomicBool,
     max_header_count: usize,
@@ -360,6 +451,7 @@ impl Link {
             _filter: filter,
             sender: Mutex::new(sender),
             exchanges: Mutex::new(HashMap::new()),
+            sockets: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             dead: AtomicBool::new(false),
             max_header_count: TransportLimits::default().max_header_count,
@@ -397,6 +489,10 @@ impl Link {
     /// Route one event to its exchange. An error names a protocol
     /// violation, which ends the process.
     fn deliver(&self, event: NetworkEvent) -> Result<(), String> {
+        let event = match self.deliver_socket(event) {
+            Ok(handled) => return handled,
+            Err(event) => event,
+        };
         let (id, event) = match event {
             NetworkEvent::Head(head) => {
                 let Head {
@@ -432,6 +528,13 @@ impl Link {
                     .ok_or("the network process sent an unknown error")?;
                 (id, NetEvent::Failed(error))
             }
+            NetworkEvent::WsOpened { .. }
+            | NetworkEvent::WsMessage { .. }
+            | NetworkEvent::WsWritten { .. }
+            | NetworkEvent::WsFailed { .. }
+            | NetworkEvent::WsClosed { .. } => {
+                unreachable!("WebSocket events are routed first")
+            }
         };
         if id == 0 || id >= self.next_id.load(Ordering::Relaxed) {
             return Err("the network process answered an exchange it was never given".into());
@@ -459,10 +562,114 @@ impl Link {
         }
     }
 
+    /// Route a WebSocket event; `Err` gives back any other event.
+    fn deliver_socket(&self, event: NetworkEvent) -> Result<Result<(), String>, NetworkEvent> {
+        let (id, event) = match event {
+            NetworkEvent::WsOpened {
+                id,
+                protocol,
+                extensions,
+                headers,
+            } => {
+                if headers.len() > self.max_header_count {
+                    return Ok(Err("the network process sent too many header fields".into()));
+                }
+                let mut list = Headers::new();
+                for (name, value) in &headers {
+                    if list.append(name, value).is_err() {
+                        return Ok(Err(
+                            "the network process sent an invalid header field".into()
+                        ));
+                    }
+                }
+                (
+                    id,
+                    Ok(WebSocketEvent::Open {
+                        protocol,
+                        extensions,
+                        headers: list,
+                    }),
+                )
+            }
+            NetworkEvent::WsMessage { id, binary, data } => {
+                let message = if binary {
+                    Message::Binary(data)
+                } else {
+                    match String::from_utf8(data) {
+                        Ok(text) => Message::Text(text),
+                        Err(_) => {
+                            return Ok(Err(
+                                "the network process sent text that is not UTF-8".into()
+                            ));
+                        }
+                    }
+                };
+                (id, Ok(WebSocketEvent::Message(message)))
+            }
+            NetworkEvent::WsFailed {
+                id,
+                kind,
+                code,
+                detail,
+            } => {
+                let error = match kind {
+                    0 => match error_from_code(code, detail) {
+                        Some(error) => WebSocketError::Transport(error),
+                        None => return Ok(Err("the network process sent an unknown error".into())),
+                    },
+                    1 => WebSocketError::Handshake,
+                    2 => WebSocketError::Protocol,
+                    3 => WebSocketError::InvalidText,
+                    4 => WebSocketError::MessageTooBig,
+                    _ => return Ok(Err("the network process sent an unknown error".into())),
+                };
+                (id, Ok(WebSocketEvent::Failed(error)))
+            }
+            NetworkEvent::WsClosed {
+                id,
+                code,
+                reason,
+                clean,
+            } => (
+                id,
+                Ok(WebSocketEvent::Closed {
+                    code,
+                    reason,
+                    clean,
+                }),
+            ),
+            NetworkEvent::WsWritten { id, bytes } => (id, Err(bytes)),
+            other => return Err(other),
+        };
+        if id == 0 || id >= self.next_id.load(Ordering::Relaxed) {
+            return Ok(Err(
+                "the network process answered a WebSocket it was never given".into(),
+            ));
+        }
+        let Some(slot) = lock(&self.sockets).get(&id).cloned() else {
+            return Ok(Ok(()));
+        };
+        let mut feed = lock(&slot);
+        let result = match event {
+            Ok(event) => feed.push(event),
+            Err(bytes) => feed.written(usize::try_from(bytes).unwrap_or(usize::MAX)),
+        };
+        if feed.ended() {
+            lock(&self.sockets).remove(&id);
+        }
+        Ok(result.map_err(|error| {
+            format!("the network process broke the WebSocket protocol: {error:?}")
+        }))
+    }
+
     /// End the process and fail every exchange it was running.
     fn fail_all(&self, reason: &str) {
         if self.dead.swap(true, Ordering::AcqRel) {
             return;
+        }
+        let sockets: Vec<_> = lock(&self.sockets).drain().map(|(_, slot)| slot).collect();
+        for slot in sockets {
+            lock(&slot).fail(TransportError::NetworkProcess);
         }
         let pending: Vec<Slot> = lock(&self.exchanges)
             .drain()
@@ -577,6 +784,7 @@ pub fn run() -> u8 {
     };
     let test_mode = std::env::var("RUSTIC_TEST_NETWORK_PROCESS").ok();
     let running: Arc<Mutex<HashMap<u64, Arc<Running>>>> = Arc::default();
+    let sockets: Arc<Mutex<HashMap<u64, Arc<RunningSocket>>>> = Arc::default();
     // One connection pool and one platform verifier for the whole process,
     // so HTTP/2 connections are shared between exchanges (ADR 0098).
     let shared = Shared {
@@ -643,6 +851,10 @@ pub fn run() -> u8 {
                     entry.cancelled.store(true, Ordering::Release);
                     entry.changed.notify_all();
                 }
+                if let Some(socket) = lock(&sockets).get(&id) {
+                    socket.cancelled.store(true, Ordering::Release);
+                    socket.changed.notify_all();
+                }
             }
             NetworkCommand::Credit { id, bytes } => {
                 if let Some(entry) = lock(&running).get(&id) {
@@ -650,7 +862,225 @@ pub fn run() -> u8 {
                     *credit = credit.saturating_add(bytes);
                     entry.changed.notify_all();
                 }
+                if let Some(socket) = lock(&sockets).get(&id) {
+                    let mut held = lock(&socket.held);
+                    *held = held.saturating_sub(bytes);
+                    socket.changed.notify_all();
+                }
             }
+            NetworkCommand::WsOpen(open) => {
+                let id = open.id;
+                if lock(&running).contains_key(&id) || lock(&sockets).contains_key(&id) {
+                    eprintln!("rustic network process: socket {id} opened twice");
+                    return 1;
+                }
+                match open_socket(*open, tls.clone(), &shared) {
+                    Ok((socket, window, poll)) => {
+                        let entry = Arc::new(RunningSocket {
+                            socket,
+                            held: Mutex::new(0),
+                            changed: Condvar::new(),
+                            cancelled: AtomicBool::new(false),
+                            sent: AtomicU64::new(0),
+                        });
+                        lock(&sockets).insert(id, Arc::clone(&entry));
+                        let socket_out = Arc::clone(&out);
+                        let table = Arc::clone(&sockets);
+                        let spawned = std::thread::Builder::new()
+                            .name("rustic network websocket".into())
+                            .spawn(move || {
+                                relay_socket(id, &entry, window, poll, &socket_out);
+                                lock(&table).remove(&id);
+                            });
+                        if spawned.is_err() {
+                            lock(&sockets).remove(&id);
+                            send_socket_failure(&out, id, TransportError::Io(io::ErrorKind::Other));
+                        }
+                    }
+                    Err(error) => send_socket_failure(&out, id, error),
+                }
+            }
+            NetworkCommand::WsSend { id, binary, data } => {
+                if let Some(entry) = lock(&sockets).get(&id) {
+                    let length = u64::try_from(data.len()).unwrap_or(u64::MAX);
+                    let message = if binary {
+                        Message::Binary(data)
+                    } else {
+                        Message::Text(String::from_utf8_lossy(&data).into_owned())
+                    };
+                    entry.socket.send(message);
+                    entry.sent.fetch_add(length, Ordering::AcqRel);
+                }
+            }
+            NetworkCommand::WsClose { id, code, reason } => {
+                if let Some(entry) = lock(&sockets).get(&id) {
+                    entry.socket.close(code, &reason);
+                }
+            }
+        }
+    }
+}
+
+/// What the child knows about one WebSocket.
+struct RunningSocket {
+    socket: WebSocket,
+    /// Message bytes sent to the broker and not yet returned as credit.
+    held: Mutex<u64>,
+    changed: Condvar,
+    cancelled: AtomicBool,
+    /// Bytes the broker asked to send.
+    sent: AtomicU64,
+}
+
+/// Report a WebSocket that failed before or without a connection.
+fn send_socket_failure(out: &Out, id: u64, error: TransportError) {
+    let (code, detail) = error_code(error);
+    let mut out = lock(out);
+    let _ = out.send(&NetworkEvent::WsFailed {
+        id,
+        kind: 0,
+        code,
+        detail,
+    });
+    let _ = out.send(&NetworkEvent::WsClosed {
+        id,
+        code: 1006,
+        reason: String::new(),
+        clean: false,
+    });
+}
+
+/// Connect a WebSocket the broker granted, re-checking its grant.
+fn open_socket(
+    open: WsOpen,
+    tls: Option<TlsConfig>,
+    shared: &Shared,
+) -> Result<(WebSocket, u64, Duration), TransportError> {
+    let limits = transport_limits(&open.limits).ok_or(TransportError::Blocked)?;
+    let url = Url::parse(&open.url, None).map_err(|_| TransportError::Blocked)?;
+    let address: SocketAddr = open.address.parse().map_err(|_| TransportError::Blocked)?;
+    let protocols: Vec<&str> = open.protocols.iter().map(String::as_str).collect();
+    let mut request =
+        WebSocketRequest::new(url, &protocols).map_err(|_| TransportError::Blocked)?;
+    for (name, value) in &open.headers {
+        request
+            .header(name, value)
+            .map_err(|_| TransportError::Blocked)?;
+    }
+    let http_url = request.http_url();
+    let mut policy = NetworkPolicy::deny_all();
+    if address.ip().is_loopback() {
+        policy.allow(&http_url, address)
+    } else {
+        policy.allow_public(&http_url, address)
+    }
+    .map_err(|_| TransportError::Blocked)?;
+    let window = u64::try_from(limits.buffer_window).unwrap_or(u64::MAX);
+    let poll = limits.poll_interval;
+    let mut transport = Transport::new(policy, limits).map_err(|_| TransportError::Blocked)?;
+    let tls = tls.or_else(|| {
+        shared
+            .platform
+            .get_or_init(|| TlsConfig::platform().ok())
+            .clone()
+    });
+    if let Some(tls) = tls {
+        transport = transport.with_tls(tls);
+    }
+    Ok((transport.open_websocket(request)?, window, poll))
+}
+
+/// Forward one WebSocket's events to the broker: a message waits until the
+/// broker holds less than `window` bytes, and written bytes are reported as
+/// the socket drains.
+fn relay_socket(id: u64, entry: &RunningSocket, window: u64, poll: Duration, out: &Out) {
+    let send = |event: &NetworkEvent| lock(out).send(event).is_ok();
+    let mut reported = 0u64;
+    loop {
+        if entry.cancelled.load(Ordering::Acquire) {
+            return;
+        }
+        let event = entry.socket.next_event(Some(poll));
+        let sent = entry.sent.load(Ordering::Acquire);
+        let unsent = u64::try_from(entry.socket.buffered_amount()).unwrap_or(u64::MAX);
+        let written = sent.saturating_sub(unsent);
+        if written > reported {
+            if !send(&NetworkEvent::WsWritten {
+                id,
+                bytes: written - reported,
+            }) {
+                return;
+            }
+            reported = written;
+        }
+        let Some(event) = event else {
+            continue;
+        };
+        let wire = match event {
+            WebSocketEvent::Open {
+                protocol,
+                extensions,
+                headers,
+            } => NetworkEvent::WsOpened {
+                id,
+                protocol,
+                extensions,
+                headers: headers
+                    .iter()
+                    .map(|(name, value)| (name.to_owned(), value.to_vec()))
+                    .collect(),
+            },
+            WebSocketEvent::Message(message) => {
+                let (binary, data) = match message {
+                    Message::Text(text) => (false, text.into_bytes()),
+                    Message::Binary(bytes) => (true, bytes),
+                };
+                let mut held = lock(&entry.held);
+                while *held >= window.max(1) {
+                    if entry.cancelled.load(Ordering::Acquire) {
+                        return;
+                    }
+                    held = entry
+                        .changed
+                        .wait_timeout(held, poll)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0;
+                }
+                *held = held.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
+                drop(held);
+                NetworkEvent::WsMessage { id, binary, data }
+            }
+            WebSocketEvent::Failed(error) => {
+                let (kind, (code, detail)) = match error {
+                    WebSocketError::Transport(error) => (0, error_code(error)),
+                    WebSocketError::Handshake => (1, (0, 0)),
+                    WebSocketError::Protocol => (2, (0, 0)),
+                    WebSocketError::InvalidText => (3, (0, 0)),
+                    WebSocketError::MessageTooBig => (4, (0, 0)),
+                };
+                NetworkEvent::WsFailed {
+                    id,
+                    kind,
+                    code,
+                    detail,
+                }
+            }
+            WebSocketEvent::Closed {
+                code,
+                reason,
+                clean,
+            } => {
+                let _ = send(&NetworkEvent::WsClosed {
+                    id,
+                    code,
+                    reason,
+                    clean,
+                });
+                return;
+            }
+        };
+        if !send(&wire) {
+            return;
         }
     }
 }

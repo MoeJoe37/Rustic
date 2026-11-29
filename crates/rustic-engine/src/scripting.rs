@@ -671,6 +671,37 @@ impl<C: Clock> ScriptedDocument<C> {
         page::attach_fetch(agent, host).map_err(|_| ScriptStop::OutOfMemory)
     }
 
+    /// Give the document `WebSocket` connections, backed by the host's
+    /// network. Their events arrive through [`Self::poll_host_sources`].
+    pub fn set_websocket_host(
+        &mut self,
+        host: std::rc::Rc<dyn crate::WebSocketHost>,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::attach_websockets(agent, host).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Queue tasks for events the host's sources (WebSockets) have ready;
+    /// the number queued. Call it before [`Self::run_next`]; it never runs
+    /// script and never blocks.
+    pub fn poll_host_sources(&mut self) -> Result<usize, ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        match page::poll_websockets(agent) {
+            Ok(queued) => Ok(queued),
+            Err(Abrupt::Cancelled) => Err(self.stop_after_cancellation()),
+            Err(_) => Err(self.stop(ScriptStop::OutOfMemory)),
+        }
+    }
+
+    /// Whether a host source (a connecting, open or closing WebSocket) may
+    /// still deliver events, so the host should keep waiting for them.
+    pub fn has_live_host_sources(&mut self) -> Result<bool, ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::has_live_websockets(agent).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
     /// Give the document `localStorage` and `sessionStorage` (HTML §12.2)
     /// backed by the host's areas for its storage key.
     pub fn set_storage_host(
@@ -1335,6 +1366,15 @@ impl<C: Clock> ScriptedDocument<C> {
                         page::deliver_input(agent, target, &event).map_err(EvalError::from)
                     }
                     Task::PromiseRejections(roots) => notify_rejections(agent, roots),
+                    Task::Native { run, datum } => {
+                        let value = agent.rooted(datum).expect("retained task datum");
+                        let result = agent
+                            .check_native_work()
+                            .and_then(|()| run(agent, value))
+                            .map_err(EvalError::from);
+                        agent.unroot(datum);
+                        result
+                    }
                     Task::ResourceCompletion(_) => unreachable!("handled above"),
                 };
                 self.finish_script_turn(result).map(Some)

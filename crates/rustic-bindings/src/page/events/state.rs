@@ -187,7 +187,7 @@ impl Event {
         self.set_flags(agent, updated)
     }
 
-    fn init(
+    pub(super) fn init(
         self,
         agent: &mut Agent,
         event_type: Value,

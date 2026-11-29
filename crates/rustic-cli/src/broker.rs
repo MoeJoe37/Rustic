@@ -22,7 +22,8 @@ use rustic_base::{CancellationToken, EscapedText};
 use rustic_engine::{StorageHost, StorageKind};
 use rustic_ipc::protocol::{
     BrokerMessage, DocumentGrant, FetchResponse, FrameAsk, PageInput, RendererMessage,
-    ResourceBody, ResourceFailure, Start, StorageArea, StorageOp, StorageValue,
+    ResourceBody, ResourceFailure, Start, StorageArea, StorageOp, StorageValue, WebSocketOp,
+    WebSocketReply, WebSocketWireEvent,
 };
 use rustic_ipc::{Channel, IpcError, Limits, Role};
 use rustic_style::FetchError;
@@ -209,6 +210,17 @@ pub fn splits(command: &OsString) -> bool {
                 | "automate"
         )
     )
+}
+
+/// WebSockets one renderer may hold open in its broker.
+const MAX_BROKERED_SOCKETS: usize = 256;
+/// The longest one `Wait` blocks the broker.
+const MAX_SOCKET_WAIT_MS: u64 = 30_000;
+
+/// A renderer's WebSocket in the broker, with an event taken by `Wait`.
+struct BrokeredSocket {
+    socket: Rc<dyn rustic_engine::ScriptWebSocket>,
+    ready: Option<rustic_net::websocket::WebSocketEvent>,
 }
 
 /// Where the renderer's document and resources come from.
@@ -1734,6 +1746,9 @@ pub(crate) struct Broker<'a> {
     storage: Option<Option<Rc<dyn StorageHost>>>,
     fetch_bodies: HashMap<u64, Rc<dyn rustic_engine::ScriptBodyReader>>,
     next_fetch_body: u64,
+    /// The renderer's WebSockets and an event taken while waiting.
+    sockets: HashMap<u64, BrokeredSocket>,
+    next_socket: u64,
     context: &'a FrameContext,
     /// The composited pixels of the frames this renderer opened, by handle.
     frames: Vec<rustic_raster::Surface>,
@@ -1756,6 +1771,8 @@ impl<'a> Broker<'a> {
             storage: None,
             fetch_bodies: HashMap::new(),
             next_fetch_body: 0,
+            sockets: HashMap::new(),
+            next_socket: 0,
             context,
             frames: Vec::new(),
         }
@@ -2165,6 +2182,10 @@ impl<'a> Broker<'a> {
                 id,
                 result: self.fetch_body(stream, close),
             },
+            RendererMessage::WebSocket { id, op } => BrokerMessage::WebSocket {
+                id,
+                reply: self.websocket(op),
+            },
             RendererMessage::Storage { id, area, op } => BrokerMessage::Storage {
                 id,
                 value: self.storage(area, op),
@@ -2304,6 +2325,146 @@ impl<'a> Broker<'a> {
             body,
             stream,
         })
+    }
+
+    /// A renderer's WebSocket operation (ADR 0100): the sockets live here,
+    /// opened through the document's session with its policies.
+    fn websocket(&mut self, op: WebSocketOp) -> WebSocketReply {
+        use rustic_net::websocket::{Message, WebSocketEvent, WebSocketRequest};
+        let state = |socket: Option<&mut BrokeredSocket>, poll: bool| {
+            let Some(socket) = socket else {
+                return WebSocketReply::State {
+                    buffered: 0,
+                    event: Some(WebSocketWireEvent::Closed {
+                        code: 1006,
+                        reason: String::new(),
+                        clean: false,
+                    }),
+                };
+            };
+            let event = if poll {
+                socket.ready.take().or_else(|| socket.socket.poll())
+            } else {
+                None
+            };
+            WebSocketReply::State {
+                buffered: socket.socket.buffered_amount() as u64,
+                event: event.map(|event| match event {
+                    WebSocketEvent::Open {
+                        protocol,
+                        extensions,
+                        ..
+                    } => WebSocketWireEvent::Open {
+                        protocol,
+                        extensions,
+                    },
+                    WebSocketEvent::Message(Message::Text(text)) => WebSocketWireEvent::Text(text),
+                    WebSocketEvent::Message(Message::Binary(bytes)) => {
+                        WebSocketWireEvent::Binary(bytes)
+                    }
+                    WebSocketEvent::Failed(_) => WebSocketWireEvent::Failed,
+                    WebSocketEvent::Closed {
+                        code,
+                        reason,
+                        clean,
+                    } => WebSocketWireEvent::Closed {
+                        code,
+                        reason,
+                        clean,
+                    },
+                }),
+            }
+        };
+        match op {
+            WebSocketOp::Open { url, protocols } => {
+                let Grant::Network(session) = &self.grant else {
+                    return WebSocketReply::Opened(None);
+                };
+                if self.sockets.len() >= MAX_BROKERED_SOCKETS {
+                    return WebSocketReply::Opened(None);
+                }
+                let names: Vec<&str> = protocols.iter().map(String::as_str).collect();
+                let socket = Url::parse(&url, None)
+                    .ok()
+                    .and_then(|url| WebSocketRequest::new(url, &names).ok())
+                    .and_then(|request| session.websocket(request).ok());
+                let (Some(socket), Some(handle)) = (socket, self.next_socket.checked_add(1)) else {
+                    return WebSocketReply::Opened(None);
+                };
+                self.next_socket = handle;
+                self.sockets.insert(
+                    handle,
+                    BrokeredSocket {
+                        socket,
+                        ready: None,
+                    },
+                );
+                WebSocketReply::Opened(Some(handle))
+            }
+            WebSocketOp::Send {
+                socket,
+                binary,
+                data,
+            } => {
+                let entry = self.sockets.get_mut(&socket);
+                if let Some(entry) = &entry {
+                    let message = if binary {
+                        Message::Binary(data)
+                    } else {
+                        Message::Text(String::from_utf8_lossy(&data).into_owned())
+                    };
+                    entry.socket.send(message);
+                }
+                state(entry, false)
+            }
+            WebSocketOp::Close {
+                socket,
+                code,
+                reason,
+            } => {
+                let entry = self.sockets.get_mut(&socket);
+                if let Some(entry) = &entry {
+                    entry.socket.close(code, &reason);
+                }
+                state(entry, false)
+            }
+            WebSocketOp::Poll { socket } => {
+                let reply = state(self.sockets.get_mut(&socket), true);
+                if let WebSocketReply::State {
+                    event: Some(WebSocketWireEvent::Closed { .. }),
+                    ..
+                } = &reply
+                {
+                    self.sockets.remove(&socket);
+                }
+                reply
+            }
+            WebSocketOp::Wait { timeout_ms } => {
+                let signal = crate::network::websocket_signal();
+                let deadline = std::time::Instant::now()
+                    + std::time::Duration::from_millis(
+                        u64::from(timeout_ms).min(MAX_SOCKET_WAIT_MS),
+                    );
+                loop {
+                    let seen = signal.count();
+                    for entry in self.sockets.values_mut() {
+                        if entry.ready.is_none() {
+                            entry.ready = entry.socket.poll();
+                        }
+                    }
+                    if self.sockets.values().any(|entry| entry.ready.is_some()) {
+                        return WebSocketReply::Woke(true);
+                    }
+                    if self.sockets.is_empty() || !signal.wait(seen, deadline) {
+                        return WebSocketReply::Woke(false);
+                    }
+                }
+            }
+            WebSocketOp::Release { socket } => {
+                self.sockets.remove(&socket);
+                WebSocketReply::Woke(false)
+            }
+        }
     }
 
     fn fetch_body(&mut self, handle: u64, close: bool) -> Result<Option<Vec<u8>>, ResourceFailure> {

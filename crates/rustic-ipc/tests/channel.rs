@@ -8,7 +8,7 @@ use rustic_ipc::protocol::{
     AssistiveRequest, BrokerMessage, CompositionPhase, DocumentFailure, DocumentGrant,
     FetchRequest, FetchResponse, FrameAsk, FrameLayer, FrameRequest, MODIFIER_SHIFT, PageInput,
     Painted, RendererMessage, ResourceBody, ResourceFailure, ResourceKind, Start, StorageArea,
-    StorageOp, StorageValue, Surface,
+    StorageOp, StorageValue, Surface, WebSocketOp, WebSocketReply, WebSocketWireEvent,
 };
 use rustic_ipc::{
     Channel, DecodeError, IpcError, Limits, MAGIC, PROTOCOL_VERSION, Role, decode_frame,
@@ -193,6 +193,60 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             line: Some("{\"id\":1,\"method\":\"page.info\"}".into()),
         },
         BrokerMessage::AutomationCommand { id: 18, line: None },
+        BrokerMessage::WebSocket {
+            id: 19,
+            reply: WebSocketReply::Opened(Some(4)),
+        },
+        BrokerMessage::WebSocket {
+            id: 20,
+            reply: WebSocketReply::Opened(None),
+        },
+        BrokerMessage::WebSocket {
+            id: 21,
+            reply: WebSocketReply::State {
+                buffered: 9,
+                event: Some(WebSocketWireEvent::Open {
+                    protocol: "chat".into(),
+                    extensions: String::new(),
+                }),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 22,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Binary(vec![1, 2])),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 23,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Closed {
+                    code: 4000,
+                    reason: "bye".into(),
+                    clean: true,
+                }),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 24,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Text("é".into())),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 25,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Failed),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 26,
+            reply: WebSocketReply::Woke(true),
+        },
     ];
     let renderer = vec![
         RendererMessage::DocumentChunk { id: 3 },
@@ -263,6 +317,49 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
         },
         RendererMessage::AutomationOutput("{\"id\":1,\"result\":null}".into()),
         RendererMessage::AutomationRead { id: 8 },
+        RendererMessage::WebSocket {
+            id: 9,
+            op: WebSocketOp::Open {
+                url: "wss://a.test/".into(),
+                protocols: vec!["chat".into()],
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 10,
+            op: WebSocketOp::Send {
+                socket: 4,
+                binary: true,
+                data: vec![0, 255],
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 11,
+            op: WebSocketOp::Close {
+                socket: 4,
+                code: Some(1000),
+                reason: "done".into(),
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 12,
+            op: WebSocketOp::Close {
+                socket: 4,
+                code: None,
+                reason: String::new(),
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 13,
+            op: WebSocketOp::Poll { socket: 4 },
+        },
+        RendererMessage::WebSocket {
+            id: 14,
+            op: WebSocketOp::Wait { timeout_ms: 500 },
+        },
+        RendererMessage::WebSocket {
+            id: 15,
+            op: WebSocketOp::Release { socket: 4 },
+        },
         RendererMessage::Surface(Surface {
             width: 2,
             height: 1,

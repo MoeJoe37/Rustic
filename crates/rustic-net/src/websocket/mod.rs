@@ -122,6 +122,16 @@ impl WebSocketRequest {
         self
     }
 
+    /// The added handshake header fields.
+    pub fn headers(&self) -> &Headers {
+        &self.headers
+    }
+
+    /// The offered subprotocols.
+    pub fn protocols(&self) -> &[String] {
+        &self.protocols
+    }
+
     /// The URL.
     pub fn url(&self) -> &Url {
         &self.url
@@ -134,7 +144,7 @@ impl WebSocketRequest {
 }
 
 /// `ws:` becomes `http:` and `wss:` becomes `https:`.
-fn http_equivalent(url: &Url) -> Url {
+pub(crate) fn http_equivalent(url: &Url) -> Url {
     let serialized = url.serialize();
     let rest = serialized
         .strip_prefix("wss:")
@@ -286,11 +296,30 @@ enum Command {
     Close(Option<u16>, String),
 }
 
+/// Where a WebSocket's commands go: its own connection thread, or a
+/// connection run elsewhere (the network process).
+enum Commands {
+    Local(Sender<Command>),
+    Remote(Arc<dyn WebSocketHooks>),
+}
+
+/// What a WebSocket run elsewhere (see [`remote_websocket`]) is told.
+pub trait WebSocketHooks: Send + Sync {
+    /// Send a message.
+    fn send(&self, message: Message);
+    /// Start the closing handshake.
+    fn close(&self, code: Option<u16>, reason: &str);
+    /// The consumer took `bytes` message bytes: the peer may send more.
+    fn consumed(&self, bytes: usize);
+    /// The consumer dropped the WebSocket.
+    fn dropped(&self);
+}
+
 /// One WebSocket connection. Dropping it closes the connection with code
 /// 1001 ("going away") when it is open.
 pub struct WebSocket {
     queue: Arc<Queue>,
-    commands: Sender<Command>,
+    commands: Commands,
     /// Bytes of messages given to [`Self::send`] and not yet written.
     unsent: Arc<AtomicUsize>,
     closing: AtomicBool,
@@ -313,14 +342,24 @@ impl WebSocket {
             return;
         }
         self.unsent.fetch_add(message.len(), Ordering::AcqRel);
-        let _ = self.commands.send(Command::Send(message));
+        match &self.commands {
+            Commands::Local(commands) => {
+                let _ = commands.send(Command::Send(message));
+            }
+            Commands::Remote(hooks) => hooks.send(message),
+        }
     }
 
     /// Start the closing handshake with an optional code (1000 or
     /// 3000–4999, checked by the caller) and a reason of at most 123 bytes.
     pub fn close(&self, code: Option<u16>, reason: &str) {
         if !self.closing.swap(true, Ordering::AcqRel) {
-            let _ = self.commands.send(Command::Close(code, reason.to_owned()));
+            match &self.commands {
+                Commands::Local(commands) => {
+                    let _ = commands.send(Command::Close(code, reason.to_owned()));
+                }
+                Commands::Remote(hooks) => hooks.close(code, reason),
+            }
         }
     }
 
@@ -359,6 +398,11 @@ impl WebSocket {
                 state.buffered -= event.size();
                 drop(state);
                 self.queue.changed.notify_all();
+                if let Commands::Remote(hooks) = &self.commands {
+                    if event.size() > 0 {
+                        hooks.consumed(event.size());
+                    }
+                }
                 return Some(event);
             }
             let wait = match deadline {
@@ -388,7 +432,147 @@ impl Drop for WebSocket {
         state.consumer_gone = true;
         state.events.clear();
         state.buffered = 0;
+        drop(state);
+        if let Commands::Remote(hooks) = &self.commands {
+            hooks.dropped();
+        }
     }
+}
+
+/// Why a remote connection's report was refused: it broke the event order
+/// or the receive window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FeedError {
+    /// An event out of order (a message before `Open`, anything after
+    /// `Closed`, a second `Open`).
+    Order,
+    /// A message while the consumer already held the whole window.
+    Window,
+    /// More bytes reported written than were sent.
+    Written,
+}
+
+/// The producer side of a WebSocket whose connection runs elsewhere: the
+/// broker feeds it what the network process reports, checking every report.
+pub struct WebSocketFeed {
+    queue: Arc<Queue>,
+    unsent: Arc<AtomicUsize>,
+    opened: bool,
+    failed: bool,
+    closed: bool,
+}
+
+impl fmt::Debug for WebSocketFeed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("WebSocketFeed")
+            .field("closed", &self.closed)
+            .finish_non_exhaustive()
+    }
+}
+
+impl WebSocketFeed {
+    /// Queue a reported event, in the order [`WebSocketEvent`] documents.
+    pub fn push(&mut self, event: WebSocketEvent) -> Result<(), FeedError> {
+        if self.closed {
+            return Err(FeedError::Order);
+        }
+        match &event {
+            WebSocketEvent::Open { .. } if self.opened || self.failed => {
+                return Err(FeedError::Order);
+            }
+            WebSocketEvent::Open { .. } => self.opened = true,
+            WebSocketEvent::Message(_) if !self.opened || self.failed => {
+                return Err(FeedError::Order);
+            }
+            WebSocketEvent::Message(_) => {
+                if self.queue.full() && self.queue.window > 0 {
+                    return Err(FeedError::Window);
+                }
+            }
+            WebSocketEvent::Failed(_) if self.failed => return Err(FeedError::Order),
+            WebSocketEvent::Failed(_) => self.failed = true,
+            WebSocketEvent::Closed { .. } => self.closed = true,
+        }
+        if !self.queue.gone() {
+            self.queue.push(event);
+        }
+        Ok(())
+    }
+
+    /// The connection wrote `bytes` more of what was sent.
+    pub fn written(&self, bytes: usize) -> Result<(), FeedError> {
+        let mut unsent = self.unsent.load(Ordering::Acquire);
+        loop {
+            let left = unsent.checked_sub(bytes).ok_or(FeedError::Written)?;
+            match self.unsent.compare_exchange_weak(
+                unsent,
+                left,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(()),
+                Err(now) => unsent = now,
+            }
+        }
+    }
+
+    /// End the connection with `error` unless it already closed.
+    pub fn fail(&mut self, error: TransportError) {
+        if self.closed {
+            return;
+        }
+        if !self.failed {
+            let _ = self.push(WebSocketEvent::Failed(WebSocketError::Transport(error)));
+        }
+        let _ = self.push(WebSocketEvent::Closed {
+            code: 1006,
+            reason: String::new(),
+            clean: false,
+        });
+    }
+
+    /// Whether `Closed` was delivered.
+    pub fn ended(&self) -> bool {
+        self.closed
+    }
+
+    /// Whether the consumer dropped its WebSocket.
+    pub fn consumer_gone(&self) -> bool {
+        self.queue.gone()
+    }
+}
+
+/// A WebSocket whose connection runs elsewhere: the caller feeds what the
+/// connection reports into the [`WebSocketFeed`] and `hooks` carry the
+/// consumer's commands and returned credit. `window` is the consumer's
+/// receive window in message bytes.
+pub fn remote_websocket(
+    window: usize,
+    hooks: Arc<dyn WebSocketHooks>,
+) -> (WebSocketFeed, WebSocket) {
+    let queue = Arc::new(Queue {
+        state: Mutex::default(),
+        changed: Condvar::new(),
+        signal: Mutex::new(None),
+        window,
+    });
+    let unsent = Arc::new(AtomicUsize::new(0));
+    (
+        WebSocketFeed {
+            queue: Arc::clone(&queue),
+            unsent: Arc::clone(&unsent),
+            opened: false,
+            failed: false,
+            closed: false,
+        },
+        WebSocket {
+            queue,
+            commands: Commands::Remote(hooks),
+            unsent,
+            closing: AtomicBool::new(false),
+        },
+    )
 }
 
 impl Transport {
@@ -398,6 +582,9 @@ impl Transport {
         let http_url = request.http_url();
         let probe = Request::get(http_url.clone()).map_err(|_| TransportError::Blocked)?;
         let address = self.address_for(probe.url())?;
+        if let Some(connector) = self.connector() {
+            return connector.open_websocket(request, address, self.limits());
+        }
         let tls = if http_url.scheme() == "https" {
             Some(self.tls_config().ok_or(TransportError::TlsUnavailable)?)
         } else {
@@ -428,7 +615,7 @@ impl Transport {
             .map_err(|error| TransportError::Io(error.kind()))?;
         Ok(WebSocket {
             queue,
-            commands,
+            commands: Commands::Local(commands),
             unsent,
             closing: AtomicBool::new(false),
         })

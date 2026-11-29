@@ -491,6 +491,13 @@ pub(crate) trait Session: fmt::Debug {
         &self,
         request: rustic_engine::ScriptRequest,
     ) -> Result<rustic_engine::ScriptResponse, rustic_engine::NetworkFailure>;
+    /// Open a script `WebSocket` (a local document has none).
+    fn websocket(
+        &self,
+        _request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        Err(rustic_engine::NetworkFailure)
+    }
     /// The document's Web Storage, or `None` for an opaque origin.
     fn storage_host(&self) -> Result<Option<Rc<dyn rustic_engine::StorageHost>>, String>;
     /// Persist what the load changed (cookies, the profile).
@@ -542,6 +549,13 @@ impl Session for NetworkSession {
         request: rustic_engine::ScriptRequest,
     ) -> Result<rustic_engine::ScriptResponse, rustic_engine::NetworkFailure> {
         self.script_fetch_impl(request)
+    }
+
+    fn websocket(
+        &self,
+        request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        self.websocket_impl(request)
     }
 
     fn storage_host(&self) -> Result<Option<Rc<dyn rustic_engine::StorageHost>>, String> {
@@ -1524,7 +1538,135 @@ impl rustic_engine::FetchHost for SessionFetch {
     }
 }
 
+/// Bumped by every WebSocket event in this process, so an event loop with
+/// nothing else to do can wait for one.
+pub(crate) fn websocket_signal() -> &'static std::sync::Arc<rustic_net::Signal> {
+    static SIGNAL: OnceLock<std::sync::Arc<rustic_net::Signal>> = OnceLock::new();
+    SIGNAL.get_or_init(std::sync::Arc::default)
+}
+
+/// Wait until a WebSocket has an event or `deadline` passes: in a
+/// renderer, the broker waits for its sockets; otherwise the process's
+/// signal, which must have moved past `seen`.
+pub(crate) fn wait_for_websocket(seen: u64, deadline: std::time::Instant) -> bool {
+    crate::renderer::wait_for_websocket(deadline)
+        .unwrap_or_else(|| websocket_signal().wait(seen, deadline))
+}
+
+/// `WebSocket` for a document, through its session.
+#[derive(Debug)]
+pub(crate) struct SessionWebSockets(pub(crate) Rc<dyn Session>);
+
+impl rustic_engine::WebSocketHost for SessionWebSockets {
+    fn base_url(&self) -> Option<Url> {
+        Some(self.0.document_url().clone())
+    }
+
+    fn connect(
+        &self,
+        request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        self.0.websocket(request)
+    }
+}
+
+/// A session's WebSocket: handshake cookies go to the session's jar.
+struct SessionSocket {
+    socket: rustic_net::websocket::WebSocket,
+    fetcher: Rc<RefCell<Fetcher>>,
+    url: Url,
+    site_for_cookies: Option<Origin>,
+    top_level_site: Option<Site>,
+}
+
+impl fmt::Debug for SessionSocket {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SessionSocket")
+            .finish_non_exhaustive()
+    }
+}
+
+impl rustic_engine::ScriptWebSocket for SessionSocket {
+    fn send(&self, message: rustic_net::websocket::Message) {
+        self.socket.send(message);
+    }
+
+    fn close(&self, code: Option<u16>, reason: &str) {
+        self.socket.close(code, reason);
+    }
+
+    fn buffered_amount(&self) -> usize {
+        self.socket.buffered_amount()
+    }
+
+    fn poll(&self) -> Option<rustic_net::websocket::WebSocketEvent> {
+        let event = self.socket.next_event(Some(Duration::ZERO))?;
+        if let rustic_net::websocket::WebSocketEvent::Open { headers, .. } = &event {
+            if let Ok(mut fetcher) = self.fetcher.try_borrow_mut() {
+                fetcher.store_websocket_cookies(
+                    &self.url,
+                    headers,
+                    self.site_for_cookies.as_ref(),
+                    self.top_level_site.clone(),
+                );
+            }
+        }
+        Some(event)
+    }
+}
+
 impl NetworkSession {
+    /// A script `WebSocket` (WebSockets §4): the document's CSP
+    /// (`connect-src`) and mixed-content check, then the session's
+    /// transport and cookies.
+    fn websocket_impl(
+        &self,
+        request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        if self.cancellation.check().is_err() {
+            return Err(rustic_engine::NetworkFailure);
+        }
+        let http_url = request.http_url();
+        if mixed_content::check(&http_url, Destination::Empty, self.secure) != MixedContent::Allowed
+        {
+            eprintln!("rustic: mixed content: blocked an insecure WebSocket");
+            return Err(rustic_engine::NetworkFailure);
+        }
+        let verdict =
+            self.csp
+                .check_request(request.url(), FetchDirective::Connect, &self.origin, 0);
+        report(&verdict);
+        if !verdict.allowed() {
+            return Err(rustic_engine::NetworkFailure);
+        }
+        let url = request.url().clone();
+        let top_level_site = self.frame.as_ref().map(|(site, _)| site.clone());
+        let site_for_cookies = self.frame.as_ref().map_or_else(
+            || self.origin.clone(),
+            |(_, for_cookies)| for_cookies.clone(),
+        );
+        let socket = self
+            .fetcher
+            .try_borrow_mut()
+            .map_err(|_| rustic_engine::NetworkFailure)?
+            .open_websocket(
+                request,
+                &self.origin,
+                Some(&site_for_cookies),
+                top_level_site.clone(),
+            )
+            .map_err(|_| rustic_engine::NetworkFailure)?;
+        socket.attach(std::sync::Arc::clone(websocket_signal()));
+        Ok(Rc::new(SessionSocket {
+            socket,
+            fetcher: Rc::clone(&self.fetcher),
+            url,
+            site_for_cookies: Some(site_for_cookies),
+            top_level_site,
+        }))
+    }
+
     /// `fetch()` from the document: the same session, with the document's
     /// CSP (`connect-src`) and mixed-content check on every hop.
     fn script_fetch_impl(

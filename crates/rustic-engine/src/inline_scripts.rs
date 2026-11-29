@@ -358,6 +358,17 @@ impl<C: Clock> ClassicScriptLoad<C> {
         })
     }
 
+    /// Give the document `WebSocket` connections; call before feeding HTML.
+    pub fn set_websocket_host(
+        &mut self,
+        host: std::rc::Rc<dyn crate::WebSocketHost>,
+    ) -> Result<(), ScriptLoadError> {
+        self.inner.with_pending(|pending| {
+            pending.document.set_websocket_host(host)?;
+            Ok(())
+        })
+    }
+
     /// Give the document Web Storage areas; call before feeding HTML.
     pub fn set_storage_host(
         &mut self,

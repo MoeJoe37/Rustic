@@ -62,6 +62,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
 | M9, text and codecs | TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
 | M9, language and web APIs | TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
+| M9, extensions and content filtering | TD-236, TD-237, TD-238, TD-239, TD-240, TD-241, TD-245, TD-246, TD-247, TD-248, TD-250 | Host APIs the Rustic MV2 platform and Rustic Block need beyond their first release (ADR 0100): broker destinations and attribution, streaming filters, world styles and the shell's panels |
 | M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
 | M12 (performance leadership) | TD-235, TD-224, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
@@ -270,6 +271,17 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window SharedArrayBuffer views cannot be posted to workers | Open, M9 language and web APIs |
 | TD-234 | Deliberate | WebAssembly | Exceptions stay inside one invocation: no tag imports, no Window `Tag`/`Exception`, no `exnref` in tables, globals or host calls, and no legacy `try`/`catch` | Open, M9 language and web APIs |
 | TD-235 | Deliberate | Network | WebSockets offer no `permessage-deflate` extension, never run over HTTP/2 (RFC 8441) or proxies | Open, M12 |
+| TD-236 | Deliberate | Network / content filtering | The broker has no media, WebSocket or ping destinations, so `$media`, `$websocket` and `$ping` filters and `no-large-media` only apply where a response's own type shows media | Open, M9 extensions and content filtering |
+| TD-237 | Deliberate | Content filtering | Rustic Block refuses filters with the upstream options `cname`, `ipaddress=`, `permissions=`, `replace=`, `urlskip=` and `uritransform=`: lines that need them are skipped and counted, never applied without them | Open, M9 extensions and content filtering |
+| TD-238 | Deliberate | Content filtering | Procedural `:xpath()` and `:shadow()` are not ported, and hiding is visible to pages: the isolated world inserts a `<style data-rustic-block>` element and writes `style`/`data-rustic-block` attributes | Open, M9 extensions and content filtering |
+| TD-239 | Deliberate | Content filtering / shell | A strictly blocked navigation (`||site^$document`) is cancelled; there is no trusted warning page with a proceed-once button | Open, M9 extensions and content filtering |
+| TD-240 | Deliberate | Content filtering | Thirteen scriptlets and seven redirect resources are packaged; the rest of upstream's scriptlets (`abort-current-script`, `trusted-*` and others) and its media and script surrogates are not, so filters naming them are skipped (scriptlets) or block instead of redirecting (resources) | Open, M9 extensions and content filtering |
+| TD-241 | Deliberate | Content filtering / shell | The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing | Open, M9 extensions and content filtering |
+| TD-245 | Deliberate | Content filtering | `##^` HTML filters run in the isolated world when the document is handed to the blocker, not on the response stream, so a removed inline script may already have run | Open, M9 extensions and content filtering |
+| TD-246 | Deliberate | Network / extensions | Interceptors see the initiator's origin, not the requesting document's URL, tab, frame or profile: the blocker uses `origin/` as the document URL, and private-profile state comes from one engine per profile | Open, M9 extensions and content filtering |
+| TD-247 | Deliberate | Extensions | Isolated worlds have no timers, content-script CSS is a DOM `<style>`, and page `MutationObserver`s are not told of world mutations as one batch | Open, M9 extensions and content filtering |
+| TD-248 | Deliberate | Extensions | `rustic.responseFilter` (StreamFilter) transforms whole bodies through `filter_body`; the fetcher does not stream bodies through it | Open, M9 extensions and content filtering |
+| TD-250 | Deliberate | Content filtering | Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts | Open, M9 extensions and content filtering |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
@@ -3895,6 +3907,72 @@ metered by its own work, so it can succeed where a full layout would hit
 **Pay:** boundaries inside flex and grid items with definite sizes,
 several boundaries per update, and incremental runs of the writing-mode
 and multi-column passes.
+
+### TD-236 — Media, WebSocket and ping destinations for filters
+
+The broker has no media, WebSocket or ping destinations, so `$media`, `$websocket` and `$ping` filters and `no-large-media` only apply where a response's own type shows media.
+
+**Pay:** Media elements, WebSockets and beacons get their own `Destination` and reach the interceptor with it.
+
+### TD-237 — Unported network filter options
+
+Rustic Block refuses filters with the upstream options `cname`, `ipaddress=`, `permissions=`, `replace=`, `urlskip=` and `uritransform=`: lines that need them are skipped and counted, never applied without them.
+
+**Pay:** Port each with its host support: CNAME uncloaking through the broker's resolver, address matching after resolution, Permissions-Policy injection, response-body replacement through a reviewed streaming filter, and URL rewriting.
+
+### TD-238 — XPath, shadow and page-visible hiding
+
+Procedural `:xpath()` and `:shadow()` are not ported, and hiding is visible to pages: the isolated world inserts a `<style data-rustic-block>` element and writes `style`/`data-rustic-block` attributes.
+
+**Pay:** Give isolated worlds a user-origin style sheet the cascade applies without DOM nodes, and add XPath evaluation and shadow-root traversal to the evaluator.
+
+### TD-239 — Strict-blocking warning page
+
+A strictly blocked navigation (`||site^$document`) is cancelled; there is no trusted warning page with a proceed-once button.
+
+**Pay:** Render the browser's own blocked-page interstitial with proceed and allow-site actions.
+
+### TD-240 — Remaining scriptlets and surrogate resources
+
+Thirteen scriptlets and seven redirect resources are packaged; the rest of upstream's scriptlets (`abort-current-script`, `trusted-*` and others) and its media and script surrogates are not, so filters naming them are skipped (scriptlets) or block instead of redirecting (resources).
+
+**Pay:** Author and review the remaining scriptlets and surrogates against the feature matrix.
+
+### TD-241 — Native panels for the blocker's UI
+
+The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing.
+
+**Pay:** Wire the models into the shell's toolbar, panels and hit testing.
+
+### TD-245 — HTML filters on the response stream
+
+`##^` HTML filters run in the isolated world when the document is handed to the blocker, not on the response stream, so a removed inline script may already have run.
+
+**Pay:** Apply HTML filters in the broker's document stream through a reviewed streaming HTML filter.
+
+### TD-246 — Document attribution for interceptors
+
+Interceptors see the initiator's origin, not the requesting document's URL, tab, frame or profile: the blocker uses `origin/` as the document URL, and private-profile state comes from one engine per profile.
+
+**Pay:** Carry document URL, tab, frame and profile in `InterceptRequest` from the renderer's fetch attribution.
+
+### TD-247 — Isolated world timers, styles and mutation records
+
+Isolated worlds have no timers, content-script CSS is a DOM `<style>`, and page `MutationObserver`s are not told of world mutations as one batch.
+
+**Pay:** Give worlds the page's task scheduler, a user-origin style sheet, and shared mutation-record delivery.
+
+### TD-248 — Streaming response filters
+
+`rustic.responseFilter` (StreamFilter) transforms whole bodies through `filter_body`; the fetcher does not stream bodies through it.
+
+**Pay:** Hook the filter into the fetcher's body pipe chunk by chunk with the same 8 MiB bound.
+
+### TD-250 — Scriptlet timing at document start
+
+Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts.
+
+**Pay:** Run them from the document loader before the first script executes.
 
 ### TD-235 — WebSocket extensions, HTTP/2 and proxies
 

@@ -178,7 +178,7 @@ pub const FEATURES: &[Feature] = &[
         "html filtering",
         "`##^` HTML filters",
         Partial(
-            "applied in the isolated world at document start, not on the response stream (TD-235)",
+            "applied in the isolated world at document start, not on the response stream (TD-245)",
         ),
     ),
     row(

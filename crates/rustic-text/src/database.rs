@@ -42,6 +42,63 @@ pub struct FontDatabase {
     faces: Vec<Face>,
     generics: Vec<(String, String)>,
     fallback: Option<String>,
+    palettes: Vec<PaletteValues>,
+}
+
+/// The palette a `@font-palette-values` rule starts from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BasePalette {
+    /// The first palette flagged for light backgrounds.
+    Light,
+    /// The first palette flagged for dark backgrounds.
+    Dark,
+    /// The palette at this index (the default one when out of range).
+    Index(u16),
+}
+
+/// A `@font-palette-values` rule (CSS Fonts 4 §8.2): a named palette for
+/// the faces of some families.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaletteValues {
+    /// The rule's dashed ident.
+    pub name: String,
+    /// The families it applies to.
+    pub families: Vec<String>,
+    /// The palette it starts from (`None`: the default one).
+    pub base: Option<BasePalette>,
+    /// Entries replaced by index, in order (the last wins).
+    pub overrides: Vec<(u16, crate::color::Rgba)>,
+}
+
+impl PaletteValues {
+    /// This palette's colors for `face`: the base palette with the
+    /// overrides applied (indexes outside the palette are ignored).
+    pub fn colors(&self, face: &Face) -> Vec<crate::color::Rgba> {
+        let palettes = face.palettes();
+        let flagged = |light: bool| {
+            palettes
+                .iter()
+                .position(|p| if light { p.light } else { p.dark })
+                .unwrap_or(0)
+        };
+        let index = match self.base {
+            None => 0,
+            Some(BasePalette::Light) => flagged(true),
+            Some(BasePalette::Dark) => flagged(false),
+            Some(BasePalette::Index(i)) => usize::from(i),
+        };
+        let mut colors = palettes
+            .get(index)
+            .or(palettes.first())
+            .map(|p| p.colors.clone())
+            .unwrap_or_default();
+        for &(i, color) in &self.overrides {
+            if let Some(slot) = colors.get_mut(usize::from(i)) {
+                *slot = color;
+            }
+        }
+        colors
+    }
 }
 
 impl FontDatabase {
@@ -51,6 +108,7 @@ impl FontDatabase {
     pub fn same_faces_as(&self, other: &Self) -> bool {
         self.generics == other.generics
             && self.fallback == other.fallback
+            && self.palettes == other.palettes
             && self.faces.len() == other.faces.len()
             && self
                 .faces
@@ -116,6 +174,20 @@ impl FontDatabase {
         self.generics
             .retain(|(g, _)| !g.eq_ignore_ascii_case(generic));
         self.generics.push((generic.to_owned(), family.to_owned()));
+    }
+
+    /// Replace the `@font-palette-values` rules, in cascade order.
+    pub fn set_palette_values(&mut self, palettes: Vec<PaletteValues>) {
+        self.palettes = palettes;
+    }
+
+    /// The `@font-palette-values` rule named `name` for a face of
+    /// `family`: the last such rule wins (CSS Fonts 4 §8.2).
+    pub fn palette_values(&self, name: &str, family: &str) -> Option<&PaletteValues> {
+        self.palettes
+            .iter()
+            .rev()
+            .find(|p| p.name == name && p.families.iter().any(|f| f.eq_ignore_ascii_case(family)))
     }
 
     /// The family used when no `font-family` entry matches any face.

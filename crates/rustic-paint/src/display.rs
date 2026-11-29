@@ -827,24 +827,20 @@ fn content_clip(f: &BlockFragment, clip: Clip) -> Clip {
     }
 }
 
-type ColorGlyphKey = (usize, u16, rustic_text::Coords, usize, [u8; 4]);
+type ColorGlyphKey = (usize, u16, rustic_text::Coords, Arc<[[u8; 4]]>, [u8; 4]);
 
-/// The `CPAL` palette `font-palette` selects in `face` (CSS Fonts 4 §8):
+/// The `CPAL` colors `palette` selects in `face` (CSS Fonts 4 §8):
 /// `light` and `dark` take the first palette flagged for that background,
-/// anything else (and a missing flagged palette) the default one.
-fn palette_index(face: &rustic_text::Face, style: &ComputedStyle) -> usize {
-    let palette = match style.get(P::FontPalette) {
-        V::FontPalette(p) => p,
-        _ => return 0,
-    };
-    let first = |p: &rustic_css::FontPalette| match p {
-        rustic_css::FontPalette::Mix(mix) => mix
-            .items
-            .first()
-            .map_or(rustic_css::FontPalette::Normal, |(p, _)| p.clone()),
-        other => other.clone(),
-    };
-    let wanted = first(palette);
+/// a `@font-palette-values` name the rule for the face's family (with its
+/// base palette and overrides), `palette-mix()` the weighted mix of its
+/// items' colors; anything else (and a missing palette) the default one.
+fn palette_colors(
+    fonts: Fonts<'_>,
+    face: &rustic_text::Face,
+    palette: &rustic_css::FontPalette,
+    depth: usize,
+) -> Vec<[u8; 4]> {
+    use rustic_css::FontPalette as F;
     let palettes = face.palettes();
     let flagged = |light: bool| {
         palettes
@@ -852,10 +848,58 @@ fn palette_index(face: &rustic_text::Face, style: &ComputedStyle) -> usize {
             .position(|p| if light { p.light } else { p.dark })
             .unwrap_or(0)
     };
-    match wanted {
-        rustic_css::FontPalette::Light => flagged(true),
-        rustic_css::FontPalette::Dark => flagged(false),
-        _ => 0,
+    let indexed = |i: usize| {
+        palettes
+            .get(i)
+            .or(palettes.first())
+            .map(|p| p.colors.clone())
+            .unwrap_or_default()
+    };
+    match palette {
+        F::Normal => indexed(0),
+        F::Light => indexed(flagged(true)),
+        F::Dark => indexed(flagged(false)),
+        F::Named(name) => fonts
+            .and_then(|db| db.palette_values(name, face.family()))
+            .map_or_else(|| indexed(0), |rule| rule.colors(face)),
+        F::Mix(mix) if depth < 8 => {
+            let Some(weights) = mix.weights() else {
+                return indexed(0);
+            };
+            let parts: Vec<(Vec<[u8; 4]>, f64)> = mix
+                .items
+                .iter()
+                .zip(weights)
+                .map(|((p, _), w)| (palette_colors(fonts, face, p, depth + 1), w))
+                .collect();
+            let len = parts.iter().map(|(c, _)| c.len()).max().unwrap_or(0);
+            (0..len)
+                .map(|i| {
+                    // Premultiplied sRGB interpolation (TD-252: the
+                    // interpolation method is not honored).
+                    let mut acc = [0.0f64; 4];
+                    for (colors, w) in &parts {
+                        let c = colors.get(i).copied().unwrap_or([0, 0, 0, 0]);
+                        let a = f64::from(c[3]) / 255.0;
+                        for k in 0..3 {
+                            acc[k] += f64::from(c[k]) * a * w;
+                        }
+                        acc[3] += a * w;
+                    }
+                    if acc[3] <= 0.0 {
+                        return [0, 0, 0, 0];
+                    }
+                    let channel = |v: f64| (v / acc[3]).round().clamp(0.0, 255.0) as u8;
+                    [
+                        channel(acc[0]),
+                        channel(acc[1]),
+                        channel(acc[2]),
+                        (acc[3] * 255.0).round().clamp(0.0, 255.0) as u8,
+                    ]
+                })
+                .collect()
+        }
+        F::Mix(_) => indexed(0),
     }
 }
 
@@ -1674,7 +1718,11 @@ impl Builder<'_> {
         };
         let mut path = Path::default();
         let mut colored: Vec<(f64, f64, Arc<Vec<rustic_text::ColorOp>>)> = Vec::new();
-        let palette = palette_index(face, style);
+        let palette: Arc<[[u8; 4]]> = match style.get(P::FontPalette) {
+            V::FontPalette(p) => palette_colors(self.fonts, face, p, 0),
+            _ => palette_colors(self.fonts, face, &rustic_css::FontPalette::Normal, 0),
+        }
+        .into();
         let ink = [fill.r, fill.g, fill.b, fill.a];
         for glyph in text.glyphs() {
             self.cancellation
@@ -1684,21 +1732,15 @@ impl Builder<'_> {
                 text.face(),
                 glyph.glyph.0,
                 text.coords().clone(),
-                palette,
+                palette.clone(),
                 ink,
             );
             let color_ops = match self.color_glyphs.entry(color_key) {
                 Entry::Occupied(entry) => entry.get().clone(),
                 Entry::Vacant(entry) => {
-                    let colors = face
-                        .palettes()
-                        .into_iter()
-                        .nth(palette)
-                        .map(|p| p.colors)
-                        .unwrap_or_default();
                     // A malformed color glyph falls back to its outline.
                     let ops = face
-                        .color_glyph(glyph.glyph, text.coords(), &colors, ink)
+                        .color_glyph(glyph.glyph, text.coords(), &palette, ink)
                         .ok()
                         .flatten()
                         .map(Arc::new);

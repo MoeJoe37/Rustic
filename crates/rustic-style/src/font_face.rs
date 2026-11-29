@@ -79,16 +79,16 @@ impl FontFaceRule {
     }
 }
 
-fn significant(values: &[Value]) -> Vec<&Value> {
+pub(crate) fn significant(values: &[Value]) -> Vec<&Value> {
     values.iter().filter(|v| !v.is_whitespace()).collect()
 }
 
 /// Split at top-level commas.
-fn commas(values: &[Value]) -> Vec<&[Value]> {
+pub(crate) fn commas(values: &[Value]) -> Vec<&[Value]> {
     values.split(|v| v.token() == Some(&Token::Comma)).collect()
 }
 
-fn ident(value: &Value) -> Option<&str> {
+pub(crate) fn ident(value: &Value) -> Option<&str> {
     match value.token()? {
         Token::Ident(name) => Some(name),
         _ => None,
@@ -96,7 +96,7 @@ fn ident(value: &Value) -> Option<&str> {
 }
 
 /// `<family-name>`: a string, or identifiers joined by single spaces.
-fn family_name(values: &[Value]) -> Option<Arc<str>> {
+pub(crate) fn family_name(values: &[Value]) -> Option<Arc<str>> {
     match significant(values).as_slice() {
         [one] if matches!(one.token(), Some(Token::String(_))) => match one.token() {
             Some(Token::String(s)) if !s.is_empty() => Some(s.as_str().into()),

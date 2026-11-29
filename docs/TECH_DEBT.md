@@ -282,8 +282,8 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-247 | Deliberate | Extensions | Isolated worlds have no timers, content-script CSS is a DOM `<style>`, and page `MutationObserver`s are not told of world mutations as one batch | Open, M9 extensions and content filtering |
 | TD-248 | Deliberate | Extensions | `rustic.responseFilter` (StreamFilter) transforms whole bodies through `filter_body`; the fetcher does not stream bodies through it | Open, M9 extensions and content filtering |
 | TD-250 | Deliberate | Content filtering | Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts | Open, M9 extensions and content filtering |
-| TD-251 | Deliberate | Text | Variable fonts vary glyphs and advances only: font-wide metrics (`MVAR`: ascent, x-height, underline) and vertical `VVAR` metrics stay at the default instance, `font-variation-settings` and `font-weight` animate discretely, the `@font-face` `font-variation-settings` and `font-feature-settings` descriptors are not read, and `palette-mix()` parses but paints with its first palette | Open, `text.color` (M9) |
-| TD-252 | Deliberate | Text, paint | Color glyphs: `COLR` Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color bands (no dithering, two-circle radial gradients assume nested circles), `@font-palette-values` and `override-colors` are not applied (named palettes use the default one), a transparent text color hides color glyphs, and color glyphs are not cached across frames | Open, `text.color` (M9) |
+| TD-251 | Deliberate | Text | Variable fonts vary glyphs and advances only: font-wide metrics (`MVAR`: ascent, x-height, underline) and vertical `VVAR` metrics stay at the default instance, `font-variation-settings` and `font-weight` animate discretely, the `@font-face` `font-variation-settings` and `font-feature-settings` descriptors are not read | Open, `text.color` (M9) |
+| TD-252 | Deliberate | Text, paint | Color glyphs: `COLR` Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color bands (no dithering, two-circle radial gradients assume nested circles), `palette-mix()` mixes in premultiplied sRGB whatever its interpolation method, a transparent text color hides color glyphs, and color glyphs are not cached across frames | Open, `text.color` (M9) |
 | TD-253 | Deliberate | Network | A `WebSocket` stays rooted until its `close` event whatever its listeners, content filters (the broker interceptor) do not see WebSocket handshakes, `MessageEvent` accepts only the Window as `source` (no `MessagePort` yet), and the CLI's manual clock runs due timers before it waits for socket events | Open, `network.protocols` (M9) |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
@@ -4066,12 +4066,9 @@ x-height lays out lines as the default instance would; vertical text keeps
 default `vmtx`/`VORG`. Animations of `font-weight` or
 `font-variation-settings` step at 50% instead of interpolating axis values.
 `@font-face` rules cannot set their own variation or feature settings.
-`palette-mix()` is a valid `font-palette` value but paints with its first
-palette until color glyphs and palettes land in the next `text.color` step.
 
 **Pay:** varied `MVAR` metrics in `font_of`, per-axis interpolation in the
-animation engine, the two descriptors in `@font-face` parsing, and palette
-mixing in paint.
+animation engine, and the two descriptors in `@font-face` parsing.
 **Trigger:** the COLR and palette steps of `text.color`, or a site that
 depends on varied metrics.
 
@@ -4083,12 +4080,14 @@ groups. The display list has no Porter-Duff operators, so `src-in`,
 holes with them draw the cut parts. Gradients are bands of one color, as
 for inline SVG: smooth at text sizes but visibly stepped across very
 large glyphs, and two-circle radial gradients whose circles do not nest
-take the band of the outer circle. `@font-palette-values` rules and their
-`override-colors` are not read yet, so a named `font-palette` uses the
-default palette and `palette-mix()` its first palette (TD-251). Text whose
-`color` is fully transparent paints nothing, color glyphs included.
+take the band of the outer circle. `palette-mix()` mixes palette entries
+in premultiplied sRGB; its `in <colorspace>` method (Oklab by default) is
+parsed but not honored, so mixes of distant colors differ slightly from
+other engines. Text whose `color` is fully transparent paints nothing,
+color glyphs included.
 
 **Pay:** Porter-Duff group compositing in `rustic-raster`, a gradient
-display item, and the `@font-palette-values` at-rule feeding palettes.
-**Trigger:** the `@font-palette-values` step of `text.color`, or an emoji
-font that relies on Porter-Duff layers.
+display item, and palette mixing through the `color-mix()` interpolation
+in `rustic-css`.
+**Trigger:** an emoji font that relies on Porter-Duff layers, or a
+`palette-mix()` test in the WPT `css/css-fonts` corpus.

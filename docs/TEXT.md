@@ -177,9 +177,20 @@ fragment's plain glyphs: clips become clip layers of flattened polygons,
 solid fills cover the clip's bounds, gradients paint as one-color bands
 (64 per unit of offset, at most 512; slabs, discs painted so each point
 keeps the circle through it, two-degree sweep wedges) cut by the clip
-layers, and blend composites become blend groups. `font-palette: light`
-and `dark` pick the first flagged palette, anything else the default one.
-Approximations are TD-252.
+layers, and blend composites become blend groups. Approximations are
+TD-252.
+
+`font-palette: light` and `dark` pick the first flagged palette, `normal`
+the default one. A `<dashed-ident>` names an `@font-palette-values` rule
+(`rustic-style/src/font_palette.rs`: `font-family`, `base-palette` and
+`override-colors` with absolute colors). The cascade lists the rules from
+lowest to highest precedence (`Cascade::font_palette_values`), the CLI
+loader converts their colors to sRGB and stores them in the document's
+`FontDatabase` (`set_palette_values`), and paint takes the last rule for
+the name whose families include the face's family: its base palette with
+the overrides applied. An unknown name, or one for other families, keeps
+the default palette. `palette-mix()` mixes its items' resolved palettes
+entry by entry with the normalized weights, premultiplied in sRGB.
 
 ## CLI and evidence
 

@@ -166,6 +166,8 @@ pub struct StyleSheet {
     pub keyframes: Vec<Arc<KeyframesRule>>,
     /// Valid `@font-face` rules in source order.
     pub font_faces: Vec<Arc<crate::FontFaceRule>>,
+    /// Valid `@font-palette-values` rules in source order.
+    pub font_palette_values: Vec<Arc<crate::FontPaletteValuesRule>>,
     /// The URL that relative `url()` values resolve against: the sheet's
     /// own URL for an external or imported sheet, the document base URL
     /// for a `<style>` element. Set it with [`StyleSheet::set_base_url`].
@@ -214,6 +216,9 @@ pub enum StyleDiagnosticKind {
     /// An `@font-face` rule without a valid `font-family` or `src`, or with
     /// a prelude.
     InvalidFontFaceRule,
+    /// An `@font-palette-values` rule without a single `<dashed-ident>`
+    /// prelude was dropped.
+    InvalidFontPaletteValuesRule,
 }
 
 /// A dropped construct and its byte range in the stylesheet source.
@@ -1024,6 +1029,14 @@ impl StyleSheet {
                     match crate::font_face::font_face_rule(&at, frame.media.clone()) {
                         Some(rule) => builder.sheet.font_faces.push(Arc::new(rule)),
                         None => builder.diagnose(StyleDiagnosticKind::InvalidFontFaceRule, at.span),
+                    }
+                }
+                Rule::At(at) if at.name.eq_ignore_ascii_case("font-palette-values") => {
+                    builder.namespaces_allowed = false;
+                    match crate::font_palette::font_palette_values_rule(&at, frame.media.clone()) {
+                        Some(rule) => builder.sheet.font_palette_values.push(Arc::new(rule)),
+                        None => builder
+                            .diagnose(StyleDiagnosticKind::InvalidFontPaletteValuesRule, at.span),
                     }
                 }
                 Rule::At(at) if at.name.eq_ignore_ascii_case("property") => {

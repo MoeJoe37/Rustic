@@ -516,6 +516,33 @@ impl Cascade {
         out
     }
 
+    /// The `@font-palette-values` rules that apply to the document, from
+    /// lowest to highest precedence (user-agent, user, then author sheets
+    /// of the document tree, each in source order), so a later rule for the
+    /// same name and family wins. Rules inside a non-matching `@media` are
+    /// left out.
+    pub fn font_palette_values(&self) -> Vec<&std::sync::Arc<crate::FontPaletteValuesRule>> {
+        let mut out = Vec::new();
+        for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
+            for ((sheet, placement), media) in self
+                .sheets
+                .iter()
+                .zip(&self.placements)
+                .zip(&self.media_results)
+            {
+                if sheet.origin != origin || placement.context != TreeContext::DOCUMENT {
+                    continue;
+                }
+                out.extend(sheet.font_palette_values.iter().filter(|rule| {
+                    rule.media
+                        .iter()
+                        .all(|&i| media.get(i).copied().unwrap_or(false))
+                }));
+            }
+        }
+        out
+    }
+
     /// Whether any sheet has `@keyframes` rules.
     pub fn has_keyframes(&self) -> bool {
         self.sheets.iter().any(|s| !s.keyframes.is_empty())

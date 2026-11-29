@@ -2617,8 +2617,34 @@
             },
             {
               "label": "font-palette, palette-mix() and @font-palette-values (base-palette, override-colors)",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-style/src/font_palette.rs",
+                  "marker": "pub(crate) fn font_palette_values_rule"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-paint/src/display.rs",
+                  "marker": "fn palette_colors"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-style/tests/font_face.rs",
+                  "marker": "fn font_palette_values_rules_parse_their_descriptors"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn named_palettes_start_from_their_base_and_override_entries"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn palette_mix_blends_the_palettes_entry_by_entry"
+                }
+              ]
             },
             {
               "label": "SVG-in-OpenType glyphs",

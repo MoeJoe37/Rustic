@@ -2164,8 +2164,42 @@ pub fn dump_style(
 type Styles = (
     Vec<rustic_style::ElementStyle>,
     Vec<rustic_style::StyleElementSheet>,
-    Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
+    FontRules,
 );
+
+/// The document's `@font-face` and `@font-palette-values` rules.
+#[derive(Default)]
+struct FontRules {
+    faces: Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
+    palettes: Vec<rustic_text::PaletteValues>,
+}
+
+/// `@font-palette-values` rules as the font database keeps them, with
+/// their override colors converted to sRGB.
+fn palette_values(
+    rules: &[&std::sync::Arc<rustic_style::FontPaletteValuesRule>],
+) -> Vec<rustic_text::PaletteValues> {
+    rules
+        .iter()
+        .map(|rule| rustic_text::PaletteValues {
+            name: rule.name.to_string(),
+            families: rule.families.iter().map(|f| f.to_string()).collect(),
+            base: rule.base.map(|base| match base {
+                rustic_style::FontPaletteBase::Light => rustic_text::BasePalette::Light,
+                rustic_style::FontPaletteBase::Dark => rustic_text::BasePalette::Dark,
+                rustic_style::FontPaletteBase::Index(i) => rustic_text::BasePalette::Index(i),
+            }),
+            overrides: rule
+                .overrides
+                .iter()
+                .filter_map(|(i, color)| {
+                    let c = rustic_paint::srgba(color)?;
+                    Some((*i, [c.r, c.g, c.b, c.a]))
+                })
+                .collect(),
+        })
+        .collect()
+}
 
 /// Share the same local stylesheet policy and M2 reference cascade in all dumps.
 fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
@@ -2264,7 +2298,10 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     }
     .map_err(node_error)?;
     check_cancelled(cancellation)?;
-    let font_faces = cascade.font_faces().into_iter().cloned().collect();
+    let font_faces = FontRules {
+        faces: cascade.font_faces().into_iter().cloned().collect(),
+        palettes: palette_values(&cascade.font_palette_values()),
+    };
     Ok((styles, sheets, font_faces))
 }
 
@@ -2299,7 +2336,7 @@ fn box_tree(input: LayoutInput<'_>) -> Result<rustic_layout::BoxTree, LoadError>
 type StyledTree = (
     rustic_layout::BoxTree,
     Vec<rustic_style::ElementStyle>,
-    Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
+    FontRules,
 );
 
 fn box_tree_with_styles(input: LayoutInput<'_>) -> Result<StyledTree, LoadError> {
@@ -2469,6 +2506,20 @@ type DocumentFonts = std::borrow::Cow<'static, rustic_text::FontDatabase>;
 /// through the applied snapshot (and network session) when there is one,
 /// else as local files in the document's directory.
 fn document_fonts(
+    font_rules: &FontRules,
+    path: &Path,
+    limits: LoaderLimits,
+    cancellation: &CancellationToken,
+    applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
+) -> DocumentFonts {
+    let mut db = document_face_fonts(&font_rules.faces, path, limits, cancellation, applied);
+    if !font_rules.palettes.is_empty() {
+        db.to_mut().set_palette_values(font_rules.palettes.clone());
+    }
+    db
+}
+
+fn document_face_fonts(
     rules: &[std::sync::Arc<rustic_style::FontFaceRule>],
     path: &Path,
     limits: LoaderLimits,

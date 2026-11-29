@@ -113,8 +113,17 @@ const COLOR: &[u8] = include_bytes!("../../rustic-text/tests/fonts/color/RusticC
 /// Render one character of "Rustic Color Test" at 100px on white: the
 /// `sq` box covers x 5..85, y 0..80 and `dot` x 30..70, y 20..60.
 fn color_glyph(c: char, css: &str) -> rustic_raster::Surface {
+    color_glyph_with(c, css, Vec::new())
+}
+
+fn color_glyph_with(
+    c: char,
+    css: &str,
+    palettes: Vec<rustic_text::PaletteValues>,
+) -> rustic_raster::Surface {
     let mut db = test_database();
     db.load(COLOR.to_vec(), &FontLimits::default()).unwrap();
+    db.set_palette_values(palettes);
     let context = ComputeContext::with_fonts(Arc::new(db.clone()));
     let (doc, styles) = common::page_with_context(
         &format!("<p>{c}</p>"),
@@ -244,4 +253,60 @@ fn colr_v1_composites_foreground_and_transforms() {
     let g = color_glyph('G', "");
     assert_eq!(px(&g, 80, 40), (255, 0, 0));
     assert_eq!(px(&g, 35, 40), (255, 255, 255));
+}
+
+fn named(
+    name: &str,
+    family: &str,
+    base: Option<rustic_text::BasePalette>,
+) -> rustic_text::PaletteValues {
+    rustic_text::PaletteValues {
+        name: name.into(),
+        families: vec![family.into()],
+        base,
+        overrides: vec![(1, [255, 0, 255, 255])],
+    }
+}
+
+#[test]
+fn named_palettes_start_from_their_base_and_override_entries() {
+    let rules = || {
+        vec![
+            named("--brand", "Other", None),
+            named(
+                "--brand",
+                "rustic color test",
+                Some(rustic_text::BasePalette::Dark),
+            ),
+        ]
+    };
+    let s = color_glyph_with('A', "font-palette: --brand", rules());
+    // Entry 0 from the dark palette, entry 1 overridden.
+    assert_eq!(px(&s, 10, 10), (255, 255, 0));
+    assert_eq!(px(&s, 50, 40), (255, 0, 255));
+    // An unknown name, or one for other families, keeps the default.
+    let s = color_glyph_with('A', "font-palette: --missing", rules());
+    assert_eq!(px(&s, 10, 10), (255, 0, 0));
+    let s = color_glyph_with(
+        'A',
+        "font-palette: --brand",
+        vec![named("--brand", "Other", None)],
+    );
+    assert_eq!(px(&s, 10, 10), (255, 0, 0));
+}
+
+#[test]
+fn palette_mix_blends_the_palettes_entry_by_entry() {
+    // Red (normal) and yellow (dark), half each.
+    let s = color_glyph('A', "font-palette: palette-mix(in srgb, normal, dark)");
+    let (r, g, b) = px(&s, 10, 10);
+    assert!(
+        r == 255 && (120..=135).contains(&g) && b == 0,
+        "{:?}",
+        (r, g, b)
+    );
+    // 75% normal: a quarter of the way to yellow.
+    let s = color_glyph('A', "font-palette: palette-mix(in srgb, normal 75%, dark)");
+    let (_, g, _) = px(&s, 10, 10);
+    assert!((58..=70).contains(&g), "{g}");
 }

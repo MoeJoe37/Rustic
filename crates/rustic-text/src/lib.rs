@@ -44,7 +44,7 @@ pub mod shape;
 pub mod unicode;
 mod variation;
 
-pub use database::{FaceQuery, FamilyRef, FontDatabase, best_face};
+pub use database::{BasePalette, FaceQuery, FamilyRef, FontDatabase, PaletteValues, best_face};
 pub use error::{FontError, Tag};
 pub use face::{Face, FaceDescriptors, FaceStyle, FontLimits, GlyphId};
 pub use glyf::{Bounds, Outline, OutlinePoint};

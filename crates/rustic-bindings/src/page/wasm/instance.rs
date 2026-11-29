@@ -11,6 +11,7 @@ use super::*;
 const INSTANCE: &str = "WebAssembly.Instance";
 pub(super) const LINK_ERROR: &str = "WebAssembly.LinkError";
 pub(super) const RUNTIME_ERROR: &str = "WebAssembly.RuntimeError";
+const GC_SLOTS: usize = 1 << 18;
 
 pub(super) type Runtime = Instance<'static, 'static>;
 
@@ -245,6 +246,15 @@ fn instantiate_module(
             } else {
                 65_536
             },
+            gc_slots: if declarations
+                .subtypes
+                .iter()
+                .all(|subtype| matches!(subtype.composite, rustic_wasm::CompositeType::Function))
+            {
+                0
+            } else {
+                GC_SLOTS
+            },
             // A Window agent cannot suspend, so a matching atomic wait traps.
             execution: ExecutionLimits {
                 can_block: false,
@@ -254,7 +264,8 @@ fn instantiate_module(
         // Reserve the instance's possible guest growth against the JS heap.
         let allocation = compilation_scratch(module.bytes.len())
             + limits.memory_bytes
-            + limits.table_storage_bytes();
+            + limits.table_storage_bytes()
+            + limits.gc_storage_bytes();
         let object = Value::object(agent.new_traced_host_state(
             INSTANCE,
             proto,

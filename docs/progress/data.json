@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "22354b078f58e1f2728c7543f0710a4b1a7c4354186fc2892b10d01fcabc503c",
-  "percent": "63.07",
-  "verified_percent": "59.70",
-  "partial_percent": "3.37",
-  "completed": 144,
-  "in_progress": 18,
+  "source_fingerprint": "324044d64675530e742c1771d4cd183bfb683cd7ab816020a236981f27c62325",
+  "percent": "63.15",
+  "verified_percent": "60.41",
+  "partial_percent": "2.74",
+  "completed": 145,
+  "in_progress": 17,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 30,
+      "completed": 31,
       "total": 58,
-      "percent": "64.12",
-      "verified_percent": "53.45",
-      "partial_percent": "10.67"
+      "percent": "64.46",
+      "verified_percent": "56.47",
+      "partial_percent": "7.99"
     },
     {
       "id": "M10",
@@ -5753,159 +5753,20 @@
           "label": "Required reference/GC, exception, SIMD, shared-memory and baseline features",
           "size": 8,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Threads: shared memories and atomic instructions in the core interpreter",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-wasm/src/execute/atomic.rs",
-                  "marker": "pub(super) fn atomic("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/atomics.rs",
-                  "marker": "fn read_modify_writes_return_the_old_value_and_mask_narrow_widths"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/atomics.rs",
-                  "marker": "fn waits_compare_then_time_out_without_another_agent"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/atomics.rs",
-                  "marker": "fn validation_requires_natural_alignment_and_bounded_shared_memory"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/gc.rs",
+              "marker": "pub(super) struct Heap"
             },
             {
-              "label": "Shared memory in Window with SharedArrayBuffer views",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/wasm/memory.rs",
-                  "marker": "fn shared_buffer("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/page.rs",
-                  "marker": "fn wasm_shared_memory_exposes_shared_array_buffers_that_never_detach"
-                }
-              ]
-            },
-            {
-              "label": "Fixed-width SIMD (v128) decoding, validation and execution",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-wasm/src/execute/simd.rs",
-                  "marker": "pub(super) fn evaluate(op: u32"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/simd.rs",
-                  "marker": "fn integer_lanes_wrap_saturate_and_widen_per_shape"
-                }
-              ]
-            },
-            {
-              "label": "Relaxed SIMD with deterministic results",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-wasm/src/execute/simd.rs",
-                  "marker": "0x105 | 0x106 =>"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/simd.rs",
-                  "marker": "fn relaxed_operators_use_the_deterministic_profile"
-                }
-              ]
-            },
-            {
-              "label": "Exception handling in the interpreter: tags, throw, throw_ref, try_table and exnref",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-wasm/src/execute/machine.rs",
-                  "marker": "fn throw(&mut self, handle: u32)"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/exceptions.rs",
-                  "marker": "fn handlers_unwind_calls_and_receive_payloads_and_references"
-                }
-              ]
-            },
-            {
-              "label": "Window WebAssembly.Tag and WebAssembly.Exception, tag imports and exceptions across host calls",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/wasm/exception.rs",
-                  "marker": "pub(super) fn from_js("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/exceptions.rs",
-                  "marker": "fn exceptions_cross_the_host_boundary_with_tag_identity_and_origin"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/page.rs",
-                  "marker": "fn wasm_exceptions_cross_javascript_with_tags_identity_and_js_tag"
-                }
-              ]
-            },
-            {
-              "label": "Extended constant expressions",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-wasm/src/validate/body.rs",
-                  "marker": "Opcode::Core(0x0b | 0x41..=0x44 | 0x6a..=0x6c | 0x7c..=0x7e | 0xd0 | 0xd2)"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/constants.rs",
-                  "marker": "fn extended_constant_expressions_compute_globals_and_segment_offsets"
-                }
-              ]
-            },
-            {
-              "label": "Typed function references: concrete reference types, call_ref, br_on_null and non-nullable locals",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-wasm/src/types.rs",
-                  "marker": "fn heap_matches("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/typed_references.rs",
-                  "marker": "fn function_references_call_branch_and_narrow_by_type"
-                }
-              ]
-            },
-            {
-              "label": "GC structs, arrays, i31, recursive type groups and subtyping casts",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/gc.rs",
+              "marker": "fn structs_arrays_i31_and_casts_execute"
             }
           ],
-          "credit": "88.88",
+          "credit": "100.00",
           "engine_share": "0.70"
         },
         {
@@ -5966,13 +5827,13 @@
         }
       ],
       "points": 34,
-      "completed": 0,
-      "in_progress": 7,
+      "completed": 1,
+      "in_progress": 6,
       "total": 8,
-      "contribution": "0.82",
-      "percent": "27.53",
-      "verified_percent": "0.00",
-      "partial_percent": "27.53"
+      "contribution": "0.90",
+      "percent": "30.14",
+      "verified_percent": "23.52",
+      "partial_percent": "6.62"
     },
     {
       "id": "web",

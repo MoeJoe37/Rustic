@@ -150,6 +150,7 @@ fn check_execution(
         },
         memory_bytes: 2 * 65_536,
         table_elements: 256,
+        gc_slots: 4096,
     };
     let signature = FunctionType {
         params: Vec::new(),

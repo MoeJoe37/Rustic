@@ -4,6 +4,7 @@ use std::{
     rc::Rc,
 };
 
+use super::gc::{self, Heap};
 use super::memory::MemoryPool;
 use super::table::{ActiveElements, Tables};
 use super::*;
@@ -21,6 +22,8 @@ pub(super) struct State<'bytes> {
     pub(super) tags: Vec<ExceptionTag>,
     /// An uncaught exception for the host, or one the host raised.
     pub(super) pending: RefCell<Option<ThrownException>>,
+    /// Structs and arrays this instance allocated.
+    pub(super) heap: RefCell<Heap>,
     data: Vec<Cow<'bytes, [u8]>>,
 }
 
@@ -206,8 +209,10 @@ impl<'bytes> State<'bytes> {
         }
         let mut state = Self {
             function_owner,
+            heap: RefCell::new(Heap::new(declarations, limits.gc_slots, budget)?),
             ..Default::default()
         };
+        let stack_limit = limits.execution.values;
         for entry in &declarations.imports {
             let ImportType::Global(ty) = entry.value.ty else {
                 continue;
@@ -233,10 +238,13 @@ impl<'bytes> State<'bytes> {
         for entry in &declarations.globals {
             budget.spend(entry.offset, 1)?;
             let value = constant(
-                &state.globals,
-                function_owner,
+                &Constants {
+                    globals: &state.globals,
+                    function_owner,
+                    heap: &state.heap,
+                    stack_limit,
+                },
                 &entry.value.initializer,
-                limits.execution.values,
                 budget,
             )?;
             append(
@@ -299,9 +307,13 @@ impl<'bytes> State<'bytes> {
         }
         let (allocated_tables, active_elements) = Tables::new(
             declarations,
-            &state.globals,
+            &Constants {
+                globals: &state.globals,
+                function_owner,
+                heap: &state.heap,
+                stack_limit,
+            },
             tables,
-            function_owner,
             limits,
             budget,
         )?;
@@ -325,10 +337,13 @@ impl<'bytes> State<'bytes> {
             let bytes = entry.value.bytes;
             let passive = if let Some(active) = &entry.value.active {
                 let address = constant(
-                    &state.globals,
-                    function_owner,
+                    &Constants {
+                        globals: &state.globals,
+                        function_owner,
+                        heap: &state.heap,
+                        stack_limit,
+                    },
                     &active.offset,
-                    limits.execution.values,
                     budget,
                 )?
                 .address();
@@ -454,6 +469,11 @@ impl<'bytes> State<'bytes> {
         Ok(())
     }
 
+    /// The bytes of a data segment; empty once dropped.
+    pub(super) fn data_bytes(&self, data: u32) -> &[u8] {
+        &self.data[data as usize]
+    }
+
     pub(super) fn drop_data(&mut self, data: u32) {
         self.data[data as usize] = Cow::Borrowed(&[]);
     }
@@ -506,23 +526,33 @@ impl<'bytes> State<'bytes> {
     }
 }
 
+/// What a constant expression may read and allocate in.
+pub(super) struct Constants<'a> {
+    pub(super) globals: &'a [GlobalSlot],
+    pub(super) function_owner: Option<NonZeroU32>,
+    pub(super) heap: &'a RefCell<Heap>,
+    pub(super) stack_limit: usize,
+}
+
 pub(super) fn constant(
-    globals: &[GlobalSlot],
-    function_owner: Option<NonZeroU32>,
+    scope: &Constants<'_>,
     instructions: &[Instruction],
-    stack_limit: usize,
     budget: &mut Budget<'_>,
 ) -> Result<Slot, ExecutionError> {
+    let stack_limit = scope.stack_limit;
     let mut values = Vec::new();
     for instruction in instructions {
         let offset = instruction.offset;
         budget.spend(offset, 1)?;
         let value = match (instruction.opcode, &instruction.immediate) {
             (Opcode::Core(0x0b), _) => break,
-            (Opcode::Core(0x23), Immediate::Index(index)) => globals[*index as usize].value(),
+            (Opcode::Core(0x23), Immediate::Index(index)) => scope.globals[*index as usize].value(),
             (Opcode::Core(0xd0), Immediate::HeapType(ty)) => Slot::Ref(Reference::null(*ty)),
             (Opcode::Core(0xd2), Immediate::Index(index)) => {
-                Slot::Ref(FunctionAddress::reference(function_owner, *index))
+                Slot::Ref(FunctionAddress::reference(scope.function_owner, *index))
+            }
+            (Opcode::Gc(code), immediate) => {
+                constant_gc(code, immediate, &mut values, scope.heap, offset, budget)?
             }
             (op, immediate) => Slot::Number(
                 numeric::apply(op, immediate, &mut values).map_err(|kind| error(offset, kind))?,
@@ -534,6 +564,74 @@ pub(super) fn constant(
         append(&mut values, value, offset)?;
     }
     Ok(values.pop().expect("validated constant expression"))
+}
+
+fn constant_gc(
+    code: u32,
+    immediate: &Immediate,
+    values: &mut Vec<Slot>,
+    heap: &RefCell<Heap>,
+    offset: usize,
+    budget: &mut Budget<'_>,
+) -> Result<Slot, ExecutionError> {
+    let mut pop = || values.pop().expect("validated constant operand");
+    let mut heap = heap.borrow_mut();
+    let reference = match (code, immediate) {
+        (0 | 1, Immediate::Index(ty)) => {
+            let fields = heap.struct_fields(*ty);
+            budget.spend(offset, fields.len())?;
+            heap.admit(fields.len() as u64, offset)?;
+            let mut slots = Vec::new();
+            slots
+                .try_reserve_exact(fields.len())
+                .map_err(|_| error(offset, Fault::LimitExceeded))?;
+            if code == 0 {
+                for field in fields.iter().rev() {
+                    slots.push(gc::pack(field.storage, pop()));
+                }
+                slots.reverse();
+            } else {
+                slots.extend(fields.iter().map(|&field| gc::default(field)));
+            }
+            heap.allocate(*ty, slots, offset)?
+        }
+        (6 | 7, Immediate::Index(ty)) => {
+            let count = u64::from(pop().i32() as u32);
+            let field = heap.array_field(*ty);
+            let value = if code == 6 {
+                gc::pack(field.storage, pop())
+            } else {
+                gc::default(field)
+            };
+            let count = heap.admit(count, offset)?;
+            budget.spend(offset, count)?;
+            let mut slots = Vec::new();
+            slots
+                .try_reserve_exact(count)
+                .map_err(|_| error(offset, Fault::LimitExceeded))?;
+            slots.resize(count, value);
+            heap.allocate(*ty, slots, offset)?
+        }
+        (8, Immediate::Indices(ty, count)) => {
+            let field = heap.array_field(*ty);
+            let count = heap.admit(u64::from(*count), offset)?;
+            budget.spend(offset, count)?;
+            let mut slots = Vec::new();
+            slots
+                .try_reserve_exact(count)
+                .map_err(|_| error(offset, Fault::LimitExceeded))?;
+            for _ in 0..count {
+                slots.push(gc::pack(field.storage, pop()));
+            }
+            slots.reverse();
+            heap.allocate(*ty, slots, offset)?
+        }
+        (26, _) => gc::internalize(pop().reference()),
+        (27, _) => gc::externalize(pop().reference()),
+        (28, _) => gc::i31(pop().i32()),
+        _ => unreachable!("validated constant instruction"),
+    };
+    Ok(Slot::Ref(reference))
 }
 
 impl Transfer {

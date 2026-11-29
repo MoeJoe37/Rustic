@@ -2037,6 +2037,45 @@ fn wasm_shared_memory_exposes_shared_array_buffers_that_never_detach() {
 }
 
 #[test]
+fn wasm_gc_objects_run_inside_an_instance_and_stay_out_of_javascript() {
+    let document = Document::new(DocumentLimits::default()).unwrap();
+    let mut agent = Agent::new().unwrap();
+    page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
+    agent.heap.set_gc_stress(true);
+    let outcome = agent.evaluate(r#"
+        function assert(ok, message) { if (!ok) throw message; }
+        function thrown(call) {
+            try { call(); } catch (error) { return error; }
+            throw "nothing thrown";
+        }
+        const section = (id, bytes) => [id, bytes.length, ...bytes];
+        const body = (code) => [code.length + 1, 0, ...code];
+        const name = (text) => [text.length, ...[...text].map(c => c.charCodeAt(0))];
+        const exported = [["sum",0,0], ["leak",0,1], ["keep",0,2]];
+        const bytes = Uint8Array.from([0,97,115,109,1,0,0,0,
+            ...section(1, [4, 0x5f,1,0x7f,1, 0x60,1,0x7f,1,0x7f, 0x60,0,1,0x6f, 0x60,1,0x6f,1,0x6f]),
+            ...section(3, [3, 1,2,3]),
+            ...section(7, [exported.length, ...exported.flatMap(([n, kind, index]) => [...name(n), kind, index])]),
+            ...section(10, [3,
+                ...body([0x20,0, 0xfb,0,0, 0xfb,2,0,0, 0x41,1, 0x6a, 0x0b]),
+                ...body([0x41,1, 0xfb,28, 0xfb,27, 0x0b]),
+                ...body([0x20,0, 0xfb,26, 0xfb,27, 0x0b])])]);
+        assert(WebAssembly.validate(bytes), 'GC module validates');
+        const e = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+        assert(e.sum(41) === 42, 'struct round trip');
+        assert(thrown(() => e.leak()) instanceof TypeError, 'GC reference stays in Wasm');
+        const value = {};
+        assert(e.keep(value) === value, 'host value through anyref keeps identity');
+        assert(e.keep(null) === null, 'null through anyref');
+        true
+    "#);
+    if let Err(rustic_js::EvalError::Throw(value)) = outcome {
+        panic!("{}", agent.describe_value(value));
+    }
+    outcome.unwrap();
+}
+
+#[test]
 fn wasm_exceptions_cross_javascript_with_tags_identity_and_js_tag() {
     let document = Document::new(DocumentLimits::default()).unwrap();
     let mut agent = Agent::new().unwrap();

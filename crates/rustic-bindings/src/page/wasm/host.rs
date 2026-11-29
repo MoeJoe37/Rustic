@@ -425,12 +425,19 @@ pub(super) fn to_js_value(agent: &mut Agent, value: HostValue) -> JsResult<Value
         HostValue::Number(value) => to_js(agent, value),
         HostValue::Ref(reference) => {
             let entry = match reference {
-                Reference::NullFunction | Reference::NullExtern => TableEntry::Null,
+                Reference::NullFunction | Reference::NullExtern | Reference::NullAny => {
+                    TableEntry::Null
+                }
                 Reference::Function(address) => TableEntry::Function(address),
                 Reference::Extern(reference) => TableEntry::External(reference),
                 // Exception references never cross the host boundary.
                 Reference::Exception(_) | Reference::NullException => {
                     return agent.type_error("exnref values cannot cross into JavaScript");
+                }
+                // GC objects stay in the instance that allocated them (TD-254).
+                Reference::Any(_) | Reference::Externalized(_) => {
+                    return agent
+                        .type_error("WebAssembly GC references cannot cross into JavaScript");
                 }
             };
             table::read_shared(agent, entry)

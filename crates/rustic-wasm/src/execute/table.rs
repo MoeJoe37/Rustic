@@ -1,6 +1,6 @@
 use std::{cell::Cell, ops::Range, rc::Rc};
 
-use super::state::{GlobalSlot, Transfer, checked_range, constant};
+use super::state::{Constants, Transfer, checked_range, constant};
 use super::*;
 use crate::{Declarations, ElementItems, ElementMode, ImportType, Limits, TableType};
 
@@ -199,11 +199,15 @@ impl ReferenceTable {
         self.0.len()
     }
 
-    /// Read a table entry by its full-width index.
+    /// Read a table entry by its full-width index. `None` when the index is
+    /// out of range or the entry is a GC reference, which stays in Wasm.
     pub fn get(&self, index: u64) -> Option<TableEntry> {
         Some(
             match *self.0.entries.borrow().get(usize::try_from(index).ok()?)? {
-                Reference::NullFunction | Reference::NullExtern => TableEntry::Null,
+                Reference::NullFunction | Reference::NullExtern | Reference::NullAny => {
+                    TableEntry::Null
+                }
+                Reference::Any(_) | Reference::Externalized(_) => return None,
                 Reference::Function(address) => TableEntry::Function(address),
                 Reference::Extern(reference) => TableEntry::External(reference),
                 Reference::Exception(_) | Reference::NullException => {
@@ -322,6 +326,7 @@ impl Instance<'_, '_> {
             return;
         }
         state.tables.visit_reference_roots(visitor);
+        state.heap.borrow().visit_reference_roots(visitor);
         for reference in state
             .globals
             .iter()
@@ -460,12 +465,12 @@ impl Instance<'_, '_> {
 impl Tables {
     pub(super) fn new(
         declarations: &Declarations<'_>,
-        globals: &[GlobalSlot],
+        scope: &Constants<'_>,
         mut imports: &[ReferenceTable],
-        function_owner: Option<NonZeroU32>,
         limits: InstanceLimits,
         budget: &mut Budget<'_>,
     ) -> Result<(Self, ActiveElements), ExecutionError> {
+        let function_owner = scope.function_owner;
         let mut state = Self {
             pool: Rc::new(TablePool {
                 used: Cell::new(0),
@@ -493,7 +498,6 @@ impl Tables {
             return Err(error(0, Fault::ImportTypeMismatch));
         }
         state.imported = state.tables.len();
-        let stack_limit = limits.execution.values;
         for entry in &declarations.tables {
             let offset = entry.offset;
             let table = &entry.value;
@@ -502,7 +506,7 @@ impl Tables {
             budget.spend(offset, 1)?;
             budget.spend(offset, count)?;
             let initial = match &table.initializer {
-                Some(expr) => constant(globals, function_owner, expr, stack_limit, budget)?,
+                Some(expr) => constant(scope, expr, budget)?,
                 None => Slot::zero(table.ty.element_type),
             };
             let table = Table::allocate(table.ty, count, initial.reference(), &state.pool)
@@ -530,26 +534,11 @@ impl Tables {
                         .try_reserve_exact(count)
                         .map_err(|_| error(offset, Fault::LimitExceeded))?;
                     for index in 0..count {
-                        passive.push(element_value(
-                            &element.items,
-                            index,
-                            globals,
-                            function_owner,
-                            stack_limit,
-                            offset,
-                            budget,
-                        )?);
+                        passive.push(element_value(&element.items, index, scope, offset, budget)?);
                     }
                 }
                 ElementMode::Active(segment) => {
-                    let start = constant(
-                        globals,
-                        function_owner,
-                        &segment.offset,
-                        stack_limit,
-                        budget,
-                    )?
-                    .address();
+                    let start = constant(scope, &segment.offset, budget)?.address();
                     let target = &state.tables[segment.target as usize];
                     let range = match checked_range(
                         target.len() as usize,
@@ -570,15 +559,7 @@ impl Tables {
                         .try_reserve_exact(count)
                         .map_err(|_| error(offset, Fault::LimitExceeded))?;
                     for index in 0..count {
-                        values.push(element_value(
-                            &element.items,
-                            index,
-                            globals,
-                            function_owner,
-                            stack_limit,
-                            offset,
-                            budget,
-                        )?);
+                        values.push(element_value(&element.items, index, scope, offset, budget)?);
                     }
                     append(&mut active.writes, (segment.target, range, values), offset)?;
                 }
@@ -681,6 +662,11 @@ impl Tables {
         Ok(())
     }
 
+    /// The retained references of an element segment; empty once dropped.
+    pub(super) fn element(&self, element: u32) -> &[Reference] {
+        &self.elements[element as usize]
+    }
+
     pub(super) fn drop_element(&mut self, element: u32) {
         let previous = std::mem::take(&mut self.elements[element as usize]);
         self.pool.remove(previous.len());
@@ -746,19 +732,15 @@ impl ActiveElements {
 fn element_value(
     items: &ElementItems,
     index: usize,
-    globals: &[GlobalSlot],
-    function_owner: Option<NonZeroU32>,
-    stack_limit: usize,
+    scope: &Constants<'_>,
     offset: usize,
     budget: &mut Budget<'_>,
 ) -> Result<Reference, ExecutionError> {
     budget.spend(offset, 0)?;
     Ok(match items {
         ElementItems::Functions(indexes) => {
-            FunctionAddress::reference(function_owner, indexes[index])
+            FunctionAddress::reference(scope.function_owner, indexes[index])
         }
-        ElementItems::Expressions(expr) => {
-            constant(globals, function_owner, &expr[index], stack_limit, budget)?.reference()
-        }
+        ElementItems::Expressions(expr) => constant(scope, &expr[index], budget)?.reference(),
     })
 }

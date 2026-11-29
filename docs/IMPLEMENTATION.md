@@ -4000,6 +4000,19 @@ rejects functions with concrete reference types at its boundary.
 `crates/rustic-wasm/tests/typed_references.rs` covers calls, branches,
 narrowing, equivalence and the validation rules.
 
+### WASM-13 — Garbage-collected structs and arrays
+
+The type section accepts recursion groups, `sub` and `sub final` types,
+and struct and array types with packed `i8` and `i16` fields. Types are
+canonicalized iso-recursively and declared supertypes must be earlier, not
+final and structurally compatible. Validation covers the `0xfb`
+instructions and `ref.eq`, with the `any`, `eq`, `i31`, `struct`, `array`
+and `none` heap types. Each instance runs them on its own uncollected heap
+capped by `InstanceLimits::gc_slots`; constant expressions may allocate.
+GC values stay out of JavaScript (TD-254).
+[ADR 0104](adr/0104-wasm-gc-heap-per-instance.md)
+`crates/rustic-wasm/tests/gc.rs` covers execution and validation.
+
 ### WASM-11 — Byte compilation off the agent
 
 With an event loop, `WebAssembly.compile()` and `instantiate()` from bytes

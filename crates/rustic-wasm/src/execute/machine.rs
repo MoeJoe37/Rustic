@@ -495,11 +495,366 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                     self.push(Slot::Number(result))?;
                 }
             }
+            (Opcode::Core(0xd3), _) => {
+                let second = self.pop().reference();
+                let first = self.pop().reference();
+                let equal = gc::equal(first, second);
+                self.push(Slot::Number(Value::I32(i32::from(equal))))?;
+            }
+            (Opcode::Gc(code), immediate) => return self.gc(code, immediate),
             (opcode, immediate) => {
                 let result = numeric::apply(opcode, immediate, &mut self.operands)
                     .map_err(|kind| error(self.offset, kind))?;
                 self.push(Slot::Number(result))?;
             }
+        }
+        Ok(())
+    }
+
+    /// Whether `reference` matches `(ref null? heap)` in this instance.
+    fn ref_matches(&self, reference: Reference, nullable: bool, heap: i64) -> bool {
+        let owner = self.state.borrow().function_owner;
+        let instance = self.instance;
+        self.state
+            .borrow()
+            .heap
+            .borrow()
+            .matches(reference, nullable, heap, |address| {
+                (address.owner() == owner)
+                    .then(|| instance.function(address.index() as usize).type_index())
+            })
+    }
+
+    fn pop_u32(&mut self) -> u32 {
+        self.pop_i32() as u32
+    }
+
+    /// Allocate an object from packed values, charging one unit per value.
+    fn allocate(&mut self, ty: u32, values: Vec<Slot>) -> Result<(), ExecutionError> {
+        let state = self.state.borrow();
+        let reference = state.heap.borrow_mut().allocate(ty, values, self.offset)?;
+        drop(state);
+        self.push(Slot::Ref(reference))
+    }
+
+    /// Reserve `count` values after checking the heap and charging the work.
+    fn gc_values(&mut self, count: u64) -> Result<Vec<Slot>, ExecutionError> {
+        let count = self
+            .state
+            .borrow()
+            .heap
+            .borrow()
+            .admit(count, self.offset)?;
+        self.budget.spend(self.offset, count)?;
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(count)
+            .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
+        Ok(values)
+    }
+
+    fn struct_field(&self, ty: u32, field: u32) -> crate::FieldType {
+        self.state.borrow().heap.borrow().struct_fields(ty)[field as usize]
+    }
+
+    fn array_field(&self, ty: u32) -> crate::FieldType {
+        self.state.borrow().heap.borrow().array_field(ty)
+    }
+
+    /// Read `count` packed elements of `field` from a data segment.
+    fn data_elements(
+        &mut self,
+        field: crate::FieldType,
+        data: u32,
+        start: u32,
+        count: u32,
+        values: &mut Vec<Slot>,
+    ) -> Result<(), ExecutionError> {
+        let width = gc::byte_width(field.storage);
+        let state = self.state.borrow();
+        let bytes = state.data_bytes(data);
+        let range = state::checked_range(
+            bytes.len(),
+            u64::from(start),
+            u64::from(count) * width as u64,
+            self.offset,
+            Fault::MemoryOutOfBounds,
+        )?;
+        values.extend(
+            bytes[range]
+                .chunks_exact(width)
+                .map(|chunk| gc::read_element(field.storage, chunk)),
+        );
+        Ok(())
+    }
+
+    /// Copy `count` references of an element segment from `start`.
+    fn segment_elements(
+        &mut self,
+        element: u32,
+        start: u32,
+        count: u32,
+        values: &mut Vec<Slot>,
+    ) -> Result<(), ExecutionError> {
+        let state = self.state.borrow();
+        let segment = state.tables.element(element);
+        let range = state::checked_range(
+            segment.len(),
+            u64::from(start),
+            u64::from(count),
+            self.offset,
+            Fault::TableOutOfBounds,
+        )?;
+        values.extend(segment[range].iter().copied().map(Slot::Ref));
+        Ok(())
+    }
+
+    /// Check `[at, at + count)` against an array and return its start.
+    fn array_range(&self, array: Reference, at: u32, count: u32) -> Result<usize, ExecutionError> {
+        let state = self.state.borrow();
+        let heap = state.heap.borrow();
+        let len = heap.values(array, self.offset)?.len();
+        let end = u64::from(at) + u64::from(count);
+        if end > len as u64 {
+            return Err(error(self.offset, Fault::ArrayOutOfBounds));
+        }
+        Ok(at as usize)
+    }
+
+    /// Write already packed values into an array from `at`.
+    fn array_write(
+        &mut self,
+        array: Reference,
+        at: u32,
+        values: &[Slot],
+    ) -> Result<(), ExecutionError> {
+        let start = self.array_range(array, at, values.len() as u32)?;
+        let state = self.state.borrow();
+        let mut heap = state.heap.borrow_mut();
+        heap.values_mut(array, self.offset)?[start..start + values.len()].copy_from_slice(values);
+        Ok(())
+    }
+
+    fn gc(&mut self, code: u32, immediate: &Immediate) -> Result<(), ExecutionError> {
+        let offset = self.offset;
+        match (code, immediate) {
+            // struct.new and struct.new_default
+            (0 | 1, Immediate::Index(ty)) => {
+                let fields: Vec<crate::FieldType> = {
+                    let state = self.state.borrow();
+                    let heap = state.heap.borrow();
+                    let fields = heap.struct_fields(*ty);
+                    let mut copy = Vec::new();
+                    copy.try_reserve_exact(fields.len())
+                        .map_err(|_| error(offset, Fault::LimitExceeded))?;
+                    copy.extend_from_slice(fields);
+                    copy
+                };
+                let mut values = self.gc_values(fields.len() as u64)?;
+                if code == 0 {
+                    let start = self.operands.len() - fields.len();
+                    values.extend(
+                        self.operands
+                            .drain(start..)
+                            .zip(&fields)
+                            .map(|(value, field)| gc::pack(field.storage, value)),
+                    );
+                } else {
+                    values.extend(fields.iter().map(|&field| gc::default(field)));
+                }
+                self.allocate(*ty, values)?;
+            }
+            // struct.get, struct.get_s and struct.get_u
+            (2..=4, Immediate::Indices(ty, field)) => {
+                let storage = self.struct_field(*ty, *field).storage;
+                let object = self.pop().reference();
+                let value = {
+                    let state = self.state.borrow();
+                    let heap = state.heap.borrow();
+                    heap.values(object, offset)?[*field as usize]
+                };
+                self.push(gc::unpack(storage, value, code == 3))?;
+            }
+            // struct.set
+            (5, Immediate::Indices(ty, field)) => {
+                let storage = self.struct_field(*ty, *field).storage;
+                let value = gc::pack(storage, self.pop());
+                let object = self.pop().reference();
+                let state = self.state.borrow();
+                state.heap.borrow_mut().values_mut(object, offset)?[*field as usize] = value;
+            }
+            // array.new and array.new_default
+            (6 | 7, Immediate::Index(ty)) => {
+                let field = self.array_field(*ty);
+                let count = self.pop_u32();
+                let value = if code == 6 {
+                    gc::pack(field.storage, self.pop())
+                } else {
+                    gc::default(field)
+                };
+                let mut values = self.gc_values(u64::from(count))?;
+                values.resize(count as usize, value);
+                self.allocate(*ty, values)?;
+            }
+            // array.new_fixed
+            (8, Immediate::Indices(ty, count)) => {
+                let field = self.array_field(*ty);
+                let mut values = self.gc_values(u64::from(*count))?;
+                let start = self.operands.len() - *count as usize;
+                values.extend(
+                    self.operands
+                        .drain(start..)
+                        .map(|value| gc::pack(field.storage, value)),
+                );
+                self.allocate(*ty, values)?;
+            }
+            // array.new_data and array.new_elem
+            (9 | 10, Immediate::Indices(ty, segment)) => {
+                let field = self.array_field(*ty);
+                let count = self.pop_u32();
+                let start = self.pop_u32();
+                let mut values = self.gc_values(u64::from(count))?;
+                if code == 9 {
+                    self.data_elements(field, *segment, start, count, &mut values)?;
+                } else {
+                    self.segment_elements(*segment, start, count, &mut values)?;
+                }
+                self.allocate(*ty, values)?;
+            }
+            // array.get, array.get_s and array.get_u
+            (11..=13, Immediate::Index(ty)) => {
+                let storage = self.array_field(*ty).storage;
+                let index = self.pop_u32();
+                let array = self.pop().reference();
+                let start = self.array_range(array, index, 1)?;
+                let value = {
+                    let state = self.state.borrow();
+                    let heap = state.heap.borrow();
+                    heap.values(array, offset)?[start]
+                };
+                self.push(gc::unpack(storage, value, code == 12))?;
+            }
+            // array.set
+            (14, Immediate::Index(ty)) => {
+                let storage = self.array_field(*ty).storage;
+                let value = gc::pack(storage, self.pop());
+                let index = self.pop_u32();
+                let array = self.pop().reference();
+                self.array_write(array, index, &[value])?;
+            }
+            // array.len
+            (15, _) => {
+                let array = self.pop().reference();
+                let len = {
+                    let state = self.state.borrow();
+                    let heap = state.heap.borrow();
+                    heap.values(array, offset)?.len()
+                };
+                self.push(Slot::Number(Value::I32(len as u32 as i32)))?;
+            }
+            // array.fill
+            (16, Immediate::Index(ty)) => {
+                let storage = self.array_field(*ty).storage;
+                let count = self.pop_u32();
+                let value = gc::pack(storage, self.pop());
+                let at = self.pop_u32();
+                let array = self.pop().reference();
+                let start = self.array_range(array, at, count)?;
+                self.budget.spend(offset, count as usize)?;
+                let state = self.state.borrow();
+                let mut heap = state.heap.borrow_mut();
+                heap.values_mut(array, offset)?[start..start + count as usize].fill(value);
+            }
+            // array.copy
+            (17, Immediate::Indices(_, _)) => {
+                let count = self.pop_u32();
+                let from = self.pop_u32();
+                let source = self.pop().reference();
+                let at = self.pop_u32();
+                let destination = self.pop().reference();
+                self.budget.spend(offset, count as usize)?;
+                let state = self.state.borrow();
+                state.heap.borrow_mut().copy(
+                    destination,
+                    at as usize,
+                    source,
+                    from as usize,
+                    count as usize,
+                    offset,
+                )?;
+            }
+            // array.init_data and array.init_elem
+            (18 | 19, Immediate::Indices(ty, segment)) => {
+                let field = self.array_field(*ty);
+                let count = self.pop_u32();
+                let start = self.pop_u32();
+                let at = self.pop_u32();
+                let array = self.pop().reference();
+                self.array_range(array, at, count)?;
+                self.budget.spend(offset, count as usize)?;
+                let mut values = Vec::new();
+                values
+                    .try_reserve_exact(count as usize)
+                    .map_err(|_| error(offset, Fault::LimitExceeded))?;
+                if code == 18 {
+                    self.data_elements(field, *segment, start, count, &mut values)?;
+                } else {
+                    self.segment_elements(*segment, start, count, &mut values)?;
+                }
+                self.array_write(array, at, &values)?;
+            }
+            // ref.test
+            (
+                20 | 21,
+                Immediate::Cast {
+                    nullable,
+                    heap_type,
+                },
+            ) => {
+                let value = self.pop().reference();
+                let found = self.ref_matches(value, *nullable, *heap_type);
+                self.push(Slot::Number(Value::I32(i32::from(found))))?;
+            }
+            // ref.cast
+            (
+                22 | 23,
+                Immediate::Cast {
+                    nullable,
+                    heap_type,
+                },
+            ) => {
+                let value = self.pop().reference();
+                if !self.ref_matches(value, *nullable, *heap_type) {
+                    return Err(error(offset, Fault::CastFailure));
+                }
+                self.push(Slot::Ref(value))?;
+            }
+            // br_on_cast and br_on_cast_fail
+            (24 | 25, Immediate::BranchCast { label, to, .. }) => {
+                let value = self.pop().reference();
+                let found = self.ref_matches(value, to.0, to.1);
+                self.push(Slot::Ref(value))?;
+                if found == (code == 24) {
+                    return self.branch(*label);
+                }
+            }
+            (26, _) => {
+                let value = gc::internalize(self.pop().reference());
+                self.push(Slot::Ref(value))?;
+            }
+            (27, _) => {
+                let value = gc::externalize(self.pop().reference());
+                self.push(Slot::Ref(value))?;
+            }
+            (28, _) => {
+                let value = gc::i31(self.pop_i32());
+                self.push(Slot::Ref(value))?;
+            }
+            (29 | 30, _) => {
+                let value = gc::i31_value(self.pop().reference(), code == 29, offset)?;
+                self.push(Slot::Number(Value::I32(value)))?;
+            }
+            _ => unreachable!("validated GC instruction"),
         }
         Ok(())
     }

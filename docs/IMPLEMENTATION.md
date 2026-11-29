@@ -16,6 +16,28 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 network — HTTP/2 (`network.protocols`, step 1)
+
+`rustic_net::h2` implements HTTP/2 (RFC 9113) and HPACK (RFC 7541) without
+an async runtime ([ADR 0098](adr/0098-http2.md)). TLS offers `h2` by ALPN;
+when the server accepts, the exchange's thread becomes the connection thread
+and later exchanges with the same origin, address, TLS configuration and
+connection partition run as streams on it. `Fetcher` partitions connections
+like the HTTP cache. Flow control is the backpressure: a stream's window
+reopens only as its consumer reads, so a stalled consumer never stalls the
+other streams. Cancellation and timeouts reset one stream; refused streams
+and streams above a `GOAWAY` are retried once on a new connection. The
+network process shares one pool across exchanges. `FixtureServer::start_h2`
+answers the same scripted routes over HTTP/2 and honours the client's
+windows.
+
+Evidence: `h2/hpack.rs` (RFC 7541 Appendix C), `h2/frame.rs`,
+`h2/client/tests.rs` (input splits, flow control, malformed messages,
+connection errors, GOAWAY), `tests/h2.rs` (multiplexing, partitions,
+backpressure, cancellation, timeouts, retries, concurrency limits).
+Limits: HTTP/1.1 keeps one connection per exchange (TD-156); the encoder
+does not index and there are no priorities or coalescing (TD-224).
+
 ## M9 CSS/layout — Grid layout (`layout.grid`)
 
 Grid containers (`display: grid` and `inline-grid`) lay out in the block
@@ -3851,4 +3873,4 @@ rules for NaN, signed zero and rounding. Relaxed SIMD uses the
 deterministic profile, so results match on every host. JavaScript values
 cannot carry `v128`: such calls and global accesses throw TypeError.
 `crates/rustic-wasm/tests/simd.rs` covers each instruction family, trap
-bounds and validation. [ADR 0097](adr/0097-wasm-simd-interpreter.md)
+bounds and validation. [ADR 0098](adr/0097-wasm-simd-interpreter.md)

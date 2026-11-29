@@ -182,6 +182,7 @@ impl Connector for NetworkProcess {
                 .collect(),
             body: request.body().to_vec(),
             address: address.to_string(),
+            partition: request.connection_partition().to_owned(),
             limits: wire_limits(limits),
         };
         if link.send(&NetworkCommand::Open(Box::new(open))).is_err() {
@@ -400,7 +401,7 @@ impl Link {
             NetworkEvent::Head(head) => {
                 let Head {
                     id,
-                    http11,
+                    version,
                     status,
                     reason,
                     headers,
@@ -413,10 +414,12 @@ impl Link {
                     list.append(name, value)
                         .map_err(|_| "the network process sent an invalid header field")?;
                 }
-                let version = if http11 {
-                    HttpVersion::Http11
-                } else {
-                    HttpVersion::Http10
+                let version = match version {
+                    10 => HttpVersion::Http10,
+                    11 => HttpVersion::Http11,
+                    20 => HttpVersion::Http2,
+                    30 => HttpVersion::Http3,
+                    _ => return Err("the network process sent an unknown HTTP version".into()),
                 };
                 let head = ResponseHead::from_parts(version, status, reason, list)
                     .map_err(|_| "the network process sent an invalid status line")?;
@@ -574,6 +577,12 @@ pub fn run() -> u8 {
     };
     let test_mode = std::env::var("RUSTIC_TEST_NETWORK_PROCESS").ok();
     let running: Arc<Mutex<HashMap<u64, Arc<Running>>>> = Arc::default();
+    // One connection pool and one platform verifier for the whole process,
+    // so HTTP/2 connections are shared between exchanges (ADR 0098).
+    let shared = Shared {
+        pool: Arc::default(),
+        platform: Arc::default(),
+    };
     loop {
         let command = match receiver.recv::<NetworkCommand>() {
             Ok(command) => command,
@@ -607,11 +616,12 @@ pub fn run() -> u8 {
                 }
                 let exchange_out = Arc::clone(&out);
                 let tls = tls.clone();
+                let shared = shared.clone();
                 let table = Arc::clone(&running);
                 let spawned = std::thread::Builder::new()
                     .name("rustic network exchange".into())
                     .spawn(move || {
-                        let failure = exchange(*open, tls, &entry, &exchange_out).err();
+                        let failure = exchange(*open, tls, &shared, &entry, &exchange_out).err();
                         if let Some(error) = failure {
                             let (code, detail) = error_code(error);
                             let _ = lock(&exchange_out).send(&NetworkEvent::Failed {
@@ -645,10 +655,18 @@ pub fn run() -> u8 {
     }
 }
 
+/// What every exchange of the process shares.
+#[derive(Clone)]
+struct Shared {
+    pool: Arc<rustic_net::h2::Pool>,
+    platform: Arc<std::sync::OnceLock<Option<TlsConfig>>>,
+}
+
 /// Run one exchange and stream its events. `Err` is the failure to report.
 fn exchange(
     open: Open,
     tls: Option<TlsConfig>,
+    shared: &Shared,
     entry: &Running,
     out: &Out,
 ) -> Result<(), TransportError> {
@@ -674,10 +692,19 @@ fn exchange(
             .map_err(|_| TransportError::Blocked)?;
     }
     request.set_body(open.body);
+    request.set_connection_partition(&open.partition);
     let window = u64::try_from(limits.buffer_window).unwrap_or(u64::MAX);
     *lock(&entry.credit) = window;
     let poll = limits.poll_interval;
-    let mut transport = Transport::new(policy, limits).map_err(|_| TransportError::Blocked)?;
+    let mut transport = Transport::new(policy, limits)
+        .map_err(|_| TransportError::Blocked)?
+        .with_pool(Arc::clone(&shared.pool));
+    let tls = tls.or_else(|| {
+        shared
+            .platform
+            .get_or_init(|| TlsConfig::platform().ok())
+            .clone()
+    });
     if let Some(tls) = tls {
         transport = transport.with_tls(tls);
     }
@@ -697,7 +724,12 @@ fn exchange(
         match event {
             NetEvent::Response(head) => send(&NetworkEvent::Head(Box::new(Head {
                 id,
-                http11: head.version() == HttpVersion::Http11,
+                version: match head.version() {
+                    HttpVersion::Http10 => 10,
+                    HttpVersion::Http11 => 11,
+                    HttpVersion::Http2 => 20,
+                    HttpVersion::Http3 => 30,
+                },
                 status: head.status(),
                 reason: head.reason().to_vec(),
                 headers: head
@@ -759,7 +791,7 @@ fn misbehave(mode: &str, out: &Out, id: u64, url: &str) -> bool {
     let head = |status| {
         NetworkEvent::Head(Box::new(Head {
             id,
-            http11: true,
+            version: 11,
             status,
             reason: b"OK".to_vec(),
             headers: vec![("Content-Type".into(), b"text/html".to_vec())],

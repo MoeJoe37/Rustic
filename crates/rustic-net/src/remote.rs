@@ -199,7 +199,7 @@ const CERTIFICATE_ERRORS: [CertificateError; 6] = [
     CertificateError::Other,
 ];
 
-const PROTOCOL_ERRORS: [ProtocolError; 13] = [
+const PROTOCOL_ERRORS: [ProtocolError; 15] = [
     ProtocolError::InvalidStatusLine,
     ProtocolError::InvalidHeader,
     ProtocolError::HeadTooLarge,
@@ -213,6 +213,8 @@ const PROTOCOL_ERRORS: [ProtocolError; 13] = [
     ProtocolError::InvalidContentCoding,
     ProtocolError::Truncated,
     ProtocolError::Empty,
+    ProtocolError::Http2,
+    ProtocolError::StreamReset,
 ];
 
 fn index_of<T: PartialEq>(table: &[T], value: &T) -> u16 {

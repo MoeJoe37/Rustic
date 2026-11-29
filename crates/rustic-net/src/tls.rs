@@ -69,8 +69,8 @@ fn builder() -> rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier> {
 
 fn finish(builder: ConfigBuilder<ClientConfig, WantsClientCert>, kind: &'static str) -> TlsConfig {
     let mut client = builder.with_no_client_auth();
-    // HTTP/1.1 only until HTTP/2 exists (TD-156).
-    client.alpn_protocols = vec![b"http/1.1".to_vec()];
+    // HTTP/2 is preferred where the server offers it (ADR 0098).
+    client.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     TlsConfig {
         client: Arc::new(client),
         kind,
@@ -104,6 +104,12 @@ impl TlsConfig {
             return Err(TlsSetupError::NoCertificates);
         }
         Ok(finish(builder().with_root_certificates(roots), "custom"))
+    }
+
+    /// Identifies this configuration (clones share it) in connection pool
+    /// keys.
+    pub(crate) fn id(&self) -> usize {
+        Arc::as_ptr(&self.client) as usize
     }
 
     /// A client connection for `url`, with the URL host as server name

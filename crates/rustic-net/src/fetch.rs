@@ -889,6 +889,7 @@ impl Fetcher {
         preflight
             .header("Origin", origin.as_bytes())
             .map_err(NetworkError::Request)?;
+        preflight.set_connection_partition(&self.partition_key(request));
         Ok(Some(preflight))
     }
 
@@ -953,6 +954,8 @@ impl Fetcher {
         serialized_origin: &str,
     ) -> Result<Prepared, NetworkError> {
         let mut wire = Request::new(&hop.method, current.clone()).map_err(NetworkError::Request)?;
+        // Connections are partitioned like the HTTP cache (ADR 0098).
+        wire.set_connection_partition(&self.cache_partition(request, current));
         for (name, value) in hop.headers.iter() {
             wire.header(name, value).map_err(NetworkError::Request)?;
         }

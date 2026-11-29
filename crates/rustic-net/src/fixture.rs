@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use rustic_url::Url;
 
+pub use crate::fixture_h2::H2Options;
+
 /// Requests larger than this are answered with 431 and recorded truncated.
 const MAX_REQUEST_HEAD: usize = 64 * 1024;
 /// How long the server waits for a request before closing the connection.
@@ -24,7 +26,7 @@ const TICK: Duration = Duration::from_millis(5);
 
 /// One scripted step of a reply.
 #[derive(Clone, Debug)]
-enum Action {
+pub(crate) enum Action {
     Send(Vec<u8>),
     Pause(Duration),
     Hold,
@@ -34,7 +36,7 @@ enum Action {
 /// sequence of writes and pauses, then closing the connection.
 #[derive(Clone, Debug, Default)]
 pub struct Reply {
-    actions: Vec<Action>,
+    pub(crate) actions: Vec<Action>,
 }
 
 impl Reply {
@@ -110,12 +112,35 @@ impl RecordedRequest {
     }
 }
 
-struct Shared {
+pub(crate) struct Shared {
     tls: Option<Arc<rustls::ServerConfig>>,
+    /// Serve HTTP/2 when the client negotiates it.
+    h2: Option<H2Options>,
     routes: HashMap<String, Reply>,
-    stop: AtomicBool,
-    log: Mutex<Vec<RecordedRequest>>,
+    pub(crate) stop: AtomicBool,
+    pub(crate) log: Mutex<Vec<RecordedRequest>>,
     connections: AtomicUsize,
+    /// HTTP/2 streams refused so far, over all connections.
+    pub(crate) refused: AtomicUsize,
+}
+
+impl Shared {
+    /// The reply for a request: a conditional route first, then the exact
+    /// target, then the path without its query, else 404.
+    pub(crate) fn route(&self, request: &RecordedRequest) -> Reply {
+        let path = request.target.split('?').next().unwrap_or_default();
+        // A route named `<target> if-none-match=<value>` answers conditional
+        // requests carrying that validator (HTTP cache tests).
+        let conditional = request
+            .header("if-none-match")
+            .map(|value| format!("{} if-none-match={value}", request.target));
+        conditional
+            .and_then(|key| self.routes.get(&key))
+            .or_else(|| self.routes.get(&request.target))
+            .or_else(|| self.routes.get(path))
+            .cloned()
+            .unwrap_or_else(|| Reply::response(404, &[], b"not found"))
+    }
 }
 
 /// A running loopback fixture server; dropping it stops it.
@@ -131,7 +156,7 @@ impl FixtureServer {
     /// targets get a 404. A route `"<target> if-none-match=<value>"` takes
     /// precedence for requests with that `If-None-Match` value.
     pub fn start<'a>(routes: impl IntoIterator<Item = (&'a str, Reply)>) -> io::Result<Self> {
-        Self::bind(routes, None)
+        Self::bind(routes, None, None)
     }
 
     /// Like [`Self::start`], but every connection is TLS with the given
@@ -142,33 +167,34 @@ impl FixtureServer {
         certificate_pem: &[u8],
         key_pem: &[u8],
     ) -> io::Result<Self> {
-        use rustls::pki_types::pem::PemObject;
-        use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-        let invalid = |_| io::Error::from(io::ErrorKind::InvalidInput);
-        let chain = CertificateDer::pem_slice_iter(certificate_pem)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(invalid)?;
-        let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(invalid)?;
-        let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
-        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?
-        .with_no_client_auth()
-        .with_single_cert(chain, key)
-        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-        config.alpn_protocols = vec![b"http/1.1".to_vec()];
-        Self::bind(routes, Some(Arc::new(config)))
+        let config = server_config(certificate_pem, key_pem, &[b"http/1.1"])?;
+        Self::bind(routes, Some(Arc::new(config)), None)
+    }
+
+    /// Like [`Self::start_tls`], but the server offers HTTP/2 by ALPN
+    /// (and still answers HTTP/1.1 clients). Each HTTP/2 stream is
+    /// answered from the same routes; `options` script protocol
+    /// misbehaviour.
+    pub fn start_h2<'a>(
+        routes: impl IntoIterator<Item = (&'a str, Reply)>,
+        certificate_pem: &[u8],
+        key_pem: &[u8],
+        options: H2Options,
+    ) -> io::Result<Self> {
+        let config = server_config(certificate_pem, key_pem, &[b"h2", b"http/1.1"])?;
+        Self::bind(routes, Some(Arc::new(config)), Some(options))
     }
 
     fn bind<'a>(
         routes: impl IntoIterator<Item = (&'a str, Reply)>,
         tls: Option<Arc<rustls::ServerConfig>>,
+        h2: Option<H2Options>,
     ) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let address = listener.local_addr()?;
         let shared = Arc::new(Shared {
             tls,
+            h2,
             routes: routes
                 .into_iter()
                 .map(|(target, reply)| (target.to_owned(), reply))
@@ -176,6 +202,7 @@ impl FixtureServer {
             stop: AtomicBool::new(false),
             log: Mutex::new(Vec::new()),
             connections: AtomicUsize::new(0),
+            refused: AtomicUsize::new(0),
         });
         let accept_shared = Arc::clone(&shared);
         let acceptor = std::thread::Builder::new()
@@ -255,7 +282,27 @@ fn serve(stream: TcpStream, shared: &Shared) {
             let Ok(connection) = rustls::ServerConnection::new(Arc::clone(config)) else {
                 return;
             };
-            respond(rustls::StreamOwned::new(connection, stream), shared);
+            let mut secure = rustls::StreamOwned::new(connection, stream);
+            let started = Instant::now();
+            while secure.conn.is_handshaking() {
+                match secure.conn.complete_io(&mut secure.sock) {
+                    Ok((0, 0)) => return,
+                    Ok(_) => {}
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                        ) => {}
+                    Err(_) => return,
+                }
+                if shared.stop.load(Ordering::SeqCst) || started.elapsed() > REQUEST_TIMEOUT {
+                    return;
+                }
+            }
+            match (&shared.h2, secure.conn.alpn_protocol()) {
+                (Some(options), Some(b"h2")) => crate::fixture_h2::serve(secure, shared, options),
+                _ => respond(secure, shared),
+            }
         }
     }
 }
@@ -264,18 +311,7 @@ fn respond(mut stream: impl Read + Write, shared: &Shared) {
     let Some(request) = read_request(&mut stream, shared) else {
         return;
     };
-    let path = request.target.split('?').next().unwrap_or_default();
-    // A route named `<target> if-none-match=<value>` answers conditional
-    // requests carrying that validator (HTTP cache tests).
-    let conditional = request
-        .header("if-none-match")
-        .map(|value| format!("{} if-none-match={value}", request.target));
-    let reply = conditional
-        .and_then(|key| shared.routes.get(&key))
-        .or_else(|| shared.routes.get(&request.target))
-        .or_else(|| shared.routes.get(path))
-        .cloned()
-        .unwrap_or_else(|| Reply::response(404, &[], b"not found"));
+    let reply = shared.route(&request);
     shared
         .log
         .lock()
@@ -389,6 +425,31 @@ fn read_request(stream: &mut (impl Read + Write), shared: &Shared) -> Option<Rec
         headers,
         body,
     })
+}
+
+/// A TLS server configuration for test material, offering `alpn`.
+fn server_config(
+    certificate_pem: &[u8],
+    key_pem: &[u8],
+    alpn: &[&[u8]],
+) -> io::Result<rustls::ServerConfig> {
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    let invalid = |_| io::Error::from(io::ErrorKind::InvalidInput);
+    let chain = CertificateDer::pem_slice_iter(certificate_pem)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(invalid)?;
+    let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(invalid)?;
+    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+    .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?
+    .with_no_client_auth()
+    .with_single_cert(chain, key)
+    .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    config.alpn_protocols = alpn.iter().map(|protocol| protocol.to_vec()).collect();
+    Ok(config)
 }
 
 impl Reply {

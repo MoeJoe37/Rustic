@@ -42,6 +42,8 @@ pub mod csp;
 pub mod data_url;
 pub mod fetch;
 pub mod fixture;
+mod fixture_h2;
+pub mod h2;
 mod headers;
 pub mod http_cache;
 pub mod intercept;

@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "0a5729a3f801336d05f43596106913db6be5ccc35b6253d6171bbed9c84f3ebe",
-  "percent": "56.40",
+  "source_fingerprint": "0cc2fbea60d0405740d68a0bbe10abf8fe225eeaa4669b21c4130a7045ec9dc2",
+  "percent": "56.52",
   "verified_percent": "54.68",
-  "partial_percent": "1.72",
+  "partial_percent": "1.84",
   "completed": 126,
-  "in_progress": 12,
+  "in_progress": 13,
   "total": 242,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "33.92",
+      "percent": "34.48",
       "verified_percent": "30.29",
-      "partial_percent": "3.63"
+      "partial_percent": "4.19"
     },
     {
       "id": "M10",
@@ -7129,9 +7129,77 @@
           "label": "Required HTTP versions, WebSockets and referrer rules",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "HTTP/2 and HPACK with pooled, partitioned, flow-controlled connections (ADR 0098)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h2/client.rs",
+                  "marker": "pub(crate) struct ClientConnection"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h2/hpack.rs",
+                  "marker": "pub(crate) struct Decoder"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h2/pool.rs",
+                  "marker": "pub(crate) fn drive"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/src/h2/hpack.rs",
+                  "marker": "fn appendix_c6_responses_with_eviction"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/src/h2/client/tests.rs",
+                  "marker": "fn every_input_split_gives_the_same_events"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/h2.rs",
+                  "marker": "fn alpn_selects_http2_and_exchanges_share_one_connection"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/h2.rs",
+                  "marker": "fn a_slow_consumer_bounds_buffered_bytes_without_stalling_other_streams"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/h2.rs",
+                  "marker": "fn connections_are_not_shared_across_partitions"
+                }
+              ]
+            },
+            {
+              "label": "WebSockets: RFC 6455 client, fixture server and the WebSocket interface",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "HTTP/3 over a reviewed QUIC transport, discovered by Alt-Svc",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Cookie and HTTP cache compatibility fixtures (pinned WPT cases)",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Protocol conformance gate: cancellation and cross-origin tests across HTTP versions",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "20.00",
           "engine_share": "0.62"
         },
         {
@@ -7188,12 +7256,12 @@
       ],
       "points": 32,
       "completed": 6,
-      "in_progress": 0,
+      "in_progress": 1,
       "total": 8,
-      "contribution": "3.00",
-      "percent": "75.00",
+      "contribution": "3.12",
+      "percent": "78.12",
       "verified_percent": "75.00",
-      "partial_percent": "0.00"
+      "partial_percent": "3.12"
     },
     {
       "id": "storage",

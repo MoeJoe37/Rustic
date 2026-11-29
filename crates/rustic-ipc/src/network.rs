@@ -64,6 +64,9 @@ pub struct Open {
     pub body: Vec<u8>,
     /// The socket address the broker's policy grants for the URL's origin.
     pub address: String,
+    /// The connection partition (top-level site): only requests with the
+    /// same partition share a pooled connection.
+    pub partition: String,
     /// Limits for this exchange.
     pub limits: ExchangeLimits,
 }
@@ -98,8 +101,8 @@ pub enum NetworkCommand {
 pub struct Head {
     /// The exchange.
     pub id: u64,
-    /// `true` for HTTP/1.1, `false` for HTTP/1.0.
-    pub http11: bool,
+    /// The HTTP version: 10, 11, 20 or 30.
+    pub version: u16,
     /// The status code.
     pub status: u16,
     /// The reason phrase.
@@ -197,6 +200,7 @@ impl Message for NetworkCommand {
                 put_headers(writer, &open.headers);
                 writer.bytes(&open.body);
                 writer.str(&open.address);
+                writer.str(&open.partition);
                 put_limits(writer, &open.limits);
             }
             Self::Cancel { id } => {
@@ -227,6 +231,7 @@ impl Message for NetworkCommand {
                 headers: get_headers(reader)?,
                 body: reader.bytes()?,
                 address: reader.string()?,
+                partition: reader.string()?,
                 limits: get_limits(reader)?,
             }))),
             3 => Ok(Self::Cancel { id: reader.u64()? }),
@@ -245,7 +250,7 @@ impl Message for NetworkEvent {
             Self::Head(head) => {
                 writer.u16(1);
                 writer.u64(head.id);
-                writer.bool(head.http11);
+                writer.u16(head.version);
                 writer.u16(head.status);
                 writer.bytes(&head.reason);
                 put_headers(writer, &head.headers);
@@ -272,7 +277,7 @@ impl Message for NetworkEvent {
         match reader.u16()? {
             1 => Ok(Self::Head(Box::new(Head {
                 id: reader.u64()?,
-                http11: reader.bool()?,
+                version: reader.u16()?,
                 status: reader.u16()?,
                 reason: reader.bytes()?,
                 headers: get_headers(reader)?,
@@ -321,6 +326,7 @@ mod tests {
             headers: vec![("Accept".into(), b"*/*".to_vec())],
             body: b"body".to_vec(),
             address: "127.0.0.1:443".into(),
+            partition: "https://example.test".into(),
             limits: ExchangeLimits {
                 total_ms: Some(5),
                 window: 9,
@@ -331,7 +337,7 @@ mod tests {
         round_trip(NetworkCommand::Credit { id: 3, bytes: 99 });
         round_trip(NetworkEvent::Head(Box::new(Head {
             id: 1,
-            http11: true,
+            version: 11,
             status: 404,
             reason: b"Not Found".to_vec(),
             headers: vec![("A".into(), b"b".to_vec())],

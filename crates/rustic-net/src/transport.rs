@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use rustic_base::CancellationToken;
 
 use crate::coding::ContentDecoder;
+use crate::h2::pool::{Context, Job, Pool, PoolKey, Sink, Spawn};
 use crate::pipe::{Consumer, Producer, Wait, pipe};
 use crate::remote::{Connector, ExchangeHooks};
 use crate::response::{BodyDecoder, HeadParser, ProtocolError, ResponseHead, framing};
@@ -30,6 +31,8 @@ pub struct Transport {
     connector: Option<Arc<dyn Connector>>,
     /// Resolves the hosts of origins the policy lets resolve.
     resolver: ResolverHandle,
+    /// Live HTTP/2 connections, shared by clones of this transport.
+    pool: Arc<Pool>,
 }
 
 /// The resolver a transport uses (the system resolver by default).
@@ -59,7 +62,20 @@ impl Transport {
             tls: Arc::new(std::sync::OnceLock::new()),
             connector: None,
             resolver: ResolverHandle(Arc::new(crate::system_resolver)),
+            pool: Arc::new(Pool::default()),
         })
+    }
+
+    /// Share `pool` with other transports (the network process creates a
+    /// transport per request but keeps one pool).
+    pub fn with_pool(mut self, pool: Arc<Pool>) -> Self {
+        self.pool = pool;
+        self
+    }
+
+    /// The pool of live HTTP/2 connections.
+    pub fn pool(&self) -> &Arc<Pool> {
+        &self.pool
     }
 
     /// Resolve host names with `resolver` instead of the system resolver
@@ -121,27 +137,113 @@ impl Transport {
         };
         let cancel = CancellationToken::default();
         let (producer, consumer) = pipe(self.limits.buffer_window);
-        let run = Run {
-            tls,
-            limits: self.limits.clone(),
+        let exchange = Exchange {
             cancel: cancel.clone(),
-            producer,
-            deadline: self
-                .limits
-                .total_timeout
-                .map(|total| Instant::now() + total),
-        };
-        std::thread::Builder::new()
-            .name("rustic-net exchange".to_owned())
-            .spawn(move || run.run(&request, address))
-            .map_err(|error| TransportError::Io(error.kind()))?;
-        Ok(Exchange {
-            cancel,
             consumer,
             ended: Cell::new(false),
             hooks: None,
             tee: std::cell::RefCell::new(None),
-        })
+        };
+        let job = Job {
+            sink: Sink {
+                producer,
+                cancel,
+                deadline: self
+                    .limits
+                    .total_timeout
+                    .map(|total| Instant::now() + total),
+            },
+            retried: false,
+            request,
+        };
+        let key = tls
+            .as_ref()
+            .map(|tls| PoolKey::new(&job.request, address, tls.id()));
+        let job = match &key {
+            Some(key) => match self.pool.submit(key, job) {
+                None => return Ok(exchange),
+                Some(job) => job,
+            },
+            None => job,
+        };
+        let starter = Arc::new(Starter {
+            tls,
+            limits: self.limits.clone(),
+            address,
+            pool: Arc::clone(&self.pool),
+            key,
+        });
+        starter.start(job)?;
+        Ok(exchange)
+    }
+}
+
+/// Starts exchanges on new connections to one address; HTTP/2 connection
+/// threads use it to requeue jobs they cannot serve.
+struct Starter {
+    tls: Option<TlsConfig>,
+    limits: TransportLimits,
+    address: SocketAddr,
+    pool: Arc<Pool>,
+    key: Option<PoolKey>,
+}
+
+impl Starter {
+    fn start(self: &Arc<Self>, job: Job) -> Result<(), TransportError> {
+        let starter = Arc::clone(self);
+        std::thread::Builder::new()
+            .name("rustic-net exchange".to_owned())
+            .spawn(move || {
+                let run = Run {
+                    tls: starter.tls.clone(),
+                    limits: starter.limits.clone(),
+                    cancel: job.sink.cancel.clone(),
+                    producer: job.sink.producer,
+                    deadline: job.sink.deadline,
+                };
+                let request = job.request;
+                let outcome = run.exchange(&request, starter.address);
+                let end = match outcome {
+                    Ok(None) => NetEvent::Finished,
+                    Ok(Some(socket)) => {
+                        let Some(key) = starter.key.clone() else {
+                            return;
+                        };
+                        let first = Job {
+                            request,
+                            sink: Sink {
+                                producer: run.producer,
+                                cancel: run.cancel,
+                                deadline: run.deadline,
+                            },
+                            retried: job.retried,
+                        };
+                        let respawn = Arc::clone(&starter);
+                        let spawn: Spawn = Arc::new(move |job: Job| {
+                            let producer = job.sink.producer.clone_handle();
+                            if let Err(error) = respawn.start(job) {
+                                let _ = producer.try_push(NetEvent::Failed(error));
+                            }
+                        });
+                        crate::h2::pool::drive(
+                            socket,
+                            first,
+                            Context {
+                                limits: starter.limits.clone(),
+                                pool: Arc::clone(&starter.pool),
+                                key,
+                                spawn,
+                            },
+                        );
+                        return;
+                    }
+                    Err(error) => NetEvent::Failed(error),
+                };
+                // Control events never wait for the window; a gone consumer is fine.
+                let _ = run.producer.push(end, run.limits.poll_interval, || true);
+            })
+            .map(|_| ())
+            .map_err(|error| TransportError::Io(error.kind()))
     }
 }
 
@@ -393,17 +495,16 @@ struct Run {
     deadline: Option<Instant>,
 }
 
-impl Run {
-    fn run(self, request: &Request, address: SocketAddr) {
-        let end = match self.exchange(request, address) {
-            Ok(()) => NetEvent::Finished,
-            Err(error) => NetEvent::Failed(error),
-        };
-        // Control events never wait for the window; a gone consumer is fine.
-        let _ = self.producer.push(end, self.limits.poll_interval, || true);
-    }
+type Socket = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
 
-    fn exchange(&self, request: &Request, address: SocketAddr) -> Result<(), TransportError> {
+impl Run {
+    /// Run the exchange over HTTP/1.1, or return the connected socket when
+    /// the server chose HTTP/2 by ALPN.
+    fn exchange(
+        &self,
+        request: &Request,
+        address: SocketAddr,
+    ) -> Result<Option<Box<Socket>>, TransportError> {
         self.check_stopped()?;
         let mut connect_for = self.limits.connect_timeout;
         if let Some(deadline) = self.deadline {
@@ -437,10 +538,15 @@ impl Run {
                 let connection = tls
                     .connect(request.url())
                     .map_err(TransportError::Certificate)?;
-                let mut secure = rustls::StreamOwned::new(connection, stream);
-                let result = self
-                    .handshake(&mut secure)
-                    .and_then(|()| self.over(&mut secure, request));
+                let mut secure = Box::new(rustls::StreamOwned::new(connection, stream));
+                if let Err(error) = self.handshake(&mut secure) {
+                    let _ = secure.sock.shutdown(Shutdown::Both);
+                    return Err(error);
+                }
+                if secure.conn.alpn_protocol() == Some(b"h2") {
+                    return Ok(Some(secure));
+                }
+                let result = self.over(&mut *secure, request);
                 secure.conn.send_close_notify();
                 let _ = secure.flush();
                 stream = secure.sock;
@@ -448,7 +554,7 @@ impl Run {
             }
         };
         let _ = stream.shutdown(Shutdown::Both);
-        result
+        result.map(|()| None)
     }
 
     /// Complete the TLS handshake, honouring cancellation and timeouts.
@@ -650,7 +756,7 @@ impl Run {
 }
 
 /// Map a socket or TLS error.
-fn io_error(error: io::Error) -> TransportError {
+pub(crate) fn io_error(error: io::Error) -> TransportError {
     match classify(&error) {
         Some(TlsFailure::Certificate(reason)) => TransportError::Certificate(reason),
         Some(TlsFailure::Handshake) => TransportError::Tls,
@@ -659,7 +765,7 @@ fn io_error(error: io::Error) -> TransportError {
 }
 
 /// A socket timeout or interruption: check limits and try again.
-fn waits(error: &io::Error) -> bool {
+pub(crate) fn waits(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted

@@ -63,7 +63,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, language and web APIs | TD-203, TD-200, TD-223, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
 | M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
-| M12 (performance leadership) | TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
+| M12 (performance leadership) | TD-224, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
 | M14 (Android and iOS devices, ADR 0067) | None yet; the device and simulator half of the hosted-CI row's mobile entry is paid here | Device, simulator and Apple-entitlement work deferred to the last milestone; mobile compile checks and the Android emulator job stay in CI meanwhile |
 | Standing (guarded by a rule or a test, no payoff date) | TD-04, TD-08, TD-13, TD-34, TD-35, TD-73, TD-90, TD-114, TD-144 | Reviewed whenever the guarded code changes |
 
@@ -221,7 +221,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-153 | Deliberate | Web bindings | Event handler content attributes compile in the global scope (no element, form owner or document scope) and a parser-set attribute joins the listener list when first looked at; body forwards only the Window handlers in the shared list; only a subset of handler names exists; cross-document `replaceChild` queues two records and `normalize()` can stop part-way at the data budget | Partly paid 2026-11-28 (content attributes with CSP `script-src-attr`, body forwarding); open, M9 HTML lifecycle |
 | TD-154 | Deliberate | Web bindings / style | Focus and validity are not style states, control values are not painted, and `select`, labels, selection, caret, `pattern`, `step` and `badInput` are missing | Open, M9 HTML lifecycle |
 | TD-155 | Deliberate | Web bindings | ResizeObserver keeps observers and targets alive while observing, uses one device pixel per CSS pixel and horizontal sizes, and IntersectionObserver is absent | Open, M9 |
-| TD-156 | Deliberate | Network | One thread and one connection per exchange, `Connection: close`, no pooling, HTTP/2 or HTTP/3, and a connect in progress cannot be cancelled | Open, M12 |
+| TD-156 | Deliberate | Network | HTTP/1.1 uses one thread and one connection per exchange with `Connection: close`, and a connect in progress cannot be cancelled (`https` HTTP/2 pooling paid 2026-11-29, ADR 0098) | Partly paid, M12 |
 | TD-157 | Deliberate | Network | No DNS: the transport reached only allowlisted loopback origins | Paid 2026-11-22 (TLS 2026-11-20; DNS and public addresses, ADR 0066) |
 | TD-158 | Deliberate | Network | No content-coding decoding: no `Accept-Encoding` is sent and `Content-Encoding` bodies are delivered still encoded | Paid 2026-11-20 |
 | TD-159 | Deliberate | Network | No Public Suffix List is bundled: without a host-supplied list every domain's last label is its public suffix, so `co.uk`-style suffixes count as registrable | Paid 2026-11-20 |
@@ -267,6 +267,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-199 | Deliberate | Dependencies / accessibility | The AT-SPI graph of AccessKit 0.25 carries quick-xml 0.38 (RUSTSEC-2026-0194/0195, reached only by atspi-common's own tests) and the unmaintained zvariant, zvariant_derive and zbus_names (RUSTSEC-2026-0370..0372); `deny.toml` ignores them with reasons | Open, M10 |
 | TD-200 | Deliberate | WebAssembly | The progressive decoder pulls response chunks and compiles in an agent promise reaction | Partly paid by ADR 0094, M9 |
 | TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window cannot export or construct shared memory yet | Open, M9 language and web APIs |
+| TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
 | TD-210 | Deliberate | Layout | css-grid WPT comparison: 65 of 168 static pages fail, every one reviewed (masonry, baselines across writing modes and subgrids, Ahem text) | Open, `layout.grid` (M9) |
@@ -2638,6 +2639,9 @@ There is no connection pool, no keep-alive reuse, no HTTP/2 or HTTP/3, and
 `TcpStream::connect_timeout` cannot be interrupted, so cancelling during a
 connect waits up to `connect_timeout`. This is correct and bounded, but
 costs a handshake and a thread per request.
+**Update 2026-11-29:** `https` origins that offer HTTP/2 now share one
+pooled, partitioned connection per origin with multiplexed streams
+([ADR 0098](adr/0098-http2.md)); HTTP/1.1 keeps the old model.
 **Pay:** a bounded per-origin pool with keep-alive (after the parser has
 proved message-boundary handling under reuse), a readiness-based I/O loop
 or reviewed runtime if thread count shows in measurements, and HTTP/2 via a
@@ -3730,3 +3734,17 @@ survive adoption when both endpoints move together.
 
 **Pay:** implement the remaining algorithms and verify them with pinned shadow
 DOM and custom element Web Platform Tests.
+
+### TD-224 — HTTP/2 encoder, priorities and connection coalescing
+
+The HTTP/2 client ([ADR 0098](adr/0098-http2.md)) encodes request headers
+with static-table indexes and literals only, so repeated headers are resent
+in full instead of from the dynamic table. It sends no priority signals
+(RFC 9218), so the server schedules streams on its own. Exchanges that
+start at the same moment before the first connection to an origin is up each
+open their own connection; only later ones share it. Connections are not
+reused for other origins covered by the same certificate.
+**Pay:** a dynamic-table encoder tracking the peer's table size, RFC 9218
+priorities from Fetch destinations, a pending-connection entry in the pool,
+and coalescing where the certificate and partition allow it.
+**Trigger:** M12 page-load measurements.

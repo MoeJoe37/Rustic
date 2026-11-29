@@ -705,9 +705,9 @@ fn execute_mode(
     {
         install_fixture_loader(&mut agent, root, path);
     }
-    if meta.is_async {
-        // `doneprintHandle.js` reports through the host's `print`; keep
-        // what it prints on the function itself.
+    {
+        // INTERPRETING.md requires a host `print`; `doneprintHandle.js`
+        // reports through it. Keep what it prints on the function itself.
         // A string, not an array: tests may put setters on
         // `Array.prototype`.
         let print = "var print = function (message) { print.out += String(message) + '\\n' }; \

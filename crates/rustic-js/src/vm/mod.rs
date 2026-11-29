@@ -10,6 +10,7 @@ mod compile;
 pub(crate) mod interp;
 mod scope;
 
+use std::collections::HashSet;
 use std::fmt;
 
 pub use bytecode::CodeId;
@@ -293,22 +294,21 @@ impl Agent {
             Err(ParseError::Cancelled) => return Err(Abrupt::Cancelled),
             Err(e) => return syntax_error(self, &e.to_string()),
         };
-        let code = match compile::compile_eval(self, &program, var_hops) {
-            Ok(code) => code,
-            Err(CompileError::OutOfMemory) => return Err(Abrupt::OutOfMemory),
-            Err(e) => return syntax_error(self, &format!("{e:?}")),
-        };
         if program.strict {
             // Strict eval code keeps its declarations to itself.
-            return Ok(code);
+            return match compile::compile_eval(self, &program, var_hops, HashSet::new()) {
+                Ok(code) => Ok(code),
+                Err(CompileError::OutOfMemory) => Err(Abrupt::OutOfMemory),
+                Err(e) => syntax_error(self, &format!("{e:?}")),
+            };
         }
         let (function_names, var_names) = compile::eval_var_names(&program);
+        let annex_names = compile::eval_annex_b_names(&program);
         let functions = function_names.len();
         let mut names = Vec::new();
         for name in function_names.iter().chain(&var_names) {
             names.push(self.heap.intern_str(name)?);
         }
-        drop(program);
         // Nothing below collects garbage (this runs inside a native call
         // or an op), so the new code needs no root.
         let global = self.global_env;
@@ -361,11 +361,51 @@ impl Agent {
                     ));
                 }
             }
-            for &name in &names {
+        }
+        // §B.3.2.3: a block-level function also becomes a var unless a
+        // binding of its name sits between the code and the variable
+        // environment, or the global environment cannot take it.
+        let mut annex = Vec::new();
+        for text in annex_names {
+            let name = self.heap.intern_str(&text)?;
+            let mut exists = false;
+            let mut at = env;
+            while at != var_env {
+                if self.is_declarative_environment(at) && self.has_binding(at, name)? {
+                    exists = true;
+                    break;
+                }
+                match self.outer_environment(at) {
+                    Some(outer) => at = outer,
+                    None => break,
+                }
+            }
+            let definable = !exists
+                && (var_env != global
+                    || (!self.has_lexical_declaration(global, name)
+                        && self.can_declare_global_var(self.intrinsics.global, name)?));
+            if definable {
+                annex.push((text, name));
+            }
+        }
+        let approved = annex.iter().map(|(text, _)| text.clone()).collect();
+        let code = match compile::compile_eval(self, &program, var_hops, approved) {
+            Ok(code) => code,
+            Err(CompileError::OutOfMemory) => return Err(Abrupt::OutOfMemory),
+            Err(e) => return syntax_error(self, &format!("{e:?}")),
+        };
+        drop(program);
+        let annex: Vec<StringId> = annex
+            .into_iter()
+            .map(|(_, name)| name)
+            .filter(|name| !names.contains(name))
+            .collect();
+        if var_env == global {
+            for &name in annex.iter().chain(&names) {
                 self.create_global_var_binding(global, name, true)?;
             }
         } else {
-            for &name in &names {
+            for &name in annex.iter().chain(&names) {
                 if !self.has_binding(var_env, name)? {
                     self.create_mutable_binding(var_env, name, true)?;
                     self.initialize_binding(var_env, name, Value::UNDEFINED)?;

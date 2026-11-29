@@ -787,7 +787,12 @@ impl Agent {
             let desc = PropertyDescriptor::data_with(Value::UNDEFINED, true, true, deletable);
             self.define_property_or_throw(object, key, desc)?;
         }
-        self.record_global_var_name(env, name);
+        // A deletable var comes from sloppy `eval`, which a later script's
+        // lexical declaration may shadow (ECMA-262 2025 dropped
+        // [[VarNames]]; non-configurable vars stay restricted).
+        if !deletable {
+            self.record_global_var_name(env, name);
+        }
         Ok(())
     }
 
@@ -1059,6 +1064,11 @@ impl Agent {
             self.heap.charge(8 * record.names.len())?;
         }
         Ok(self.heap.alloc_env(copy)?)
+    }
+
+    /// Whether `env` is a declarative record (not an object or global one).
+    pub(crate) fn is_declarative_environment(&self, env: EnvId) -> bool {
+        self.heap.env(env).declarative().is_some()
     }
 
     /// Whether `env` is a declarative record holding a lexical binding

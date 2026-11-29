@@ -56,6 +56,19 @@ const PROTOTYPE_METHODS: &[Method] = &[
     method("trim", trim, 0),
     method("trimEnd", trim_end, 0),
     method("trimStart", trim_start, 0),
+    method("anchor", html_anchor, 1),
+    method("big", html_big, 0),
+    method("blink", html_blink, 0),
+    method("bold", html_bold, 0),
+    method("fixed", html_fixed, 0),
+    method("fontcolor", html_fontcolor, 1),
+    method("fontsize", html_fontsize, 1),
+    method("italics", html_italics, 0),
+    method("link", html_link, 1),
+    method("small", html_small, 0),
+    method("strike", html_strike, 0),
+    method("sub", html_sub, 0),
+    method("sup", html_sup, 0),
 ];
 
 /// The longest string this engine builds, in code units (as in V8).
@@ -360,6 +373,95 @@ fn substr(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     };
     let end = (start as f64 + length).clamp(start as f64, s.len() as f64) as usize;
     make(agent, &s[start..end])
+}
+
+// ---- HTML methods (Annex B.2.2.2-14) ----------------------------------------
+
+/// `CreateHTML(string, tag, attribute, value)` (§B.2.2.2.1).
+fn create_html(
+    agent: &mut Agent,
+    this: Value,
+    tag: &str,
+    attribute: &str,
+    value: Value,
+) -> JsResult<Value> {
+    let s = this_units(agent, this)?;
+    let mut out: Vec<u16> = Vec::with_capacity(s.len() + 2 * tag.len() + 5);
+    out.push(u16::from(b'<'));
+    out.extend(tag.encode_utf16());
+    if !attribute.is_empty() {
+        let v = units_of(agent, value)?;
+        out.push(u16::from(b' '));
+        out.extend(attribute.encode_utf16());
+        out.extend("=\"".encode_utf16());
+        for unit in v {
+            if unit == u16::from(b'"') {
+                out.extend("&quot;".encode_utf16());
+            } else {
+                out.push(unit);
+            }
+        }
+        out.push(u16::from(b'"'));
+    }
+    out.push(u16::from(b'>'));
+    out.extend_from_slice(&s);
+    out.extend("</".encode_utf16());
+    out.extend(tag.encode_utf16());
+    out.push(u16::from(b'>'));
+    check_length(agent, out.len() as f64)?;
+    make(agent, &out)
+}
+
+fn html_anchor(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "a", "name", arg(args, 0))
+}
+
+fn html_big(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "big", "", arg(args, 0))
+}
+
+fn html_blink(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "blink", "", arg(args, 0))
+}
+
+fn html_bold(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "b", "", arg(args, 0))
+}
+
+fn html_fixed(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "tt", "", arg(args, 0))
+}
+
+fn html_fontcolor(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "font", "color", arg(args, 0))
+}
+
+fn html_fontsize(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "font", "size", arg(args, 0))
+}
+
+fn html_italics(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "i", "", arg(args, 0))
+}
+
+fn html_link(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "a", "href", arg(args, 0))
+}
+
+fn html_small(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "small", "", arg(args, 0))
+}
+
+fn html_strike(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "strike", "", arg(args, 0))
+}
+
+fn html_sub(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "sub", "", arg(args, 0))
+}
+
+fn html_sup(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    create_html(agent, this, "sup", "", arg(args, 0))
 }
 
 // ---- searching --------------------------------------------------------------

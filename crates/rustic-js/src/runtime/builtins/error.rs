@@ -70,7 +70,83 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     agent.intrinsics.aggregate_error_prototype = prototype;
     let key = agent.heap.key("isError")?;
     agent.define_method(error, key, is_error, "isError", 1)?;
+    // `Error.prototype.stack` (the error-stack-accessor proposal, which
+    // documents what engines ship).
+    let getter = agent.new_native_function(stack_getter, "get stack", 0)?;
+    let setter = agent.new_native_function(stack_setter, "set stack", 1)?;
+    let key = agent.heap.key("stack")?;
+    agent.define_property_or_throw(
+        i.error_prototype,
+        key,
+        PropertyDescriptor::accessor(Value::object(getter), Value::object(setter), false, true),
+    )?;
     Ok(())
+}
+
+/// A data property's value found along the prototype chain without
+/// running any accessor or proxy trap.
+fn quiet_data_property(agent: &mut Agent, mut o: ObjectId, key: PropertyKey) -> Option<Value> {
+    for _ in 0..10_000 {
+        if agent.is_exotic(o) {
+            return None;
+        }
+        match agent.get_own_property(o, key).ok()? {
+            Some(desc) => return desc.value,
+            None => o = agent.get_prototype_of(o).ok()??,
+        }
+    }
+    None
+}
+
+/// `get Error.prototype.stack`: for an object with `[[ErrorData]]`, its
+/// implementation-defined stack string. Frames are not recorded yet
+/// (TD-137), so the string is the error's `name: message` header, read
+/// without running user code.
+fn stack_getter(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    let Some(o) = this.as_object() else {
+        return agent.type_error("Error.prototype.stack getter called on a non-object");
+    };
+    if agent.class(o) != Class::Error {
+        return Ok(Value::UNDEFINED);
+    }
+    let text = |agent: &mut Agent, key: PropertyKey, default: &str| match quiet_data_property(
+        agent, o, key,
+    )
+    .and_then(Value::as_string)
+    {
+        Some(s) => agent.heap.string(s).to_text(),
+        None => default.to_owned(),
+    };
+    let name = text(agent, PropertyKey::String(agent.names.name), "Error");
+    let message = text(agent, PropertyKey::String(agent.names.message), "");
+    let header = match (name.is_empty(), message.is_empty()) {
+        (_, true) => name,
+        (true, false) => message,
+        (false, false) => format!("{name}: {message}"),
+    };
+    agent.string(&header)
+}
+
+/// `set Error.prototype.stack`: a string becomes an own data property
+/// (`SetterThatIgnoresPrototypeProperties` with `%Error.prototype%`).
+fn stack_setter(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    let Some(o) = this.as_object() else {
+        return agent.type_error("Error.prototype.stack setter called on a non-object");
+    };
+    let value = arg(args, 0);
+    if value.as_string().is_none() {
+        return agent.type_error("Error.prototype.stack must be set to a string");
+    }
+    if o == agent.intrinsics.error_prototype {
+        return agent.type_error("cannot set stack on Error.prototype");
+    }
+    let key = PropertyKey::String(agent.heap.intern_str("stack")?);
+    if agent.get_own_property(o, key)?.is_none() {
+        agent.create_data_property_or_throw(o, key, value)?;
+    } else {
+        agent.set(o, key, value, true)?;
+    }
+    Ok(Value::UNDEFINED)
 }
 
 /// `Error.isError(arg)` (§20.5.2.1): whether `arg` has `[[ErrorData]]`,

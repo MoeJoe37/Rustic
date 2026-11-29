@@ -1365,6 +1365,27 @@ impl Agent {
                     let name = self.name_of(code, name);
                     t!(self.create_global_function_binding(self.global_env, name, reg!(src)));
                 }
+                Op::AnnexBGlobal { dst, name, create } => {
+                    let name = self.name_of(code, name);
+                    let global = self.global_env;
+                    let object = self.intrinsics.global;
+                    let definable = !self.has_lexical_declaration(global, name)
+                        && t!(self.can_declare_global_var(object, name));
+                    if definable && create {
+                        t!(self.create_global_var_binding(global, name, false));
+                    }
+                    reg!(dst) = Value::boolean(definable);
+                }
+                Op::SetVar { src, name, hops } => {
+                    let name = self.name_of(code, name);
+                    let value = reg!(src);
+                    let target = if hops == u16::MAX {
+                        self.global_env
+                    } else {
+                        self.env_outer_n(env, hops)
+                    };
+                    t!(self.set_mutable_binding(target, name, value, false));
+                }
                 Op::InitName { src, name } => {
                     let name = self.name_of(code, name);
                     let value = reg!(src);

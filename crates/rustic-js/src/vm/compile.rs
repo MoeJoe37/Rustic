@@ -167,6 +167,7 @@ pub(crate) fn compile_eval(
     agent: &mut Agent,
     program: &Program,
     var_hops: Option<u16>,
+    annex_b: HashSet<String>,
 ) -> CResult<CodeId> {
     let tree = ScopeTree::analyze_eval(&program.body, program.strict);
     let name = agent.names.empty;
@@ -180,6 +181,7 @@ pub(crate) fn compile_eval(
         stack_address(),
     );
     g.eval = Some(var_hops);
+    g.annex_b_approved = Some(annex_b);
     g.guard()?;
     let (params, length) = g.parameters(&[], None)?;
     let completion = g.temp()?;
@@ -217,6 +219,19 @@ pub(crate) fn eval_var_names(program: &Program) -> (Vec<String>, Vec<String>) {
     functions.retain(|n| seen.insert(n.clone()));
     names.retain(|n| seen.insert(n.clone()));
     (functions, names)
+}
+
+/// The names of the block-level functions of sloppy `eval` code that may
+/// also be `var`s of the caller (§B.3.2.3), before the run-time checks.
+pub(crate) fn eval_annex_b_names(program: &Program) -> Vec<String> {
+    if program.strict {
+        return Vec::new();
+    }
+    ScopeTree::analyze_eval(&program.body, false)
+        .annex_b_names
+        .iter()
+        .map(|n| n.to_string())
+        .collect()
 }
 
 /// The [`Op::DirectEval`] operand for a global variable environment.
@@ -337,6 +352,12 @@ struct Gen<'a, 't> {
     debug_locals: Vec<Rc<[(StringId, Reg)]>>,
     /// The `debug_locals` entry already built for a scope.
     debug_tables: HashMap<ScopeId, u32>,
+    /// A script's §B.3.2.2 decisions: for each block-level function name
+    /// that may also be a global `var`, the register saying whether it is.
+    annex_b_flags: HashMap<Box<str>, Reg>,
+    /// Sloppy `eval` code: the block-level function names §B.3.2.3 lets
+    /// set a `var` of the caller's variable environment.
+    annex_b_approved: Option<HashSet<String>>,
 }
 
 impl<'a, 't> Gen<'a, 't> {
@@ -390,6 +411,8 @@ impl<'a, 't> Gen<'a, 't> {
             debug_points: Vec::new(),
             debug_locals: Vec::new(),
             debug_tables: HashMap::new(),
+            annex_b_flags: HashMap::new(),
+            annex_b_approved: None,
         }
     }
 
@@ -742,6 +765,55 @@ impl<'a, 't> Gen<'a, 't> {
             self.depth -= 1;
         }
         self.scope = self.tree.scopes[scope].parent.unwrap_or(scope);
+    }
+
+    /// Evaluating a block-level function declaration that §B.3.2 also
+    /// binds as a `var`: copy the block's binding to the `var`.
+    fn annex_b_evaluate(&mut self, f: &Function) -> CResult<()> {
+        let Some(target) = self.tree.annex_b(f) else {
+            return Ok(());
+        };
+        let name = &*f.id.as_ref().expect("declarations are named").name;
+        let r = self.temp()?;
+        match target {
+            Some(var_scope) => {
+                self.load_binding(name, r)?;
+                let Resolution::Binding { scope, index } = self.tree.resolve(var_scope, name)
+                else {
+                    unreachable!("the resolver declared the var");
+                };
+                self.store_binding_at(scope, index, r)?;
+            }
+            None => {
+                if self
+                    .annex_b_approved
+                    .as_ref()
+                    .is_some_and(|approved| !approved.contains(name))
+                {
+                    return Ok(());
+                }
+                let skip = match self.annex_b_flags.get(name) {
+                    Some(&flag) => Some(self.emit(Op::JumpIfFalse {
+                        cond: flag,
+                        target: 0,
+                    })),
+                    None if self.eval.is_some() => None,
+                    None => return Ok(()),
+                };
+                self.load_binding(name, r)?;
+                let atom = self.atom(name)?;
+                let hops = self.eval_var_hops();
+                self.emit(Op::SetVar {
+                    src: r,
+                    name: atom,
+                    hops,
+                });
+                if let Some(skip) = skip {
+                    self.patch_here(skip);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Instantiate function declarations of a statement list.
@@ -1810,6 +1882,17 @@ impl<'a, 't> Gen<'a, 't> {
                 kind: declare::VAR,
             });
         }
+        // §B.3.2.2: block-level functions that may also be global vars.
+        for annex in &self.tree.annex_b_names {
+            let name = self.atom(annex)?;
+            let flag = self.temp()?;
+            self.emit(Op::AnnexBGlobal {
+                dst: flag,
+                name,
+                create: !names.contains(&name),
+            });
+            self.annex_b_flags.insert(annex.clone(), flag);
+        }
         for (name, kind) in lexical {
             self.emit(Op::DeclareGlobal { name, kind });
         }
@@ -2394,7 +2477,9 @@ impl<'a, 't> Gen<'a, 't> {
                 }
             }
             StatementKind::Variable(d) => self.variable_declaration(d)?,
-            StatementKind::Function(_) => {} // hoisted
+            // Hoisted; in sloppy code a block-level one may also set its
+            // `var` here (§B.3.2).
+            StatementKind::Function(f) => self.annex_b_evaluate(f)?,
             StatementKind::Class(c) => {
                 let r = self.temp()?;
                 self.class_definition(c, r, None)?;

@@ -162,6 +162,16 @@ pub enum Op {
     DeclareGlobal { name: u32, kind: u8 },
     /// Create or replace the property for a validated global function.
     InitGlobalFunction { src: Reg, name: u32 },
+    /// §B.3.2.2 for a block-level function of a script: `dst` = whether
+    /// the global `var` named `constants[name]` may be bound (no global
+    /// lexical declaration has the name and `CanDeclareGlobalVar`); if
+    /// so and `create`, create it.
+    AnnexBGlobal { dst: Reg, name: u32, create: bool },
+    /// `SetMutableBinding(name, src, false)` on the variable environment
+    /// `hops` environments out, or the global one for `u16::MAX`: a
+    /// block-level function of sloppy script or `eval` code also sets
+    /// its `var` (§B.3.2).
+    SetVar { src: Reg, name: u32, hops: u16 },
     /// Initialize a global lexical binding (`let`, `const` at the top of a
     /// script).
     InitName { src: Reg, name: u32 },

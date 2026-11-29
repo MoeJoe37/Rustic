@@ -71,9 +71,6 @@ pub(crate) struct Parsed {
     pub groups: u32,
     /// Each group name and the groups that carry it, in order.
     pub names: Vec<(Vec<u16>, Vec<u32>)>,
-    /// The pattern uses a Unicode property escape, which cannot be
-    /// matched yet.
-    pub uses_properties: bool,
 }
 
 /// Why a pattern cannot be used.
@@ -81,8 +78,9 @@ pub(crate) struct Parsed {
 pub struct PatternError {
     /// What is wrong.
     pub message: &'static str,
-    /// The pattern is valid but uses something not implemented yet
-    /// (Unicode property escapes, TD-110).
+    /// The pattern is valid but uses something not implemented yet.
+    /// Nothing is refused this way since Unicode property escapes run
+    /// (TD-110 paid); the field stays for future syntax.
     pub unsupported: bool,
 }
 
@@ -123,7 +121,6 @@ pub(crate) fn parse(source: &[u16], flags: Flags) -> PResult<Parsed> {
         next_disjunction: 0,
         backref_names: Vec::new(),
         depth: 0,
-        uses_properties: false,
     };
     let node = p.disjunction()?;
     if p.pos < p.chars.len() {
@@ -144,7 +141,6 @@ pub(crate) fn parse(source: &[u16], flags: Flags) -> PResult<Parsed> {
         node,
         groups: p.group,
         names: p.names,
-        uses_properties: p.uses_properties,
     })
 }
 
@@ -239,7 +235,6 @@ struct Parser {
     next_disjunction: u32,
     backref_names: Vec<Vec<u16>>,
     depth: usize,
-    uses_properties: bool,
 }
 
 const SYNTAX_CHARACTERS: &[u8] = b"^$\\.*+?()[]{}|";
@@ -707,9 +702,14 @@ impl Parser {
             self.backref_names.push(name.clone());
             return Ok(Node::NamedRef(name));
         }
-        if let Some(set) = self.class_escape()? {
-            let ClassEscape::Set(set) = set;
-            return Ok(Node::Class(Box::new(set)));
+        match self.class_escape()? {
+            Some(ClassEscape::Set(set)) => return Ok(Node::Class(Box::new(set))),
+            Some(ClassEscape::Strings(value)) => {
+                let mut strings: Vec<Vec<u32>> = value.strings.into_iter().collect();
+                strings.sort_by(|a, b| b.len().cmp(&a.len()).then(a.cmp(b)));
+                return Ok(Node::StringClass(strings, Box::new(value.set)));
+            }
+            None => {}
         }
         Ok(Node::Char(self.character_escape(false)?))
     }
@@ -727,38 +727,76 @@ impl Parser {
             0x77 => CharSet::word(self.unicode && self.ignore_case),
             0x57 => CharSet::word(self.unicode && self.ignore_case).negated(),
             0x70 | 0x50 if self.unicode => {
-                // `\p{Name}` or `\p{Name=Value}`: checked for shape only.
                 self.pos += 1;
-                if !self.eat(b'{') {
-                    return fail("invalid property escape");
-                }
-                let mut parts = 0;
-                let mut length = 0;
-                loop {
-                    match self.peek() {
-                        Some(c) if c < 0x80 && (c as u8).is_ascii_alphanumeric() || c == 0x5F => {
-                            length += 1;
-                            self.pos += 1;
-                        }
-                        Some(0x3D) if parts == 0 && length > 0 => {
-                            parts = 1;
-                            length = 0;
-                            self.pos += 1;
-                        }
-                        Some(0x7D) if length > 0 => {
-                            self.pos += 1;
-                            break;
-                        }
-                        _ => return fail("invalid property escape"),
-                    }
-                }
-                self.uses_properties = true;
-                return Ok(Some(ClassEscape::Set(CharSet::default())));
+                return self.property_escape(c == 0x50).map(Some);
             }
             _ => return Ok(None),
         };
         self.pos += 1;
         Ok(Some(ClassEscape::Set(set)))
+    }
+
+    /// `{Name}` or `{Name=Value}` after `\p` (or `\P` when `negated`):
+    /// the property's set, complemented for `\P`. With `v` and `i` the
+    /// set is closed under case before it is complemented, as
+    /// `MaybeSimpleCaseFolding` and `CharacterComplement` require; without
+    /// `v` the matcher compares canonical forms, so `\P` is the plain
+    /// complement (§22.2.2.9).
+    fn property_escape(&mut self, negated: bool) -> PResult<ClassEscape> {
+        if !self.eat(b'{') {
+            return fail("invalid property escape");
+        }
+        let mut name = String::new();
+        let mut value: Option<String> = None;
+        loop {
+            let current_empty = value.as_ref().unwrap_or(&name).is_empty();
+            match self.peek() {
+                Some(c) if c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c == 0x5F) => {
+                    value
+                        .as_mut()
+                        .unwrap_or(&mut name)
+                        .push(char::from(c as u8));
+                    self.pos += 1;
+                }
+                Some(0x3D) if value.is_none() && !name.is_empty() => {
+                    value = Some(String::new());
+                    self.pos += 1;
+                }
+                Some(0x7D) if !current_empty => {
+                    self.pos += 1;
+                    break;
+                }
+                _ => return fail("invalid property escape"),
+            }
+        }
+        match crate::unicode::property(&name, value.as_deref(), self.sets) {
+            None => fail("unknown Unicode property name or value"),
+            Some(crate::unicode::Property::Code(ranges)) => {
+                let set = CharSet::from_ranges(ranges);
+                Ok(ClassEscape::Set(if !negated {
+                    set
+                } else if self.sets {
+                    self.complement(&set)
+                } else {
+                    set.negated()
+                }))
+            }
+            Some(crate::unicode::Property::Strings(_)) if negated => {
+                fail("a property of strings cannot be negated")
+            }
+            Some(crate::unicode::Property::Strings(parts)) => {
+                let mut value = ClassValue::default();
+                for (singles, mut seqs) in parts {
+                    value.set.add_set(&CharSet::from_ranges(singles));
+                    while let Some((&len, rest)) = seqs.split_first() {
+                        let (seq, rest) = rest.split_at(len as usize);
+                        value.add_string(seq.to_vec());
+                        seqs = rest;
+                    }
+                }
+                Ok(ClassEscape::Strings(value))
+            }
+        }
     }
 
     /// A CharacterEscape after the `\` (and `\b`, `\-` inside a class).
@@ -911,8 +949,10 @@ impl Parser {
         if self.peek().is_none() {
             return fail("`\\` at end of pattern");
         }
-        if let Some(ClassEscape::Set(set)) = self.class_escape()? {
-            return Ok(ClassAtom::Set(set));
+        match self.class_escape()? {
+            Some(ClassEscape::Set(set)) => return Ok(ClassAtom::Set(set)),
+            Some(ClassEscape::Strings(_)) => unreachable!("properties of strings need `v`"),
+            None => {}
         }
         // Annex B: `\8` and `\9` in a class are identity escapes; other
         // digits are octal.
@@ -1042,6 +1082,7 @@ impl Parser {
                 self.pos += 1;
                 match self.class_escape()? {
                     Some(ClassEscape::Set(set)) => Ok(ClassValue::from_set(set)),
+                    Some(ClassEscape::Strings(value)) => Ok(value),
                     None => {
                         self.pos -= 1;
                         let c = self.class_set_character()?.expect("an escape");
@@ -1125,6 +1166,8 @@ fn might_both_participate(a: &[(u32, u32)], b: &[(u32, u32)]) -> bool {
 
 enum ClassEscape {
     Set(CharSet),
+    /// A property of strings (`v` only).
+    Strings(ClassValue),
 }
 
 enum ClassAtom {

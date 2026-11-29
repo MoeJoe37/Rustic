@@ -35,6 +35,10 @@ const STATIC_METHODS: &[Method] = &[
 ];
 
 const PROTOTYPE_METHODS: &[Method] = &[
+    method("__defineGetter__", define_getter, 2),
+    method("__defineSetter__", define_setter, 2),
+    method("__lookupGetter__", lookup_getter, 1),
+    method("__lookupSetter__", lookup_setter, 1),
     method("hasOwnProperty", has_own_property, 1),
     method("isPrototypeOf", is_prototype_of, 1),
     method("propertyIsEnumerable", property_is_enumerable, 1),
@@ -55,6 +59,80 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
         key,
         PropertyDescriptor::accessor(Value::object(getter), Value::object(setter), false, true),
     )
+}
+
+/// `Object.prototype.__defineGetter__` and `__defineSetter__`
+/// (§B.2.2.2-3): an enumerable, configurable accessor half.
+fn define_accessor_half(
+    agent: &mut Agent,
+    this: Value,
+    args: &[Value],
+    setter: bool,
+) -> JsResult<Value> {
+    let o = agent.to_object(this)?;
+    let function = arg(args, 1);
+    if !agent.is_callable(function) {
+        let message = if setter {
+            "__defineSetter__ needs a function"
+        } else {
+            "__defineGetter__ needs a function"
+        };
+        return Err(agent.throw(crate::runtime::ErrorKind::TypeError, message));
+    }
+    let key = agent.to_property_key(arg(args, 0))?;
+    let mut desc = PropertyDescriptor {
+        enumerable: Some(true),
+        configurable: Some(true),
+        ..PropertyDescriptor::default()
+    };
+    if setter {
+        desc.set = Some(function);
+    } else {
+        desc.get = Some(function);
+    }
+    agent.define_property_or_throw(o, key, desc)?;
+    Ok(Value::UNDEFINED)
+}
+
+fn define_getter(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    define_accessor_half(agent, this, args, false)
+}
+
+fn define_setter(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    define_accessor_half(agent, this, args, true)
+}
+
+/// `Object.prototype.__lookupGetter__` and `__lookupSetter__`
+/// (§B.2.2.4-5): the accessor half found along the prototype chain.
+fn lookup_accessor_half(
+    agent: &mut Agent,
+    this: Value,
+    args: &[Value],
+    setter: bool,
+) -> JsResult<Value> {
+    let mut o = agent.to_object(this)?;
+    let key = agent.to_property_key(arg(args, 0))?;
+    loop {
+        if let Some(desc) = agent.get_own_property(o, key)? {
+            if desc.is_accessor() {
+                let half = if setter { desc.set } else { desc.get };
+                return Ok(half.unwrap_or(Value::UNDEFINED));
+            }
+            return Ok(Value::UNDEFINED);
+        }
+        match agent.get_prototype_of(o)? {
+            Some(parent) => o = parent,
+            None => return Ok(Value::UNDEFINED),
+        }
+    }
+}
+
+fn lookup_getter(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    lookup_accessor_half(agent, this, args, false)
+}
+
+fn lookup_setter(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    lookup_accessor_half(agent, this, args, true)
 }
 
 /// `Object(value)` (§20.1.1.1).

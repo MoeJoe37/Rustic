@@ -96,6 +96,8 @@ pub struct LoaderLimits {
     /// page and answer the broker's input and frame requests until it
     /// closes the channel.
     pub live: bool,
+    /// `rustic print`: style for print media (`@media print`).
+    pub print: bool,
     /// `--devtools-allow LIST`: what an automation session may do
     /// (ADR 0072); `None` unless given.
     pub devtools: Option<rustic_devtools::Grants>,
@@ -128,6 +130,7 @@ impl Default for LoaderLimits {
             report_scroll: false,
             report_a11y: false,
             live: false,
+            print: false,
             devtools: None,
         }
     }
@@ -2199,6 +2202,9 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         })
     };
     let mut environment = MediaEnvironment::screen(width, height);
+    if limits.print {
+        environment.media_type = rustic_css::MediaType::Print;
+    }
     environment.resolution = view.scale().get();
     // Font-relative units in media queries use the same granted fonts.
     environment.initial_font = compute.initial_font_ratios();
@@ -3446,6 +3452,67 @@ fn display_list(input: LayoutInput<'_>) -> Result<rustic_paint::DisplayList, Loa
         input.cancellation,
     )
     .map_err(LoadError::Paint)
+}
+
+/// Lay the document out in the view's viewport (the page area) and
+/// rasterize each page [`rustic_layout::paginate`] finds, as tall as its
+/// content up to the break (so the next page's content never shows).
+/// Frames paint white (TD-178).
+pub(crate) fn print_pages(
+    parsed: &LoadedDocument,
+    path: &Path,
+    limits: LoaderLimits,
+    view: rustic_layout::View,
+) -> Result<Vec<rustic_raster::Surface>, LoadError> {
+    let input = parsed.layout_input(path, limits, view);
+    let (tree, layout, viewport, images, _, fonts) = block_layout(input)?;
+    let height = viewport.height().get();
+    let starts = rustic_layout::paginate(&tree, &layout, height);
+    let resources = rustic_paint::Resources {
+        fonts: Some(&fonts),
+        images: images.images,
+        svg_styles: images.svg_styles,
+    };
+    let mut pages = Vec::with_capacity(starts.len());
+    for (k, &start) in starts.iter().enumerate() {
+        check_cancelled(input.cancellation)?;
+        let paged = layout.page(viewport, start).map_err(LoadError::Flow)?;
+        let list = rustic_paint::DisplayList::build_with(
+            input.document,
+            &tree,
+            &paged,
+            viewport,
+            &resources,
+            rustic_paint::PaintLimits::default(),
+            input.cancellation,
+        )
+        .map_err(LoadError::Paint)?;
+        let (width, full) =
+            rustic_raster::surface_size(&list, view.scale()).map_err(LoadError::Raster)?;
+        let used = starts
+            .get(k + 1)
+            .map_or(height, |&next| (next - start).min(height));
+        let rows = rustic_layout::CssPx::new(used.max(1.0))
+            .map(|v| v.to_device(view.scale()).get().ceil())
+            .unwrap_or(f64::from(full));
+        let region = rustic_raster::DeviceRect {
+            x: 0,
+            y: 0,
+            width,
+            height: (rows as u32).clamp(1, full),
+        };
+        pages.push(
+            rustic_raster::rasterize_region(
+                &list,
+                view.scale(),
+                region,
+                rustic_raster::RasterLimits::default(),
+                input.cancellation,
+            )
+            .map_err(LoadError::Raster)?,
+        );
+    }
+    Ok(pages)
 }
 
 /// Dump the display list for the block-only layout reference.

@@ -203,6 +203,7 @@ pub fn splits(command: &OsString) -> bool {
                 | "dump-paint"
                 | "dump-a11y"
                 | "render"
+                | "print"
                 | "hit-test"
                 | "reftest"
                 | "automate"
@@ -941,6 +942,14 @@ fn document_argument(
             let parsed = crate::parse_render_args(args).ok()?;
             parsed.output.as_ref()?;
             Some((parsed.limits, parsed.path, parsed.output))
+        }
+        "print" => {
+            let parsed = crate::print::parse_print_args(args).ok()?;
+            Some((
+                parsed.render.limits,
+                parsed.render.path,
+                Some(parsed.output),
+            ))
         }
         "reftest" => {
             // References come from the broker inside the grant (TD-171).

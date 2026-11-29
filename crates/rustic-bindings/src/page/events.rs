@@ -43,7 +43,7 @@ pub(in crate::page) use forms::{blur_focus, focus_element, focused_value, is_foc
 pub(super) use forms::{
     check_control, custom_form_status, custom_labels, form_will_validate, validity_state,
 };
-pub(super) use forms::{fire_at, fire_plain, toggle_event};
+pub(super) use forms::{fire_at, fire_at_window, fire_plain, toggle_event};
 pub use handlers::HandlerPolicy;
 pub(in crate::page) use handlers::attribute_changed as handler_attribute_changed;
 pub(super) use handlers::install as install_handlers;

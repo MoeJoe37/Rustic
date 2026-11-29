@@ -1180,6 +1180,24 @@ pub(in crate::page) fn fire_plain(
     )
 }
 
+/// Fire a trusted plain `Event` at the window (not a node).
+pub(in crate::page) fn fire_at_window(agent: &mut Agent, kind: &str) -> JsResult<bool> {
+    let window = with_page(agent, |_, page| Ok(page.window))?;
+    let event = state::trusted_event(agent, "Event", kind, 0, Value::NULL, Value::NULL)?;
+    with_root(agent, event, |agent| {
+        let state = Event::receiver(agent, event)?;
+        fire(
+            agent,
+            Target {
+                value: window,
+                node: false,
+            },
+            event,
+            state,
+        )
+    })
+}
+
 fn submit_event(agent: &mut Agent, submitter: Value) -> JsResult<Value> {
     new_event(
         agent,

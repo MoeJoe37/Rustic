@@ -23,6 +23,7 @@ mod flex;
 mod grid;
 mod incremental;
 mod multicol;
+mod pagination;
 mod table;
 mod writing;
 
@@ -246,6 +247,7 @@ pub struct BlockLayout {
 }
 
 pub use incremental::{IncrementalLayout, Relayout};
+pub use pagination::{MAX_PAGES, paginate};
 
 /// A metered work counter that also polls cancellation.
 pub(crate) struct Work<'c> {

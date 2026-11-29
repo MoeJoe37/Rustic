@@ -378,6 +378,50 @@ keywords! {
 }
 
 keywords! {
+    /// `break-before` and `break-after` values (CSS Fragmentation 3 §3.1).
+    BreakBetween {
+        Auto => "auto",
+        Avoid => "avoid",
+        AvoidPage => "avoid-page",
+        Page => "page",
+        Left => "left",
+        Right => "right",
+        Recto => "recto",
+        Verso => "verso",
+        AvoidColumn => "avoid-column",
+        Column => "column",
+        AvoidRegion => "avoid-region",
+        Region => "region",
+    }
+}
+
+impl BreakBetween {
+    /// Whether this value forces a page break.
+    pub fn forces_page(self) -> bool {
+        matches!(
+            self,
+            Self::Page | Self::Left | Self::Right | Self::Recto | Self::Verso
+        )
+    }
+
+    /// Whether this value avoids a page break.
+    pub fn avoids_page(self) -> bool {
+        matches!(self, Self::Avoid | Self::AvoidPage)
+    }
+}
+
+keywords! {
+    /// `break-inside` values (CSS Fragmentation 3 §3.2).
+    BreakInside {
+        Auto => "auto",
+        Avoid => "avoid",
+        AvoidPage => "avoid-page",
+        AvoidColumn => "avoid-column",
+        AvoidRegion => "avoid-region",
+    }
+}
+
+keywords! {
     /// `caption-side` values (CSS 2.2 §17.4.1).
     CaptionSide {
         Top => "top",
@@ -895,6 +939,10 @@ pub enum PropertyValue {
     TableLayout(TableLayout),
     /// `caption-side`.
     CaptionSide(CaptionSide),
+    /// `break-before`, `break-after`.
+    BreakBetween(BreakBetween),
+    /// `break-inside`.
+    BreakInside(BreakInside),
     /// `empty-cells`.
     EmptyCells(EmptyCells),
     /// `fill` and `stroke`.
@@ -1094,6 +1142,11 @@ property_ids! {
     BorderSpacing => "border-spacing", true;
     TableLayout => "table-layout", false;
     CaptionSide => "caption-side", true;
+    BreakBefore => "break-before", false;
+    BreakAfter => "break-after", false;
+    BreakInside => "break-inside", false;
+    Orphans => "orphans", true;
+    Widows => "widows", true;
     EmptyCells => "empty-cells", true;
     ListStyleType => "list-style-type", true;
     Fill => "fill", true;
@@ -1308,6 +1361,9 @@ impl PropertyId {
             P::BorderSpacing => PropertyValue::BorderSpacing(zero.clone(), zero.clone()),
             P::TableLayout => PropertyValue::TableLayout(TableLayout::Auto),
             P::CaptionSide => PropertyValue::CaptionSide(CaptionSide::Top),
+            P::BreakBefore | P::BreakAfter => PropertyValue::BreakBetween(BreakBetween::Auto),
+            P::BreakInside => PropertyValue::BreakInside(BreakInside::Auto),
+            P::Orphans | P::Widows => PropertyValue::ZIndex(ZIndex::Integer(2)),
             P::EmptyCells => PropertyValue::EmptyCells(EmptyCells::Show),
             P::ListStyleType => PropertyValue::ListStyleType(ListStyleType::Disc),
             P::Fill => PropertyValue::SvgPaint(SvgPaint::Color(Color::rgb(0, 0, 0))),
@@ -1669,7 +1725,9 @@ pub fn parse_declaration(
     if parts.is_empty() {
         return Err(PropertyError::InvalidValue);
     }
-    let values = if longhands.len() == 1 {
+    // A one-longhand shorthand (the legacy `page-break-*` aliases) maps
+    // its own values.
+    let values = if longhands.len() == 1 && PropertyId::from_name(&name).is_some() {
         vec![longhand(longhands[0], &parts).ok_or(PropertyError::InvalidValue)?]
     } else {
         shorthand(&name, &parts).ok_or(PropertyError::InvalidValue)?
@@ -1821,6 +1879,9 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
         "place-content" => &[P::AlignContent, P::JustifyContent],
         "list-style" => &[P::ListStyleType, P::ListStylePosition],
         "columns" => &[P::ColumnWidth, P::ColumnCount],
+        "page-break-before" => &[P::BreakBefore],
+        "page-break-after" => &[P::BreakAfter],
+        "page-break-inside" => &[P::BreakInside],
         "place-items" => &[P::AlignItems, P::JustifyItems],
         "place-self" => &[P::AlignSelf, P::JustifySelf],
         "text-decoration" => TEXT_DECORATION,
@@ -2694,6 +2755,15 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::BorderCollapse => PropertyValue::BorderCollapse(BorderCollapse::from_name(name()?)?),
         P::TableLayout => PropertyValue::TableLayout(TableLayout::from_name(name()?)?),
         P::CaptionSide => PropertyValue::CaptionSide(CaptionSide::from_name(name()?)?),
+        P::BreakBefore | P::BreakAfter => {
+            PropertyValue::BreakBetween(BreakBetween::from_name(name()?)?)
+        }
+        P::BreakInside => PropertyValue::BreakInside(BreakInside::from_name(name()?)?),
+        // `orphans`, `widows` (CSS Fragmentation 3 §4.4): positive integers.
+        P::Orphans | P::Widows => match z_index(value)? {
+            ZIndex::Integer(n) if n >= 1 => PropertyValue::ZIndex(ZIndex::Integer(n)),
+            _ => return None,
+        },
         P::EmptyCells => PropertyValue::EmptyCells(EmptyCells::from_name(name()?)?),
         P::ListStyleType => PropertyValue::ListStyleType(ListStyleType::from_name(name()?)?),
         P::Fill | P::Stroke => PropertyValue::SvgPaint(svg_paint(std::slice::from_ref(value))?),
@@ -2951,6 +3021,28 @@ pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValu
         "text-decoration" => text_decoration(parts),
         "list-style" => list_style(parts),
         "columns" => columns(parts),
+        // CSS Fragmentation 3 §3.4: legacy aliases; `always` is `page`.
+        "page-break-before" | "page-break-after" => match parts {
+            [one] => Some(vec![PropertyValue::BreakBetween(match ident(one)? {
+                n if n.eq_ignore_ascii_case("always") => BreakBetween::Page,
+                n if ["auto", "avoid", "left", "right"]
+                    .iter()
+                    .any(|k| n.eq_ignore_ascii_case(k)) =>
+                {
+                    BreakBetween::from_name(n)?
+                }
+                _ => return None,
+            })]),
+            _ => None,
+        },
+        "page-break-inside" => match parts {
+            [one] => Some(vec![PropertyValue::BreakInside(match ident(one)? {
+                n if n.eq_ignore_ascii_case("auto") => BreakInside::Auto,
+                n if n.eq_ignore_ascii_case("avoid") => BreakInside::Avoid,
+                _ => return None,
+            })]),
+            _ => None,
+        },
         "border-radius" => {
             let (horizontal, vertical) = match parts
                 .iter()
@@ -3154,6 +3246,8 @@ impl fmt::Display for PropertyValue {
             Self::BorderSpacing(h, v) => write!(f, "{h} {v}"),
             Self::TableLayout(v) => write!(f, "{v}"),
             Self::CaptionSide(v) => write!(f, "{v}"),
+            Self::BreakBetween(v) => write!(f, "{v}"),
+            Self::BreakInside(v) => write!(f, "{v}"),
             Self::EmptyCells(v) => write!(f, "{v}"),
             Self::ListStyleType(v) => write!(f, "{v}"),
             Self::SvgPaint(v) => write!(f, "{v}"),

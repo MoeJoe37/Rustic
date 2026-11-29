@@ -44,6 +44,7 @@ mod mixins;
 mod mutation_observer;
 mod node_tree;
 mod popups;
+mod printing;
 mod range_content;
 mod ranges;
 mod resize_observer;
@@ -764,6 +765,7 @@ fn install_page(
     embedded::install(agent)?;
     token_list::install(agent)?;
     selection::install(agent)?;
+    printing::install(agent)?;
     editing::install(agent)?;
     dom_parsing::install(agent)?;
     let token_lists = token_list::TokenLists::new(agent)?;

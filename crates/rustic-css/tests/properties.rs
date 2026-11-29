@@ -196,6 +196,8 @@ fn every_longhand_has_an_initial_value_that_reparses() {
             "border-collapse",
             "border-spacing",
             "caption-side",
+            "orphans",
+            "widows",
             "empty-cells",
             "list-style-type",
             "fill",
@@ -281,4 +283,30 @@ fn text_policies_parse_serialize_and_reject_invalid_keywords() {
         Ok("overflow-wrap: anywhere".into())
     );
     assert!(!PropertyId::UnicodeBidi.inherited());
+}
+
+#[test]
+fn fragmentation_properties_and_legacy_page_breaks() {
+    for (input, want) in [
+        ("break-before: page", "break-before: page"),
+        ("break-after: avoid-column", "break-after: avoid-column"),
+        ("break-inside: avoid-page", "break-inside: avoid-page"),
+        ("orphans: 3", "orphans: 3"),
+        ("widows: 1", "widows: 1"),
+        ("page-break-before: always", "break-before: page"),
+        ("page-break-after: LEFT", "break-after: left"),
+        ("page-break-inside: avoid", "break-inside: avoid"),
+        ("page-break-after: inherit", "break-after: inherit"),
+    ] {
+        assert_eq!(parse(input).as_deref(), Ok(want), "{input}");
+    }
+    for input in [
+        "orphans: 0",
+        "widows: -1",
+        "page-break-before: page",
+        "page-break-inside: avoid-page",
+        "break-inside: page",
+    ] {
+        assert!(parse(input).is_err(), "{input}");
+    }
 }

@@ -467,3 +467,17 @@ fn inner_and_outer_html_parse_and_serialize() {
     );
     run(&mut page, "if (records === 0) throw 'mutation records';");
 }
+
+#[test]
+fn print_fires_beforeprint_then_afterprint() {
+    let mut engine = Engine::new(1);
+    let mut page = page(&mut engine, "<!doctype html><p>x</p>");
+    run(
+        &mut page,
+        "const seen = [];
+         addEventListener('beforeprint', e => seen.push(e.type + e.isTrusted + e.cancelable));
+         addEventListener('afterprint', e => seen.push(e.type));
+         if (window.print() !== undefined) throw 'result';
+         if (seen.join() !== 'beforeprinttruefalse,afterprint') throw 'order ' + seen.join();",
+    );
+}

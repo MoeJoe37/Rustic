@@ -24,6 +24,7 @@ mod live;
 mod loader;
 mod netproc;
 mod network;
+mod print;
 mod reftest;
 mod renderer;
 mod srcset;
@@ -48,6 +49,7 @@ Usage:
   rustic dump-paint [OPTIONS] [--] <file>
   rustic dump-a11y [OPTIONS] [--] <file>
   rustic render --output <png> [VIEW] [OPTIONS] [--] <file>
+  rustic print --output <pdf> [--page WxH] [--margin PX] [--scale S] [OPTIONS] [--] <file>
   rustic reftest [VIEW] [OPTIONS] [--] <test>
   rustic hit-test --at X,Y [--at X,Y ...] [OPTIONS] [--] <file>
   rustic view [--window WxH] [OPTIONS] [--] <file>
@@ -91,6 +93,13 @@ size in pixels at 100% zoom (default 1280x720), --scale the device pixel ratio
 out in a viewport of the window over the zoom and paints it at scale times
 zoom (at most 64), so the PNG is the window size times the scale. The
 PNG counts against --max-output-bytes.
+print lays the file out for print media (@media print applies) in the page
+area of a --page WxH box in CSS pixels (default 794x1123, A4) less --margin
+on every side (default 38), breaks it into pages at line and block
+boundaries honoring break-before, break-after, break-inside: avoid, orphans
+and widows (and the legacy page-break-* properties), and writes a PDF with
+one image per page, rasterized at --scale (default 2). The PDF counts against
+--max-output-bytes.
 reftest renders a test page and every <link rel=match|mismatch href> reference
 the same way and compares the pixels, allowing the differences that
 <meta name=fuzzy content=\"maxDifference=A;totalPixels=B\"> states (each a
@@ -400,6 +409,9 @@ pub(crate) fn run_command(engine: &mut Engine, args: &[OsString]) -> Option<u8> 
     if args[0] == "render" {
         return Some(render_command(engine, &args[1..]));
     }
+    if args[0] == "print" {
+        return Some(print::print_command(engine, &args[1..]));
+    }
     if args[0] == "hit-test" {
         return Some(hit_test_command(engine, &args[1..]));
     }
@@ -483,7 +495,7 @@ fn dump_command_with(
 }
 
 /// Load a local document and run `then`, reporting errors on stderr.
-fn load<T>(
+pub(crate) fn load<T>(
     engine: &mut Engine,
     command: &str,
     limits: LoaderLimits,
@@ -555,7 +567,7 @@ fn load<T>(
 /// (`--viewport`, `--scale`, `--zoom`) and the dump options and file path.
 pub(crate) struct RenderArgs {
     pub(crate) output: Option<OsString>,
-    view: rustic_layout::View,
+    pub(crate) view: rustic_layout::View,
     pub(crate) limits: LoaderLimits,
     pub(crate) path: OsString,
     /// `--find TEXT [--find-index N]`: matches to mark (UI-01).

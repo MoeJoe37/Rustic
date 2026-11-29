@@ -32,8 +32,8 @@ mod text;
 mod tree;
 
 pub use flow::{
-    BlockFragment, BlockLayout, FlowError, IncrementalLayout, MAX_FLOW_WORK, PositionScheme,
-    Relayout, UnsupportedFlow, containment,
+    BlockFragment, BlockLayout, FlowError, IncrementalLayout, MAX_FLOW_WORK, MAX_PAGES,
+    PositionScheme, Relayout, UnsupportedFlow, containment, paginate,
 };
 pub use formatting::{
     FormattingBox, FormattingError, FormattingKind, FormattingLimits, FormattingTree, InlineEdges,

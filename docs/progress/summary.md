@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 63.69%** = 61.31% verified complete + 2.38% partial credit. 148/246 capabilities complete, 15 in progress.
+**Overall completion: 63.86%** = 61.31% verified complete + 2.55% partial credit. 148/246 capabilities complete, 16 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `abe7439826156ab346d9c3a13c4f00731746fb9500b9a77841da4c73aba28afd`.
+Catalog: `engine-v6`. Source fingerprint: `4b55b3ba12176eed1d522f87feb57a3e2d81273b97cf5d4cde8a6239dee08bcc`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `abe7439826156ab346d9c3a13c4f00731746f
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 34/58 | 66.79% | 60.34% | 23.38% |
+| M9 Compatibility expansion | 34/58 | 67.52% | 60.34% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -39,7 +39,7 @@ Catalog: `engine-v6`. Source fingerprint: `abe7439826156ab346d9c3a13c4f00731746f
 | Paint & raster | 7/7 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | JavaScript & GC | 13/15 | 1 | 91.78% | 89.04% | 10% | 9.17 |
 | WebAssembly | 2/8 | 5 | 32.35% | 32.35% | 3% | 0.97 |
-| Bindings & web APIs | 10/13 | 1 | 82.39% | 73.46% | 5% | 4.11 |
+| Bindings & web APIs | 10/13 | 2 | 85.79% | 73.46% | 5% | 4.28 |
 | Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
 | Graphics web APIs | 0/6 | 0 | 0.00% | 0.00% | 4% | 0.00 |
 | Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
@@ -215,7 +215,13 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
   - [x] MessageChannel, MessagePort, BroadcastChannel and window.postMessage ([source](../../crates/rustic-bindings/src/page/messaging.rs), [test](../../crates/rustic-bindings/tests/messaging.rs))
   - [ ] Transferable streams and cloned Response.clone() chunks (TD-244)
 - **complete** `web.conformance` — Exposed web API conformance and reentry gate · size 3 · M5 · 0.30% of engine ([source](../../tools/run_wpt_web_tests.py), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [test](../../crates/rustic-engine/tests/m5_gate.rs), [test](../../crates/rustic-engine/tests/m5_gate.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [source](../../docs/reviews/2026-11-19-m5-completion.md))
-- **planned** `web.platform` — Remaining HTML/DOM APIs: Navigation API, drag and drop, selection, pointer events, fullscreen and file APIs · size 5 · M9 · 0.51% of engine
+- **in progress 33.33%** `web.platform` — Remaining HTML/DOM APIs: Navigation API, drag and drop, selection, pointer events, fullscreen and file APIs · size 5 · M9 · 0.51% of engine
+  - [x] File, FileList, FileReader and ProgressEvent ([source](../../crates/rustic-bindings/src/page/file_reader.rs), [test](../../crates/rustic-bindings/tests/file_api.rs))
+  - [x] Selection API (web.editing row) ([source](../../crates/rustic-bindings/src/page/selection.rs), [test](../../crates/rustic-engine/tests/content_editable.rs))
+  - [ ] Pointer events, pointer capture and touch events
+  - [ ] Drag and drop and the DataTransfer API
+  - [ ] Fullscreen API
+  - [ ] Navigation API
 - **complete** `web.editing` — Selection API, contenteditable and designMode editing, execCommand, undo and IME in editing hosts · size 5 · M9 · 0.51% of engine ([source](../../crates/rustic-bindings/src/page/selection.rs), [source](../../crates/rustic-bindings/src/page/editing.rs), [source](../../crates/rustic-bindings/src/page/editing/commands.rs), [source](../../crates/rustic-bindings/src/page/editing/undo.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs))
 - **planned** `web.performance` — Performance timeline, Navigation/Resource Timing and Reporting APIs · size 3 · M11 · 0.30% of engine
 

@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "abe7439826156ab346d9c3a13c4f00731746fb9500b9a77841da4c73aba28afd",
-  "percent": "63.69",
+  "source_fingerprint": "4b55b3ba12176eed1d522f87feb57a3e2d81273b97cf5d4cde8a6239dee08bcc",
+  "percent": "63.86",
   "verified_percent": "61.31",
-  "partial_percent": "2.38",
+  "partial_percent": "2.55",
   "completed": 148,
-  "in_progress": 15,
+  "in_progress": 16,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 34,
       "total": 58,
-      "percent": "66.79",
+      "percent": "67.52",
       "verified_percent": "60.34",
-      "partial_percent": "6.45"
+      "partial_percent": "7.18"
     },
     {
       "id": "M10",
@@ -6614,9 +6614,63 @@
           "label": "Remaining HTML/DOM APIs: Navigation API, drag and drop, selection, pointer events, fullscreen and file APIs",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "File, FileList, FileReader and ProgressEvent",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/file_reader.rs",
+                  "marker": "fn package"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/file_api.rs",
+                  "marker": "fn file_reader_reads_files_in_every_format"
+                }
+              ]
+            },
+            {
+              "label": "Selection API (web.editing row)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/selection.rs",
+                  "marker": "pub(super) struct SelectionState"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-engine/tests/content_editable.rs",
+                  "marker": "fn selection_api_follows_the_specification"
+                }
+              ]
+            },
+            {
+              "label": "Pointer events, pointer capture and touch events",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Drag and drop and the DataTransfer API",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Fullscreen API",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Navigation API",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "33.33",
           "engine_share": "0.51"
         },
         {
@@ -6683,12 +6737,12 @@
       ],
       "points": 49,
       "completed": 10,
-      "in_progress": 1,
+      "in_progress": 2,
       "total": 13,
-      "contribution": "4.11",
-      "percent": "82.39",
+      "contribution": "4.28",
+      "percent": "85.79",
       "verified_percent": "73.46",
-      "partial_percent": "8.93"
+      "partial_percent": "12.33"
     },
     {
       "id": "media",

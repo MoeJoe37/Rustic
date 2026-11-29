@@ -261,7 +261,7 @@ fn run_step(agent: &mut Agent, target: Value) -> JsResult<()> {
             // `loadend` follows unless a `load` listener started another
             // read. It runs as a task of its own so the microtasks a `load`
             // listener queued run first, as the per-callback checkpoint
-            // that the event loop lacks would do (TD-256).
+            // that the event loop lacks would do (TD-257).
             if state.state.get() != LOADING {
                 state.steps.borrow_mut().push_back(Pending {
                     generation: pending.generation,

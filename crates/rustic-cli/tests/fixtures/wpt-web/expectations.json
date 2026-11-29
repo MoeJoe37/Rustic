@@ -217,6 +217,526 @@
       "status": "PASS"
     }
   ],
+  "FileAPI/file/File-constructor-endings.any.js": [
+    {
+      "name": "Valid \"endings\" value: \"transparent\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Valid \"endings\" value: \"native\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid \"endings\" value: null",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid \"endings\" value: \"\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid \"endings\" value: \"invalidEnumValue\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid \"endings\" value: \"Transparent\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid \"endings\" value: \"NATIVE\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid \"endings\" value: 0",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid \"endings\" value: {}",
+      "status": "PASS"
+    },
+    {
+      "name": "Exception propagation from options",
+      "status": "PASS"
+    },
+    {
+      "name": "The \"endings\" options property is used",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/file/File-constructor.any.js": [
+    {
+      "name": "File interface object exists",
+      "status": "PASS"
+    },
+    {
+      "name": "Required arguments",
+      "status": "PASS"
+    },
+    {
+      "name": "empty fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "DOMString fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Unicode DOMString fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "String object fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Empty Blob fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Empty File fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "File fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "ArrayBuffer fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Typed array fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Various fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Number in fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Array in fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Object in fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "HTMLBodyElement in fileBits",
+      "status": "FAIL",
+      "message": "assert_equals: expected 24 but got 4"
+    },
+    {
+      "name": "Object with toString in fileBits",
+      "status": "PASS"
+    },
+    {
+      "name": "Custom @@iterator",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid bits argument: \"hello\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid bits argument: 0",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid bits argument: null",
+      "status": "PASS"
+    },
+    {
+      "name": "Bits argument: object that throws",
+      "status": "PASS"
+    },
+    {
+      "name": "Using fileName",
+      "status": "PASS"
+    },
+    {
+      "name": "No replacement when using special character in fileName",
+      "status": "PASS"
+    },
+    {
+      "name": "Using null fileName",
+      "status": "PASS"
+    },
+    {
+      "name": "Using number fileName",
+      "status": "PASS"
+    },
+    {
+      "name": "Using empty string fileName",
+      "status": "PASS"
+    },
+    {
+      "name": "Using object fileName",
+      "status": "FAIL",
+      "message": "assert_equals: expected \"[object HTMLBodyElement]\" but got \"null\""
+    },
+    {
+      "name": "Using type in File constructor: text/plain",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: text/plain;charset=UTF-8",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: TEXT/PLAIN",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: \ud835\udcfd\ud835\udcee\ud835\udd01\ud835\udcfd/\ud835\udd2d\ud835\udd29\ud835\udd1e\ud835\udd26\ud835\udd2b",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: ascii/nonprintable\u001f",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: ascii/nonprintable\u007f",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: nonascii\u00ee",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: nonascii\u1234",
+      "status": "PASS"
+    },
+    {
+      "name": "Using type in File constructor: nonparsable",
+      "status": "PASS"
+    },
+    {
+      "name": "Using lastModified",
+      "status": "PASS"
+    },
+    {
+      "name": "Misusing name",
+      "status": "PASS"
+    },
+    {
+      "name": "Unknown properties are ignored",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid property bag: 123",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid property bag: 123.4",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid property bag: true",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid property bag: \"abc\"",
+      "status": "PASS"
+    },
+    {
+      "name": "Unusual but valid property bag: null",
+      "status": "PASS"
+    },
+    {
+      "name": "Unusual but valid property bag: undefined",
+      "status": "PASS"
+    },
+    {
+      "name": "Unusual but valid property bag: 1,2,3",
+      "status": "PASS"
+    },
+    {
+      "name": "Unusual but valid property bag: /regex/",
+      "status": "PASS"
+    },
+    {
+      "name": "Unusual but valid property bag: function () { [native code] }",
+      "status": "PASS"
+    },
+    {
+      "name": "Property bag propagates exceptions",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/fileReader.any.js": [
+    {
+      "name": "FileReader interface object",
+      "status": "PASS"
+    },
+    {
+      "name": "no-argument FileReader constructor",
+      "status": "PASS"
+    },
+    {
+      "name": "FileReader States -- abort",
+      "status": "PASS"
+    },
+    {
+      "name": "FileReader States -- events",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/Determining-Encoding.any.js": [
+    {
+      "name": "Blob Determing Encoding with encoding argument",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob Determing Encoding with type attribute",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob Determing Encoding with UTF-8 BOM",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob Determing Encoding without anything implying charset.",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob Determing Encoding with UTF-16BE BOM",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob Determing Encoding with UTF-16LE BOM",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/FileReader-event-handler-attributes.any.js": [
+    {
+      "name": "FileReader.onloadstart: initial value",
+      "status": "PASS"
+    },
+    {
+      "name": "FileReader.onprogress: initial value",
+      "status": "PASS"
+    },
+    {
+      "name": "FileReader.onload: initial value",
+      "status": "PASS"
+    },
+    {
+      "name": "FileReader.onabort: initial value",
+      "status": "PASS"
+    },
+    {
+      "name": "FileReader.onerror: initial value",
+      "status": "PASS"
+    },
+    {
+      "name": "FileReader.onloadend: initial value",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/FileReader-multiple-reads.any.js": [
+    {
+      "name": "test FileReader InvalidStateError exception for readAsText",
+      "status": "PASS"
+    },
+    {
+      "name": "test FileReader InvalidStateError exception for readAsDataURL",
+      "status": "PASS"
+    },
+    {
+      "name": "test FileReader InvalidStateError exception for readAsArrayBuffer",
+      "status": "PASS"
+    },
+    {
+      "name": "test FileReader InvalidStateError exception in onloadstart event for readAsArrayBuffer",
+      "status": "PASS"
+    },
+    {
+      "name": "test FileReader no InvalidStateError exception in loadend event handler for readAsArrayBuffer",
+      "status": "PASS"
+    },
+    {
+      "name": "test abort and restart in onloadstart event for readAsText",
+      "status": "PASS"
+    },
+    {
+      "name": "A new read in an abort handler suppresses the old read loadend",
+      "status": "PASS"
+    },
+    {
+      "name": "A new read in an abort handler before loadstart suppresses the old read",
+      "status": "PASS"
+    },
+    {
+      "name": "A new read in a load handler suppresses the old read loadend",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_abort.any.js": [
+    {
+      "name": "Aborting before read",
+      "status": "PASS"
+    },
+    {
+      "name": "Aborting after read",
+      "status": "PASS"
+    },
+    {
+      "name": "Aborting a reused reader after a previous read completed",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_error.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_events.any.js": [
+    {
+      "name": "events are dispatched in the correct order for an empty blob",
+      "status": "PASS"
+    },
+    {
+      "name": "events are dispatched in the correct order for a non-empty blob",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_readAsArrayBuffer.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_readAsBinaryString.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_readAsDataURL.any.js": [
+    {
+      "name": "FileReader readyState during readAsDataURL",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsDataURL result for Blob with specified MIME type",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsDataURL result for Blob with unspecified MIME type",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsDataURL result for empty Blob",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_readAsText.any.js": [
+    {
+      "name": "readAsText should correctly read UTF-8.",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsText should correctly read UTF-16.",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_readAsText_blob_type_charset.any.js": [
+    {
+      "name": "readAsText() uses the charset parameter of the Blob's type (windows-1252)",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsText() decodes a windows-1252 Blob body using the type's charset",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsText() encoding argument overrides the Blob type's charset",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_readystate.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/reading-data-section/filereader_result.any.js": [
+    {
+      "name": "readAsText",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsDataURL",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsArrayBuffer",
+      "status": "PASS"
+    },
+    {
+      "name": "readAsBinaryString",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"loadstart\" event for readAsText",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"loadstart\" event for readAsDataURL",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"loadstart\" event for readAsArrayBuffer",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"loadstart\" event for readAsBinaryString",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"progress\" event for readAsText",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"progress\" event for readAsDataURL",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"progress\" event for readAsArrayBuffer",
+      "status": "PASS"
+    },
+    {
+      "name": "result is null during \"progress\" event for readAsBinaryString",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/unicode.any.js": [
+    {
+      "name": "Test that strings are not NFC normalized by Blob constructor",
+      "status": "PASS"
+    },
+    {
+      "name": "Test that strings are not NFC normalized by File constructor",
+      "status": "PASS"
+    },
+    {
+      "name": "Test that unpaired surrogates are replaced by Blob constructor",
+      "status": "PASS"
+    },
+    {
+      "name": "Test that unpaired surrogates are replaced by File constructor",
+      "status": "PASS"
+    }
+  ],
   "css/cssom-view/GetBoundingRect.html": [
     {
       "name": "getBoundingClientRect",
@@ -25140,118 +25660,98 @@
     },
     {
       "name": "Blob basic",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Blob unpaired high surrogate (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Blob unpaired low surrogate (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Blob paired surrogates (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Blob empty",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Blob NUL",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Array Blob object, Blob basic",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Array Blob object, Blob unpaired high surrogate (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Array Blob object, Blob unpaired low surrogate (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Array Blob object, Blob paired surrogates (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Array Blob object, Blob empty",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Array Blob object, Blob NUL",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Array Blob object, two Blobs",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Object Blob object, Blob basic",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Object Blob object, Blob unpaired high surrogate (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Object Blob object, Blob unpaired low surrogate (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Object Blob object, Blob paired surrogates (invalid utf-8)",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Object Blob object, Blob empty",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Object Blob object, Blob NUL",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "File basic",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "FileList empty",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: FileList is not defined\""
+      "message": "assert_true: instanceof FileList expected true got false"
     },
     {
       "name": "Array FileList object, FileList empty",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: FileList is not defined\""
+      "message": "assert_true: instanceof FileList expected true got false"
     },
     {
       "name": "Object FileList object, FileList empty",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: FileList is not defined\""
+      "message": "assert_true: instanceof FileList expected true got false"
     },
     {
       "name": "ImageData 1x1 transparent black",
@@ -25375,8 +25875,7 @@
     },
     {
       "name": "A subclass instance will deserialize as its closest serializable superclass",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: File is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Resizable ArrayBuffer",
@@ -32803,8 +33302,7 @@
   "webmessaging/Channel_postMessage_Blob.any.js": [
     {
       "name": "Test Description: Messages can contain Blobs.",
-      "status": "FAIL",
-      "message": "FileReader is not defined"
+      "status": "PASS"
     }
   ],
   "webmessaging/Channel_postMessage_DataCloneErr.any.js": [

@@ -192,6 +192,21 @@ the overrides applied. An unknown name, or one for other families, keeps
 the default palette. `palette-mix()` mixes its items' resolved palettes
 entry by entry with the normalized weights, premultiplied in sRGB.
 
+### SVG glyphs
+
+`Face::svg_glyph_document` finds the `SVG ` table record covering a
+glyph and `Face::svg_document` returns its text, gzip-decoded when
+compressed (at most `MAX_SVG_DOCUMENT_BYTES`, 8 MiB). A glyph with both
+`COLR` and SVG data paints from `COLR`. Paint parses each document once
+per display list with the HTML parser (SVG documents are well-formed
+markup, and the parser puts `<svg>` content in the SVG namespace with its
+camel-case names), then draws the element `id="glyph<N>"` through the
+inline SVG painter (`svg::paint_glyph`): user space is font units with y
+down and the origin at the glyph origin, ancestors give their styles and
+transforms, `currentColor`, `context-fill` and `context-stroke` are the
+text color, and everything the inline SVG painter supports (gradients,
+clips, strokes, `use`, opacity groups) applies. Limits are TD-252.
+
 ## CLI and evidence
 
 `--font FILE` grants a local TTF/OTF/WOFF/WOFF2 file to rendering and computed

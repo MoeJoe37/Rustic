@@ -310,3 +310,22 @@ fn palette_mix_blends_the_palettes_entry_by_entry() {
     let (_, g, _) = px(&s, 10, 10);
     assert!((58..=70).contains(&g), "{g}");
 }
+
+#[test]
+fn svg_glyphs_paint_their_documents_with_context_fill() {
+    let s = color_glyph('H', "");
+    assert_eq!(px(&s, 10, 10), (255, 0, 0));
+    // `context-fill` is the text color.
+    assert_eq!(px(&s, 50, 40), (10, 120, 30));
+    assert_eq!(px(&s, 95, 40), (255, 255, 255));
+    // Below the baseline nothing is drawn.
+    assert_eq!(px(&s, 50, 90), (255, 255, 255));
+}
+
+#[test]
+fn compressed_svg_glyphs_inherit_group_fills_and_fill_rules() {
+    let s = color_glyph('I', "");
+    assert_eq!(px(&s, 10, 10), (0, 255, 0));
+    // The even-odd hole shows the page.
+    assert_eq!(px(&s, 50, 40), (255, 255, 255));
+}

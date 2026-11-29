@@ -2648,8 +2648,29 @@
             },
             {
               "label": "SVG-in-OpenType glyphs",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-text/src/svg_glyphs.rs",
+                  "marker": "pub fn svg_document"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-paint/src/svg.rs",
+                  "marker": "pub(crate) fn paint_glyph"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-text/tests/color.rs",
+                  "marker": "fn svg_glyph_documents_are_found_by_glyph_and_gzip_decoded"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn svg_glyphs_paint_their_documents_with_context_fill"
+                }
+              ]
             },
             {
               "label": "Font Loading API faces reach layout (TD-213)",

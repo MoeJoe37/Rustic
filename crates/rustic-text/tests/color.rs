@@ -152,3 +152,28 @@ fn glyphs_without_color_have_none() {
         None
     );
 }
+
+#[test]
+fn svg_glyph_documents_are_found_by_glyph_and_gzip_decoded() {
+    let face = face();
+    let glyph = |c| face.glyph_index(c).unwrap();
+    assert!(!face.has_svg_glyph(glyph('A')));
+    let (h, i) = (glyph('H'), glyph('I'));
+    assert!(face.has_svg_glyph(h) && face.has_svg_glyph(i));
+    assert!(!face.has_color_glyph(h));
+    let plain = face
+        .svg_document(face.svg_glyph_document(h).unwrap())
+        .unwrap();
+    let text = String::from_utf8(plain).unwrap();
+    assert!(text.contains(&format!("id=\"glyph{}\"", h.0)), "{text}");
+    // The second document is stored gzip-compressed.
+    let compressed = face
+        .svg_document(face.svg_glyph_document(i).unwrap())
+        .unwrap();
+    let text = String::from_utf8(compressed).unwrap();
+    assert!(
+        text.starts_with("<svg") && text.contains("evenodd"),
+        "{text}"
+    );
+    assert!(face.svg_document(9).is_err());
+}

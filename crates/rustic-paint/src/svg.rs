@@ -265,6 +265,57 @@ pub(crate) fn paint(
     painter.out
 }
 
+/// The painting operations of the glyph element `id="glyph<glyph>"` of an
+/// OpenType SVG document (OpenType `SVG ` table): user space is font units
+/// with y down and the glyph origin at (0, 0), mapped by `transform` (font
+/// units to CSS pixels); `color` is `currentColor` and the context paints.
+/// Ancestors contribute their styles and `transform`s; the root element's
+/// `viewBox` is not applied.
+pub(crate) fn paint_glyph(
+    document: &Document,
+    glyph: u16,
+    transform: [f64; 6],
+    color: Srgba,
+    units_per_em: f64,
+) -> Vec<Op> {
+    let mut painter = Painter::new(document, (units_per_em, units_per_em), false);
+    let Some(node) = painter.by_id(&format!("glyph{glyph}")) else {
+        return Vec::new();
+    };
+    let mut ancestors = Vec::new();
+    let mut at = document.node(node).ok().and_then(|n| n.parent());
+    while let Some(id) = at {
+        if svg_element(document, id).is_none() {
+            break;
+        }
+        ancestors.push(id);
+        at = document.node(id).ok().and_then(|n| n.parent());
+    }
+    let mut style = Style::initial(color);
+    let mut space = Affine(transform);
+    let mut closers = Vec::new();
+    for &id in ancestors.iter().rev() {
+        let Some(element) = svg_element(document, id) else {
+            return Vec::new();
+        };
+        let Some((inner, own)) = painter.declared(element, style.clone()) else {
+            return Vec::new();
+        };
+        if element.name().local() != "svg" {
+            if let Some(t) = attribute(element, "transform") {
+                space = space.then(parse_transform(&t));
+            }
+        }
+        closers.push(painter.open(&own, space, None, 1.0));
+        style = inner;
+    }
+    painter.element(node, space, &style);
+    while let Some(closers) = closers.pop() {
+        painter.close(closers);
+    }
+    painter.out
+}
+
 fn svg_element(document: &Document, id: NodeId) -> Option<&Element> {
     match document.node(id).ok()?.kind() {
         NodeKind::Element(e) if e.name().namespace() == Some(SVG_NAMESPACE) => Some(e),
@@ -1021,7 +1072,12 @@ impl<'a> Painter<'a> {
         if value == "none" {
             return Some(Paint::None);
         }
-        if value.eq_ignore_ascii_case("currentcolor") {
+        // In an SVG glyph, `context-fill` and `context-stroke` are the
+        // text's color (TD-252: the text's own stroke is not used).
+        if value.eq_ignore_ascii_case("currentcolor")
+            || value == "context-fill"
+            || value == "context-stroke"
+        {
             return Some(Paint::Current);
         }
         if value.starts_with("url(") {

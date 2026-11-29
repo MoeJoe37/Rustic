@@ -284,7 +284,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-248 | Deliberate | Extensions | `rustic.responseFilter` (StreamFilter) transforms whole bodies through `filter_body`; the fetcher does not stream bodies through it | Open, M9 extensions and content filtering |
 | TD-250 | Deliberate | Content filtering | Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts | Open, M9 extensions and content filtering |
 | TD-251 | Deliberate | Text | Variable fonts vary glyphs and advances only: font-wide metrics (`MVAR`: ascent, x-height, underline) and vertical `VVAR` metrics stay at the default instance, `font-variation-settings` and `font-weight` animate discretely, the `@font-face` `font-variation-settings` and `font-feature-settings` descriptors are not read | Open, `text.color` (M9) |
-| TD-252 | Deliberate | Text, paint | Color glyphs: `COLR` Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color bands (no dithering, two-circle radial gradients assume nested circles), `palette-mix()` mixes in premultiplied sRGB whatever its interpolation method, a transparent text color hides color glyphs, and color glyphs are not cached across frames | Open, `text.color` (M9) |
+| TD-252 | Deliberate | Text, paint | Color glyphs: `COLR` Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color bands (no dithering, two-circle radial gradients assume nested circles), `palette-mix()` mixes in premultiplied sRGB whatever its interpolation method, SVG glyphs ignore the root `viewBox` and use the text color for `context-stroke`, are parsed as HTML (not XML: entities and CDATA beyond HTML's are not read) and are not cached across display lists, a transparent text color hides color glyphs, and color glyphs are not cached across frames | Open, `text.color` (M9) |
 | TD-253 | Deliberate | Network | A `WebSocket` stays rooted until its `close` event whatever its listeners, content filters (the broker interceptor) do not see WebSocket handshakes, `MessageEvent` accepts only the Window as `source` (no `MessagePort` yet), and the CLI's manual clock runs due timers before it waits for socket events | Open, `network.protocols` (M9) |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
@@ -4100,8 +4100,12 @@ large glyphs, and two-circle radial gradients whose circles do not nest
 take the band of the outer circle. `palette-mix()` mixes palette entries
 in premultiplied sRGB; its `in <colorspace>` method (Oklab by default) is
 parsed but not honored, so mixes of distant colors differ slightly from
-other engines. Text whose `color` is fully transparent paints nothing,
-color glyphs included.
+other engines. SVG glyph documents go through the HTML parser, which
+reads well-formed SVG the same way but not XML-only syntax (internal DTD
+entities, non-HTML CDATA rules); the root `viewBox` is ignored,
+`context-stroke` is the text color instead of its stroke, and documents
+are parsed again for each display list. Text whose `color` is fully
+transparent paints nothing, color glyphs included.
 
 **Pay:** Porter-Duff group compositing in `rustic-raster`, a gradient
 display item, and palette mixing through the `color-mix()` interpolation

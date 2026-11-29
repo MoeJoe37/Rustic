@@ -39,6 +39,8 @@ mod glyf;
 mod metrics;
 mod reader;
 mod scopes;
+mod svg_glyphs;
+pub use svg_glyphs::MAX_SVG_DOCUMENT_BYTES;
 pub mod segment;
 pub mod shape;
 pub mod unicode;

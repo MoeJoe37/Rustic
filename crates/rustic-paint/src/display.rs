@@ -916,6 +916,9 @@ struct Builder<'a> {
     /// Color glyph operations by (face, glyph, instance, palette, text
     /// color); `None` for a glyph without a color representation.
     color_glyphs: HashMap<ColorGlyphKey, Option<Arc<Vec<rustic_text::ColorOp>>>>,
+    /// Parsed OpenType SVG documents by (face, document index); `None`
+    /// for one that does not decode or parse.
+    svg_documents: HashMap<(usize, usize), Option<Arc<Document>>>,
     images: Vec<Arc<Image>>,
     clips: Vec<ClipNode>,
     rounded: Vec<RoundedRect>,
@@ -1718,6 +1721,7 @@ impl Builder<'_> {
         };
         let mut path = Path::default();
         let mut colored: Vec<(f64, f64, Arc<Vec<rustic_text::ColorOp>>)> = Vec::new();
+        let mut svg_glyphs: Vec<(f64, f64, u16, Arc<Document>)> = Vec::new();
         let palette: Arc<[[u8; 4]]> = match style.get(P::FontPalette) {
             V::FontPalette(p) => palette_colors(self.fonts, face, p, 0),
             _ => palette_colors(self.fonts, face, &rustic_css::FontPalette::Normal, 0),
@@ -1749,6 +1753,10 @@ impl Builder<'_> {
             };
             if let Some(ops) = color_ops {
                 colored.push((glyph.x, glyph.y, ops));
+                continue;
+            }
+            if let Some(document) = self.svg_glyph_document(text.face(), face, glyph.glyph) {
+                svg_glyphs.push((glyph.x, glyph.y, glyph.glyph.0, document));
                 continue;
             }
             let key = (text.face(), glyph.glyph.0, text.coords().clone());
@@ -1812,6 +1820,103 @@ impl Builder<'_> {
             let size = text.font_size();
             let em = (x - size, y - 2.0 * size, x + 2.0 * size, y + size);
             self.color_glyph(&crate::colr::ops(&ops, &m, em), text, clip, rounded_clip)?;
+        }
+        for (x, y, glyph, document) in svg_glyphs {
+            // SVG glyph space is font units with y down.
+            let s = scale;
+            let m = match text.rotation() {
+                GlyphRotation::None => [s, 0.0, 0.0, s, x, y],
+                GlyphRotation::Clockwise => [0.0, s, -s, 0.0, x, y],
+                GlyphRotation::Counterclockwise => [0.0, -s, s, 0.0, x, y],
+            };
+            let ops =
+                crate::svg::paint_glyph(&document, glyph, m, fill, f64::from(face.units_per_em()));
+            self.svg_glyph(ops, text, clip, rounded_clip)?;
+        }
+        Ok(())
+    }
+
+    /// The parsed SVG document that draws `glyph` of `face` (index
+    /// `face_index` in the database), if the face has one that parses.
+    fn svg_glyph_document(
+        &mut self,
+        face_index: usize,
+        face: &rustic_text::Face,
+        glyph: rustic_text::GlyphId,
+    ) -> Option<Arc<Document>> {
+        let index = face.svg_glyph_document(glyph)?;
+        self.svg_documents
+            .entry((face_index, index))
+            .or_insert_with(|| {
+                let bytes = face.svg_document(index).ok()?;
+                let mut parser = rustic_html::HtmlDocumentParser::new(
+                    rustic_html::ParserLimits::default(),
+                    self.cancellation.clone(),
+                )
+                .ok()?;
+                parser.feed(&bytes).ok()?;
+                Some(Arc::new(parser.finish().ok()?.into_document()))
+            })
+            .clone()
+    }
+
+    /// Paint one SVG glyph's operations (see [`crate::svg::paint_glyph`]).
+    fn svg_glyph(
+        &mut self,
+        ops: Vec<crate::svg::Op>,
+        text: &TextFragment,
+        clip: Clip,
+        rounded_clip: Option<usize>,
+    ) -> Result<(), PaintError> {
+        use crate::svg::Op;
+        let (source_box, node) = (text.source_box(), text.node());
+        let mut open: Vec<DisplayCommand> = Vec::new();
+        for op in ops {
+            match op {
+                Op::Fill {
+                    contours,
+                    color,
+                    even_odd,
+                } => {
+                    let index = self.polygon_path_with(contours, even_odd)?;
+                    self.push(DisplayItem {
+                        source_box,
+                        node,
+                        role: ItemRole::Text,
+                        shape: Shape::Path(index),
+                        color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                }
+                Op::BeginClip(contours) => {
+                    let index = self.polygon_path(contours)?;
+                    self.command(DisplayCommand::BeginClip {
+                        source_box,
+                        node,
+                        shape: Shape::Path(index),
+                    })?;
+                    open.push(DisplayCommand::EndClip);
+                }
+                Op::BeginGroup(opacity) => {
+                    self.command(DisplayCommand::BeginGroup {
+                        source_box,
+                        node,
+                        opacity,
+                        blend: BlendMode::Normal,
+                        filter: None,
+                    })?;
+                    open.push(DisplayCommand::EndGroup);
+                }
+                Op::EndClip | Op::EndGroup => {
+                    if let Some(end) = open.pop() {
+                        self.command(end)?;
+                    }
+                }
+            }
+        }
+        while let Some(end) = open.pop() {
+            self.command(end)?;
         }
         Ok(())
     }
@@ -2098,6 +2203,7 @@ impl DisplayList {
             path_points: 0,
             outlines: HashMap::new(),
             color_glyphs: HashMap::new(),
+            svg_documents: HashMap::new(),
             images: Vec::new(),
             clips: Vec::new(),
             rounded: Vec::new(),

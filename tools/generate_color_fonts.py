@@ -27,6 +27,11 @@ Fonts:
   `G` dot (entry 0) translated by (200, 0).
   Palettes: 0 = red, blue, green; 1 (dark backgrounds) = yellow, cyan,
   white; 2 (light backgrounds) = black, gray, navy.
+  `H` and `I` have SVG glyphs only (`SVG ` table; user space is font
+  units with y down): `H` (plain document) is a red box 50,-800-850,0
+  with a `context-fill` box 300,-600-700,-200 on it; `I` (gzip-compressed
+  document) is the same outer box in green, inherited from its group,
+  with that inner box cut out by `fill-rule: evenodd`.
 """
 from pathlib import Path
 import hashlib
@@ -38,6 +43,8 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools import varLib
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
+from fontTools.ttLib import newTable
+from fontTools.ttLib.tables.S_V_G_ import SVGDocument
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'crates/rustic-text/tests/fonts/color'
@@ -113,10 +120,11 @@ def variable_font():
 
 def color_font():
     bases = ['A', 'B', 'C', 'D', 'E', 'F', 'G']
-    order = ['.notdef', 'space', 'sq', 'dot'] + bases
+    svg_bases = ['H', 'I']
+    order = ['.notdef', 'space', 'sq', 'dot'] + bases + svg_bases
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(order)
-    fb.setupCharacterMap({32: 'space', **{ord(b): b for b in bases}})
+    fb.setupCharacterMap({32: 'space', **{ord(b): b for b in bases + svg_bases}})
     square = box(800, 800)
     pen = TTGlyphPen(None)
     pen.moveTo((300, 200))
@@ -125,7 +133,7 @@ def color_font():
     pen.lineTo((700, 200))
     pen.closePath()
     glyphs = {'.notdef': box(400), 'space': box(0), 'sq': square, 'dot': pen.glyph()}
-    glyphs.update({b: box(800, 800) for b in bases})
+    glyphs.update({b: box(800, 800) for b in bases + svg_bases})
     fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics({n: (250 if n == 'space' else 1000, 0) for n in order})
     fb.setupHorizontalHeader(ascent=800, descent=-200)
@@ -174,6 +182,24 @@ def color_font():
         ],
         paletteTypes=[0, 2, 1],
     )
+    svg = newTable('SVG ')
+    h, i = order.index('H'), order.index('I')
+    svg.docList = [
+        SVGDocument(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            f'<g id="glyph{h}">'
+            '<rect x="50" y="-800" width="800" height="800" fill="#ff0000"/>'
+            '<rect x="300" y="-600" width="400" height="400" fill="context-fill"/>'
+            '</g></svg>',
+            h, h, False),
+        SVGDocument(
+            '<svg xmlns="http://www.w3.org/2000/svg"><g fill="#00ff00">'
+            f'<path id="glyph{i}" fill-rule="evenodd" '
+            'd="M50 -800 H850 V0 H50 Z M300 -600 H700 V-200 H300 Z"/>'
+            '</g></svg>',
+            i, i, True),
+    ]
+    fb.font['SVG '] = svg
     fb.font['head'].created = fb.font['head'].modified = EPOCH
     return fb.font
 

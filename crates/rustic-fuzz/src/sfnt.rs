@@ -46,6 +46,7 @@ impl Target for SfntTarget {
             b"HVAR",
             b"COLR",
             b"CPAL",
+            b"SVG ",
             b"cmap",
             b"hmtx",
             b"loca",
@@ -177,6 +178,16 @@ impl Target for SfntTarget {
                     }
                     if depth < 0 {
                         return Err(format!("glyph {g} pops more than it pushes"));
+                    }
+                }
+            }
+        }
+        // SVG glyph documents stay within their size bound.
+        for g in 0..face.glyph_count().min(16) {
+            if let Some(index) = face.svg_glyph_document(GlyphId(g)) {
+                if let Ok(doc) = face.svg_document(index) {
+                    if doc.len() > rustic_text::MAX_SVG_DOCUMENT_BYTES {
+                        return Err(format!("glyph {g} has an oversized SVG document"));
                     }
                 }
             }

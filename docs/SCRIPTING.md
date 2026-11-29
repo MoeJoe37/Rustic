@@ -295,6 +295,7 @@ Limits: TD-230 (caret without layout lines), TD-231 (snapshot undo), TD-232
 | Text encoding | `TextEncoder.encode()` and `encodeInto()`, `TextDecoder.decode()` with streaming state, BOM handling and fatal mode, and `TextEncoderStream`/`TextDecoderStream` | [Encoding guide](ENCODING.md), [ADR 0075](adr/0075-web-text-encoding.md) |
 | URL | `URL`, `URL.canParse()`, `URL.parse()` and live `URLSearchParams`, including component setters on `URL` | Structured URL record and pinned Window tests. [URL guide](URL.md), [ADR 0076](adr/0076-window-url-and-search-params.md) |
 | Media queries | `window.matchMedia()`, `MediaQueryList` (`media`, live `matches`, `addListener`/`removeListener`, `onchange`) and `MediaQueryListEvent`. The host reports changes at each rendering opportunity after the scroll steps (`page::evaluate_media_queries`) | Queries use the renderer's media environment (`PageTree::media_environment`: layout viewport, scale, print). Lists with change listeners stay alive without a script reference. Test: `crates/rustic-bindings/tests/media_queries.rs`. The iframe-based WPT `css/cssom-view` matchMedia pages are not imported yet |
+| Structured clone | `structuredClone(value, { transfer })` over the engine's structured serialization (`Agent::structured_serialize_with_transfer` in `rustic-js/src/runtime/builtins/structured.rs`): primitives, wrappers, Date, RegExp, ArrayBuffer (resizable and transferred), typed arrays and DataView, Map, Set, Error with `cause`, arrays, plain objects, cycles and shared references, Blob and DOMException. `crossOriginIsolated` is false, so SharedArrayBuffer is a DataCloneError | The serialized form owns its data, ready for messaging and workers. Fetch objects and other platform objects are DataCloneErrors. Test: `crates/rustic-bindings/tests/structured_clone.rs`; WPT `structured-clone.any.js` passes 110 of 152 (File, FileList, ImageData, ImageBitmap and MessageChannel remain) |
 | Streams and abort | `ReadableStream` (default and byte sources, BYOB readers with `min`, `tee()`, `from()`, async iteration), `WritableStream`, `TransformStream`, `pipeTo()`/`pipeThrough()`, both queuing strategies, `AbortController` and `AbortSignal` (`abort()`, `timeout()`, `any()`) | Spec algorithms in `rustic-bindings/src/page/streams/` and `page/abort.rs`; 67 pinned WPT streams files. Transferable and owning streams wait for structured clone (TD-244); `AbortSignal.any()` retention is TD-242 |
 | Fetch and Blob | Buffered string, unshared fixed-length buffer, `URLSearchParams` and Blob bodies. Body readers include `text()`, `json()`, `arrayBuffer()`, `bytes()` and `blob()`. The `Blob` constructor, slicing, `Blob.stream()`, repeatable buffered reads and `Response.json()` are exposed. `Request.body` and `Response.body` are byte streams, and `new Response(readableStream)` is read when consumed | Headers and bodies follow the supported Fetch policy and consumption rules. Streaming request bodies (TD-243), `File` and `FormData` remain open. [NET-03 ledger](IMPLEMENTATION.md#net-03--fetch-headers-request-and-response) |
 | Wasm compilation | `validate`, `compile`, `Module` reflection, `instantiate` and the Fetch-response entry points | `compileStreaming` and `instantiateStreaming` decode completed sections as response bytes arrive after MIME, status and CSP checks. [Compilation evidence](IMPLEMENTATION.md#wasm-06--window-module-compilation-and-mimecsp) |
@@ -570,14 +571,14 @@ static reference.
 
 The headless CLI runs upstream `testharness.js` at revision
 `cb97c571c3b1947e08b8615eeb4028a2794b23a4`. The checked-in Linux CI baseline
-contains **265 files and 7,879 subtests**, with **7,767 passing**
-and **112 expected failures** (the DOM range mutation tests, which use the
+contains **266 files and 8,031 subtests**, with **7,882 passing**
+and **149 expected failures** (the DOM range mutation tests, which use the
 Selection API for half of their cases, pass 2,820 of 2,822). It includes DOM
 nodes/events/collections, DOM traversal and ranges (the iframe-based range
 content pages need non-script helpers and are left out; six range pages
 exceed the one-million-step script turn budget, TD-215),
 HTML timers and animation frames, CSSOM and CSSOM View, text encoding, URL,
-Blob and Fetch, Streams and the encoding streams, and Wasm constructors, reflection, globals, memories and tables.
+Blob and Fetch, Streams and the encoding streams, structured clone, and Wasm constructors, reflection, globals, memories and tables.
 See the [manifest and digests](../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json)
 and [per-subtest expectations](../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json)
 for exact coverage and failure reasons.

@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "736382ab19f1cafa3c5ebbe7460336896c5a29bdf02ec57b4ae9c61b05696027",
-  "percent": "63.00",
+  "source_fingerprint": "22354b078f58e1f2728c7543f0710a4b1a7c4354186fc2892b10d01fcabc503c",
+  "percent": "63.07",
   "verified_percent": "59.70",
-  "partial_percent": "3.30",
+  "partial_percent": "3.37",
   "completed": 144,
   "in_progress": 18,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 30,
       "total": 58,
-      "percent": "63.85",
+      "percent": "64.12",
       "verified_percent": "53.45",
-      "partial_percent": "10.40"
+      "partial_percent": "10.67"
     },
     {
       "id": "M10",
@@ -6717,8 +6717,19 @@
             },
             {
               "label": "structuredClone with transfer",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-js/src/runtime/builtins/structured.rs",
+                  "marker": "pub fn structured_serialize_with_transfer"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/structured_clone.rs",
+                  "marker": "fn transfers_and_detaches_buffers"
+                }
+              ]
             },
             {
               "label": "MessageChannel, MessagePort, BroadcastChannel and window.postMessage",
@@ -6731,7 +6742,7 @@
               "evidence": []
             }
           ],
-          "credit": "62.50",
+          "credit": "75.00",
           "engine_share": "0.51"
         },
         {
@@ -6851,10 +6862,10 @@
       "completed": 10,
       "in_progress": 1,
       "total": 13,
-      "contribution": "3.99",
-      "percent": "79.84",
+      "contribution": "4.05",
+      "percent": "81.12",
       "verified_percent": "73.46",
-      "partial_percent": "6.38"
+      "partial_percent": "7.66"
     },
     {
       "id": "media",

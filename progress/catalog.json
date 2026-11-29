@@ -6329,8 +6329,19 @@
             },
             {
               "label": "structuredClone with transfer",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-js/src/runtime/builtins/structured.rs",
+                  "marker": "pub fn structured_serialize_with_transfer"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/structured_clone.rs",
+                  "marker": "fn transfers_and_detaches_buffers"
+                }
+              ]
             },
             {
               "label": "MessageChannel, MessagePort, BroadcastChannel and window.postMessage",

@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "a7bb201a4a1917cbd9539edb50d291ca7704659e598cb6f29e4f3a9abe0023ec",
-  "percent": "56.08",
+  "source_fingerprint": "fc59f9d2633ecf4845b1fa84a34b2236d89fbbc130e3925bd3d0e535859ecb7d",
+  "percent": "56.20",
   "verified_percent": "54.68",
-  "partial_percent": "1.40",
+  "partial_percent": "1.52",
   "completed": 126,
   "in_progress": 12,
   "total": 242,
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "32.50",
+      "percent": "33.02",
       "verified_percent": "30.29",
-      "partial_percent": "2.21"
+      "partial_percent": "2.73"
     },
     {
       "id": "M10",
@@ -3426,8 +3426,19 @@
             },
             {
               "label": "Parity fuzz target: random DOM and style mutations, incremental equals full layout",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-fuzz/src/incremental.rs",
+                  "marker": "\"layout-incremental\""
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-fuzz/tests/harness.rs",
+                  "marker": "fn every_target_replays_its_seed_corpus_cleanly"
+                }
+              ]
             },
             {
               "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",
@@ -3445,7 +3456,7 @@
               "evidence": []
             }
           ],
-          "credit": "20.00",
+          "credit": "40.00",
           "engine_share": "0.58"
         },
         {
@@ -3504,10 +3515,10 @@
       "completed": 9,
       "in_progress": 1,
       "total": 11,
-      "contribution": "4.94",
-      "percent": "82.35",
+      "contribution": "5.05",
+      "percent": "84.31",
       "verified_percent": "80.39",
-      "partial_percent": "1.96"
+      "partial_percent": "3.92"
     },
     {
       "id": "paint",

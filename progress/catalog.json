@@ -3039,8 +3039,19 @@
             },
             {
               "label": "Parity fuzz target: random DOM and style mutations, incremental equals full layout",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-fuzz/src/incremental.rs",
+                  "marker": "\"layout-incremental\""
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-fuzz/tests/harness.rs",
+                  "marker": "fn every_target_replays_its_seed_corpus_cleanly"
+                }
+              ]
             },
             {
               "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",

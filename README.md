@@ -99,7 +99,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 [![Rustic engine progress map](docs/progress/engine.svg)](docs/progress/summary.md)
 
-**Overall engine completion: 56.08%** (54.68% verified complete + 1.40% partial credit) — 126/242 capabilities complete and 12 in progress across 26 subsystems. Current milestone: **M9 Compatibility expansion**, 32.50% done.
+**Overall engine completion: 56.20%** (54.68% verified complete + 1.52% partial credit) — 126/242 capabilities complete and 12 in progress across 26 subsystems. Current milestone: **M9 Compatibility expansion**, 33.02% done.
 
 100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).
 
@@ -204,7 +204,7 @@ check CI runs and [TEXT.md](docs/TEXT.md) for font limits.
 | `rustic-shell` | Desktop window host (winit and softbuffer) |
 | `rustic-android` | JNI entry points for the Android isolated renderer service (ADR 0059) |
 | `rustic-cli` | The `rustic` development tool: broker, renderer and network processes |
-| `rustic-fuzz` | Deterministic mutation fuzzing (29 targets) |
+| `rustic-fuzz` | Deterministic mutation fuzzing (31 targets) |
 
 Future crates in the [architecture](docs/ARCHITECTURE.md) are created only when
 their milestone needs them. All packages are unpublished. The third-party

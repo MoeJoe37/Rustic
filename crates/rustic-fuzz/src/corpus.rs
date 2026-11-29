@@ -45,6 +45,7 @@ pub fn seed_inputs(root: &Path, target: &str) -> io::Result<Vec<Vec<u8>>> {
         "css-selector" => seeds.extend(selector_inputs(root)?),
         "css-media" => seeds.extend(media_inputs(root)?),
         "text-shaping" => seeds.extend(crate::shaping::seeds()),
+        "layout-incremental" => seeds.extend(crate::incremental::seeds()),
         "text-sfnt" => seeds.extend(crate::sfnt::seeds()),
         "codec-png" => seeds.extend(crate::png::seeds(root)?),
         "codec-jpeg" => seeds.extend(crate::images::JPEG.seeds(root)?),

@@ -18,6 +18,7 @@ mod encoding;
 mod formatting;
 mod harness;
 mod images;
+mod incremental;
 mod ipc;
 mod js;
 mod js_heap;

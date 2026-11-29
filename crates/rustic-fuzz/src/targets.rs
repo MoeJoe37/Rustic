@@ -47,6 +47,7 @@ pub fn all() -> Vec<Box<dyn Target>> {
         Box::new(CssMediaTarget),
         Box::new(CssInvalidationTarget),
         Box::new(crate::formatting::FormattingTarget),
+        Box::new(crate::incremental::IncrementalTarget),
         Box::new(crate::paint::PaintTarget),
         Box::new(crate::scripted::EventPumpTarget),
         Box::new(crate::scripted::MutationRenderTarget),

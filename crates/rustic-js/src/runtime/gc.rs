@@ -716,6 +716,9 @@ impl Agent {
         for &prototype in heap.host_interfaces.values() {
             marker.value(Value::object(prototype));
         }
+        for &object in &heap.html_dda {
+            marker.value(Value::object(object));
+        }
         for value in heap.roots.values() {
             marker.value(value);
         }

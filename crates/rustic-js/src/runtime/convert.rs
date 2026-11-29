@@ -125,7 +125,9 @@ impl Agent {
             Kind::Boolean(b) => b,
             Kind::Number(n) => !(n == 0.0 || n.is_nan()),
             Kind::String(s) => self.heap.string_len(s) != 0,
-            Kind::Symbol(_) | Kind::Object(_) => true,
+            Kind::Symbol(_) => true,
+            // §B.3.6.1: an `[[IsHTMLDDA]]` object converts to false.
+            Kind::Object(o) => !self.heap.is_html_dda(o),
             Kind::BigInt(b) => !self.heap.bigint(b).is_zero(),
         }
     }
@@ -295,6 +297,9 @@ impl Agent {
         self.flatten_value(y)?;
         Ok(match (x.kind(), y.kind()) {
             (Kind::Null | Kind::Undefined, Kind::Null | Kind::Undefined) => true,
+            // §B.3.6.2: an `[[IsHTMLDDA]]` object equals null and undefined.
+            (Kind::Null | Kind::Undefined, Kind::Object(o))
+            | (Kind::Object(o), Kind::Null | Kind::Undefined) => self.heap.is_html_dda(o),
             (Kind::Number(n), Kind::String(s)) | (Kind::String(s), Kind::Number(n)) => {
                 n == string_to_number(self.heap.string(s))
             }
@@ -376,6 +381,8 @@ impl Agent {
             Kind::String(_) => "string",
             Kind::Symbol(_) => "symbol",
             Kind::BigInt(_) => "bigint",
+            // §B.3.6.3.
+            Kind::Object(o) if self.heap.is_html_dda(o) => "undefined",
             Kind::Object(_) if self.is_callable(value) => "function",
             Kind::Object(_) => "object",
         }

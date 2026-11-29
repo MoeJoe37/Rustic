@@ -484,6 +484,16 @@ impl Agent {
         Ok(agent)
     }
 
+    /// Give `object` the `[[IsHTMLDDA]]` internal slot (§B.3.6), as
+    /// `document.all` has: `typeof` says "undefined", `ToBoolean` gives
+    /// false and `==` equates it with null and undefined. The object stays
+    /// alive as long as the agent.
+    pub fn mark_html_dda(&mut self, object: ObjectId) {
+        if !self.heap.html_dda.contains(&object) {
+            self.heap.html_dda.push(object);
+        }
+    }
+
     /// The identity of this agent's heap and realms.
     pub fn id(&self) -> AgentId {
         self.id

@@ -819,7 +819,15 @@ fn install_host_object(agent: &mut Agent) -> crate::runtime::JsResult<()> {
         agent.enter_realm(previous);
         host
     }
+    /// `$262.IsHTMLDDA`: returns null for no argument or "".
+    fn html_dda(_: &mut Agent, _: Value, _: &[Value]) -> crate::runtime::JsResult<Value> {
+        Ok(Value::NULL)
+    }
     let host = agent.new_object()?;
+    let dda = agent.new_native_function(html_dda, "IsHTMLDDA", 0)?;
+    agent.mark_html_dda(dda);
+    let key = agent.heap.key("IsHTMLDDA")?;
+    agent.create_data_property_or_throw(host, key, Value::object(dda))?;
     let key = agent.heap.key("createRealm")?;
     agent.define_method(host, key, create_realm, "createRealm", 0)?;
     let key = agent.heap.key("detachArrayBuffer")?;

@@ -267,7 +267,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-197 | Deliberate | Desktop host | **Partly paid 2026-11-23 (ADR 0074):** composition reaches the focused page field as well as the browser's own. Remaining: CI exercises it with synthetic events through the host's handler, not with the platforms' input methods (IBus, TSF, macOS text input) | Partly paid, M10 (beta input-method runs) |
 | TD-198 | Deliberate | Network / CLI | Frame and popup documents are read whole in the broker before their renderer parses them; only top-level documents stream | Open, M12 |
 | TD-199 | Deliberate | Dependencies / accessibility | The AT-SPI graph of AccessKit 0.25 carries quick-xml 0.38 (RUSTSEC-2026-0194/0195, reached only by atspi-common's own tests) and the unmaintained zvariant, zvariant_derive and zbus_names (RUSTSEC-2026-0370..0372); `deny.toml` ignores them with reasons | Open, M10 |
-| TD-200 | Deliberate | WebAssembly | The progressive decoder pulls response chunks and compiles in an agent promise reaction | Partly paid by ADR 0094, M9 |
+| TD-200 | Deliberate | WebAssembly | In brokered renderers, streamed responses are still read and decoded in an agent promise reaction | Partly paid by ADR 0094, 0101 and 0105, M9 |
 | TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window SharedArrayBuffer views cannot be posted to workers | Open, M9 language and web APIs |
 | TD-234 | Deliberate | WebAssembly | `exnref` stays in the invocation that caught it (no table, global or host crossing), legacy try/catch/delegate are unsupported and `traceStack` records an empty stack | Open, M9 language and web APIs |
 | TD-254 | Deliberate | WebAssembly | GC objects live in an uncollected per-instance arena capped by `gc_slots`, stay out of JavaScript, and casts of foreign function references to concrete types fail | Open, M9 language and web APIs |
@@ -3388,21 +3388,18 @@ Scripted window tests (`crates/rustic-cli/tests/view.rs`) run on native
 Windows and macOS (x64, ARM64) and on Linux under Xvfb and headless Weston.
 IME composition into pages is TD-197.
 
-### TD-200 — WebAssembly compilation runs on the agent
+### TD-200 — Brokered renderers read streamed WebAssembly on the agent
 
-[ADR 0080](adr/0080-window-wasm-module-compilation.md) first compiled
-admitted response bodies in a promise job. [ADR 0094](adr/0094-wasm-progressive-response-decoding.md)
-adds cancellable, incremental response decoding in both renderer modes.
-[ADR 0101](adr/0101-wasm-helper-thread-compilation.md) moves byte
-compilation (`compile()` and `instantiate()` from bytes) to a bounded helper
-thread that a Window task collects. Streaming compilation still pulls and
-decodes in a promise reaction on the agent, and the collecting task waits
-for a helper that is still running.
+[ADR 0101](adr/0101-wasm-helper-thread-compilation.md) and
+[ADR 0105](adr/0105-wasm-compilation-completion-source.md) compile bytes
+and single-process streamed responses on helper threads, settled by a task
+the host queues when the helper signals. A brokered renderer's response
+reader requests each chunk over the renderer's IPC link and cannot leave
+the agent, so in that mode streaming compilation still reads and decodes
+in a promise reaction on the agent.
 
-**Pay the rest:** read and decode streamed responses off the agent too, and
-give the event loop a cross-thread completion source on the networking task
-source instead of waiting in the task. Keep cancellation, MIME/CSP policy and result
-ownership checked at that boundary.
+**Pay the rest:** have the broker push body chunks to the renderer on a
+channel a helper can read, then detach that reader too.
 
 ### TD-230 — Editing caret model without layout
 

@@ -5,19 +5,25 @@ use rustic_base::ManualClock;
 use rustic_engine::{Engine, ScriptTurn, ScriptedDocument, TaskLimits};
 use rustic_html::ParserLimits;
 use rustic_js::Source;
+use rustic_net::Signal;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn source(text: &str) -> Source {
     Source::from_str_limited(text, 8192).unwrap()
 }
 
-fn document(engine: &mut Engine) -> ScriptedDocument<ManualClock> {
-    engine
+fn document(engine: &mut Engine) -> (ScriptedDocument<ManualClock>, Arc<Signal>) {
+    let mut scripts = engine
         .begin_document(ParserLimits::default())
         .unwrap()
         .finish()
         .unwrap()
         .into_scripted_with_clock(TaskLimits::default(), ManualClock::default())
-        .unwrap()
+        .unwrap();
+    let signal = Arc::new(Signal::default());
+    scripts.set_compilation_signal(Arc::clone(&signal)).unwrap();
+    (scripts, signal)
 }
 
 fn run(scripts: &mut ScriptedDocument<ManualClock>, text: &str) {
@@ -25,10 +31,19 @@ fn run(scripts: &mut ScriptedDocument<ManualClock>, text: &str) {
     assert_eq!(scripts.run_next(), Ok(Some(ScriptTurn::Completed)));
 }
 
-/// Run tasks, advancing the manual clock to each timer, until none remain.
-fn drain(scripts: &mut ScriptedDocument<ManualClock>) {
+/// Run tasks, waiting for helper compilations and advancing the manual
+/// clock to each timer, until none remain.
+fn drain(scripts: &mut ScriptedDocument<ManualClock>, signal: &Signal) {
     for _ in 0..10_000 {
-        while scripts.run_next().unwrap().is_some() {}
+        let seen = signal.count();
+        scripts.poll_host_sources().unwrap();
+        if scripts.run_next().unwrap().is_some() {
+            continue;
+        }
+        if scripts.has_pending_compilations().unwrap() {
+            signal.wait(seen, Instant::now() + Duration::from_millis(100));
+            continue;
+        }
         match scripts.time_until_next_timer().unwrap() {
             Some(delay) => scripts.clock().advance(delay).unwrap(),
             None => return,
@@ -40,7 +55,7 @@ fn drain(scripts: &mut ScriptedDocument<ManualClock>) {
 #[test]
 fn byte_compilation_settles_from_window_tasks_after_script_continues() {
     let mut engine = Engine::new(1);
-    let mut scripts = document(&mut engine);
+    let (mut scripts, signal) = document(&mut engine);
     run(
         &mut scripts,
         r#"
@@ -65,7 +80,7 @@ fn byte_compilation_settles_from_window_tasks_after_script_continues() {
         &mut scripts,
         r#"if (trace.join() !== "job") throw "settled before a task: " + trace.join();"#,
     );
-    drain(&mut scripts);
+    drain(&mut scripts, &signal);
     run(
         &mut scripts,
         r#"

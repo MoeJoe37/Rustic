@@ -687,11 +687,32 @@ impl<C: Clock> ScriptedDocument<C> {
     pub fn poll_host_sources(&mut self) -> Result<usize, ScriptStop> {
         self.check_live()?;
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
-        match page::poll_websockets(agent) {
+        let polled = page::poll_websockets(agent).and_then(|sockets| {
+            page::poll_wasm_compilations(agent).map(|compiled| sockets + compiled)
+        });
+        match polled {
             Ok(queued) => Ok(queued),
             Err(Abrupt::Cancelled) => Err(self.stop_after_cancellation()),
             Err(_) => Err(self.stop(ScriptStop::OutOfMemory)),
         }
+    }
+
+    /// Let WebAssembly compile on helper threads that bump `signal` when
+    /// they finish; their results arrive through [`Self::poll_host_sources`].
+    pub fn set_compilation_signal(
+        &mut self,
+        signal: std::sync::Arc<rustic_bindings::page::CompilationSignal>,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::attach_compilation_signal(agent, signal).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Whether a helper compilation is still running or waiting to be
+    /// collected, so the host should wait for the compilation signal.
+    pub fn has_pending_compilations(&mut self) -> Result<bool, ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::has_pending_wasm_compilations(agent).map_err(|_| ScriptStop::OutOfMemory)
     }
 
     /// Whether a host source (a connecting, open or closing WebSocket) may

@@ -75,6 +75,19 @@ pub struct ScriptResponse {
 pub trait ScriptBodyReader: Debug {
     /// Read the next chunk, returning `None` only at a clean end of body.
     fn next_chunk(&self) -> Result<Option<Vec<u8>>, NetworkFailure>;
+
+    /// Hand the rest of the body to a reader another thread can use, if
+    /// this one can move there. Afterwards `next_chunk` fails. The default
+    /// keeps the body on the agent.
+    fn detach(&self) -> Option<Box<dyn DetachedBodyReader>> {
+        None
+    }
+}
+
+/// A body reader moved off the agent, for WebAssembly streaming compilation.
+pub trait DetachedBodyReader: Send {
+    /// Read the next chunk, returning `None` only at a clean end of body.
+    fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, NetworkFailure>;
 }
 
 const RESPONSE_STREAM: &str = "Fetch response body reader";

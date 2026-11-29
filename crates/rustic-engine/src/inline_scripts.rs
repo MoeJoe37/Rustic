@@ -369,6 +369,18 @@ impl<C: Clock> ClassicScriptLoad<C> {
         })
     }
 
+    /// Let WebAssembly compile on helper threads that bump `signal`; call
+    /// before feeding HTML.
+    pub fn set_compilation_signal(
+        &mut self,
+        signal: std::sync::Arc<rustic_bindings::page::CompilationSignal>,
+    ) -> Result<(), ScriptLoadError> {
+        self.inner.with_pending(|pending| {
+            pending.document.set_compilation_signal(signal)?;
+            Ok(())
+        })
+    }
+
     /// Give the document Web Storage areas; call before feeding HTML.
     pub fn set_storage_host(
         &mut self,

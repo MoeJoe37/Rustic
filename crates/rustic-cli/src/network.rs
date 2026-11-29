@@ -1763,7 +1763,7 @@ impl NetworkSession {
             if wasm && matches!(kind, "basic" | "cors") && in_flight < MAX_STREAMED_FETCH_BODIES {
                 session.live_fetch_bodies.set(in_flight + 1);
                 let reader = WasmResponseReader {
-                    response,
+                    response: RefCell::new(Some(response)),
                     live_bodies: Rc::clone(&session.live_fetch_bodies),
                 };
                 (
@@ -1791,8 +1791,20 @@ impl NetworkSession {
 
 #[derive(Debug)]
 struct WasmResponseReader {
-    response: FetchResponse,
+    /// Taken when a helper thread reads the rest of the body.
+    response: RefCell<Option<FetchResponse>>,
     live_bodies: Rc<Cell<usize>>,
+}
+
+/// A WebAssembly response body read on a compilation helper thread.
+struct DetachedWasmResponse(FetchResponse);
+
+impl rustic_engine::DetachedBodyReader for DetachedWasmResponse {
+    fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, rustic_engine::NetworkFailure> {
+        self.0
+            .next_body_chunk(NETWORK_TIMEOUT)
+            .map_err(|_| rustic_engine::NetworkFailure)
+    }
 }
 
 impl Drop for WasmResponseReader {
@@ -1804,8 +1816,16 @@ impl Drop for WasmResponseReader {
 impl rustic_engine::ScriptBodyReader for WasmResponseReader {
     fn next_chunk(&self) -> Result<Option<Vec<u8>>, rustic_engine::NetworkFailure> {
         self.response
+            .borrow()
+            .as_ref()
+            .ok_or(rustic_engine::NetworkFailure)?
             .next_body_chunk(NETWORK_TIMEOUT)
             .map_err(|_| rustic_engine::NetworkFailure)
+    }
+
+    fn detach(&self) -> Option<Box<dyn rustic_engine::DetachedBodyReader>> {
+        let response = self.response.borrow_mut().take()?;
+        Some(Box::new(DetachedWasmResponse(response)))
     }
 }
 

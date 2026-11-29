@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "74cd58b6539b348f8f8c358a5df0bb97afdd11d5a3905389ecf561f4e1345596",
-  "percent": "63.35",
-  "verified_percent": "60.77",
-  "partial_percent": "2.58",
-  "completed": 146,
-  "in_progress": 16,
+  "source_fingerprint": "0538cb39aa091b322809a0a830c2f0fbeaab5a204457daad17d2c3ef3db8161e",
+  "percent": "63.42",
+  "verified_percent": "61.03",
+  "partial_percent": "2.39",
+  "completed": 147,
+  "in_progress": 15,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 32,
+      "completed": 33,
       "total": 58,
-      "percent": "65.35",
-      "verified_percent": "58.01",
-      "partial_percent": "7.34"
+      "percent": "65.63",
+      "verified_percent": "59.14",
+      "partial_percent": "6.49"
     },
     {
       "id": "M10",
@@ -5583,7 +5583,7 @@
           "label": "Streaming Web API, MIME/CSP and capability-safe imports",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5696,62 +5696,7 @@
               "marker": "fn function_table_host_growth_shares_the_instance_budget"
             }
           ],
-          "steps": [
-            {
-              "label": "Window compile, validate and instantiate from bytes under MIME and CSP policy",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/wasm.rs",
-                  "marker": "fn require_compilation("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/network.rs",
-                  "marker": "fn document_csp_gates_wasm_compilation_with_its_own_source_keyword"
-                }
-              ]
-            },
-            {
-              "label": "Progressive decoding of Fetch responses in both renderer modes",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/wasm.rs",
-                  "marker": "fn feed_response("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/network.rs",
-                  "marker": "fn wasm_streaming_decodes_partial_network_bodies_in_both_renderer_modes"
-                }
-              ]
-            },
-            {
-              "label": "Byte compilation on a helper thread, settled by a Window task",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/wasm/background.rs",
-                  "marker": "pub(super) fn start("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-engine/tests/wasm_compile.rs",
-                  "marker": "fn byte_compilation_settles_from_window_tasks_after_script_continues"
-                }
-              ]
-            },
-            {
-              "label": "Streaming compilation off the agent with networking task source completion",
-              "status": "planned",
-              "evidence": []
-            }
-          ],
-          "credit": "75.00",
+          "credit": "100.00",
           "engine_share": "0.26"
         },
         {
@@ -5833,13 +5778,13 @@
         }
       ],
       "points": 34,
-      "completed": 1,
-      "in_progress": 6,
+      "completed": 2,
+      "in_progress": 5,
       "total": 8,
-      "contribution": "0.90",
-      "percent": "30.14",
-      "verified_percent": "23.52",
-      "partial_percent": "6.62"
+      "contribution": "0.97",
+      "percent": "32.35",
+      "verified_percent": "32.35",
+      "partial_percent": "0.00"
     },
     {
       "id": "web",

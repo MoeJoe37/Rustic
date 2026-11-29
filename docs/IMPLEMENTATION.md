@@ -4022,7 +4022,12 @@ waits for any remaining helper work, builds the Module and settles the
 promise, so the rest of the script and its microtasks run while the helper
 works. At most four helpers run per
 process; beyond that, or without an event loop, compilation stays in a
-promise job. Streaming compilation still decodes on the agent (TD-200).
-[ADR 0101](adr/0101-wasm-helper-thread-compilation.md)
+promise job. A host that attaches a compilation signal gets the result
+through `poll_host_sources`, which queues the settling task once the helper
+has finished, and streamed responses whose reader can detach are read and
+decoded on a helper too; brokered renderers still read streamed bodies on
+the agent (TD-200).
+[ADR 0101](adr/0101-wasm-helper-thread-compilation.md),
+[ADR 0105](adr/0105-wasm-compilation-completion-source.md)
 `crates/rustic-engine/tests/wasm_compile.rs` checks settlement order,
 input snapshots, rejection and `instantiate()` from bytes.

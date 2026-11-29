@@ -45,6 +45,12 @@ impl Signal {
         self.bump_now();
     }
 
+    /// Count an event from outside the network, such as finished work on a
+    /// helper thread, and wake waiters.
+    pub fn notify(&self) {
+        self.bump_now();
+    }
+
     /// Wake waiters now.
     pub(crate) fn bump_now(&self) {
         *self.count.lock().unwrap_or_else(PoisonError::into_inner) += 1;

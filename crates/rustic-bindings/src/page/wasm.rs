@@ -8,6 +8,8 @@ mod instance;
 mod memory;
 mod table;
 
+pub(super) use background::{Jobs, poll_jobs};
+
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use rustic_base::CancellationToken;
@@ -59,7 +61,7 @@ struct Custom {
     contents: Range<usize>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Options {
     builtins: Vec<String>,
     strings: Option<String>,
@@ -529,7 +531,13 @@ fn stream_job(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let options: Rc<Options> = agent
         .host_state(context, STREAM_OPTIONS)
         .expect("stream options");
-    let body = wasm_response_body(agent, arg(args, 0))?;
+    let mut body = wasm_response_body(agent, arg(args, 0))?;
+    if let WasmResponseBody::Reader(reader) = body {
+        match background::start_stream(agent, reader, Rc::clone(&options))? {
+            Ok(promise) => return Ok(promise),
+            Err(reader) => body = WasmResponseBody::Reader(reader),
+        }
+    }
     let proto = prototype(agent, MODULE)?;
     require_compilation(agent)?;
     let token = agent.cancellation().unwrap_or_default();

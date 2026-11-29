@@ -706,6 +706,7 @@ fn load_scripted_document(
         ManualClock::default(),
     )?;
     load.set_fetch_host(Rc::new(crate::network::LocalFetch(url.clone())))?;
+    load.set_compilation_signal(std::sync::Arc::clone(crate::network::websocket_signal()))?;
     let cancellation = load.cancellation().expect("admitted load").clone();
     let root = path
         .parent()
@@ -759,6 +760,7 @@ fn load_scripted_network_document(
         load.set_wasm_compilation_policy(session.csp().check_wasm_compilation())?;
     }
     load.set_fetch_host(Rc::new(crate::network::SessionFetch(Rc::clone(&session))))?;
+    load.set_compilation_signal(std::sync::Arc::clone(crate::network::websocket_signal()))?;
     load.set_websocket_host(Rc::new(crate::network::SessionWebSockets(Rc::clone(
         &session,
     ))))?;
@@ -1560,6 +1562,10 @@ fn run_ready(
     Ok(())
 }
 
+/// The longest wait for a helper compilation before polling again: a
+/// renderer's WebSockets wake the broker, not this process's signal.
+const HELPER_POLL: Duration = Duration::from_millis(20);
+
 /// How long one settle waits, in real time, for open WebSockets' events.
 const MAX_HOST_SOURCE_WAIT: Duration = Duration::from_secs(30);
 
@@ -1585,6 +1591,15 @@ fn settle(
         if let Some(delay) = document.time_until_next_timer()? {
             advance_script_timer(document.clock(), delay, turns)?;
             document.run_next()?;
+            continue;
+        }
+        // Helper compilations signal this process when they finish.
+        if document.has_pending_compilations()? {
+            let slice = std::time::Instant::now() + HELPER_POLL;
+            if std::time::Instant::now() >= waiting_until {
+                return Ok(());
+            }
+            signal.wait(seen, slice.min(waiting_until));
             continue;
         }
         // Open WebSockets: wait (in real time) for their next event.

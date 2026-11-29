@@ -79,10 +79,13 @@ pub use events::{
     CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES, ConsoleLevel, ConsoleLog, ConsoleMessage,
 };
 pub use fetch::{
-    FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse, read_script_body,
+    DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse,
+    read_script_body,
 };
 pub use fonts::ScriptFontFace;
 pub use popups::{POPUP_CAPACITY, PopupRequest};
+/// The wake-up a host gives helper compilations ([`attach_compilation_signal`]).
+pub use rustic_net::Signal as CompilationSignal;
 pub use web_storage::{QuotaExceeded, StorageHost, StorageKind};
 pub use websocket::{ScriptWebSocket, WebSocketHost};
 pub use window::{NativeTask, TimerHandler, WindowScheduler};
@@ -339,6 +342,8 @@ struct Page {
     websockets: websocket::Sockets,
     messaging: messaging::Messaging,
     wasm_compilation: RefCell<WasmCompilationPolicy>,
+    /// Off-agent WebAssembly compilations and the host's wake-up for them.
+    wasm_jobs: wasm::Jobs,
     wasm_links: ObjectId,
     wasm_calls: ObjectId,
     wasm_call_depth: std::cell::Cell<u8>,
@@ -836,6 +841,7 @@ fn install_page(
         websockets: websocket::Sockets::default(),
         messaging,
         wasm_compilation: RefCell::new(WasmCompilationPolicy::default()),
+        wasm_jobs: wasm::Jobs::default(),
         wasm_links,
         wasm_calls,
         wasm_call_depth: std::cell::Cell::new(0),
@@ -911,6 +917,32 @@ pub fn poll_websockets(agent: &mut Agent) -> JsResult<usize> {
 /// should keep waiting for its events.
 pub fn has_live_websockets(agent: &mut Agent) -> JsResult<bool> {
     with_page(agent, |_, page| Ok(page.websockets.has_live()))
+}
+
+/// Let WebAssembly compile on helper threads. A helper bumps `signal` when
+/// it finishes; the host then calls [`poll_wasm_compilations`] to queue the
+/// task that settles its promise. Without a signal, compilation stays in
+/// promise jobs on the agent.
+pub fn attach_compilation_signal(
+    agent: &mut Agent,
+    signal: std::sync::Arc<rustic_net::Signal>,
+) -> JsResult<()> {
+    with_page(agent, |_, page| {
+        page.wasm_jobs.attach(signal);
+        Ok(())
+    })
+}
+
+/// Queue the settling task of every finished helper compilation; the number
+/// queued. It never runs script and never blocks.
+pub fn poll_wasm_compilations(agent: &mut Agent) -> JsResult<usize> {
+    wasm::poll_jobs(agent)
+}
+
+/// Whether a helper compilation has not been collected yet, so the event
+/// loop should wait for the compilation signal.
+pub fn has_pending_wasm_compilations(agent: &mut Agent) -> JsResult<bool> {
+    with_page(agent, |_, page| Ok(page.wasm_jobs.pending()))
 }
 
 /// Attach the document's CSP verdict for WebAssembly byte compilation.

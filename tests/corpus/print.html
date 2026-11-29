@@ -25,6 +25,7 @@ p { orphans: 3; widows: 3; }
 var events = [];
 addEventListener('beforeprint', function () { events.push('before'); });
 addEventListener('afterprint', function () { events.push('after'); });
+corpus.check(matchMedia('screen').matches && !matchMedia('print').matches, 'screen media');
 corpus.check(getComputedStyle(document.getElementById('c2')).breakBefore === 'page', 'break-before');
 corpus.check(getComputedStyle(document.querySelector('figure')).breakInside === 'avoid', 'break-inside');
 corpus.check(getComputedStyle(document.querySelector('p')).orphans === '3', 'orphans');

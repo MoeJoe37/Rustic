@@ -70,7 +70,9 @@ result Test262 conformance.
 
 The [CSS parsing gate](CSS.md#conformance-gate) extracts literal helper calls
 from a pinned WPT checkout and compares them against the reasoned ratchet.
-The [layout guide](LAYOUT.md) records the static flexbox selection. For
+The [layout guide](LAYOUT.md) records the static flexbox selection. The
+[text guide](TEXT.md#wpt-reftests) records the css-text/css-fonts reftest
+comparison (`crates/rustic-cli/tests/wpt_text.rs`, TD-258). For
 hosted JavaScript behavior, use the [Window runner](SCRIPTING.md#pinned-window-web-platform-tests).
 Wasm core replay evidence is recorded by feature in the
 [implementation ledger](IMPLEMENTATION.md#wasm-0102--module-decoding-and-core-validation).

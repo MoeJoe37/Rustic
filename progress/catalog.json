@@ -2542,8 +2542,51 @@
           "label": "Text/font conformance and platform parity",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Pinned css-text/css-fonts WPT reftest gate with reasoned expectations",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "tools/import_wpt_text_reftests.py",
+                  "marker": "def closure"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/wpt_text.rs",
+                  "marker": "fn css_text_and_fonts_reftests_match_the_reviewed_expectations"
+                }
+              ]
+            },
+            {
+              "label": "white-space processing and wrapping failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "word-break, line-break and overflow-wrap failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "text-align, text-indent, justification and spacing failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Font matching, synthesis and features failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Platform parity: native font backends match the bundled shaping on reference text",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "text.color",

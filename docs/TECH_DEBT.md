@@ -60,7 +60,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, DOM and HTML | TD-222 | Shadow DOM and custom element conformance |
 | M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-249 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
-| M9, text and codecs | TD-251, TD-252, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
+| M9, text and codecs | TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
 | M9, language and web APIs | TD-254, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-255, TD-257, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
 | M9, extensions and content filtering | TD-236, TD-237, TD-238, TD-239, TD-240, TD-241, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256 | Host APIs the Rustic MV2 platform and Rustic Block need beyond their first release (ADR 0102): broker destinations and attribution, streaming filters, world styles and the shell's panels |
 | M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
@@ -285,6 +285,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-250 | Deliberate | Content filtering | Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts | Open, M9 extensions and content filtering |
 | TD-251 | Deliberate | Text | Variable fonts vary glyphs and advances only: font-wide metrics (`MVAR`: ascent, x-height, underline) and vertical `VVAR` metrics stay at the default instance, `font-variation-settings` and `font-weight` animate discretely, the `@font-face` `font-variation-settings` and `font-feature-settings` descriptors are not read | Open, `text.color` (M9) |
 | TD-252 | Deliberate | Text, paint | Color glyphs: `COLR` Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color bands (no dithering, two-circle radial gradients assume nested circles), `palette-mix()` mixes in premultiplied sRGB whatever its interpolation method, SVG glyphs ignore the root `viewBox` and use the text color for `context-stroke`, are parsed as HTML (not XML: entities and CDATA beyond HTML's are not read) and are not cached across display lists, a transparent text color hides color glyphs, and color glyphs are not cached across frames | Open, `text.color` (M9) |
+| TD-258 | Deliberate | Text | 839 of the 1,573 pinned css-text/css-fonts WPT reftests fail (white-space and wrapping edge cases, word-break/line-break strictness, hyphenation, justification, `text-autospace`, `hanging-punctuation`, `text-fit`, `text-spacing-trim`); reasons are per feature area until each failure is triaged | Open, `text.conformance` (M9) |
 | TD-253 | Deliberate | Network | A `WebSocket` stays rooted until its `close` event whatever its listeners, `MessageEvent` accepts only the Window as `source` (no `MessagePort` yet), and the CLI's manual clock runs due timers before it waits for socket events | Open, `network.protocols` (M9) |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
@@ -4154,3 +4155,22 @@ display item, and palette mixing through the `color-mix()` interpolation
 in `rustic-css`.
 **Trigger:** an emoji font that relies on Porter-Duff layers, or a
 `palette-mix()` test in the WPT `css/css-fonts` corpus.
+
+### TD-258 — css-text and css-fonts reftest failures
+
+`crates/rustic-cli/tests/wpt_text.rs` runs the 1,573 static reftests under
+`css/css-text` and `css/css-fonts` of the pinned WPT revision (imported
+by `tools/import_wpt_text_reftests.py`). 734 pass at import (2026-11-29).
+`fixtures/wpt-text/expected_failures.txt` lists the rest with the feature
+area and the observed difference, not yet a root cause per test. The
+largest groups are `white-space` (299 failures), `word-break`, `line-break`,
+`text-align`, `overflow-wrap`, `hyphens`, `letter-spacing` and the
+unimplemented `text-autospace`, `hanging-punctuation`, `text-fit` and
+`text-spacing-trim`. Tests with scripts (154) and tests that need files
+outside the sparse checkout (118) are not imported. XHTML tests are not
+imported because the HTML parser does not read XML syntax.
+
+**Pay:** triage each failure class to a root cause, fix it, and remove
+the passing tests from the list (the test fails until they are removed);
+import the scripted tests once the WPT runner drives reftests.
+**Trigger:** each `text.conformance` step.

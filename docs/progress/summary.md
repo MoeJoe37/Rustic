@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 63.86%** = 61.31% verified complete + 2.55% partial credit. 148/246 capabilities complete, 16 in progress.
+**Overall completion: 63.92%** = 61.31% verified complete + 2.61% partial credit. 148/246 capabilities complete, 17 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `4b55b3ba12176eed1d522f87feb57a3e2d81273b97cf5d4cde8a6239dee08bcc`.
+Catalog: `engine-v6`. Source fingerprint: `8c1b6c9a30b5787ea8bd0a77e4b0aa6eaa591f719f012325df1d9cb61a5d4cc9`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `4b55b3ba12176eed1d522f87feb57a3e2d812
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 34/58 | 67.52% | 60.34% | 23.38% |
+| M9 Compatibility expansion | 34/58 | 67.77% | 60.34% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -34,7 +34,7 @@ Catalog: `engine-v6`. Source fingerprint: `4b55b3ba12176eed1d522f87feb57a3e2d812
 | DOM | 11/11 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | HTML | 11/11 | 0 | 100.00% | 100.00% | 5% | 5.00 |
 | CSS & style | 10/10 | 0 | 100.00% | 100.00% | 6% | 6.00 |
-| Text & fonts | 6/7 | 0 | 88.00% | 88.00% | 3% | 2.64 |
+| Text & fonts | 6/7 | 1 | 90.00% | 88.00% | 3% | 2.70 |
 | Layout | 11/11 | 0 | 100.00% | 100.00% | 6% | 6.00 |
 | Paint & raster | 7/7 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | JavaScript & GC | 13/15 | 1 | 91.78% | 89.04% | 10% | 9.17 |
@@ -134,7 +134,13 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `text.bidi` — Bidi and mixed-direction text · size 3 · M3 · 0.36% of engine ([source](../../crates/rustic-text/src/bidi.rs), [test](../../crates/rustic-text/tests/bidi.rs), [test](../../crates/rustic-text/tests/bidi.rs), [source](../../crates/rustic-layout/src/lines.rs), [test](../../crates/rustic-layout/tests/inline.rs), [source](../../crates/rustic-text/src/bidi.rs), [source](../../crates/rustic-layout/src/inline.rs), [test](../../crates/rustic-text/tests/scopes.rs), [test](../../crates/rustic-layout/tests/text_policies.rs))
 - **complete** `text.breaking` — Line breaking and grapheme navigation · size 3 · M3 · 0.36% of engine ([source](../../crates/rustic-text/src/segment.rs), [test](../../crates/rustic-text/tests/segment.rs), [source](../../crates/rustic-text/src/segment.rs), [test](../../crates/rustic-text/tests/segment.rs), [source](../../crates/rustic-layout/src/tailoring.rs), [test](../../crates/rustic-layout/tests/inline.rs), [test](../../crates/rustic-layout/tests/inline.rs), [source](../../crates/rustic-text/src/hyphen.rs), [test](../../crates/rustic-layout/tests/text_policies.rs), [test](../../crates/rustic-layout/tests/text_policies.rs), [test](../../crates/rustic-layout/tests/text_policies.rs), [test](../../crates/rustic-layout/tests/text_policies.rs))
 - **complete** `text.writing` — Writing modes, vertical text and font loading · size 5 · M9 · 0.60% of engine ([source](../../crates/rustic-css/src/logical.rs), [source](../../crates/rustic-style/src/cascade.rs), [test](../../crates/rustic-style/tests/computed.rs), [source](../../crates/rustic-layout/src/flow/writing.rs), [source](../../crates/rustic-layout/src/flow/writing.rs), [test](../../crates/rustic-layout/tests/writing.rs), [source](../../crates/rustic-layout/src/inline.rs), [source](../../crates/rustic-text/src/shape.rs), [test](../../crates/rustic-layout/tests/writing.rs), [test](../../crates/rustic-raster/tests/paint.rs), [source](../../crates/rustic-layout/src/inline.rs), [source](../../crates/rustic-layout/src/inline.rs), [test](../../crates/rustic-layout/tests/writing.rs), [test](../../crates/rustic-layout/tests/writing.rs), [source](../../crates/rustic-style/src/font_face.rs), [source](../../crates/rustic-cli/src/web_fonts.rs), [source](../../crates/rustic-bindings/src/page/fonts.rs), [test](../../crates/rustic-cli/tests/cli.rs), [test](../../crates/rustic-text/tests/fonts.rs), [test](../../crates/rustic-bindings/tests/page.rs))
-- **planned** `text.conformance` — Text/font conformance and platform parity · size 3 · M9 · 0.36% of engine
+- **in progress 16.66%** `text.conformance` — Text/font conformance and platform parity · size 3 · M9 · 0.36% of engine
+  - [x] Pinned css-text/css-fonts WPT reftest gate with reasoned expectations ([source](../../tools/import_wpt_text_reftests.py), [test](../../crates/rustic-cli/tests/wpt_text.rs))
+  - [ ] white-space processing and wrapping failures fixed
+  - [ ] word-break, line-break and overflow-wrap failures fixed
+  - [ ] text-align, text-indent, justification and spacing failures fixed
+  - [ ] Font matching, synthesis and features failures fixed
+  - [ ] Platform parity: native font backends match the bundled shaping on reference text
 - **complete** `text.color` — Variable and color fonts (COLRv1, SVG-in-OpenType), palettes and the Font Loading API · size 3 · M9 · 0.36% of engine ([source](../../crates/rustic-text/src/variation.rs), [source](../../crates/rustic-css/src/font_settings.rs), [test](../../crates/rustic-text/tests/variations.rs), [test](../../crates/rustic-layout/tests/variations.rs), [test](../../crates/rustic-raster/tests/color_fonts.rs), [source](../../crates/rustic-text/src/color.rs), [source](../../crates/rustic-paint/src/colr.rs), [test](../../crates/rustic-text/tests/color.rs), [test](../../crates/rustic-raster/tests/color_fonts.rs), [test](../../crates/rustic-raster/tests/color_fonts.rs), [source](../../crates/rustic-style/src/font_palette.rs), [source](../../crates/rustic-paint/src/display.rs), [test](../../crates/rustic-style/tests/font_face.rs), [test](../../crates/rustic-raster/tests/color_fonts.rs), [test](../../crates/rustic-raster/tests/color_fonts.rs), [source](../../crates/rustic-text/src/svg_glyphs.rs), [source](../../crates/rustic-paint/src/svg.rs), [test](../../crates/rustic-text/tests/color.rs), [test](../../crates/rustic-raster/tests/color_fonts.rs), [source](../../crates/rustic-bindings/src/page/fonts.rs), [source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/script_fonts.rs))
 
 ### Layout

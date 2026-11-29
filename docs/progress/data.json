@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "4b55b3ba12176eed1d522f87feb57a3e2d81273b97cf5d4cde8a6239dee08bcc",
-  "percent": "63.86",
+  "source_fingerprint": "8c1b6c9a30b5787ea8bd0a77e4b0aa6eaa591f719f012325df1d9cb61a5d4cc9",
+  "percent": "63.92",
   "verified_percent": "61.31",
-  "partial_percent": "2.55",
+  "partial_percent": "2.61",
   "completed": 148,
-  "in_progress": 16,
+  "in_progress": 17,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 34,
       "total": 58,
-      "percent": "67.52",
+      "percent": "67.77",
       "verified_percent": "60.34",
-      "partial_percent": "7.18"
+      "partial_percent": "7.43"
     },
     {
       "id": "M10",
@@ -2788,9 +2788,52 @@
           "label": "Text/font conformance and platform parity",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Pinned css-text/css-fonts WPT reftest gate with reasoned expectations",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "tools/import_wpt_text_reftests.py",
+                  "marker": "def closure"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/wpt_text.rs",
+                  "marker": "fn css_text_and_fonts_reftests_match_the_reviewed_expectations"
+                }
+              ]
+            },
+            {
+              "label": "white-space processing and wrapping failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "word-break, line-break and overflow-wrap failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "text-align, text-indent, justification and spacing failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Font matching, synthesis and features failures fixed",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Platform parity: native font backends match the bundled shaping on reference text",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "16.66",
           "engine_share": "0.36"
         },
         {
@@ -2917,12 +2960,12 @@
       ],
       "points": 25,
       "completed": 6,
-      "in_progress": 0,
+      "in_progress": 1,
       "total": 7,
-      "contribution": "2.64",
-      "percent": "88.00",
+      "contribution": "2.70",
+      "percent": "90.00",
       "verified_percent": "88.00",
-      "partial_percent": "0.00"
+      "partial_percent": "2.00"
     },
     {
       "id": "layout",

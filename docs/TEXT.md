@@ -209,6 +209,21 @@ transforms, `currentColor`, `context-fill` and `context-stroke` are the
 text color, and everything the inline SVG painter supports (gradients,
 clips, strokes, `use`, opacity groups) applies. Limits are TD-252.
 
+## WPT reftests
+
+`tools/import_wpt_text_reftests.py` imports the static reftests under
+`css/css-text` and `css/css-fonts` of the pinned WPT revision (HTML tests
+without scripts whose files are all in the checkout: 1,573 tests) into
+`crates/rustic-cli/tests/fixtures/wpt-text/files`, flattened so that
+`rustic reftest` finds every reference, stylesheet and font beside the
+test. `tests/wpt_text.rs` runs each through `rustic reftest` at 800×600
+with the bundled test fonts installed (so results do not depend on the
+machine's fonts) and compares the outcomes with the reasoned list
+`expected_failures.txt`: a listed test that passes, or an unlisted test
+that fails, fails the gate. 734 tests passed at import (2026-11-29); the
+failures are TD-258. `tools/check_repository.py` verifies the fixture
+digests.
+
 ## CLI and evidence
 
 `--font FILE` grants a local TTF/OTF/WOFF/WOFF2 file to rendering and computed

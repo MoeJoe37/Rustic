@@ -17,6 +17,7 @@ import import_wpt_css_tests
 import import_wpt_flexbox_tests
 import import_wpt_grid_tests
 import import_wpt_tables_tests
+import import_wpt_text_reftests
 import run_wpt_web_tests
 
 
@@ -395,6 +396,11 @@ def main() -> int:
         import_wpt_tables_tests.check()
     except (OSError, ValueError, KeyError) as exc:
         error(import_wpt_tables_tests.MANIFEST, str(exc))
+
+    try:
+        import_wpt_text_reftests.check()
+    except (OSError, ValueError, KeyError) as exc:
+        error(import_wpt_text_reftests.MANIFEST, str(exc))
 
     try:
         run_wpt_web_tests.read_expectations(run_wpt_web_tests.pinned_cases())

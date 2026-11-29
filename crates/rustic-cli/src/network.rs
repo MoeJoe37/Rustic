@@ -71,6 +71,58 @@ struct NetworkConfig {
     /// Where navigations that turn into downloads are saved
     /// (`--download-dir`); without it downloads are refused.
     download_dir: Option<std::path::PathBuf>,
+    /// Rustic Block, when `--filter-list` or `--filter-rules` was given:
+    /// every fetch of the run passes through it (ADR 0102).
+    blocker: Option<std::sync::Arc<rustic_block::engine::BlockEngine>>,
+    /// A renderer's cosmetic plan from the broker (`--block-cosmetics`).
+    cosmetics: Option<String>,
+}
+
+/// Most `--filter-list` files per run.
+const MAX_FILTER_LISTS: usize = 16;
+/// Largest `--filter-rules` file.
+const MAX_FILTER_RULES_BYTES: u64 = 1024 * 1024;
+
+/// Read one bounded regular file named by an option.
+fn read_option_file(option: &str, path: &OsStr, max: u64) -> Result<String, String> {
+    let metadata = std::fs::metadata(path).map_err(|e| format!("{option}: {e}"))?;
+    if !metadata.is_file() || metadata.len() > max {
+        return Err(format!(
+            "{option} must be a regular file of at most {max} bytes"
+        ));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{option}: {e}"))?;
+    String::from_utf8(bytes).map_err(|_| format!("{option}: the file is not UTF-8"))
+}
+
+/// Build Rustic Block from the user's lists and dynamic rules. Lists on
+/// the command line are the user's own (`ListAuth::User`): nothing is
+/// fetched, and `!#include` is refused.
+fn build_blocker(
+    lists: &[String],
+    rules: Option<&str>,
+) -> Result<rustic_block::engine::BlockEngine, String> {
+    use rustic_block::lists::{ListLimits, compile};
+    let limits = ListLimits::default();
+    let mut filters = Vec::new();
+    for text in lists {
+        let list =
+            compile(text, &limits, &mut |_| None).map_err(|e| format!("--filter-list: {e}"))?;
+        filters.extend(list.filters);
+    }
+    let rules = match rules {
+        Some(text) => {
+            let (rules, errors) = rustic_block::dynamic::DynamicRules::parse(text);
+            if let Some(error) = errors.first() {
+                return Err(format!("--filter-rules: {error}"));
+            }
+            rules
+        }
+        None => rustic_block::dynamic::DynamicRules::default(),
+    };
+    let engine = rustic_block::engine::BlockEngine::new(PublicSuffixList::bundled(), false);
+    engine.publish(filters, rules);
+    Ok(engine)
 }
 
 static CONFIG: OnceLock<NetworkConfig> = OnceLock::new();
@@ -81,6 +133,8 @@ static CONFIG: OnceLock<NetworkConfig> = OnceLock::new();
 pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
     let mut output = Vec::new();
     let mut config = NetworkConfig::default();
+    let mut lists: Vec<String> = Vec::new();
+    let mut rules: Option<String> = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--" {
@@ -127,9 +181,38 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
                 })
                 .ok_or("--locale requires a language tag such as en or zh-TW")?;
             config.locale = Some(locale);
+        } else if arg == "--filter-list" {
+            let path = args
+                .next()
+                .ok_or("--filter-list requires a filter list file")?;
+            if lists.len() >= MAX_FILTER_LISTS {
+                return Err("at most 16 --filter-list files are accepted".into());
+            }
+            let max = rustic_block::lists::ListLimits::default().max_bytes as u64;
+            lists.push(read_option_file("--filter-list", &path, max)?);
+        } else if arg == "--filter-rules" {
+            let path = args.next().ok_or("--filter-rules requires a rules file")?;
+            rules = Some(read_option_file(
+                "--filter-rules",
+                &path,
+                MAX_FILTER_RULES_BYTES,
+            )?);
+        } else if arg == "--block-cosmetics" {
+            let plan = args
+                .next()
+                .and_then(|value| value.into_string().ok())
+                .filter(|value| value.len() <= rustic_block::content::MAX_TRANSPORT_BYTES)
+                .ok_or("--block-cosmetics requires a cosmetic plan")?;
+            config.cosmetics = Some(plan);
         } else {
             output.push(arg);
         }
+    }
+    if !lists.is_empty() || rules.is_some() {
+        config.blocker = Some(std::sync::Arc::new(build_blocker(
+            &lists,
+            rules.as_deref(),
+        )?));
     }
     if CONFIG.set(config).is_err() {
         return Err("network options configured twice".into());
@@ -181,6 +264,19 @@ pub fn fallback_locale() -> &'static str {
 /// The `--locale` the user gave, if any (a broker passes it on).
 pub fn configured_locale() -> Option<&'static str> {
     CONFIG.get().and_then(|config| config.locale.as_deref())
+}
+
+/// The Rustic Block cosmetic plan for a document, as transport JSON: the
+/// broker's plan when this is a renderer, or one computed from this
+/// process's filters. `None` when content filtering is off or the plan is
+/// empty.
+pub fn block_cosmetics(document: &Url) -> Option<String> {
+    let config = CONFIG.get()?;
+    if let Some(plan) = &config.cosmetics {
+        return Some(plan.clone());
+    }
+    let plan = config.blocker.as_ref()?.cosmetic_plan(document);
+    (!plan.is_empty()).then(|| rustic_block::content::transport_json(&plan))
 }
 
 /// Whether any origin is routed to a loopback fixture address (an
@@ -646,7 +742,9 @@ fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, Ne
         // network process; this process keeps the decisions (ISO-07).
         let transport = crate::netproc::transport(policy, limits, config.ca_pem.as_deref())
             .map_err(NetworkLoadError::Tls)?;
-        return Ok(Fetcher::new(transport, jar, NETWORK_TIMEOUT));
+        let mut fetcher = Fetcher::new(transport, jar, NETWORK_TIMEOUT);
+        install_blocker(config, &mut fetcher);
+        return Ok(fetcher);
     }
     let transport =
         Transport::new(policy, limits).map_err(|e| NetworkLoadError::Tls(e.to_string()))?;
@@ -655,7 +753,18 @@ fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, Ne
         None => TlsConfig::platform(),
     }
     .map_err(|e| NetworkLoadError::Tls(e.to_string()))?;
-    Ok(Fetcher::new(transport.with_tls(tls), jar, NETWORK_TIMEOUT))
+    let mut fetcher = Fetcher::new(transport.with_tls(tls), jar, NETWORK_TIMEOUT);
+    install_blocker(config, &mut fetcher);
+    Ok(fetcher)
+}
+
+/// Every hop of every fetch passes Rustic Block, when it is on.
+fn install_blocker(config: &NetworkConfig, fetcher: &mut Fetcher) {
+    if let Some(blocker) = &config.blocker {
+        let interceptor: std::sync::Arc<dyn rustic_net::intercept::RequestInterceptor> =
+            blocker.clone();
+        fetcher.set_interceptor(Some(interceptor));
+    }
 }
 
 impl NetworkSession {

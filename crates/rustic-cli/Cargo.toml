@@ -19,6 +19,7 @@ path = "src/main.rs"
 [dependencies]
 rustic-a11y = { path = "../rustic-a11y" }
 rustic-base = { path = "../rustic-base" }
+rustic-block = { path = "../rustic-block" }
 rustic-css = { path = "../rustic-css" }
 rustic-devtools = { path = "../rustic-devtools" }
 rustic-dom = { path = "../rustic-dom" }

@@ -847,6 +847,15 @@ fn run_scripted_load(
         advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
         load.run_next()?;
     };
+    // Rustic Block (ADR 0102): scriptlets in the page world, then hiding
+    // and procedural rules in an isolated world that lives as long as the
+    // page here, re-running on mutations. A failure leaves the page as is.
+    let mut block_world = crate::network::block_cosmetics(&source.url).and_then(|plan| {
+        rustic_block::content::apply_transport(&mut document, &plan).unwrap_or_else(|error| {
+            eprintln!("rustic: content filtering: {error}");
+            None
+        })
+    });
     // The parser is now complete. Local resource discovery and delivery
     // happen in bounded host turns without a second pending-byte buffer.
     queue_discovered_local_resources(
@@ -942,6 +951,12 @@ fn run_scripted_load(
             );
         }
     }
+    if let Some(world) = block_world.as_mut() {
+        // Once more for what the page's own scripts added since.
+        if let Err(error) = rustic_block::content::reapply(&mut document, world) {
+            eprintln!("rustic: content filtering: {error}");
+        }
+    }
     if limits.live {
         return Err(live_page(document, &source, limits, &applied_files));
     }
@@ -1020,6 +1035,8 @@ fn run_scripted_load(
             frames.push((surface, report));
         }
     }
+    // The isolated world shares the document tree; it ends with the page.
+    drop(block_world);
     print_console(&document);
     let scroll = document.scroll_state();
     let live = document.accessibility_state();

@@ -536,6 +536,15 @@ fn prepare(command: &str, args: &[OsString]) -> Result<Prepared, u8> {
         ancestors: Vec::new(),
         popups: Some(Rc::new(std::cell::Cell::new(MAX_POPUPS_PER_COMMAND))),
     };
+    // The top-level document's Rustic Block cosmetic plan; the broker owns
+    // the filters, the renderer only applies the plan (ADR 0102). Frames
+    // get none yet (TD-241).
+    if let Some(plan) = Url::parse(&document.url, None)
+        .ok()
+        .and_then(|url| crate::network::block_cosmetics(&url))
+    {
+        renderer_args.extend(["--block-cosmetics".to_owned(), plan]);
+    }
     let start = Start {
         command: command.to_owned(),
         args: renderer_args,

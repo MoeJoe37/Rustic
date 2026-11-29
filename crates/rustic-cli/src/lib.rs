@@ -207,6 +207,13 @@ without a BOM, charset or <meta> declaration decodes with the --locale TAG
 fallback encoding (HTML's table; default en, windows-1252); a declaration
 found after the prescanned prefix reloads the document once in it.
 
+Content filtering (Rustic Block, ADR 0102): --filter-list FILE adds a uBlock
+Origin-syntax filter list (repeat up to 16; each at most 16 MiB; !#include is
+refused) and --filter-rules FILE adds dynamic rules and switches. Every fetch
+of the run then passes the blocker (block, redirect to a packaged resource,
+removeparam, csp and header filters); pages run with --run-scripts also get
+the cosmetic filters, procedural selectors and packaged scriptlets.
+
 Limits for all dump commands (positive integers; exceeding any limit except
 --max-diagnostics fails the load):
   --font FILE            explicit TTF/OTF/WOFF/WOFF2 (repeat up to 64; bounded local files)

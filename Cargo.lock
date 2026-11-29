@@ -2004,6 +2004,7 @@ dependencies = [
 name = "rustic-block"
 version = "0.1.0"
 dependencies = [
+ "rustic-base",
  "rustic-devtools",
  "rustic-engine",
  "rustic-html",
@@ -2018,6 +2019,7 @@ version = "0.1.0"
 dependencies = [
  "rustic-a11y",
  "rustic-base",
+ "rustic-block",
  "rustic-codecs",
  "rustic-css",
  "rustic-devtools",

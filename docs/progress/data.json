@@ -1,20 +1,20 @@
 {
   "schema_version": 2,
-  "catalog_version": "engine-v5",
-  "source_fingerprint": "f0f2720317d7eebf2c513e9478ea35946c227fc8cc0dadb845319377ef97a6d8",
-  "percent": "57.30",
-  "verified_percent": "55.27",
-  "partial_percent": "2.03",
-  "completed": 127,
+  "catalog_version": "engine-v6",
+  "source_fingerprint": "ed7b82822d4eff8ca2f2cf305efb185b64e66d4d12f56fee9accd8bd1e0fd26a",
+  "percent": "58.30",
+  "verified_percent": "56.30",
+  "partial_percent": "2.00",
+  "completed": 132,
   "in_progress": 12,
-  "total": 242,
+  "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
   "milestones": [
     {
       "id": "M1",
       "label": "Document core",
-      "share": "7.24",
+      "share": "7.13",
       "completed": 28,
       "total": 28,
       "percent": "100.00",
@@ -54,7 +54,7 @@
     {
       "id": "M5",
       "label": "Scripted documents",
-      "share": "4.60",
+      "share": "4.23",
       "completed": 11,
       "total": 11,
       "percent": "100.00",
@@ -84,7 +84,7 @@
     {
       "id": "M8",
       "label": "Desktop alpha",
-      "share": "6.38",
+      "share": "6.15",
       "completed": 16,
       "total": 16,
       "percent": "100.00",
@@ -94,37 +94,37 @@
     {
       "id": "M9",
       "label": "Compatibility expansion",
-      "share": "22.35",
-      "completed": 13,
-      "total": 54,
-      "percent": "37.97",
-      "verified_percent": "32.92",
-      "partial_percent": "5.05"
+      "share": "23.38",
+      "completed": 18,
+      "total": 58,
+      "percent": "43.73",
+      "verified_percent": "38.91",
+      "partial_percent": "4.82"
     },
     {
       "id": "M10",
       "label": "Embedding & beta release",
-      "share": "3.24",
+      "share": "3.10",
       "completed": 0,
       "total": 9,
-      "percent": "20.80",
+      "percent": "20.56",
       "verified_percent": "0.00",
-      "partial_percent": "20.80"
+      "partial_percent": "20.56"
     },
     {
       "id": "M11",
       "label": "Web platform parity",
-      "share": "14.50",
+      "share": "14.43",
       "completed": 1,
       "total": 30,
-      "percent": "4.22",
-      "verified_percent": "4.22",
+      "percent": "4.24",
+      "verified_percent": "4.24",
       "partial_percent": "0.00"
     },
     {
       "id": "M12",
       "label": "Performance leadership",
-      "share": "7.55",
+      "share": "7.54",
       "completed": 0,
       "total": 13,
       "percent": "0.00",
@@ -134,22 +134,22 @@
     {
       "id": "M13",
       "label": "Desktop engine 1.0",
-      "share": "2.30",
+      "share": "2.27",
       "completed": 1,
       "total": 15,
-      "percent": "5.26",
-      "verified_percent": "5.26",
+      "percent": "5.32",
+      "verified_percent": "5.32",
       "partial_percent": "0.00"
     },
     {
       "id": "M14",
       "label": "Mobile devices & 1.0",
-      "share": "2.85",
+      "share": "2.78",
       "completed": 0,
       "total": 9,
-      "percent": "8.14",
+      "percent": "8.33",
       "verified_percent": "0.00",
-      "partial_percent": "8.14"
+      "partial_percent": "8.33"
     }
   ],
   "groups": [
@@ -710,7 +710,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.mutation",
@@ -731,7 +731,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.values",
@@ -752,7 +752,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.23"
+          "engine_share": "0.22"
         },
         {
           "id": "dom.nodekinds",
@@ -783,7 +783,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.23"
+          "engine_share": "0.22"
         },
         {
           "id": "dom.adoption",
@@ -819,7 +819,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.events",
@@ -905,7 +905,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.58"
+          "engine_share": "0.55"
         },
         {
           "id": "dom.observers",
@@ -966,7 +966,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.ranges",
@@ -1012,7 +1012,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.shadow",
@@ -1133,7 +1133,33 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.58"
+          "engine_share": "0.55"
+        },
+        {
+          "id": "dom.parsing",
+          "label": "DOM parsing and serialization: innerHTML, outerHTML, insertAdjacentHTML, getHTML, DOMParser",
+          "size": 2,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-dom/src/serialize.rs",
+              "marker": "pub fn serialize_children("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/dom_parsing.rs",
+              "marker": "fn parse_fragment("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn inner_and_outer_html_parse_and_serialize"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.22"
         },
         {
           "id": "dom.tracing",
@@ -1169,13 +1195,13 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.58"
+          "engine_share": "0.55"
         }
       ],
-      "points": 34,
-      "completed": 10,
+      "points": 36,
+      "completed": 11,
       "in_progress": 0,
-      "total": 10,
+      "total": 11,
       "contribution": "4.00",
       "percent": "100.00",
       "verified_percent": "100.00",
@@ -3395,9 +3421,55 @@
           "label": "Fragmentation, printing and advanced formatting",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow/pagination.rs",
+              "marker": "pub fn paginate("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/properties.rs",
+              "marker": "\"page-break-before\" | \"page-break-after\""
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/print.rs",
+              "marker": "pub(crate) fn encode_pdf("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/printing.rs",
+              "marker": "\"beforeprint\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/src/flow/pagination.rs",
+              "marker": "fn widows_pull_lines_to_the_next_page"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-css/tests/properties.rs",
+              "marker": "fn fragmentation_properties_and_legacy_page_breaks"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/print.rs",
+              "marker": "fn forced_breaks_and_print_media_make_pages"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/print.rs",
+              "marker": "fn long_content_flows_onto_pages_of_the_requested_size"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn print_fires_beforeprint_then_afterprint"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.58"
         },
         {
@@ -3519,12 +3591,12 @@
         }
       ],
       "points": 51,
-      "completed": 10,
+      "completed": 11,
       "in_progress": 0,
       "total": 11,
-      "contribution": "5.41",
-      "percent": "90.19",
-      "verified_percent": "90.19",
+      "contribution": "6.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -5894,7 +5966,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
         },
         {
           "id": "web.window",
@@ -6085,7 +6157,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
         },
         {
           "id": "web.scheduler",
@@ -6156,7 +6228,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.scripts",
@@ -6237,7 +6309,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.input",
@@ -6293,7 +6365,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
         },
         {
           "id": "web.observers",
@@ -6364,7 +6436,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.encoding",
@@ -6390,7 +6462,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.22"
+          "engine_share": "0.20"
         },
         {
           "id": "web.blob_data",
@@ -6416,7 +6488,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.22"
+          "engine_share": "0.20"
         },
         {
           "id": "web.streams",
@@ -6426,7 +6498,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
         },
         {
           "id": "web.conformance",
@@ -6467,7 +6539,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.platform",
@@ -6477,7 +6549,58 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
+        },
+        {
+          "id": "web.editing",
+          "label": "Selection API, contenteditable and designMode editing, execCommand, undo and IME in editing hosts",
+          "size": 5,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/selection.rs",
+              "marker": "pub(super) struct SelectionState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing.rs",
+              "marker": "pub(super) fn key("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing/commands.rs",
+              "marker": "const COMMANDS"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing/undo.rs",
+              "marker": "pub(crate) struct History"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn selection_api_follows_the_specification"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn typing_deleting_and_paragraphs_in_an_editing_host"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn exec_command_formats_lists_links_and_history"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn input_methods_compose_into_editing_hosts"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.51"
         },
         {
           "id": "web.performance",
@@ -6487,16 +6610,16 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         }
       ],
-      "points": 44,
-      "completed": 9,
+      "points": 49,
+      "completed": 10,
       "in_progress": 0,
-      "total": 12,
-      "contribution": "3.52",
-      "percent": "70.45",
-      "verified_percent": "70.45",
+      "total": 13,
+      "contribution": "3.67",
+      "percent": "73.46",
+      "verified_percent": "73.46",
       "partial_percent": "0.00"
     },
     {
@@ -8806,7 +8929,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
         },
         {
           "id": "a11y.bridges",
@@ -8862,7 +8985,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
         },
         {
           "id": "a11y.mobile",
@@ -8872,7 +8995,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.28"
+          "engine_share": "0.23"
         },
         {
           "id": "a11y.editing",
@@ -8923,7 +9046,48 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
+        },
+        {
+          "id": "a11y.parity",
+          "label": "Accessibility parity for rich editing: editing hosts as text boxes with value, selection and assistive actions",
+          "size": 3,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-a11y/src/tree.rs",
+              "marker": "pub(crate) fn editing_host("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing.rs",
+              "marker": "pub(in crate::page) fn accessible_host("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing.rs",
+              "marker": "pub(in crate::page) fn assistive_set_value("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-a11y/tests/semantics.rs",
+              "marker": "fn editing_hosts_are_multiline_text_boxes_with_their_text"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn accessibility_state_reports_the_editing_host_selection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn assistive_actions_edit_and_select_in_editing_hosts"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.35"
         },
         {
           "id": "a11y.acceptance",
@@ -8972,17 +9136,17 @@
             }
           ],
           "credit": "50.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
         }
       ],
-      "points": 14,
-      "completed": 3,
+      "points": 17,
+      "completed": 4,
       "in_progress": 1,
-      "total": 5,
-      "contribution": "1.50",
-      "percent": "75.00",
-      "verified_percent": "64.28",
-      "partial_percent": "10.72"
+      "total": 6,
+      "contribution": "1.58",
+      "percent": "79.41",
+      "verified_percent": "70.58",
+      "partial_percent": "8.83"
     },
     {
       "id": "devtools",
@@ -9748,7 +9912,38 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.18"
+          "engine_share": "0.16"
+        },
+        {
+          "id": "release.sites",
+          "label": "Versioned representative site corpus with regression triage",
+          "size": 3,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/site_corpus.py",
+              "marker": "def triage("
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/manifest.json",
+              "marker": "\"version\": \"sites-v1\""
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_site_corpus.py",
+              "marker": "def test_triage_orders_regressions_changes_and_improvements"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_site_corpus.py",
+              "marker": "def test_the_pinned_manifest_is_valid"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.16"
         },
         {
           "id": "release.compatibility",
@@ -9758,7 +9953,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.30"
+          "engine_share": "0.27"
         },
         {
           "id": "release.performance",
@@ -9768,7 +9963,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.18"
+          "engine_share": "0.16"
         },
         {
           "id": "release.artifacts",
@@ -9778,7 +9973,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.18"
+          "engine_share": "0.16"
         },
         {
           "id": "release.comparison",
@@ -9788,7 +9983,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.18"
+          "engine_share": "0.16"
         },
         {
           "id": "release.complete",
@@ -9798,7 +9993,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.30"
+          "engine_share": "0.27"
         },
         {
           "id": "release.mobile",
@@ -9808,7 +10003,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.18"
+          "engine_share": "0.16"
         },
         {
           "id": "release.inventory",
@@ -9818,7 +10013,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.18"
+          "engine_share": "0.16"
         },
         {
           "id": "release.interop",
@@ -9828,16 +10023,16 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.30"
+          "engine_share": "0.27"
         }
       ],
-      "points": 33,
-      "completed": 0,
+      "points": 36,
+      "completed": 1,
       "in_progress": 0,
-      "total": 9,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "total": 10,
+      "contribution": "0.16",
+      "percent": "8.33",
+      "verified_percent": "8.33",
       "partial_percent": "0.00"
     }
   ]

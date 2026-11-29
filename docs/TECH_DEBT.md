@@ -58,7 +58,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | --- | --- | --- |
 | With hosted CI | TD-07, TD-12, TD-14, TD-22, TD-145 | Process and platform-evidence debt that cannot be paid from a sandbox. TD-12's desktop half is done; its Android and iOS device runs moved to M14 (ADR 0067) |
 | M9, DOM and HTML | TD-222 | Shadow DOM and custom element conformance |
-| M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-241 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
+| M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-249 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
 | M9, text and codecs | TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
 | M9, language and web APIs | TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
@@ -291,10 +291,10 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-231 | Deliberate | Editing | Undo restores a host from a flat snapshot, so node identity inside the host does not survive undo; the history keeps 100 entries and 4 Mi nodes and code units | Open, M9 usability |
 | TD-232 | Deliberate | Editing | `execCommand` formatting reads and writes elements only (`styleWithCSS` and computed font weights are ignored), a collapsed selection has no pending style, `beforeinput` has no `getTargetRanges()`, and there is no clipboard (copy, cut and paste commands and events) | Open, M9 usability |
 | TD-233 | Deliberate | DOM parsing | XML documents serialize and parse as HTML, `DOMParser` has no XML parser (XML types return a `parsererror` document), `setHTMLUnsafe`/`parseHTMLUnsafe` do not attach declarative shadow roots, and `getHTML()` ignores the `shadowRoots` list | Open, M9 usability |
-| TD-241 | Deliberate | Printing | Pagination breaks only between lines and leaf blocks: no `break-before/after: avoid`, no left/right blank pages, no `@page` rules (size, margins, margin boxes), boxes split across pages keep one box (no `box-decoration-break`), and `rustic print` writes one raster image per page instead of PDF text and vectors | Open, M9 usability |
 | TD-242 | Deliberate | Web bindings | `AbortSignal.any()` keeps every dependent signal alive from its sources until they abort, so a long-lived source signal that never aborts retains all signals combined from it | Open, M9 web APIs |
 | TD-243 | Deliberate | Web bindings / network | `Request` bodies cannot be a `ReadableStream` (no `duplex: "half"` streaming upload), and a network `Response.body` buffers the whole body before its stream yields the first chunk | Open, M9 web APIs |
 | TD-244 | Deliberate | Web bindings | Streams that need structured clone are missing: transferable streams (`postMessage` of a stream), `Response.clone()` teeing with cloned chunks, and the tentative `type: "owning"` streams | Open, M9 web APIs |
+| TD-249 | Deliberate | Printing | Pagination breaks only between lines and leaf blocks: no `break-before/after: avoid`, no left/right blank pages, no `@page` rules (size, margins, margin boxes), boxes split across pages keep one box (no `box-decoration-break`), and `rustic print` writes one raster image per page instead of PDF text and vectors | Open, M9 usability |
 | TD-222 | Deliberate | DOM | Shadow DOM and custom element integration | Partly paid, web parity |
 
 ### TD-01 — Diagnostic count limits made error-heavy pages fail (Paid)
@@ -3422,7 +3422,7 @@ return false and no clipboard events fire. **Pay:** compute state from
 styles, keep a pending style for the caret, add target ranges, and route a
 host clipboard through the broker with user activation.
 
-### TD-241 — Printing scope
+### TD-249 — Printing scope
 
 `rustic_layout::paginate` lays the document out once in the page area and
 chooses page starts between line boxes and leaf blocks, honoring forced

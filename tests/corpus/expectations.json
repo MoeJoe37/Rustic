@@ -1,0 +1,41 @@
+{
+  "sites": {
+    "app": {
+      "layout": "fe42825c7676edda9fe52ce6554b3ab42608c9da25f0cda0d7008c3ec402d88f",
+      "outcome": "pass"
+    },
+    "article": {
+      "layout": "ba329d15814f9994c0679a2c024cf604c70b4bdd60152cd1ca8ccec8b84cd99c",
+      "outcome": "pass"
+    },
+    "blog": {
+      "layout": "72acfcad85f4ea00722e5a36d95e282008e9e0843a3d2c59d9b0aa0d5e0a87a7",
+      "outcome": "pass"
+    },
+    "editor": {
+      "layout": "70227da95ed0d678acb677c9f2ccadb0bcab42c08b060ceef1d3285d32987f7a",
+      "outcome": "pass"
+    },
+    "gallery": {
+      "layout": "6f19294c7d22dcf6c192cb31249b6aad18877d06b86a739a48302560feb12631",
+      "outcome": "pass"
+    },
+    "landing": {
+      "layout": "8a180ad72f5d5001128cc626871cd2da164bf4723b2b403cd66c9d65f9dfbeff",
+      "outcome": "pass"
+    },
+    "print": {
+      "layout": "16d0ac1e79cf9145fa02b2afec2b2c7e718cd249bab266582eb6303cf69e463e",
+      "outcome": "pass"
+    },
+    "table": {
+      "layout": "a0a956ce23fdfd3b899da8eeeccc6530ce9b4123b70723c7a9cc357fd6b30c04",
+      "outcome": "pass"
+    },
+    "world": {
+      "layout": "852e35f61f4533ab10ab45ae85bce634e59c758bd1b3e9eaca85e882765fff49",
+      "outcome": "pass"
+    }
+  },
+  "version": "sites-v1"
+}

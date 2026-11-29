@@ -7,7 +7,7 @@
 //! out in the page area between the margins, with `@media print` rules
 //! applied. Each page is rasterized at `--scale` (default 2, 192 dpi) and
 //! stored as an RGB image in a PDF 1.4 file. `@page` rules, text as PDF
-//! text and vector output are TD-241.
+//! text and vector output are TD-249.
 
 use std::ffi::OsString;
 use std::fmt::Write as _;

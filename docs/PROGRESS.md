@@ -63,6 +63,33 @@ implementations to raise the number.
   the overall percentage). An outlined cell is in progress; its blue fill is its
   verified step fraction.
 
+## engine-v6 M9 usability and site compatibility (2026-11-29)
+
+ROADMAP §12 lists two M9 workstreams that had no capability of their own:
+**Usability** (full editing and contenteditable, IME, accessibility parity,
+printing) and **Site compatibility** (a versioned representative site
+corpus and regression triage). Printing was already `layout.fragmentation`.
+Every engine-v5 capability ID, size, step and evidence entry is kept. The
+change adds four M9 capabilities, all complete with source and test
+evidence:
+
+- `dom.parsing` (size 2): HTML fragment serialization and parsing
+  (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `getHTML`,
+  `setHTMLUnsafe`, `createContextualFragment`, `DOMParser`);
+- `web.editing` (size 5): the Selection API, `contenteditable` and
+  `designMode` editing hosts with keyboard editing, `execCommand`, undo and
+  redo, and IME composition into editing hosts;
+- `a11y.parity` (size 3): editing hosts exposed as multiline text boxes with
+  their text, selection and assistive set-value and set-selection actions;
+- `release.sites` (size 3): the `sites-v1` corpus in `tests/corpus` and
+  `tools/site_corpus.py` triage, run in CI.
+
+The same work also completes `layout.fragmentation` (CSS Fragmentation
+properties, pagination, `rustic print` to PDF and `window.print()`; scope
+limits are TD-249). Subsystem weights are unchanged. On the same tree,
+engine-v5 measures **57.10%** (127/242) and engine-v6 **58.10%** (132/246);
+M9 moves from 13/54 (37.08%) to 18/58 (42.88%).
+
 ## engine-v5 browser harness (2026-11-28)
 
 [ADR 0095](adr/0095-browser-harness-crate.md) and [HARNESS.md](HARNESS.md)

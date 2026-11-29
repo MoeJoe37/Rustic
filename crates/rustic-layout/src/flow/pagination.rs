@@ -16,7 +16,7 @@
 //! (blank pages), page-based box decorations (a block split between pages
 //! keeps one box, so its bottom border is on a later page) and
 //! fixed-position content (repeated on every page, as Paged Media says)
-//! being excluded from break points are recorded in TD-241.
+//! being excluded from break points are recorded in TD-249.
 
 use rustic_css::{BreakInside, PropertyId as P, PropertyValue as V, ZIndex};
 

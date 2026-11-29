@@ -188,6 +188,9 @@ jobs:
       - name: Run the pinned Window WPT selection
         if: runner.os == 'Linux'
         run: python3 tools/run_wpt_web_tests.py --rustic target/debug/rustic
+      - name: Replay the versioned site corpus (M9 site compatibility)
+        if: runner.os == 'Linux'
+        run: python3 tools/site_corpus.py --rustic target/debug/rustic
       - name: Read the accessibility tree through AT-SPI (ADR 0073)
         # A screen reader's view of `rustic view`: Xvfb, a session bus with
         # the AT-SPI registry, and the system Python's Atspi bindings.

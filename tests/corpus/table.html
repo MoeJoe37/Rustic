@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corpus: table</title>
+<link rel="stylesheet" href="corpus.css">
+<style>
+table { border-collapse: collapse; margin: 8px; }
+th, td { border: 1px solid #aaa; padding: 4px 8px; text-align: left; }
+th { background: #eee; cursor: pointer; }
+td.num { text-align: right; }
+</style>
+</head>
+<body>
+<table id="t"><thead><tr><th id="name">City</th><th id="pop">Population</th></tr></thead><tbody></tbody></table>
+<div id="status"></div>
+<script src="corpus.js"></script>
+<script>
+// A data table rendered from JSON with innerHTML and sorted by script,
+// as dashboards and admin pages build them.
+var rows = JSON.parse('[["Lisbon",545],["Oslo",709],["Accra",2556],["Quito",2011]]');
+var body = document.querySelector('#t tbody');
+function render() {
+  body.innerHTML = rows.map(function (r) {
+    return '<tr><td>' + r[0] + '</td><td class="num">' + r[1].toLocaleString('en-US') + '</td></tr>';
+  }).join('');
+}
+render();
+corpus.check(body.rows === undefined || body.rows.length === 4, 'rows');
+corpus.check(document.querySelectorAll('#t tbody tr').length === 4, 'rendered rows');
+rows.sort(function (a, b) { return b[1] - a[1]; });
+render();
+var first = document.querySelector('#t tbody tr td');
+corpus.check(first.textContent === 'Accra', 'sorted ' + first.textContent);
+corpus.check(document.querySelector('td.num').textContent === '2,556', 'formatted');
+// Cells of one column share their left edge and width.
+var cells = document.querySelectorAll('#t td.num');
+var a = cells[0].getBoundingClientRect(), b = cells[3].getBoundingClientRect();
+corpus.check(a.left === b.left && a.width === b.width && b.top > a.top, 'column geometry');
+var head = corpus.box('pop');
+corpus.check(Math.abs(head.left - a.left) < 1, 'header aligns ' + head.left + ' ' + a.left);
+corpus.pass();
+</script>
+</body>
+</html>

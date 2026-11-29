@@ -568,9 +568,9 @@ static reference.
 
 The headless CLI runs upstream `testharness.js` at revision
 `cb97c571c3b1947e08b8615eeb4028a2794b23a4`. The checked-in Linux CI baseline
-contains **168 files and 6,425 subtests**, with **4,942 passing**
-and **1,483 expected failures** (1,409 of them need the Selection API, which
-the DOM range mutation tests use for half of their cases). It includes DOM
+contains **239 files and 7,615 subtests**, with **7,555 passing**
+and **60 expected failures** (the DOM range mutation tests, which use the
+Selection API for half of their cases, pass 2,820 of 2,822). It includes DOM
 nodes/events/collections, DOM traversal and ranges (the iframe-based range
 content pages need non-script helpers and are left out; six range pages
 exceed the one-million-step script turn budget, TD-215),

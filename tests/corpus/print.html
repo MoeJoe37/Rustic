@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corpus: print</title>
+<link rel="stylesheet" href="corpus.css">
+<style>
+nav { background: #335; color: #fff; padding: 8px; }
+.chapter { padding: 8px; break-before: page; }
+.chapter:first-of-type { break-before: auto; }
+figure { break-inside: avoid; }
+p { orphans: 3; widows: 3; }
+@media print { nav, #status { display: none; } body { font-size: 12pt; } }
+</style>
+</head>
+<body>
+<nav id="nav">Docs home</nav>
+<section class="chapter" id="c1"><h1>Chapter one</h1><p>An introduction long enough to wrap onto several lines when printed on a narrow page.</p></section>
+<section class="chapter" id="c2"><h1>Chapter two</h1><figure><div style="height:120px;background:#9bd"></div><figcaption>Figure 1</figcaption></figure></section>
+<div id="status"></div>
+<script src="corpus.js"></script>
+<script>
+// A printable document: print media rules, fragmentation properties and
+// the print events a page uses to prepare its printed form.
+var events = [];
+addEventListener('beforeprint', function () { events.push('before'); });
+addEventListener('afterprint', function () { events.push('after'); });
+corpus.check(getComputedStyle(document.getElementById('c2')).breakBefore === 'page', 'break-before');
+corpus.check(getComputedStyle(document.querySelector('figure')).breakInside === 'avoid', 'break-inside');
+corpus.check(getComputedStyle(document.querySelector('p')).orphans === '3', 'orphans');
+corpus.check(getComputedStyle(document.getElementById('nav')).display === 'block', 'nav shown on screen');
+window.print();
+corpus.check(events.join() === 'before,after', 'print events ' + events.join());
+corpus.pass();
+</script>
+</body>
+</html>

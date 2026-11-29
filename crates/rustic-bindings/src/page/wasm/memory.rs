@@ -69,6 +69,7 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
             address_type,
             min: initial,
             max: maximum,
+            shared: false,
         };
         Ok(LinearMemory::with_limits(limits, byte_limit))
     });

@@ -1,8 +1,8 @@
 use std::{any::Any, cell::OnceCell, collections::HashMap, num::NonZeroU32};
 
 use rustic_wasm::{
-    ExecutionError, ExecutionErrorKind, HostValue, Instance, InstanceImports, InstanceLimits,
-    ReferenceRoot,
+    ExecutionError, ExecutionErrorKind, ExecutionLimits, HostValue, Instance, InstanceImports,
+    InstanceLimits, ReferenceRoot,
 };
 
 use super::super::events::PrivateArray;
@@ -206,7 +206,10 @@ fn instantiate_module(
                         None => true,
                     }
                 }
-                ExportIndex::Memory(_) => true,
+                // Shared memories need SharedArrayBuffer views in Window.
+                ExportIndex::Memory(index) => (index as usize)
+                    .checked_sub(state.memories.len())
+                    .is_none_or(|local| !declarations.memories[local].value.shared),
                 ExportIndex::Table(index) => {
                     match (index as usize).checked_sub(state.tables.len()) {
                         Some(local) => declarations.tables.get(local).is_some_and(|table| {
@@ -242,7 +245,11 @@ fn instantiate_module(
             } else {
                 65_536
             },
-            ..InstanceLimits::default()
+            // A Window agent cannot suspend, so a matching atomic wait traps.
+            execution: ExecutionLimits {
+                can_block: false,
+                ..ExecutionLimits::default()
+            },
         };
         // Reserve the instance's possible guest growth against the JS heap.
         let allocation = compilation_scratch(module.bytes.len())

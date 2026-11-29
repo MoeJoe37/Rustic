@@ -105,6 +105,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0093](0093-wasm-reference-interop.md) | Traced Wasm reference-valued calls and shared globals | Accepted for M9 |
 | [0094](0094-wasm-progressive-response-decoding.md) | Progressive Wasm Fetch decoding and bounded body pulls | Accepted for M9 |
 | [0095](0095-browser-harness-crate.md) | Browser application model in its own std-only `rustic-harness` crate: tokens, settings, keymap, address field; the broker performs its effects | Accepted for M13 (HAR-01) |
+| [0096](0096-wasm-threads-in-one-agent.md) | WebAssembly threads instructions on agent-local shared memories; Window cannot block | Accepted for M9 |
 
 ## Records by area
 
@@ -127,7 +128,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Compositor and desktop host (M8) | 0064, 0065, 0068, 0069, 0071, 0074, 0078 |
 | Developer tools and automation (M8) | 0072 |
 | Accessibility and editing (M8) | 0073 |
-| WebAssembly (M9) | 0077, 0079, 0080, 0081 |
+| WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

@@ -15,6 +15,7 @@ use crate::{
     GlobalType, Instruction, Opcode, ValidatedModule, ValueType,
 };
 
+mod atomic;
 mod imports;
 mod machine;
 mod memory;
@@ -287,6 +288,14 @@ pub enum ExecutionErrorKind {
     NullReference,
     /// The selected function did not match the signature of the indirect call.
     IndirectCallTypeMismatch,
+    /// An atomic access used an address that is not a multiple of its size.
+    UnalignedAtomic,
+    /// `memory.atomic.wait` named an unshared memory.
+    ExpectedSharedMemory,
+    /// `memory.atomic.wait` ran in an agent that cannot suspend.
+    AtomicWaitUnavailable,
+    /// `memory.atomic.wait` would wait forever: no other agent can notify it.
+    AtomicWaitDeadlock,
 }
 
 use ExecutionErrorKind as Fault;
@@ -325,6 +334,9 @@ pub struct ExecutionLimits {
     pub calls: usize,
     /// Maximum total depth of all active control frames.
     pub control_frames: usize,
+    /// Whether `memory.atomic.wait` may suspend this agent. A Window event
+    /// loop cannot; a matching wait then traps instead of blocking.
+    pub can_block: bool,
 }
 
 impl Default for ExecutionLimits {
@@ -335,6 +347,7 @@ impl Default for ExecutionLimits {
             values: 100_000,
             calls: 1024,
             control_frames: 4096,
+            can_block: true,
         }
     }
 }
@@ -1071,7 +1084,8 @@ impl<'a> PreparedFunction<'a> {
                 Opcode::Core(
                     0x00 | 0x01 | 0x0c..=0x10 | 0x12 | 0x1a..=0x1c | 0x20..=0x24 | 0x28..=0x40,
                 )
-                | Opcode::Misc(8..=11) => {}
+                | Opcode::Misc(8..=11)
+                | Opcode::Atomic(0x00..=0x03 | 0x10..=0x4e) => {}
                 Opcode::Core(0x11 | 0x13 | 0x25..=0x26 | 0xd0..=0xd2 | 0xd4)
                 | Opcode::Misc(12..=17)
                     if profile == Profile::LocalState => {}

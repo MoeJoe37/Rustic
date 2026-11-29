@@ -4894,12 +4894,70 @@
           ]
         },
         {
-          "id": "wasm.features",
+"id": "wasm.features",
           "label": "Required reference/GC, exception, SIMD, shared-memory and baseline features",
           "size": 8,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Threads: shared memories and atomic instructions in the core interpreter",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/atomic.rs",
+                  "marker": "pub(super) fn atomic("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/atomics.rs",
+                  "marker": "fn read_modify_writes_return_the_old_value_and_mask_narrow_widths"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/atomics.rs",
+                  "marker": "fn waits_compare_then_time_out_without_another_agent"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/atomics.rs",
+                  "marker": "fn validation_requires_natural_alignment_and_bounded_shared_memory"
+                }
+              ]
+            },
+            {
+              "label": "Shared memory in Window with SharedArrayBuffer views",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Fixed-width SIMD (v128) decoding, validation and execution",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Relaxed SIMD with deterministic results",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Exception handling: tags, throw, try_table, exnref and Window Tag/Exception",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Extended constant expressions",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Typed function references and GC structs, arrays and i31",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "wasm.accelerate",

@@ -49,3 +49,69 @@ pub(crate) fn memory_access(op: u8) -> (Ty, u8) {
         _ => unreachable!("decoder supplied a load or store opcode"),
     }
 }
+
+/// What a threads memory instruction does with its operand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AtomicKind {
+    /// `memory.atomic.notify`.
+    Notify,
+    /// `memory.atomic.wait32` or `wait64`.
+    Wait,
+    /// An atomic load, zero-extending narrow accesses.
+    Load,
+    /// An atomic store of the low bytes.
+    Store,
+    /// A read-modify-write returning the old value.
+    Rmw(AtomicOp),
+    /// A compare-exchange returning the old value.
+    CompareExchange,
+}
+
+/// The binary operation of an atomic read-modify-write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AtomicOp {
+    Add,
+    Sub,
+    And,
+    Or,
+    Xor,
+    Exchange,
+}
+
+/// Value type, natural alignment exponent and operation of a `0xFE`
+/// memory instruction. `atomic.fence` (0x03) has no memory access.
+pub(crate) fn atomic_access(op: u32) -> Option<(Ty, u8, AtomicKind)> {
+    // Each load/store/RMW group lists i32, i64, i32 8u, i32 16u, i64 8u,
+    // i64 16u and i64 32u in that order.
+    const SHAPES: [(Ty, u8); 7] = [
+        (I32, 2),
+        (I64, 3),
+        (I32, 0),
+        (I32, 1),
+        (I64, 0),
+        (I64, 1),
+        (I64, 2),
+    ];
+    Some(match op {
+        0x00 => (I32, 2, AtomicKind::Notify),
+        0x01 => (I32, 2, AtomicKind::Wait),
+        0x02 => (I64, 3, AtomicKind::Wait),
+        0x10..=0x4e => {
+            let group = (op - 0x10) / 7;
+            let (ty, alignment) = SHAPES[((op - 0x10) % 7) as usize];
+            let kind = match group {
+                0 => AtomicKind::Load,
+                1 => AtomicKind::Store,
+                2 => AtomicKind::Rmw(AtomicOp::Add),
+                3 => AtomicKind::Rmw(AtomicOp::Sub),
+                4 => AtomicKind::Rmw(AtomicOp::And),
+                5 => AtomicKind::Rmw(AtomicOp::Or),
+                6 => AtomicKind::Rmw(AtomicOp::Xor),
+                7 => AtomicKind::Rmw(AtomicOp::Exchange),
+                _ => AtomicKind::CompareExchange,
+            };
+            (ty, alignment, kind)
+        }
+        _ => return None,
+    })
+}

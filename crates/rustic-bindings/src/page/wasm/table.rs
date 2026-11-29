@@ -164,6 +164,7 @@ pub(super) fn link(agent: &mut Agent, value: Value, ty: TableType) -> JsResult<R
                         address_type: table.address,
                         min: u64::from(length),
                         max: maximum,
+                        shared: false,
                     },
                     element_type: ty.element_type,
                 },

@@ -31,6 +31,8 @@ pub enum Opcode {
     Core(u8),
     /// An extended opcode following prefix `0xFC`.
     Misc(u32),
+    /// A threads opcode following prefix `0xFE`.
+    Atomic(u32),
 }
 
 /// The type immediate of a block, loop, or conditional.
@@ -106,8 +108,8 @@ enum Control {
 
 /// Decode the function's instruction bytes and check structural control
 /// delimiters. Covers core numeric, control, reference and memory operators,
-/// plus saturating conversions and bulk memory/table operations. GC, SIMD,
-/// threads and exception operators are rejected by this decoder. A syntax
+/// plus saturating conversions, bulk memory/table operations and the threads
+/// operators. GC, SIMD and exception operators are rejected by this decoder. A syntax
 /// result still needs index, stack and feature validation before execution.
 pub fn decode_instructions(
     body: &FunctionBody<'_>,
@@ -237,7 +239,27 @@ pub(crate) fn expression(
                 }
             }
             0x00 | 0x01 | 0x0f | 0x1a | 0x1b | 0x45..=0xc4 | 0xd1 | 0xd3 | 0xd4 => Immediate::None,
-            0x06..=0x0a | 0x18 | 0x19 | 0x1f | 0xfb | 0xfd | 0xfe => {
+            0xfe => {
+                let subcode = source.u32()?;
+                opcode = Opcode::Atomic(subcode);
+                match subcode {
+                    0x03 => {
+                        let error = source.error(Fault::InvalidInstruction);
+                        if source.byte()? != 0 {
+                            return Err(error);
+                        }
+                        Immediate::None
+                    }
+                    0x00..=0x02 | 0x10..=0x4e => memory_arg(source)?,
+                    _ => {
+                        return Err(BinaryError {
+                            offset,
+                            kind: Fault::InvalidInstruction,
+                        });
+                    }
+                }
+            }
+            0x06..=0x0a | 0x18 | 0x19 | 0x1f | 0xfb | 0xfd => {
                 return Err(BinaryError {
                     offset,
                     kind: Fault::UnsupportedInstruction,

@@ -64,6 +64,8 @@ pub struct Limits {
     pub min: u64,
     /// Optional bound on growth.
     pub max: Option<u64>,
+    /// Whether a memory is shared between agents. Tables are never shared.
+    pub shared: bool,
 }
 
 impl Limits {

@@ -379,6 +379,35 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                     self.offset,
                 )?;
             }
+            (Opcode::Atomic(0x03), _) => {}
+            (Opcode::Atomic(code), Immediate::Memory { memory, offset, .. }) => {
+                use crate::validate::numeric::{AtomicKind, atomic_access};
+                let (_, _, kind) = atomic_access(code).expect("validated atomic opcode");
+                let (first, second) = match kind {
+                    AtomicKind::Load => (None, None),
+                    AtomicKind::Wait | AtomicKind::CompareExchange => {
+                        let second = self.pop().number();
+                        (Some(self.pop().number()), Some(second))
+                    }
+                    _ => (Some(self.pop().number()), None),
+                };
+                let address = self
+                    .pop()
+                    .address()
+                    .checked_add(*offset)
+                    .ok_or_else(|| error(self.offset, Fault::MemoryOutOfBounds))?;
+                let result = self.state.borrow_mut().atomic(
+                    code,
+                    *memory,
+                    address,
+                    super::atomic::AtomicOperands { first, second },
+                    self.instance.limits.can_block,
+                    self.offset,
+                )?;
+                if let Some(result) = result {
+                    self.push(Slot::Number(result))?;
+                }
+            }
             (opcode, immediate) => {
                 let result = numeric::apply(opcode, immediate, &mut self.operands)
                     .map_err(|kind| error(self.offset, kind))?;

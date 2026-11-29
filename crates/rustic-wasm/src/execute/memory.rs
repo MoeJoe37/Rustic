@@ -36,6 +36,7 @@ struct Memory {
     bytes: LinearBuffer,
     address: AddressType,
     maximum: Option<u64>,
+    shared: bool,
     pool: MemoryPool,
 }
 
@@ -60,6 +61,7 @@ impl LinearMemory {
                 address_type: AddressType::I32,
                 min: initial.into(),
                 max: maximum.map(u64::from),
+                shared: false,
             },
             byte_limit,
         )
@@ -83,7 +85,9 @@ impl LinearMemory {
     }
 
     fn initial_length(limits: Limits, pool: &MemoryPool) -> Option<usize> {
-        if !limits.fits(limits.address_type.max_memory_pages()) {
+        if !limits.fits(limits.address_type.max_memory_pages())
+            || (limits.shared && limits.max.is_none())
+        {
             return None;
         }
         byte_length(limits.min).filter(|&length| pool.admits(length))
@@ -96,6 +100,7 @@ impl LinearMemory {
             bytes,
             address: limits.address_type,
             maximum: limits.max,
+            shared: limits.shared,
             pool: pool.clone(),
         })))
     }
@@ -114,6 +119,7 @@ impl LinearMemory {
 
     pub(super) fn matches(&self, limits: Limits) -> bool {
         limits.address_type == self.address_type()
+            && limits.shared == self.is_shared()
             && self.pages() >= limits.min
             && limits
                 .max
@@ -127,6 +133,12 @@ impl LinearMemory {
     /// Address width of this memory, fixed for the lifetime of its allocation.
     pub fn address_type(&self) -> AddressType {
         self.0.address
+    }
+
+    /// Whether the memory was declared shared. Shared memories require a
+    /// maximum and admit `memory.atomic.wait`. Their bytes stay in this agent.
+    pub fn is_shared(&self) -> bool {
+        self.0.shared
     }
 
     /// Current number of allocated WebAssembly pages.

@@ -3433,7 +3433,7 @@ The integration suites in `crates/rustic-wasm/tests/sections.rs` and
 `validation.rs` cover positive and malformed modules, unreachable stack
 polymorphism, initializer visibility, and cancellation and resource limits.
 The `wasm-binary` fuzz target exercises both passes. GC and concrete reference
-types, SIMD, exception instructions and shared memory
+types, SIMD and exception instructions
 remain outside the supported profile.
 [ADR 0077](adr/0077-wasm-decoding-and-execution-boundaries.md)
 
@@ -3813,3 +3813,25 @@ Fetch body methods can consume the same reader, and cloning buffers the body
 for the two consumers. Constructed responses and other MIME types continue
 through the buffered body path. TD-200 tracks task scheduling off the agent's
 promise reaction. [ADR 0094](adr/0094-wasm-progressive-response-decoding.md)
+
+### WASM-07 — Shared memory and atomic instructions
+
+The decoder reads shared memory limits and the `0xFE` threads instructions.
+Tables cannot be shared. Validation requires a declared maximum for a
+shared memory, and each atomic access must use its natural alignment. The
+interpreter executes atomic loads, stores, read-modify-writes and
+compare-exchanges for both memory widths and every access width, plus
+`atomic.fence`, `memory.atomic.notify` and both waits. Atomic accesses
+check bounds before alignment, and narrow accesses zero-extend their
+result. A wait on an unshared memory traps.
+
+A shared memory stays in its allocating agent, so `notify` finds no
+waiters. A wait whose value differs returns 1. A matching wait returns 2
+for a finite timeout. A negative timeout would block forever, so it traps.
+`ExecutionLimits::can_block` selects whether an agent may wait. Window
+instances cannot block, so a matching wait traps there. Memory imports must
+match the declared sharing. Window rejects shared memory exports until it
+can expose SharedArrayBuffer views (TD-223).
+[ADR 0096](adr/0096-wasm-threads-in-one-agent.md)
+`crates/rustic-wasm/tests/atomics.rs` covers each instruction group,
+masking, trap order, waits, validation and import matching.

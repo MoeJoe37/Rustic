@@ -30,7 +30,7 @@ impl Default for DecodeLimits {
 
 /// Decode version 1 framing, declarations and instruction sequences.
 /// Function signatures use the compact function type encoding. Recursive
-/// type groups, GC shapes, shared limits and additional opcodes return
+/// type groups, GC shapes, shared tables and additional opcodes return
 /// unsupported-feature errors where encountered.
 pub fn decode_module<'a>(
     bytes: &'a [u8],
@@ -125,7 +125,8 @@ impl<'token> Decoder<'token> {
             SectionKind::Type => declarations.types = self.declarations(reader, function_type)?,
             SectionKind::Table => declarations.tables = self.declarations(reader, table)?,
             SectionKind::Memory => {
-                declarations.memories = self.declarations(reader, |_, r| allocation_limits(r))?;
+                declarations.memories =
+                    self.declarations(reader, |_, r| allocation_limits(r, true))?;
             }
             SectionKind::Global => declarations.globals = self.declarations(reader, global)?,
             SectionKind::Tag => {
@@ -229,18 +230,13 @@ fn function_type(
     }
 }
 
-fn allocation_limits(reader: &mut Reader<'_>) -> Result<Limits, BinaryError> {
+/// Decode limits. Flag bit 1 marks a shared memory, which tables cannot use.
+fn allocation_limits(reader: &mut Reader<'_>, memory: bool) -> Result<Limits, BinaryError> {
     let offset = reader.position();
     let flags = reader.byte()?;
     let address_type = match flags {
-        0 | 1 => AddressType::I32,
-        4 | 5 => AddressType::I64,
-        2 | 3 | 6 | 7 => {
-            return Err(BinaryError {
-                offset,
-                kind: Fault::UnsupportedType,
-            });
-        }
+        0..=3 => AddressType::I32,
+        4..=7 => AddressType::I64,
         _ => {
             return Err(BinaryError {
                 offset,
@@ -248,6 +244,13 @@ fn allocation_limits(reader: &mut Reader<'_>) -> Result<Limits, BinaryError> {
             });
         }
     };
+    let shared = flags & 2 != 0;
+    if shared && !memory {
+        return Err(BinaryError {
+            offset,
+            kind: Fault::UnsupportedType,
+        });
+    }
     let min = reader.u64()?;
     let max = if flags & 1 != 0 {
         Some(reader.u64()?)
@@ -258,6 +261,7 @@ fn allocation_limits(reader: &mut Reader<'_>) -> Result<Limits, BinaryError> {
         address_type,
         min,
         max,
+        shared,
     })
 }
 
@@ -274,7 +278,7 @@ fn reference_type(reader: &mut Reader<'_>) -> Result<ValueType, BinaryError> {
 fn table_type(reader: &mut Reader<'_>) -> Result<TableType, BinaryError> {
     Ok(TableType {
         element_type: reference_type(reader)?,
-        limits: allocation_limits(reader)?,
+        limits: allocation_limits(reader, false)?,
     })
 }
 
@@ -313,7 +317,7 @@ fn import<'a>(_: &mut Decoder<'_>, reader: &mut Reader<'a>) -> Result<Import<'a>
     let ty = match reader.byte()? {
         0 => ImportType::Function(reader.u32()?),
         1 => ImportType::Table(table_type(reader)?),
-        2 => ImportType::Memory(allocation_limits(reader)?),
+        2 => ImportType::Memory(allocation_limits(reader, true)?),
         3 => ImportType::Global(global_type(reader)?),
         4 => ImportType::Tag(tag_type(reader)?),
         _ => return Err(error),

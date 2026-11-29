@@ -514,7 +514,7 @@ impl Transfer {
     }
 }
 
-pub(super) fn checked_range(
+pub(in crate::execute) fn checked_range(
     len: usize,
     address: u64,
     bytes: u64,

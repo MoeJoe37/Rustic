@@ -347,6 +347,38 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                 }))?;
             }
             (Opcode::Misc(8..=17), immediate) => self.bulk(op, immediate)?,
+            (Opcode::Atomic(0x03), Immediate::None) => {}
+            (
+                Opcode::Atomic(code),
+                Immediate::Memory {
+                    memory,
+                    alignment,
+                    offset,
+                },
+            ) => {
+                let address = self.context.memory(*memory, self.offset)?;
+                let Some((ty, natural, kind)) = numeric::atomic_access(code) else {
+                    return Err(self.error(Fault::UnsupportedInstruction));
+                };
+                if address == Ty::I32 && *offset > u64::from(u32::MAX) {
+                    return Err(self.error(Fault::InvalidLimits));
+                }
+                if *alignment != natural {
+                    return Err(self.error(Fault::AtomicAlignment));
+                }
+                match kind {
+                    numeric::AtomicKind::Notify => self.effect(&[address, Ty::I32], &[Ty::I32])?,
+                    numeric::AtomicKind::Wait => {
+                        self.effect(&[address, ty, Ty::I64], &[Ty::I32])?;
+                    }
+                    numeric::AtomicKind::Load => self.effect(&[address], &[ty])?,
+                    numeric::AtomicKind::Store => self.pop_types(&[address, ty])?,
+                    numeric::AtomicKind::Rmw(_) => self.effect(&[address, ty], &[ty])?,
+                    numeric::AtomicKind::CompareExchange => {
+                        self.effect(&[address, ty, ty], &[ty])?;
+                    }
+                }
+            }
             _ => match numeric::effect(op) {
                 Some((params, result)) => self.effect(params, &[result])?,
                 None => return Err(self.error(Fault::UnsupportedInstruction)),

@@ -146,6 +146,7 @@ fn check_execution(
             values: 256,
             calls: 32,
             control_frames: 64,
+            can_block: true,
         },
         memory_bytes: 2 * 65_536,
         table_elements: 256,

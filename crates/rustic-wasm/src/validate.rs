@@ -52,6 +52,10 @@ pub enum ValidationErrorKind {
     UnsupportedInstruction,
     /// A memory or table limit is invalid or a load/store has an invalid immediate.
     InvalidLimits,
+    /// A shared memory declares no maximum size.
+    SharedMemoryWithoutMaximum,
+    /// An atomic access declares an alignment other than its natural alignment.
+    AtomicAlignment,
     /// An initializer contains an instruction that is not a constant expression.
     NonConstant,
     /// An instruction would write to an immutable global.
@@ -346,6 +350,9 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
         let address = limits.address_type;
         if !limits.fits(address.max_memory_pages()) {
             return Err(error(offset, Fault::InvalidLimits));
+        }
+        if limits.shared && limits.max.is_none() {
+            return Err(error(offset, Fault::SharedMemoryWithoutMaximum));
         }
         append(&mut self.memories, address, offset)
     }

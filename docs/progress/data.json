@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "31bbe74efceadb1ed9aae590521f22cdd24b6530d238836f9c87a971f18cfa1e",
-  "percent": "55.98",
+  "source_fingerprint": "a7bb201a4a1917cbd9539edb50d291ca7704659e598cb6f29e4f3a9abe0023ec",
+  "percent": "56.08",
   "verified_percent": "54.68",
-  "partial_percent": "1.30",
+  "partial_percent": "1.40",
   "completed": 126,
-  "in_progress": 11,
+  "in_progress": 12,
   "total": 242,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "32.04",
+      "percent": "32.50",
       "verified_percent": "30.29",
-      "partial_percent": "1.75"
+      "partial_percent": "2.21"
     },
     {
       "id": "M10",
@@ -5503,9 +5503,67 @@
           "label": "Required reference/GC, exception, SIMD, shared-memory and baseline features",
           "size": 8,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Threads: shared memories and atomic instructions in the core interpreter",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/atomic.rs",
+                  "marker": "pub(super) fn atomic("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/atomics.rs",
+                  "marker": "fn read_modify_writes_return_the_old_value_and_mask_narrow_widths"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/atomics.rs",
+                  "marker": "fn waits_compare_then_time_out_without_another_agent"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/atomics.rs",
+                  "marker": "fn validation_requires_natural_alignment_and_bounded_shared_memory"
+                }
+              ]
+            },
+            {
+              "label": "Shared memory in Window with SharedArrayBuffer views",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Fixed-width SIMD (v128) decoding, validation and execution",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Relaxed SIMD with deterministic results",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Exception handling: tags, throw, try_table, exnref and Window Tag/Exception",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Extended constant expressions",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Typed function references and GC structs, arrays and i31",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "14.28",
           "engine_share": "0.70"
         },
         {
@@ -5567,12 +5625,12 @@
       ],
       "points": 34,
       "completed": 0,
-      "in_progress": 6,
+      "in_progress": 7,
       "total": 8,
-      "contribution": "0.00",
-      "percent": "0.00",
+      "contribution": "0.10",
+      "percent": "3.36",
       "verified_percent": "0.00",
-      "partial_percent": "0.00"
+      "partial_percent": "3.36"
     },
     {
       "id": "web",

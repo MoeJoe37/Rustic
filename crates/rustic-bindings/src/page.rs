@@ -37,6 +37,7 @@ mod embedded;
 mod encoding;
 mod events;
 mod fetch;
+mod file_reader;
 mod fonts;
 mod html_collections;
 mod inline_style;
@@ -749,6 +750,7 @@ fn install_page(
     encoding::install(agent)?;
     blob::install(agent)?;
     structured_clone::install(agent)?;
+    file_reader::install(agent)?;
     abort::install(agent)?;
     streams::install(agent)?;
     wasm::install(agent)?;

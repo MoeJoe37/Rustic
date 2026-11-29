@@ -23,9 +23,11 @@ use super::{PrivateArray, define_method, option, with_root};
 
 pub(in crate::page) const MESSAGE_EVENT: &str = "MessageEvent";
 pub(in crate::page) const CLOSE_EVENT: &str = "CloseEvent";
+pub(in crate::page) const PROGRESS_EVENT: &str = "ProgressEvent";
 
 const MESSAGE: f64 = 1.0;
 const CLOSE: f64 = 2.0;
+const PROGRESS: f64 = 3.0;
 
 pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     install_interface(
@@ -53,6 +55,23 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
             ("wasClean", "get wasClean", close_field::<1>),
             ("code", "get code", close_field::<2>),
             ("reason", "get reason", close_field::<3>),
+        ],
+        |_, _| Ok(()),
+    )?;
+    install_interface(
+        agent,
+        PROGRESS_EVENT,
+        Some("Event"),
+        construct_progress,
+        1,
+        &[
+            (
+                "lengthComputable",
+                "get lengthComputable",
+                progress_field::<1>,
+            ),
+            ("loaded", "get loaded", progress_field::<2>),
+            ("total", "get total", progress_field::<3>),
         ],
         |_, _| Ok(()),
     )
@@ -343,5 +362,88 @@ pub(in crate::page) fn close_event(
         with_root(agent, extra.value(), |agent| {
             state::trusted_event(agent, CLOSE_EVENT, "close", 0, Value::NULL, extra.value())
         })
+    })
+}
+
+/// An `unsigned long long` member: ToNumber, truncated and wrapped
+/// modulo 2^64 (kept as a double).
+fn unsigned_long_long(agent: &mut Agent, value: Value) -> JsResult<f64> {
+    let number = agent.to_number(value)?;
+    if !number.is_finite() {
+        return Ok(0.0);
+    }
+    let modulus = 18_446_744_073_709_551_616.0_f64;
+    let wrapped = number.trunc().rem_euclid(modulus);
+    Ok(wrapped + 0.0)
+}
+
+fn construct_progress(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let Some(new_target) = agent.new_target() else {
+        return agent.type_error("ProgressEvent constructor requires new");
+    };
+    let event_type = required_arg(agent, args, 0)?;
+    let event_type = Value::string(coerce_string(agent, event_type)?);
+    with_root(agent, event_type, |agent| {
+        let options = args.get(1).copied().unwrap_or(Value::UNDEFINED);
+        let (flags, _) = state::init_options::<false>(agent, options)?;
+        let extra = PrivateArray::new(
+            agent,
+            &[
+                Value::number(PROGRESS),
+                Value::FALSE,
+                Value::number(0.0),
+                Value::number(0.0),
+            ],
+        )?;
+        with_root(agent, extra.value(), |agent| {
+            // ProgressEventInit members in Web IDL order.
+            if let Some(object) = options.as_object() {
+                let computable = option(agent, object, "lengthComputable")?;
+                let computable = agent.to_boolean(computable);
+                extra.set(agent, 1, Value::boolean(computable))?;
+                for (slot, name) in [(2, "loaded"), (3, "total")] {
+                    let value = option(agent, object, name)?;
+                    if value != Value::UNDEFINED {
+                        let number = unsigned_long_long(agent, value)?;
+                        extra.set(agent, slot, Value::number(number))?;
+                    }
+                }
+            }
+            let prototype = agent.host_prototype_from_new_target(PROGRESS_EVENT, new_target)?;
+            state::create(
+                agent,
+                prototype,
+                event_type,
+                flags,
+                Value::NULL,
+                extra.value(),
+            )
+        })
+    })
+}
+
+fn progress_field<const SLOT: u32>(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    fields(agent, this, PROGRESS, PROGRESS_EVENT)?.get(agent, SLOT)
+}
+
+/// A trusted `ProgressEvent` (not bubbling, not cancelable).
+pub(in crate::page) fn progress_event(
+    agent: &mut Agent,
+    kind: &str,
+    computable: bool,
+    loaded: f64,
+    total: f64,
+) -> JsResult<Value> {
+    let extra = PrivateArray::new(
+        agent,
+        &[
+            Value::number(PROGRESS),
+            Value::boolean(computable),
+            Value::number(loaded),
+            Value::number(total),
+        ],
+    )?;
+    with_root(agent, extra.value(), |agent| {
+        state::trusted_event(agent, PROGRESS_EVENT, kind, 0, Value::NULL, extra.value())
     })
 }

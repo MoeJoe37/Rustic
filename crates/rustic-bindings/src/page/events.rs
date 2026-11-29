@@ -56,7 +56,7 @@ pub(in crate::page) use input::fire_trusted;
 pub use input::{AssistiveAction, InputEvent, KeyInput, Modifiers};
 pub(super) use input::{connected, deliver, install_controls, reaches_root};
 pub(in crate::page) use media::fire_media_change;
-pub(in crate::page) use message::{close_event, message_event};
+pub(in crate::page) use message::{close_event, message_event, progress_event};
 
 use state::{Event, Phase};
 

@@ -20,6 +20,7 @@ pub(super) struct PageCloneHost;
 struct BlobRecord {
     bytes: Vec<u8>,
     media_type: String,
+    file: Option<blob::FileInfo>,
 }
 
 struct ExceptionRecord {
@@ -40,9 +41,14 @@ impl CloneHost for PageCloneHost {
             let record = BlobRecord {
                 bytes: data.bytes.clone(),
                 media_type: data.media_type.clone(),
+                file: data.file.clone(),
             };
             return Ok(Some(HostRecord {
-                interface: "Blob",
+                interface: if record.file.is_some() {
+                    "File"
+                } else {
+                    "Blob"
+                },
                 data: std::sync::Arc::new(record),
             }));
         }
@@ -81,6 +87,14 @@ impl CloneHost for PageCloneHost {
 
     fn deserialize(&mut self, agent: &mut Agent, record: &HostRecord) -> Result<Value, CloneError> {
         if let Some(blob) = record.data.downcast_ref::<BlobRecord>() {
+            if let Some(info) = &blob.file {
+                return Ok(blob::file_from_bytes(
+                    agent,
+                    blob.bytes.clone(),
+                    blob.media_type.clone(),
+                    info.clone(),
+                )?);
+            }
             return Ok(blob::from_bytes(
                 agent,
                 blob.bytes.clone(),

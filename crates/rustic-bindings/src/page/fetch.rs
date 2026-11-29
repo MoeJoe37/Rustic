@@ -1531,6 +1531,7 @@ fn body_stream<const RESPONSE_BODY: bool>(
     let data = Rc::new(super::blob::Data {
         bytes: if used { Vec::new() } else { bytes },
         media_type: String::new(),
+        file: None,
     });
     let stream = super::streams::new_readable_from_source(
         agent,

@@ -60,7 +60,9 @@ impl Agent {
     pub fn promise_from_value(&mut self, value: Value) -> JsResult<ObjectId> {
         let intrinsic = Value::object(self.intrinsics.promise);
         let promise = promise_resolve(self, intrinsic, value)?;
-        Ok(promise.as_object().expect("PromiseResolve returns a promise"))
+        Ok(promise
+            .as_object()
+            .expect("PromiseResolve returns a promise"))
     }
 
     /// "A promise rejected with" `reason`.

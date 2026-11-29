@@ -33,7 +33,6 @@ pub(crate) use builtins::async_generator::create_async_from_sync_iterator;
 pub(crate) use builtins::atomics::Waiter;
 pub(crate) use builtins::bigint::{BigIntBinary, BigIntUnary, SameNumeric, same_numeric_types};
 pub use builtins::buffer::{BufferBytes, WasmBufferResize};
-pub use builtins::web_host::{WebView, WebViewKind};
 pub(crate) use builtins::generator::{RESUME_RETURN, RESUME_THROW};
 pub(crate) use builtins::intrinsic_in_function_realm;
 pub(crate) use builtins::iterator_result;
@@ -43,6 +42,7 @@ pub(crate) use builtins::promise::{
     await_value, new_intrinsic_promise, reject_promise, resolve_promise, watch_import, watch_module,
 };
 pub(crate) use builtins::regexp::regexp_create_literal;
+pub use builtins::web_host::{WebView, WebViewKind};
 pub use completion::Completion;
 pub use convert::{Numeric, PreferredType, string_to_bigint};
 pub(crate) use env::{

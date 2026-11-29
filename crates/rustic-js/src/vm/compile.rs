@@ -2994,11 +2994,36 @@ impl<'a, 't> Gen<'a, 't> {
                 }
             }
         }
-        // The right side sees the loop's lexical names in their TDZ; this
-        // engine evaluates it outside the loop scope (TDZ violations there
-        // read the outer binding instead of throwing).
+        // The right side sees the loop's lexical names in their TDZ
+        // (ForIn/OfHeadEvaluation step 2): evaluate it in a scope of the
+        // loop's shape whose bindings stay uninitialized.
+        let lexical = matches!(left, ForHead::Variable(d) if d.kind != VariableKind::Var)
+            && !self.tree.scopes[scope].bindings.is_empty();
+        self.layout_scope(scope)?;
         let src = self.temp()?;
-        self.expr(right, src)?;
+        if lexical {
+            let outer_scope = self.scope;
+            self.scope = scope;
+            if let Some(&index) = self.scope_index.get(&scope) {
+                self.emit(Op::PushScope { scope: index });
+                self.depth += 1;
+            }
+            let bindings = self.tree.scopes[scope].bindings.clone();
+            for (i, b) in bindings.iter().enumerate() {
+                if !b.captured && b.kind.has_tdz() {
+                    let r = self.locals[&(scope, i)];
+                    self.emit(Op::Uninit { dst: r });
+                }
+            }
+            self.expr(right, src)?;
+            if self.scope_index.contains_key(&scope) {
+                self.emit(Op::PopScope);
+                self.depth -= 1;
+            }
+            self.scope = outer_scope;
+        } else {
+            self.expr(right, src)?;
+        }
         // Three consecutive registers: iterator and `next` for for-of,
         // the for-in state otherwise.
         let iterator = self.temps(3)?;
@@ -3018,7 +3043,6 @@ impl<'a, 't> Gen<'a, 't> {
             });
         }
         let outer_depth = self.depth;
-        self.layout_scope(scope)?;
         let has_env = self.scope_index.contains_key(&scope);
         // For-of needs both: a loop for continue, and iterator closing on
         // exits. Model it as a loop whose exits close the iterator.
@@ -5069,6 +5093,14 @@ impl<'a, 't> Gen<'a, 't> {
             MemberProperty::Computed(x) => {
                 self.expr(x, k)?;
                 if read_old {
+                    // GetValue converts the base before the key: a null
+                    // or undefined base throws without calling toString.
+                    let check = self.temp()?;
+                    self.emit(Op::Unary {
+                        op: UnOp::ToObject,
+                        dst: check,
+                        src: o,
+                    });
                     self.emit(Op::Unary {
                         op: UnOp::ToPropertyKey,
                         dst: k,

@@ -994,7 +994,10 @@ impl Resolver {
                 if matches!(s.kind, StatementKind::ForOf { is_await: true, .. }) {
                     self.record_top_level_await(s.span);
                 }
-                self.expression(right);
+                let lexical = matches!(left, ForHead::Variable(d) if d.kind != VariableKind::Var);
+                if !lexical {
+                    self.expression(right);
+                }
                 let scope = self.open(ScopeKind::Block, Some(node_key(s, ROLE_SELF)), false);
                 match left {
                     ForHead::Variable(d) => {
@@ -1009,6 +1012,9 @@ impl Resolver {
                                     r.declare(scope, n, kind);
                                 });
                             }
+                            // The head expression sees these names in
+                            // their TDZ.
+                            self.expression(right);
                         }
                         for decl in &d.declarations {
                             self.pattern(&decl.target);

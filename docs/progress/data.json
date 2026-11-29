@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "8c1b6c9a30b5787ea8bd0a77e4b0aa6eaa591f719f012325df1d9cb61a5d4cc9",
-  "percent": "63.92",
+  "source_fingerprint": "257c0796ea026ae3bd2739c226a61f27d22cef3807582b3cf7327bac80329bd1",
+  "percent": "63.96",
   "verified_percent": "61.31",
-  "partial_percent": "2.61",
+  "partial_percent": "2.65",
   "completed": 148,
   "in_progress": 17,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 34,
       "total": 58,
-      "percent": "67.77",
+      "percent": "67.93",
       "verified_percent": "60.34",
-      "partial_percent": "7.43"
+      "partial_percent": "7.59"
     },
     {
       "id": "M10",
@@ -10006,12 +10006,28 @@
               ]
             },
             {
-              "label": "Measured memory, latency and energy budgets on real lists",
+              "label": "Measured memory, build and latency budgets on an EasyList-sized list (rarest-token index)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-block/src/network.rs",
+                  "marker": "pub fn filter_tokens"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-block/tests/budgets.rs",
+                  "marker": "fn an_easylist_sized_list_fits_the_memory_build_and_latency_budgets"
+                }
+              ]
+            },
+            {
+              "label": "Pinned real-list and energy measurements against uBO (TD-259)",
               "status": "planned",
               "evidence": []
             }
           ],
-          "credit": "50.00",
+          "credit": "66.66",
           "engine_share": "0.22"
         },
         {
@@ -10029,10 +10045,10 @@
       "completed": 4,
       "in_progress": 3,
       "total": 8,
-      "contribution": "1.40",
-      "percent": "70.37",
+      "contribution": "1.44",
+      "percent": "72.22",
       "verified_percent": "48.14",
-      "partial_percent": "22.23"
+      "partial_percent": "24.08"
     },
     {
       "id": "perf",

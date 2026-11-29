@@ -56,9 +56,13 @@ interceptor too. The supported-API corpus (EXT-10) checks the installed
 `rustic.*` surface in background and content worlds against
 `api_surface::SUPPORTED`, the absence of everything in `NOT_PROVIDED`, and
 reference cases for each member's MV2 behavior
-(`rustic-extensions/tests/api_corpus.rs`). Open: installed extensions in the
+(`rustic-extensions/tests/api_corpus.rs`). The index puts each filter under
+its rarest candidate token across the list; on a generated 100,500-filter
+EasyList-sized list resident memory grows about 140 MiB and a decision takes
+4 µs at the median and 17 µs at p99 in release (`rustic-block/tests/budgets.rs`,
+TD-259). Open: installed extensions in the
 shell (EXT-09), worker, media and ping requests, native panels, measured
-budgets and the debt in TD-236–241, TD-245–248, TD-250 and TD-256.
+budgets and the debt in TD-236–241, TD-245–248, TD-250, TD-256 and TD-259.
 
 ## M9 network — the WebSocket interface (`network.protocols`, step 2 part 2)
 

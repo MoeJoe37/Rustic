@@ -664,10 +664,23 @@ fn is_token_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'%'
 }
 
-/// The index token of a filter: its longest run of token characters that
-/// must appear as a whole URL token (bounded by separators, non-token
-/// characters or anchors, never by `*` or an unanchored edge).
+/// The index token of a filter: its longest candidate token (see
+/// [`filter_tokens`]). The index prefers the rarest candidate across the
+/// whole list instead.
 pub fn filter_token(filter: &NetworkFilter) -> Option<String> {
+    let mut best: Option<String> = None;
+    for token in filter_tokens(filter) {
+        if best.as_ref().is_none_or(|b| token.len() > b.len()) {
+            best = Some(token);
+        }
+    }
+    best
+}
+
+/// The candidate index tokens of a filter: each run of token characters
+/// that must appear as a whole URL token (bounded by separators, non-token
+/// characters or anchors, never by `*` or an unanchored edge).
+pub fn filter_tokens(filter: &NetworkFilter) -> Vec<String> {
     let Pattern::Plain {
         hostname,
         start,
@@ -675,9 +688,9 @@ pub fn filter_token(filter: &NetworkFilter) -> Option<String> {
         elements,
     } = &filter.pattern
     else {
-        return None;
+        return Vec::new();
     };
-    let mut best: Option<String> = None;
+    let mut tokens: Vec<String> = Vec::new();
     let mut index = 0;
     while index < elements.len() {
         let run_start = index;
@@ -707,15 +720,11 @@ pub fn filter_token(filter: &NetworkFilter) -> Option<String> {
             Some(Element::Star) => false,
             Some(_) => true,
         };
-        if left_ok
-            && right_ok
-            && run.len() >= MIN_TOKEN_LEN
-            && best.as_ref().is_none_or(|b| run.len() > b.len())
-        {
-            best = Some(run);
+        if left_ok && right_ok && run.len() >= MIN_TOKEN_LEN && !tokens.contains(&run) {
+            tokens.push(run);
         }
     }
-    best
+    tokens
 }
 
 /// Tests only the filters whose token occurs in the URL (and the filters
@@ -731,11 +740,29 @@ impl IndexedMatcher {
     /// An index over `filters` (after `badfilter` cancellation).
     pub fn new(filters: Vec<NetworkFilter>) -> Self {
         let filters = compile_all(filters);
+        // Each filter goes in the bucket of its rarest candidate token
+        // across the list (the longer one on a tie), so a word many filters
+        // share, such as `banners` or `example`, is not one huge bucket.
+        let candidates: Vec<Vec<String>> = filters
+            .iter()
+            .map(|compiled| filter_tokens(&compiled.filter))
+            .collect();
+        let mut frequency: HashMap<&str, usize> = HashMap::new();
+        for tokens in &candidates {
+            for token in tokens {
+                *frequency.entry(token.as_str()).or_default() += 1;
+            }
+        }
         let mut by_token: HashMap<String, Vec<usize>> = HashMap::new();
         let mut untokenized = Vec::new();
-        for (index, compiled) in filters.iter().enumerate() {
-            match filter_token(&compiled.filter) {
-                Some(token) => by_token.entry(token).or_default().push(index),
+        for (index, tokens) in candidates.iter().enumerate() {
+            let best = tokens.iter().min_by(|a, b| {
+                frequency[a.as_str()]
+                    .cmp(&frequency[b.as_str()])
+                    .then(b.len().cmp(&a.len()))
+            });
+            match best {
+                Some(token) => by_token.entry(token.clone()).or_default().push(index),
                 None => untokenized.push(index),
             }
         }

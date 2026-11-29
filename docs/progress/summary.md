@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 63.92%** = 61.31% verified complete + 2.61% partial credit. 148/246 capabilities complete, 17 in progress.
+**Overall completion: 63.96%** = 61.31% verified complete + 2.65% partial credit. 148/246 capabilities complete, 17 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `8c1b6c9a30b5787ea8bd0a77e4b0aa6eaa591f719f012325df1d9cb61a5d4cc9`.
+Catalog: `engine-v6`. Source fingerprint: `257c0796ea026ae3bd2739c226a61f27d22cef3807582b3cf7327bac80329bd1`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `8c1b6c9a30b5787ea8bd0a77e4b0aa6eaa591
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 34/58 | 67.77% | 60.34% | 23.38% |
+| M9 Compatibility expansion | 34/58 | 67.93% | 60.34% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -51,7 +51,7 @@ Catalog: `engine-v6`. Source fingerprint: `8c1b6c9a30b5787ea8bd0a77e4b0aa6eaa591
 | Accessibility | 4/6 | 1 | 79.41% | 70.58% | 2% | 1.58 |
 | DevTools | 4/4 | 0 | 100.00% | 100.00% | 1% | 1.00 |
 | Extensions (MV2) | 9/11 | 1 | 93.75% | 90.62% | 3% | 2.81 |
-| uBO port & filtering | 4/8 | 3 | 70.37% | 48.14% | 2% | 1.40 |
+| uBO port & filtering | 4/8 | 3 | 72.22% | 48.14% | 2% | 1.44 |
 | Performance leadership | 1/14 | 0 | 4.68% | 4.68% | 8% | 0.37 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
 | Embedding & release | 1/10 | 0 | 8.33% | 8.33% | 2% | 0.16 |
@@ -381,9 +381,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
   - [x] Popup, dashboard, my filters/rules, trusted sites, backup/restore, logger, picker and zapper models ([source](../../crates/rustic-block/src/dashboard.rs), [test](../../crates/rustic-block/tests/lists.rs))
   - [ ] Native shell panels and picker hit testing (TD-241)
 - **complete** `filtering.lists` — Bounded transactional filter-list updates and rollback · size 2 · M9 · 0.14% of engine ([source](../../crates/rustic-block/src/lists.rs), [test](../../crates/rustic-block/tests/lists.rs))
-- **in progress 50.00%** `filtering.optimize` — Rust acceleration/reference parity and measured budgets · size 3 · M9 · 0.22% of engine
+- **in progress 66.66%** `filtering.optimize` — Rust acceleration/reference parity and measured budgets · size 3 · M9 · 0.22% of engine
   - [x] Token-indexed matcher with reference parity on generated corpora ([source](../../crates/rustic-block/src/network.rs), [test](../../crates/rustic-block/tests/network.rs))
-  - [ ] Measured memory, latency and energy budgets on real lists
+  - [x] Measured memory, build and latency budgets on an EasyList-sized list (rarest-token index) ([source](../../crates/rustic-block/src/network.rs), [test](../../crates/rustic-block/tests/budgets.rs))
+  - [ ] Pinned real-list and energy measurements against uBO (TD-259)
 - **planned** `filtering.acceptance` — Full declared uBO feature, mobile and security acceptance · size 3 · M9 · 0.22% of engine
 
 ### Performance leadership

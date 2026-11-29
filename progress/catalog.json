@@ -9326,7 +9326,23 @@
               ]
             },
             {
-              "label": "Measured memory, latency and energy budgets on real lists",
+              "label": "Measured memory, build and latency budgets on an EasyList-sized list (rarest-token index)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-block/src/network.rs",
+                  "marker": "pub fn filter_tokens"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-block/tests/budgets.rs",
+                  "marker": "fn an_easylist_sized_list_fits_the_memory_build_and_latency_budgets"
+                }
+              ]
+            },
+            {
+              "label": "Pinned real-list and energy measurements against uBO (TD-259)",
               "status": "planned",
               "evidence": []
             }

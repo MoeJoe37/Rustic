@@ -58,6 +58,7 @@ pub(super) fn invoke<'bytes, T: BoundaryValue>(
             cancellation,
         },
         offset: 0,
+        exceptions: Vec::new(),
     };
     let signature = instance.function_signature(function);
     if arguments.len() != signature.params.len() {
@@ -165,6 +166,7 @@ struct Control {
     results: usize,
     end: usize,
     loop_start: Option<(usize, usize)>, // Program counter and loop argument count.
+    handlers: Option<usize>,            // Program counter of a `try_table`.
 }
 
 struct Machine<'instance, 'module, 'bytes, 'state, 'token, 'dispatch, 'host> {
@@ -177,6 +179,13 @@ struct Machine<'instance, 'module, 'bytes, 'state, 'token, 'dispatch, 'host> {
     operands: Vec<Slot>,
     budget: Budget<'token>,
     offset: usize,
+    exceptions: Vec<Exception>,
+}
+
+/// A thrown exception: its local tag index and payload.
+struct Exception {
+    tag: u32,
+    values: Vec<Slot>,
 }
 
 impl Machine<'_, '_, '_, '_, '_, '_, '_> {
@@ -187,6 +196,31 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
             (opcode @ Opcode::Core(0x02..=0x04), Immediate::Block(block)) => {
                 self.open(opcode, *block, jump)?;
             }
+            (opcode @ Opcode::Core(0x1f), Immediate::TryTable { block, .. }) => {
+                self.open(opcode, *block, jump)?;
+            }
+            (Opcode::Core(0x08), Immediate::Index(tag)) => {
+                let tag = *tag;
+                let ty = self.instance.tag_signature(tag);
+                let count = ty.params.len();
+                self.budget.spend(self.offset, count)?;
+                let start = self.operands.len() - count;
+                let mut values = Vec::new();
+                values
+                    .try_reserve_exact(count)
+                    .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
+                values.extend(self.operands.drain(start..));
+                if self.exceptions.len() >= self.instance.limits.values {
+                    return Err(error(self.offset, Fault::LimitExceeded));
+                }
+                let handle = self.exceptions.len() as u32;
+                append(&mut self.exceptions, Exception { tag, values }, self.offset)?;
+                return self.throw(handle);
+            }
+            (Opcode::Core(0x0a), _) => match self.pop().reference() {
+                Reference::Exception(handle) => return self.throw(handle),
+                _ => return Err(error(self.offset, Fault::NullReference)),
+            },
             (Opcode::Core(0x05), _) => {
                 let end = self.controls.last().expect("open if").end;
                 self.current().pc = end;
@@ -448,6 +482,54 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         Ok(())
     }
 
+    /// Unwind to the innermost handler that accepts the exception, across
+    /// calls in this invocation, and branch to its label.
+    fn throw(&mut self, handle: u32) -> Result<(), ExecutionError> {
+        let tag = self.exceptions[handle as usize].tag;
+        let mut call = self.calls.len();
+        for index in (0..self.controls.len()).rev() {
+            self.budget.spend(self.offset, 1)?;
+            while self.calls[call - 1].control_base > index {
+                call -= 1;
+            }
+            let control = self.controls[index];
+            let Some(pc) = control.handlers else {
+                continue;
+            };
+            let function = &self.instance.functions[self.calls[call - 1].function];
+            let Immediate::TryTable { catches, .. } = &function.function.instructions[pc].immediate
+            else {
+                unreachable!("handlers name a try_table");
+            };
+            let Some(catch) = catches
+                .iter()
+                .find(|catch| catch.tag.is_none_or(|caught| caught == tag))
+            else {
+                continue;
+            };
+            let catch = *catch;
+            while self.calls.len() > call {
+                self.pop_call();
+            }
+            self.controls.truncate(index);
+            self.operands.truncate(control.height);
+            if catch.tag.is_some() {
+                let values = &self.exceptions[handle as usize].values;
+                self.budget.spend(self.offset, values.len())?;
+                self.check_values(values.len())?;
+                self.operands
+                    .try_reserve(values.len() + 1)
+                    .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
+                self.operands.extend_from_slice(values);
+            }
+            if catch.reference {
+                self.push(Slot::Ref(Reference::Exception(handle)))?;
+            }
+            return self.branch(catch.label);
+        }
+        Err(error(self.offset, Fault::UncaughtException))
+    }
+
     fn current(&mut self) -> &mut Call {
         self.calls.last_mut().expect("open call")
     }
@@ -512,6 +594,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
             results,
             end: jump.end,
             loop_start: (opcode == Opcode::Core(0x03)).then_some((body, params)),
+            handlers: (opcode == Opcode::Core(0x1f)).then_some(body - 1),
         })?;
         if condition {
             self.current().pc = jump.otherwise.unwrap_or(jump.end);
@@ -581,6 +664,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
             results: signature.results.len(),
             end: prepared.function.instructions.len() - 1,
             loop_start: None,
+            handlers: None,
         })?;
         append(
             &mut self.calls,

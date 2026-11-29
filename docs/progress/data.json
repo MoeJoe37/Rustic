@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "741a0fc56d74cdfa7915c8abdd183a4f05578a975dc58a5d3cd82715c5e272a8",
-  "percent": "56.64",
+  "source_fingerprint": "4299913166dd9e244155b9ef7e1345821e4197723c48ed260d2f32b615e2bbbb",
+  "percent": "56.69",
   "verified_percent": "54.68",
-  "partial_percent": "1.96",
+  "partial_percent": "2.01",
   "completed": 126,
   "in_progress": 13,
   "total": 242,
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "35.01",
+      "percent": "35.24",
       "verified_percent": "30.29",
-      "partial_percent": "4.72"
+      "partial_percent": "4.95"
     },
     {
       "id": "M10",
@@ -5602,7 +5602,23 @@
               ]
             },
             {
-              "label": "Exception handling: tags, throw, try_table, exnref and Window Tag/Exception",
+              "label": "Exception handling in the interpreter: tags, throw, throw_ref, try_table and exnref",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/machine.rs",
+                  "marker": "fn throw(&mut self, handle: u32)"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/exceptions.rs",
+                  "marker": "fn handlers_unwind_calls_and_receive_payloads_and_references"
+                }
+              ]
+            },
+            {
+              "label": "Window WebAssembly.Tag and WebAssembly.Exception, tag imports and exceptions across host calls",
               "status": "planned",
               "evidence": []
             },
@@ -5617,7 +5633,7 @@
               "evidence": []
             }
           ],
-          "credit": "42.85",
+          "credit": "50.00",
           "engine_share": "0.70"
         },
         {
@@ -5681,10 +5697,10 @@
       "completed": 0,
       "in_progress": 7,
       "total": 8,
-      "contribution": "0.30",
-      "percent": "10.08",
+      "contribution": "0.35",
+      "percent": "11.76",
       "verified_percent": "0.00",
-      "partial_percent": "10.08"
+      "partial_percent": "11.76"
     },
     {
       "id": "web",

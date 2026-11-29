@@ -3455,7 +3455,7 @@ The integration suites in `crates/rustic-wasm/tests/sections.rs` and
 `validation.rs` cover positive and malformed modules, unreachable stack
 polymorphism, initializer visibility, and cancellation and resource limits.
 The `wasm-binary` fuzz target exercises both passes. GC and concrete reference
-types and exception instructions
+types and legacy exception instructions
 remain outside the supported profile.
 [ADR 0077](adr/0077-wasm-decoding-and-execution-boundaries.md)
 
@@ -3873,4 +3873,20 @@ rules for NaN, signed zero and rounding. Relaxed SIMD uses the
 deterministic profile, so results match on every host. JavaScript values
 cannot carry `v128`: such calls and global accesses throw TypeError.
 `crates/rustic-wasm/tests/simd.rs` covers each instruction family, trap
-bounds and validation. [ADR 0098](adr/0097-wasm-simd-interpreter.md)
+bounds and validation. [ADR 0097](adr/0097-wasm-simd-interpreter.md)
+
+### WASM-09 — Exception handling
+
+The decoder reads `throw`, `throw_ref` and `try_table` with `catch`,
+`catch_ref`, `catch_all` and `catch_all_ref` handlers. Validation checks
+each handler's payload against its label outside the protected block,
+checks tag signatures and keeps `exnref` out of tables and globals.
+Throwing unwinds blocks and calls to the first matching handler and
+branches to its label with the payload and, for the reference forms, an
+`exnref`. Rethrowing a caught reference keeps its payload. An exception
+with no handler ends the invocation with `UncaughtException`. Tags are
+local to their module: imported tags, Window tag exports and `exnref` at
+the host boundary remain open (TD-234).
+`crates/rustic-wasm/tests/exceptions.rs` covers handlers, unwinding,
+rethrow, null references and validation.
+[ADR 0099](adr/0099-wasm-exceptions-in-one-invocation.md)

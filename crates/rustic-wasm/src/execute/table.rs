@@ -206,6 +206,9 @@ impl ReferenceTable {
                 Reference::NullFunction | Reference::NullExtern => TableEntry::Null,
                 Reference::Function(address) => TableEntry::Function(address),
                 Reference::Extern(reference) => TableEntry::External(reference),
+                Reference::Exception(_) | Reference::NullException => {
+                    unreachable!("tables never hold exception references")
+                }
             },
         )
     }

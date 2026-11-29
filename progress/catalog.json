@@ -4997,7 +4997,23 @@
               ]
             },
             {
-              "label": "Exception handling: tags, throw, try_table, exnref and Window Tag/Exception",
+              "label": "Exception handling in the interpreter: tags, throw, throw_ref, try_table and exnref",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/machine.rs",
+                  "marker": "fn throw(&mut self, handle: u32)"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/exceptions.rs",
+                  "marker": "fn handlers_unwind_calls_and_receive_payloads_and_references"
+                }
+              ]
+            },
+            {
+              "label": "Window WebAssembly.Tag and WebAssembly.Exception, tag imports and exceptions across host calls",
               "status": "planned",
               "evidence": []
             },

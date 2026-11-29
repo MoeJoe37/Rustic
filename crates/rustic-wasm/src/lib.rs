@@ -26,7 +26,7 @@ pub use execute::{
     TableEntry, TracingHostDispatch, Value,
 };
 pub use instructions::{
-    BlockType, Immediate, Instruction, InstructionLimits, Opcode, decode_instructions,
+    BlockType, Catch, Immediate, Instruction, InstructionLimits, Opcode, decode_instructions,
 };
 pub use module::{
     ActiveSegment, AddressType, DataSegment, Declaration, Declarations, DecodedModule,

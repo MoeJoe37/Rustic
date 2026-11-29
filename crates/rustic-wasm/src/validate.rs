@@ -169,6 +169,10 @@ const EXTERNREF: Ty = Ty::Ref {
     heap_type: -17,
     nullable: true,
 };
+const EXNREF: Ty = Ty::Ref {
+    heap_type: -23,
+    nullable: true,
+};
 
 fn error(offset: usize, kind: Fault) -> ValidationError {
     ValidationError { offset, kind }
@@ -193,9 +197,17 @@ impl Budget<'_> {
     }
 }
 
+/// Exception references live only in function frames in this profile.
+fn stored_type(ty: Ty, offset: usize) -> Result<(), ValidationError> {
+    if matches!(ty, Ty::Ref { heap_type: -23, .. }) {
+        return Err(error(offset, Fault::UnsupportedType));
+    }
+    declared_type(ty, offset)
+}
+
 fn declared_type(ty: Ty, offset: usize) -> Result<(), ValidationError> {
     match ty {
-        Ty::I32 | Ty::I64 | Ty::F32 | Ty::F64 | Ty::V128 | FUNCREF | EXTERNREF => Ok(()),
+        Ty::I32 | Ty::I64 | Ty::F32 | Ty::F64 | Ty::V128 | FUNCREF | EXTERNREF | EXNREF => Ok(()),
         _ => Err(error(offset, Fault::UnsupportedType)),
     }
 }
@@ -254,7 +266,7 @@ struct Context<'a, 'bytes> {
     imported_globals: usize,
     memories: Vec<AddressType>,
     tables: Vec<TableType>,
-    tags: usize,
+    tags: Vec<u32>,
     referenced_functions: Vec<bool>,
 }
 
@@ -271,7 +283,7 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
             imported_globals: 0,
             memories: Vec::new(),
             tables: Vec::new(),
-            tags: 0,
+            tags: Vec::new(),
             referenced_functions: Vec::new(),
         };
         budget.spend(0, 0)?;
@@ -341,7 +353,7 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
     }
 
     fn add_table(&mut self, ty: TableType, offset: usize) -> Result<(), ValidationError> {
-        declared_type(ty.element_type, offset)?;
+        stored_type(ty.element_type, offset)?;
         if !ty.limits.fits(ty.limits.address_type.max_table_elements()) {
             return Err(error(offset, Fault::InvalidLimits));
         }
@@ -360,16 +372,20 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
     }
 
     fn add_global(&mut self, ty: GlobalType, offset: usize) -> Result<(), ValidationError> {
-        declared_type(ty.value_type, offset)?;
+        stored_type(ty.value_type, offset)?;
         append(&mut self.globals, ty, offset)
+    }
+
+    fn tag(&self, tag: u32, offset: usize) -> Result<&'a FunctionType, ValidationError> {
+        let ty = *index(&self.tags, tag, IndexSpace::Tag, offset)?;
+        self.signature(ty, offset)
     }
 
     fn add_tag(&mut self, ty: u32, offset: usize) -> Result<(), ValidationError> {
         if !self.signature(ty, offset)?.results.is_empty() {
             return Err(error(offset, Fault::InvalidSignature));
         }
-        self.tags += 1;
-        Ok(())
+        append(&mut self.tags, ty, offset)
     }
 
     fn collect_function_references(
@@ -497,7 +513,9 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
                 ExportIndex::Global(value) => {
                     self.global(value, offset)?;
                 }
-                ExportIndex::Tag(value) => check_index(value, self.tags, IndexSpace::Tag, offset)?,
+                ExportIndex::Tag(value) => {
+                    check_index(value, self.tags.len(), IndexSpace::Tag, offset)?
+                }
             }
         }
         Ok(())

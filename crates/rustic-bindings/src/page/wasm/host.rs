@@ -405,6 +405,10 @@ pub(super) fn to_js_value(agent: &mut Agent, value: HostValue) -> JsResult<Value
                 Reference::NullFunction | Reference::NullExtern => TableEntry::Null,
                 Reference::Function(address) => TableEntry::Function(address),
                 Reference::Extern(reference) => TableEntry::External(reference),
+                // Exception references never cross the host boundary.
+                Reference::Exception(_) | Reference::NullException => {
+                    return agent.type_error("exnref values cannot cross into JavaScript");
+                }
             };
             table::read_shared(agent, entry)
         }

@@ -92,6 +92,10 @@ impl HostValue {
                 nullable: true,
                 heap_type: -17,
             },
+            Self::Ref(Reference::Exception(_) | Reference::NullException) => ValueType::Ref {
+                nullable: true,
+                heap_type: -23,
+            },
         }
     }
 
@@ -225,6 +229,11 @@ pub enum Reference {
     Extern(ExternalReference),
     /// A null external reference.
     NullExtern,
+    /// An exception caught in the current invocation, by its slot there.
+    /// Exception references never leave the invocation that threw them.
+    Exception(u32),
+    /// A null exception reference.
+    NullException,
 }
 
 impl Reference {
@@ -232,19 +241,25 @@ impl Reference {
         match heap_type {
             -16 => Self::NullFunction,
             -17 => Self::NullExtern,
+            -23 => Self::NullException,
             _ => unreachable!("validated abstract reference type"),
         }
     }
 
     fn is_null(self) -> bool {
-        matches!(self, Self::NullFunction | Self::NullExtern)
+        matches!(
+            self,
+            Self::NullFunction | Self::NullExtern | Self::NullException
+        )
     }
 
     fn host_root(self) -> Option<ReferenceRoot> {
         match self {
             Self::Extern(reference) => Some(ReferenceRoot::External(reference)),
             Self::Function(address) => address.owner.map(ReferenceRoot::FunctionOwner),
-            Self::NullFunction | Self::NullExtern => None,
+            Self::NullFunction | Self::NullExtern | Self::Exception(_) | Self::NullException => {
+                None
+            }
         }
     }
 }
@@ -300,6 +315,8 @@ pub enum ExecutionErrorKind {
     AtomicWaitUnavailable,
     /// `memory.atomic.wait` would wait forever: no other agent can notify it.
     AtomicWaitDeadlock,
+    /// A thrown exception left the invocation without a matching handler.
+    UncaughtException,
 }
 
 use ExecutionErrorKind as Fault;
@@ -779,7 +796,9 @@ impl Instance<'static, 'static> {
             },
         )?;
         let state = RefCell::new(state);
+        let tags = tag_types(&declarations, &mut budget)?;
         let executable = Executable {
+            tags,
             types: Cow::Owned(declarations.types),
             start: Cell::new(declarations.start.map(|entry| entry.value)),
             imports,
@@ -823,6 +842,7 @@ struct Executable<'module, 'bytes> {
     imports: Vec<BoundFunction<'module>>,
     functions: Vec<PreparedFunction<'module>>,
     exports: HashMap<Cow<'bytes, str>, usize>,
+    tags: Vec<u32>,
     limits: ExecutionLimits,
 }
 
@@ -852,12 +872,14 @@ impl<'module, 'bytes> Executable<'module, 'bytes> {
         let exports = prepare_exports(&declarations.exports, budget, |name, _| {
             Ok(Cow::Borrowed(name))
         })?;
+        let tags = tag_types(declarations, budget)?;
         Ok(Self {
             types: Cow::Borrowed(&declarations.types),
             start: Cell::new(declarations.start.as_ref().map(|entry| entry.value)),
             imports,
             functions,
             exports,
+            tags,
             limits,
         })
     }
@@ -926,6 +948,10 @@ impl<'module, 'bytes> Executable<'module, 'bytes> {
         &self.types[index as usize].value
     }
 
+    fn tag_signature(&self, tag: u32) -> &FunctionType {
+        self.signature(self.tags[tag as usize])
+    }
+
     fn function_signature(&self, index: usize) -> &FunctionType {
         self.signature(self.function(index).type_index())
     }
@@ -961,14 +987,11 @@ fn check_profile(
     budget: &mut Budget<'_>,
 ) -> Result<(), ExecutionError> {
     budget.spend(0, 0)?;
-    let always_unsupported = [
-        declarations
-            .imports
-            .first()
-            .filter(|_| !allow_imports)
-            .map(|entry| entry.offset),
-        declarations.tags.first().map(|entry| entry.offset),
-    ];
+    let always_unsupported = [declarations
+        .imports
+        .first()
+        .filter(|_| !allow_imports)
+        .map(|entry| entry.offset)];
     let stateful = [
         declarations.tables.first().map(|entry| entry.offset),
         declarations.elements.first().map(|entry| entry.offset),
@@ -995,6 +1018,18 @@ fn check_profile(
         }
     }
     Ok(())
+}
+
+fn tag_types(
+    declarations: &Declarations<'_>,
+    budget: &mut Budget<'_>,
+) -> Result<Vec<u32>, ExecutionError> {
+    let mut tags = Vec::new();
+    for entry in &declarations.tags {
+        budget.spend(entry.offset, 1)?;
+        append(&mut tags, entry.value, entry.offset)?;
+    }
+    Ok(tags)
 }
 
 fn prepare_functions<'a>(
@@ -1076,7 +1111,7 @@ impl<'a> PreparedFunction<'a> {
         for (pc, instruction) in function.instructions.iter().enumerate() {
             budget.spend(instruction.offset, 1)?;
             match instruction.opcode {
-                Opcode::Core(0x02..=0x04) => append(&mut open, pc, instruction.offset)?,
+                Opcode::Core(0x02..=0x04 | 0x1f) => append(&mut open, pc, instruction.offset)?,
                 Opcode::Core(0x05) => {
                     jumps[*open.last().expect("validated if")].otherwise = Some(pc + 1);
                 }
@@ -1086,7 +1121,15 @@ impl<'a> PreparedFunction<'a> {
                     }
                 }
                 Opcode::Core(
-                    0x00 | 0x01 | 0x0c..=0x10 | 0x12 | 0x1a..=0x1c | 0x20..=0x24 | 0x28..=0x40,
+                    0x00
+                    | 0x01
+                    | 0x08
+                    | 0x0a
+                    | 0x0c..=0x10
+                    | 0x12
+                    | 0x1a..=0x1c
+                    | 0x20..=0x24
+                    | 0x28..=0x40,
                 )
                 | Opcode::Misc(8..=11)
                 | Opcode::Atomic(0x00..=0x03 | 0x10..=0x4e)

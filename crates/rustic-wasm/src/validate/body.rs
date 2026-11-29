@@ -175,6 +175,45 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                 };
                 self.open(kind, params, results)?;
             }
+            (Opcode::Core(0x1f), Immediate::TryTable { block, catches }) => {
+                let (params, results) = self.block_signature(block)?;
+                for catch in catches {
+                    self.budget.spend(self.offset, 1)?;
+                    let payload: &[Ty] = match catch.tag {
+                        Some(tag) => &self.context.tag(tag, self.offset)?.params,
+                        None => &[],
+                    };
+                    let label = self.label(catch.label)?;
+                    let produced = payload.len() + usize::from(catch.reference);
+                    self.budget.spend(self.offset, produced)?;
+                    let exception = Ty::Ref {
+                        heap_type: -23,
+                        nullable: false,
+                    };
+                    let matches = label.len() == produced
+                        && payload
+                            .iter()
+                            .chain(catch.reference.then_some(&exception))
+                            .zip(label)
+                            .all(|(&actual, &expected)| matches_type(Some(actual), expected));
+                    if !matches {
+                        return Err(self.error(Fault::TypeMismatch));
+                    }
+                }
+                self.open(FrameKind::Block, params, results)?;
+            }
+            (Opcode::Core(0x08), Immediate::Index(tag)) => {
+                let tag = self.context.tag(*tag, self.offset)?;
+                self.pop_types(&tag.params)?;
+                self.make_unreachable();
+            }
+            (Opcode::Core(0x0a), _) => {
+                self.pop(Ty::Ref {
+                    heap_type: -23,
+                    nullable: true,
+                })?;
+                self.make_unreachable();
+            }
             (Opcode::Core(0x05), _) => {
                 let frame = self.close()?;
                 self.enter(FrameKind::Else, frame.params, frame.results)?;

@@ -89,6 +89,13 @@ pub enum Immediate {
     HeapType(i64),
     /// A 128-bit vector constant, little-endian.
     V128(u128),
+    /// The signature and handlers of `try_table`.
+    TryTable {
+        /// Block signature of the protected body.
+        block: BlockType,
+        /// Handlers in the order they are tried.
+        catches: Vec<Catch>,
+    },
     /// Lane indices of `i8x16.shuffle`, each below 32 when valid.
     Shuffle([u8; 16]),
     /// A lane index of an extract or replace instruction.
@@ -118,6 +125,17 @@ pub struct Instruction {
     pub immediate: Immediate,
 }
 
+/// One handler of a `try_table` instruction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Catch {
+    /// The tag caught, or `None` for `catch_all` and `catch_all_ref`.
+    pub tag: Option<u32>,
+    /// Whether the handler also receives the exception reference.
+    pub reference: bool,
+    /// Branch depth of the destination, outside the `try_table` frame.
+    pub label: u32,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Control {
     Block,
@@ -128,7 +146,8 @@ enum Control {
 /// Decode the function's instruction bytes and check structural control
 /// delimiters. Covers core numeric, control, reference and memory operators,
 /// plus saturating conversions, bulk memory/table operations and the threads
-/// and vector operators. GC and exception operators are rejected by this decoder. A syntax
+/// and vector operators, and `throw`, `throw_ref` and `try_table`. GC and
+/// legacy exception operators are rejected by this decoder. A syntax
 /// result still needs index, stack and feature validation before execution.
 pub fn decode_instructions(
     body: &FunctionBody<'_>,
@@ -182,6 +201,34 @@ pub(crate) fn expression(
                 });
                 Immediate::Block(signature)
             }
+            0x1f => {
+                if controls.len() >= budget.nesting {
+                    return Err(source.error(Fault::LimitExceeded));
+                }
+                let block = block_type(source)?;
+                let count = source.u32()? as usize;
+                let mut catches = take_vector(source, count, &mut budget.vector_entries)?;
+                for _ in 0..count {
+                    poll(source, cancellation)?;
+                    let error = source.error(Fault::InvalidInstruction);
+                    let kind = source.byte()?;
+                    let tag = match kind {
+                        0 | 1 => Some(source.u32()?),
+                        2 | 3 => None,
+                        _ => return Err(error),
+                    };
+                    catches.push(Catch {
+                        tag,
+                        reference: kind & 1 == 1,
+                        label: source.u32()?,
+                    });
+                }
+                controls
+                    .try_reserve(1)
+                    .map_err(|_| source.error(Fault::LimitExceeded))?;
+                controls.push(Control::Block);
+                Immediate::TryTable { block, catches }
+            }
             0x05 => match controls.last_mut() {
                 Some(control @ Control::If) => {
                     *control = Control::Else;
@@ -227,6 +274,7 @@ pub(crate) fn expression(
             | 0x15
             | 0x20..=0x26
             | 0x3f
+            | 0x08
             | 0x40
             | 0xd2
             | 0xd5
@@ -257,7 +305,9 @@ pub(crate) fn expression(
                     }
                 }
             }
-            0x00 | 0x01 | 0x0f | 0x1a | 0x1b | 0x45..=0xc4 | 0xd1 | 0xd3 | 0xd4 => Immediate::None,
+            0x00 | 0x01 | 0x0a | 0x0f | 0x1a | 0x1b | 0x45..=0xc4 | 0xd1 | 0xd3 | 0xd4 => {
+                Immediate::None
+            }
             0xfe => {
                 let subcode = source.u32()?;
                 opcode = Opcode::Atomic(subcode);
@@ -315,7 +365,7 @@ pub(crate) fn expression(
                     }
                 }
             }
-            0x06..=0x0a | 0x18 | 0x19 | 0x1f | 0xfb => {
+            0x06 | 0x07 | 0x09 | 0x18 | 0x19 | 0xfb => {
                 return Err(BinaryError {
                     offset,
                     kind: Fault::UnsupportedInstruction,

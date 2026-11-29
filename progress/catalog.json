@@ -3018,8 +3018,46 @@
           "label": "Incremental/full-layout parity and conformance",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Subtree relayout at layout boundaries, spliced to equal a full layout exactly",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-layout/src/flow/incremental.rs",
+                  "marker": "pub struct IncrementalLayout"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-layout/tests/incremental.rs",
+                  "marker": "fn insertions_and_removals_inside_a_boundary_shift_later_indexes"
+                }
+              ]
+            },
+            {
+              "label": "Parity fuzz target: random DOM and style mutations, incremental equals full layout",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Document pipeline relays out incrementally: script layout reads and rendered frames",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Incremental/full parity over the pinned WPT layout corpora",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {"id": "layout.formats", "label": "SVG, MathML, ruby and multi-column layout", "size": 5, "milestone": "M9", "status": "complete", "evidence": [{"kind": "source", "path": "crates/rustic-layout/src/tree.rs", "marker": "fn svg_natural_size"}, {"kind": "test", "path": "crates/rustic-raster/tests/paint.rs", "marker": "fn inline_svg_paints_shapes_strokes_and_transforms_in_its_viewport"}, {"kind": "source", "path": "crates/rustic-layout/src/flow/multicol.rs", "marker": "fn balance"}, {"kind": "test", "path": "crates/rustic-layout/tests/inline.rs", "marker": "fn multicol_containers_balance_their_lines_into_columns"}, {"kind": "source", "path": "crates/rustic-layout/src/tree.rs", "marker": "struct Ruby"}, {"kind": "test", "path": "crates/rustic-layout/tests/inline.rs", "marker": "fn ruby_annotations_sit_above_their_bases_on_the_line_baseline"}, {"kind": "source", "path": "crates/rustic-style/src/html.rs", "marker": "m|mfrac"}, {"kind": "test", "path": "crates/rustic-layout/tests/inline.rs", "marker": "fn mathml_lays_out_fractions_scripts_and_radicals_as_css_boxes"}]}
       ]

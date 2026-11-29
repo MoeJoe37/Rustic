@@ -10,7 +10,7 @@ use crate::CssPx;
 use crate::replaced::{NaturalSize, canvas_size};
 
 /// Independent work, box and depth limits. These are not total process memory.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct LayoutLimits {
     /// Maximum visited DOM nodes and indexed element styles.
@@ -190,6 +190,43 @@ impl BoxSnapshot {
             copy.column_wrapper = false;
         }
         copy
+    }
+
+    /// Whether `self`, with its parent index replaced by `parent`, equals
+    /// `other` (incremental layout's comparison of shifted subtrees).
+    /// Shared styles compare by pointer first.
+    pub(crate) fn same_with_parent(&self, other: &Self, parent: Option<usize>) -> bool {
+        let Self {
+            node,
+            parent: _,
+            kind,
+            style,
+            text,
+            special_layout,
+            html_tag,
+            natural,
+            language,
+            span,
+            outside_marker,
+            column_wrapper,
+        } = self;
+        let same_style = match (style, &other.style) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        parent == other.parent
+            && *node == other.node
+            && *kind == other.kind
+            && same_style
+            && *text == other.text
+            && *special_layout == other.special_layout
+            && *html_tag == other.html_tag
+            && *natural == other.natural
+            && *language == other.language
+            && *span == other.span
+            && *outside_marker == other.outside_marker
+            && *column_wrapper == other.column_wrapper
     }
 
     /// Whether this is the anonymous block holding a multi-column

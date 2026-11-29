@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "9c029c00bbbb6d2af1647129b06cce4597f612053e8d777a00500911235c41b5",
-  "percent": "55.86",
+  "source_fingerprint": "31bbe74efceadb1ed9aae590521f22cdd24b6530d238836f9c87a971f18cfa1e",
+  "percent": "55.98",
   "verified_percent": "54.68",
-  "partial_percent": "1.18",
+  "partial_percent": "1.30",
   "completed": 126,
-  "in_progress": 10,
+  "in_progress": 11,
   "total": 242,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "31.52",
+      "percent": "32.04",
       "verified_percent": "30.29",
-      "partial_percent": "1.23"
+      "partial_percent": "1.75"
     },
     {
       "id": "M10",
@@ -3405,9 +3405,47 @@
           "label": "Incremental/full-layout parity and conformance",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Subtree relayout at layout boundaries, spliced to equal a full layout exactly",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-layout/src/flow/incremental.rs",
+                  "marker": "pub struct IncrementalLayout"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-layout/tests/incremental.rs",
+                  "marker": "fn insertions_and_removals_inside_a_boundary_shift_later_indexes"
+                }
+              ]
+            },
+            {
+              "label": "Parity fuzz target: random DOM and style mutations, incremental equals full layout",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Document pipeline relays out incrementally: script layout reads and rendered frames",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Incremental/full parity over the pinned WPT layout corpora",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "20.00",
           "engine_share": "0.58"
         },
         {
@@ -3464,12 +3502,12 @@
       ],
       "points": 51,
       "completed": 9,
-      "in_progress": 0,
+      "in_progress": 1,
       "total": 11,
-      "contribution": "4.82",
-      "percent": "80.39",
+      "contribution": "4.94",
+      "percent": "82.35",
       "verified_percent": "80.39",
-      "partial_percent": "0.00"
+      "partial_percent": "1.96"
     },
     {
       "id": "paint",

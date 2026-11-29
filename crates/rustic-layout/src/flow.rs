@@ -21,6 +21,7 @@ use std::{collections::HashMap, error::Error, fmt};
 
 mod flex;
 mod grid;
+mod incremental;
 mod multicol;
 mod table;
 mod writing;
@@ -239,7 +240,12 @@ pub struct BlockLayout {
     /// (possibly anonymous) that produced each line, for the fragment tree.
     pub(crate) fragment_order: Vec<usize>,
     pub(crate) line_order: Vec<usize>,
+    /// The end (exclusive) of each fragment's flow-node subtree, in the
+    /// positions of [`Self::fragment_order`] (incremental relayout).
+    pub(crate) fragment_ends: Vec<usize>,
 }
+
+pub use incremental::{IncrementalLayout, Relayout};
 
 /// A metered work counter that also polls cancellation.
 pub(crate) struct Work<'c> {
@@ -3125,11 +3131,13 @@ impl Engine<'_, '_> {
         }
         let mut kept = Vec::with_capacity(count);
         let mut fragment_order = Vec::with_capacity(count);
+        let mut fragment_ends = Vec::with_capacity(count);
         for (i, mut f) in fragments.into_iter().enumerate() {
             if self.nodes[i].anonymous {
                 continue;
             }
             fragment_order.push(i);
+            fragment_ends.push(self.nodes[i].end);
             f.parent = f.parent.and_then(|p| public[owner(p)]);
             f.containing_block = f.containing_block.and_then(|c| public[owner(c)]);
             if let Some(c) = f.sticky.as_mut() {
@@ -3146,6 +3154,7 @@ impl Engine<'_, '_> {
             inlines: inlines_out,
             fragment_order,
             line_order,
+            fragment_ends,
         })
     }
 }

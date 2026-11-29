@@ -254,6 +254,7 @@ impl Agent {
         var_hops: Option<u16>,
         strict_caller: bool,
         in_function: bool,
+        in_parameters: bool,
     ) -> JsResult<CodeId> {
         self.ensure_can_compile_strings()?;
         self.heap.flatten(text)?;
@@ -270,14 +271,22 @@ impl Agent {
         let charged = self
             .charge_parse(source.len())
             .map_err(|_| Abrupt::OutOfMemory)?;
-        let result =
-            self.prepare_eval_source(&source, &limits, env, var_hops, strict_caller, in_function);
+        let result = self.prepare_eval_source(
+            &source,
+            &limits,
+            env,
+            var_hops,
+            strict_caller,
+            in_function,
+            in_parameters,
+        );
         self.heap.release_transient(charged);
         result
     }
 
     /// [`Self::prepare_eval`] from the parse on, while the parse tree is
     /// charged to the heap budget.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one PerformEval")]
     fn prepare_eval_source(
         &mut self,
         source: &Source,
@@ -286,6 +295,7 @@ impl Agent {
         var_hops: Option<u16>,
         strict_caller: bool,
         in_function: bool,
+        in_parameters: bool,
     ) -> JsResult<CodeId> {
         let syntax_error =
             |agent: &mut Agent, message: &str| Err(agent.throw(ErrorKind::SyntaxError, message));
@@ -303,6 +313,16 @@ impl Agent {
             };
         }
         let (function_names, var_names) = compile::eval_var_names(&program);
+        // Eval code in a parameter list may not declare `arguments`
+        // (§19.2.1.3 step 3.a: the parameters' environment would get it).
+        if in_parameters
+            && function_names
+                .iter()
+                .chain(&var_names)
+                .any(|n| n == "arguments")
+        {
+            return syntax_error(self, "eval in a parameter list cannot declare `arguments`");
+        }
         let annex_names = compile::eval_annex_b_names(&program);
         let functions = function_names.len();
         let mut names = Vec::new();
@@ -422,7 +442,7 @@ impl Agent {
             return Ok(x);
         };
         let env = self.global_env;
-        let code = self.prepare_eval(text, env, None, false, false)?;
+        let code = self.prepare_eval(text, env, None, false, false, false)?;
         self.run_eval(code, env)
     }
 }

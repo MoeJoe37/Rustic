@@ -803,6 +803,18 @@ impl Agent {
         name: StringId,
         value: Value,
     ) -> JsResult<()> {
+        self.create_global_function_binding_with(env, name, value, false)
+    }
+
+    /// `CreateGlobalFunctionBinding(N, V, D)`: `deletable` for sloppy
+    /// `eval` code.
+    pub(crate) fn create_global_function_binding_with(
+        &mut self,
+        env: EnvId,
+        name: StringId,
+        value: Value,
+        deletable: bool,
+    ) -> JsResult<()> {
         let Environment::Global { object, .. } = *self.env(env) else {
             return self.type_error("not a global environment");
         };
@@ -812,10 +824,12 @@ impl Agent {
                 value: Some(value),
                 ..PropertyDescriptor::default()
             },
-            _ => PropertyDescriptor::data_with(value, true, true, false),
+            _ => PropertyDescriptor::data_with(value, true, true, deletable),
         };
         self.define_property_or_throw(object, key, descriptor)?;
-        self.record_global_var_name(env, name);
+        if !deletable {
+            self.record_global_var_name(env, name);
+        }
         Ok(())
     }
 

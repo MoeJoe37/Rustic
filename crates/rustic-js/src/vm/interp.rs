@@ -20,7 +20,7 @@ use super::bytecode::{
     BinOp, CacheKind, CodeId, FunctionCode, FunctionKind, Op, Reg, SiteCache, UNMAPPED_PARAMETER,
     UnOp, declare,
 };
-use super::compile::EVAL_GLOBAL_VARS;
+use super::compile::{EVAL_GLOBAL_VARS, EVAL_PARAMETERS};
 use crate::runtime::{
     Abrupt, Agent, BINDING_IMPORT, BINDING_MUTABLE, BINDING_STRICT, BigIntBinary, BigIntUnary,
     Class, EnvId, ErrorKind, FLAG_EXTENSIBLE, FLAG_PROTOTYPE, Generator, GeneratorState, Internal,
@@ -1365,6 +1365,11 @@ impl Agent {
                     let name = self.name_of(code, name);
                     t!(self.create_global_function_binding(self.global_env, name, reg!(src)));
                 }
+                Op::InitEvalGlobalFunction { src, name } => {
+                    let name = self.name_of(code, name);
+                    let env = self.global_env;
+                    t!(self.create_global_function_binding_with(env, name, reg!(src), true));
+                }
                 Op::AnnexBGlobal { dst, name, create } => {
                     let name = self.name_of(code, name);
                     let global = self.global_env;
@@ -1940,14 +1945,17 @@ impl Agent {
                                 let frame = self.vm.frames.last().expect("running");
                                 let (this, function, new_target) =
                                     (frame.this, frame.function, frame.new_target);
-                                let var_hops = (var_hops != EVAL_GLOBAL_VARS).then_some(var_hops);
+                                let global = var_hops == EVAL_GLOBAL_VARS;
+                                let in_parameters = !global && var_hops & EVAL_PARAMETERS != 0;
+                                let var_hops = (!global).then_some(var_hops & !EVAL_PARAMETERS);
                                 let in_function = function != Value::UNDEFINED;
                                 let code_id = t!(self.prepare_eval(
                                     text,
                                     env,
                                     var_hops,
                                     code.strict,
-                                    in_function
+                                    in_function,
+                                    in_parameters
                                 ));
                                 let top = self.vm.stack.len();
                                 t!(self.push_frame_for(

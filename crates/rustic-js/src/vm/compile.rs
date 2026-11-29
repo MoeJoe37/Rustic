@@ -237,6 +237,11 @@ pub(crate) fn eval_annex_b_names(program: &Program) -> Vec<String> {
 /// The [`Op::DirectEval`] operand for a global variable environment.
 pub(crate) const EVAL_GLOBAL_VARS: u16 = u16::MAX;
 
+/// Set in an [`Op::DirectEval`] operand other than [`EVAL_GLOBAL_VARS`]
+/// when the call is in a parameter list whose environment binds
+/// `arguments`, which sloppy eval code there may not redeclare.
+pub(crate) const EVAL_PARAMETERS: u16 = 0x8000;
+
 /// Where a jump that leaves a control structure goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Exit {
@@ -358,6 +363,8 @@ struct Gen<'a, 't> {
     /// Sloppy `eval` code: the block-level function names §B.3.2.3 lets
     /// set a `var` of the caller's variable environment.
     annex_b_approved: Option<HashSet<String>>,
+    /// Compiling the parameter list (defaults and patterns).
+    in_parameters: bool,
 }
 
 impl<'a, 't> Gen<'a, 't> {
@@ -413,6 +420,7 @@ impl<'a, 't> Gen<'a, 't> {
             debug_tables: HashMap::new(),
             annex_b_flags: HashMap::new(),
             annex_b_approved: None,
+            in_parameters: false,
         }
     }
 
@@ -829,7 +837,13 @@ impl<'a, 't> Gen<'a, 't> {
                     && self.resolve(&id.name) == Resolution::Dynamic
                 {
                     let name = self.atom(&id.name)?;
-                    self.emit(Op::SetName { src: r, name });
+                    if self.eval == Some(None) && !self.strict {
+                        // Sloppy eval code declaring into the global
+                        // environment (§19.2.1.3 step 17.b).
+                        self.emit(Op::InitEvalGlobalFunction { src: r, name });
+                    } else {
+                        self.emit(Op::SetName { src: r, name });
+                    }
                 } else {
                     self.store_binding(&id.name, r, true)?;
                 }
@@ -2035,6 +2049,17 @@ impl<'a, 't> Gen<'a, 't> {
     /// `0 .. params`, then bind complex parameters. Returns the parameter
     /// count and the function's `length`.
     fn parameters(&mut self, params: &[Pattern], rest: Option<&Pattern>) -> CResult<(u16, u16)> {
+        let outer = std::mem::replace(&mut self.in_parameters, true);
+        let result = self.parameters_inner(params, rest);
+        self.in_parameters = outer;
+        result
+    }
+
+    fn parameters_inner(
+        &mut self,
+        params: &[Pattern],
+        rest: Option<&Pattern>,
+    ) -> CResult<(u16, u16)> {
         let count = u16::try_from(params.len()).map_err(|_| CompileError::TooLarge)?;
         // Incoming arguments occupy the first registers.
         self.temps(params.len())?;
@@ -4231,7 +4256,21 @@ impl<'a, 't> Gen<'a, 't> {
             // call (`eval` is not `%eval%`) finds it.
             debug_assert_eq!(f, this + 1);
             let (args, argc) = self.arguments(arguments)?;
-            let var_hops = self.eval_var_hops();
+            let mut var_hops = self.eval_var_hops();
+            // The parameters' environment already binds `arguments` (the
+            // arguments object or a parameter of that name).
+            let binds_arguments = {
+                let f = &self.tree.scopes[self.function_scope];
+                f.find("arguments").is_some_and(|i| {
+                    matches!(
+                        f.bindings[i].kind,
+                        BindingKind::Arguments | BindingKind::Param
+                    )
+                })
+            };
+            if self.in_parameters && binds_arguments && var_hops != EVAL_GLOBAL_VARS {
+                var_hops = var_hops.min(EVAL_PARAMETERS - 1) | EVAL_PARAMETERS;
+            }
             self.emit(Op::DirectEval {
                 dst,
                 callee: f,

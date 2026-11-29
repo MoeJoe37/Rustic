@@ -162,6 +162,9 @@ pub enum Op {
     DeclareGlobal { name: u32, kind: u8 },
     /// Create or replace the property for a validated global function.
     InitGlobalFunction { src: Reg, name: u32 },
+    /// The same for a function of sloppy `eval` code whose variable
+    /// environment is the global one: the property stays configurable.
+    InitEvalGlobalFunction { src: Reg, name: u32 },
     /// §B.3.2.2 for a block-level function of a script: `dst` = whether
     /// the global `var` named `constants[name]` may be bound (no global
     /// lexical declaration has the name and `CanDeclareGlobalVar`); if

@@ -324,7 +324,7 @@ impl ExtensionHost {
             .into_scripted(TaskLimits::default())
             .map_err(|_| HostError::NoDocument)?;
         // Extension pages never compile strings (their policy has no
-        // 'unsafe-eval', ADR 0096).
+        // 'unsafe-eval', ADR 0100).
         let _ = document.set_string_compilation_allowed(false);
         let agent = document
             .devtools_agent()

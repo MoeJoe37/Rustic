@@ -1,5 +1,5 @@
 //! Broker request interception for content filtering and extensions (EXT-06,
-//! BLK-04, ADR 0096).
+//! BLK-04, ADR 0100).
 //!
 //! A [`RequestInterceptor`] sees every hop of a [`crate::fetch::Fetcher`]
 //! fetch before anything is sent, the first hop and each redirect included,
@@ -198,4 +198,118 @@ pub(crate) fn substitute_head(content_type: &str) -> ResponseHead {
     let _ = headers.append("Access-Control-Allow-Origin", b"*");
     ResponseHead::from_parts(crate::HttpVersion::Http11, 200, b"OK".to_vec(), headers)
         .expect("a fixed valid head")
+}
+
+/// Several interceptors consulted in order, for the built-in content
+/// blocker followed by extensions (ADR 0100): every member sees every hop;
+/// a cancel from any member wins; otherwise the first redirect or
+/// substitution wins, in member order; header replacements apply in
+/// member order, each to the previous result. The completion event goes to
+/// every member.
+#[derive(Default)]
+pub struct InterceptorChain {
+    members: Vec<std::sync::Arc<dyn RequestInterceptor>>,
+}
+
+impl fmt::Debug for InterceptorChain {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("InterceptorChain")
+            .field("members", &self.members.len())
+            .finish()
+    }
+}
+
+impl InterceptorChain {
+    /// A chain of `members`, consulted in order.
+    pub fn new(members: Vec<std::sync::Arc<dyn RequestInterceptor>>) -> Self {
+        Self { members }
+    }
+
+    /// Add a member at the end.
+    pub fn push(&mut self, member: std::sync::Arc<dyn RequestInterceptor>) {
+        self.members.push(member);
+    }
+}
+
+impl RequestInterceptor for InterceptorChain {
+    fn before_request(&self, request: &InterceptRequest<'_>) -> BeforeRequest {
+        let mut chosen: Option<BeforeRequest> = None;
+        let mut headers: Option<Headers> = None;
+        for member in &self.members {
+            let current = InterceptRequest {
+                headers: headers.as_ref().unwrap_or(request.headers),
+                ..*request
+            };
+            match member.before_request(&current) {
+                BeforeRequest::Cancel => return BeforeRequest::Cancel,
+                BeforeRequest::Continue => {}
+                BeforeRequest::SetHeaders(replacement) => {
+                    let merged =
+                        merge_headers(current.headers, &replacement, is_protected_request_header);
+                    headers = Some(merged);
+                }
+                verdict => {
+                    chosen.get_or_insert(verdict);
+                }
+            }
+        }
+        match (chosen, headers) {
+            (Some(verdict), _) => verdict,
+            (None, Some(headers)) => BeforeRequest::SetHeaders(headers),
+            (None, None) => BeforeRequest::Continue,
+        }
+    }
+
+    fn headers_received(
+        &self,
+        request: &InterceptRequest<'_>,
+        head: &ResponseHead,
+    ) -> HeadersReceived {
+        let mut chosen: Option<HeadersReceived> = None;
+        let mut headers: Option<Headers> = None;
+        for member in &self.members {
+            let verdict = match &headers {
+                Some(current) => {
+                    let replaced = ResponseHead::from_parts(
+                        head.version(),
+                        head.status(),
+                        head.reason().to_vec(),
+                        current.clone(),
+                    );
+                    match replaced {
+                        Ok(replaced) => member.headers_received(request, &replaced),
+                        Err(_) => member.headers_received(request, head),
+                    }
+                }
+                None => member.headers_received(request, head),
+            };
+            match verdict {
+                HeadersReceived::Cancel => return HeadersReceived::Cancel,
+                HeadersReceived::Continue => {}
+                HeadersReceived::SetHeaders(replacement) => {
+                    let current = headers.as_ref().unwrap_or(head.headers());
+                    headers = Some(merge_headers(
+                        current,
+                        &replacement,
+                        is_protected_response_header,
+                    ));
+                }
+                verdict => {
+                    chosen.get_or_insert(verdict);
+                }
+            }
+        }
+        match (chosen, headers) {
+            (Some(verdict), _) => verdict,
+            (None, Some(headers)) => HeadersReceived::SetHeaders(headers),
+            (None, None) => HeadersReceived::Continue,
+        }
+    }
+
+    fn completed(&self, request: &InterceptRequest<'_>, outcome: Completion) {
+        for member in &self.members {
+            member.completed(request, outcome);
+        }
+    }
 }

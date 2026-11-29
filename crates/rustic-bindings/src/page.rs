@@ -843,7 +843,7 @@ fn install_page(
 
 /// The nodes of the page's main document that have live script wrappers
 /// in `agent`. A host running several agents over one document (an
-/// extension's isolated worlds, ADR 0096) reports each agent's nodes to the
+/// extension's isolated worlds, ADR 0100) reports each agent's nodes to the
 /// others' collections through [`PageTree::retained_nodes`], so no agent
 /// destroys a detached node another still reaches.
 pub fn wrapped_nodes(agent: &Agent) -> Result<Vec<NodeId>, OutOfMemory> {

@@ -375,7 +375,7 @@ pub struct Fetcher {
     /// Bodies that finished streaming to their consumer, for the HTTP
     /// cache to store at the next chance (TD-165).
     fills: Arc<Mutex<Vec<CompletedFill>>>,
-    /// The broker's content filters and extension hooks (ADR 0096).
+    /// The broker's content filters and extension hooks (ADR 0100).
     interceptor: Option<Arc<dyn RequestInterceptor>>,
 }
 
@@ -473,7 +473,7 @@ impl Fetcher {
     }
 
     /// Consult `interceptor` on every hop and response head of later
-    /// fetches (content filters and extension request hooks, ADR 0096), or
+    /// fetches (content filters and extension request hooks, ADR 0100), or
     /// stop consulting one with `None`.
     pub fn set_interceptor(&mut self, interceptor: Option<Arc<dyn RequestInterceptor>>) {
         self.interceptor = interceptor;

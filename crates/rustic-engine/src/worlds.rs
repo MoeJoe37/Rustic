@@ -1,4 +1,4 @@
-//! Isolated script worlds over a page's document (EXT-03, ADR 0096).
+//! Isolated script worlds over a page's document (EXT-03, ADR 0100).
 //!
 //! An extension's content scripts run in an isolated world: an agent of
 //! their own, with their own realm, globals, prototypes and DOM wrappers,

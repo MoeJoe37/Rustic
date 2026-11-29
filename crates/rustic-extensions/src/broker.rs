@@ -1,4 +1,4 @@
-//! The network-broker side of extension request hooks (EXT-06, ADR 0096).
+//! The network-broker side of extension request hooks (EXT-06, ADR 0100).
 //!
 //! [`ExtensionInterceptor`] is a [`RequestInterceptor`] for the fetcher's
 //! thread. Extension listeners run on the extension host's thread (their

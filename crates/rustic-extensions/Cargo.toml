@@ -1,6 +1,6 @@
 [package]
 name = "rustic-extensions"
-description = "Rustic-native Manifest V2 extensions: manifests, signed packages, permissions, isolated worlds, background lifecycle, messaging, storage, blocking request hooks and signed updates (ADR 0096)"
+description = "Rustic-native Manifest V2 extensions: manifests, signed packages, permissions, isolated worlds, background lifecycle, messaging, storage, blocking request hooks and signed updates (ADR 0100)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

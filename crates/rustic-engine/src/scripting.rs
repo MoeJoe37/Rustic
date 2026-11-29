@@ -184,7 +184,7 @@ pub(crate) struct ScriptTree {
     /// shared by the bindings and the renderer.
     animations: Rc<RefCell<rustic_style::AnimationController>>,
     /// Nodes wrapped by each agent running over this document: the page's
-    /// (key 0) and each isolated world's (ADR 0096). An agent's
+    /// (key 0) and each isolated world's (ADR 0100). An agent's
     /// collection keeps the others' nodes.
     pub(crate) shared_roots: RefCell<std::collections::BTreeMap<u64, Vec<NodeId>>>,
 }
@@ -975,6 +975,16 @@ impl<C: Clock> ScriptedDocument<C> {
         };
         self.finish_script_turn(Ok(()))?;
         Ok(outcome)
+    }
+
+    /// Run a host-packaged script in the page world now, as its own turn
+    /// (a content blocker's scriptlets at document start, ADR 0100). A
+    /// throw is returned as text, not reported as a page error. Only
+    /// sources the browser packages may be passed: this runs with the
+    /// page's authority.
+    pub fn run_host_script(&mut self, source: &Source) -> Result<Result<(), String>, ScriptStop> {
+        self.evaluate_for_devtools(source)
+            .map(|outcome| outcome.map(drop))
     }
 
     /// One element's computed style, client rectangle and box sizes from

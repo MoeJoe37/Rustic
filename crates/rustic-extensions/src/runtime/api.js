@@ -1,4 +1,4 @@
-// The rustic.* extension API, installed in each extension context (ADR 0096).
+// The rustic.* extension API, installed in each extension context (ADR 0100).
 // This file is evaluated as one expression: a function of the context's
 // role and extension ID that defines `rustic` on the global object and
 // returns the bridge the host uses. The bridge keeps no authority: every

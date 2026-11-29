@@ -30,7 +30,7 @@ Rustic ([ADR 0001](adr/0001-original-engine.md)).
 | Service | Candidate approach | Rustic retains responsibility for |
 | --- | --- | --- |
 | TLS | **Adopted (M6):** rustls 0.23.46 with the `ring` provider and `rustls-platform-verifier` 0.7.1 in `rustic-net::tls` ([ADR 0051](adr/0051-transport-and-tls.md); graph, MSRV and licenses there) | Certificate error behavior, HTTPS policy and broker authority |
-| HTTP transport | **Chosen at M6 entry:** Rustic's own HTTP/1.1 in `rustic-net`, no runtime ([ADR 0051](adr/0051-transport-and-tls.md), [ADR 0052](adr/0052-network-io-model.md)); a reviewed library remains a candidate for HTTP/2 | Framing and limits, Fetch, redirects, CORS, cookies, cache, MIME and response visibility |
+| HTTP transport | **Chosen at M6 entry:** Rustic's own HTTP/1.1 in `rustic-net`, no runtime ([ADR 0051](adr/0051-transport-and-tls.md), [ADR 0052](adr/0052-network-io-model.md)); HTTP/2 is Rustic code ([ADR 0098](adr/0098-http2.md)); **adopted (M9):** quinn-proto 0.11.19 for QUIC under Rustic HTTP/3 and QPACK ([ADR 0106](adr/0106-http3-over-quinn-proto.md)) | Framing and limits, Fetch, redirects, CORS, cookies, cache, MIME and response visibility |
 | Text encodings | **Chosen at M6 entry:** original Encoding Standard decoders and encoders over indexes generated from pinned whatwg/encoding data (`rustic-encoding`, [ADR 0043](adr/0043-encoding-standard.md)), no library | Charset selection, sniffing and restart, URL and form encoding |
 | Unicode/IDNA | Chosen at M1: original UTS #46/NFC code over tables generated from pinned Unicode data (`tools/generate_idna_data.py`), no library | URL/origin algorithms, data updates and string/index semantics |
 | Font parsing/shaping | **Adopted (M3):** HarfRust 0.16.0, Skrifa 0.50.0, Wuff 0.2.10; bounded file discovery and platform family selection are described in [TEXT.md](TEXT.md#font-formats-and-discovery) | Font selection, CSS metrics, bidi/line breaking integration, layout |
@@ -182,3 +182,20 @@ crates. The crate ships no license file, so the notice is the objc2
 repository's `LICENSE.txt` at the published revision, as for the other
 objc2 crates. Both are binding crates without build scripts. The `unsafe`
 calls stay in Rustic's two adapter modules, under ADR 0060's rules.
+
+## M9 QUIC for HTTP/3 (2026-11-29)
+
+[ADR 0106](adr/0106-http3-over-quinn-proto.md) adopts exact quinn-proto
+0.11.19 in `crates/rustic-net` with default features off and only
+`rustls-ring`, so it reuses the reviewed rustls 0.23.46 and ring 0.17.14.
+It is a QUIC state machine without I/O or runtime; the `quinn` and
+`quinn-udp` crates are not used. `bytes` 1.12.1 (already reviewed under
+wgpu) becomes a direct dependency for its datagram buffers. The nine new
+packages (quinn-proto, rand 0.10.4, rand_core 0.10.1, rand_pcg 0.10.3,
+chacha20 0.10.2, cpufeatures 0.3.1, lru-slab 0.1.3, rustc-hash 2.1.3,
+tinyvec 1.13.3) are pure Rust, MSRV 1.85 or lower, without build scripts,
+and MIT OR Apache-2.0 (lru-slab and tinyvec add Zlib as a third choice);
+checksums, revisions and notices are in the
+[reviewed manifest](../third_party/rust-dependencies.json). rustc-hash 2.1.3
+sits beside the 1.1.0 already in the graph.
+

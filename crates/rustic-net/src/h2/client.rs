@@ -29,6 +29,45 @@ fn is_connection_specific(name: &str) -> bool {
     )
 }
 
+/// The field list of `request` for HTTP/2 and HTTP/3: pseudo-header
+/// fields first, then the request's own fields lower-cased without
+/// connection-specific ones (RFC 9113 §8.2.2, RFC 9114 §4.2).
+pub(crate) fn request_fields(request: &Request) -> Vec<(String, Vec<u8>)> {
+    let mut fields = vec![
+        (":method".to_owned(), request.method().as_bytes().to_vec()),
+        (
+            ":scheme".to_owned(),
+            request.url().scheme().as_bytes().to_vec(),
+        ),
+        (":authority".to_owned(), request.host_field().into_bytes()),
+        (":path".to_owned(), request.target().into_bytes()),
+    ];
+    for (name, value) in request.headers().iter() {
+        let name = name.to_ascii_lowercase();
+        if is_connection_specific(&name) || name == "host" {
+            continue;
+        }
+        if name == "te" && !value.eq_ignore_ascii_case(b"trailers") {
+            continue;
+        }
+        fields.push((name, value.to_vec()));
+    }
+    let body = request.body();
+    if !body.is_empty() || matches!(request.method(), "POST" | "PUT" | "PATCH") {
+        fields.push((
+            "content-length".to_owned(),
+            body.len().to_string().into_bytes(),
+        ));
+    }
+    if !request.headers().contains("accept-encoding") && !request.headers().contains("range") {
+        fields.push((
+            "accept-encoding".to_owned(),
+            crate::coding::ACCEPT_ENCODING.to_vec(),
+        ));
+    }
+    fields
+}
+
 /// How a stream ended, other than normally.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum StreamFailure {
@@ -199,46 +238,13 @@ impl ClientConnection {
     pub(crate) fn open(&mut self, request: &Request) -> u32 {
         let id = self.next_stream;
         self.next_stream += 2;
-        let authority = request.host_field();
-        let path = request.target();
-        let method = request.method().to_owned();
-        let scheme = request.url().scheme().to_owned();
-        let mut names: Vec<String> = Vec::new();
-        let mut values: Vec<Vec<u8>> = Vec::new();
-        for (name, value) in request.headers().iter() {
-            let name = name.to_ascii_lowercase();
-            if is_connection_specific(&name) || name == "host" {
-                continue;
-            }
-            if name == "te" && !value.eq_ignore_ascii_case(b"trailers") {
-                continue;
-            }
-            names.push(name);
-            values.push(value.to_vec());
-        }
-        let body = request.body();
-        if !body.is_empty() || matches!(method.as_str(), "POST" | "PUT" | "PATCH") {
-            names.push("content-length".to_owned());
-            values.push(body.len().to_string().into_bytes());
-        }
-        if !request.headers().contains("accept-encoding") && !request.headers().contains("range") {
-            names.push("accept-encoding".to_owned());
-            values.push(crate::coding::ACCEPT_ENCODING.to_vec());
-        }
-        let pseudo = [
-            (":method", method.as_bytes()),
-            (":scheme", scheme.as_bytes()),
-            (":authority", authority.as_bytes()),
-            (":path", path.as_bytes()),
-        ];
+        let fields = request_fields(request);
         let block = hpack::encode(
-            pseudo.into_iter().chain(
-                names
-                    .iter()
-                    .zip(&values)
-                    .map(|(name, value)| (name.as_str(), value.as_slice())),
-            ),
+            fields
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_slice())),
         );
+        let body = request.body();
         let end_stream = body.is_empty();
         frame::write_headers(
             &mut self.output,
@@ -584,7 +590,7 @@ impl ClientConnection {
             self.end(id, events);
             return Ok(());
         }
-        let head = match parse_head(&fields) {
+        let head = match parse_head(&fields, HttpVersion::Http2) {
             Ok(head) => head,
             Err(error) => {
                 self.malformed(id, error, events);
@@ -772,7 +778,10 @@ impl ClientConnection {
 
 /// Check a response field list (RFC 9113 §8.3.2): the final head, or
 /// `None` for an interim 1xx response.
-fn parse_head(fields: &[hpack::Field]) -> Result<Option<ResponseHead>, ProtocolError> {
+pub(crate) fn parse_head(
+    fields: &[hpack::Field],
+    version: HttpVersion,
+) -> Result<Option<ResponseHead>, ProtocolError> {
     let mut status = None;
     let mut headers = Headers::new();
     let mut regular = false;
@@ -807,7 +816,7 @@ fn parse_head(fields: &[hpack::Field]) -> Result<Option<ResponseHead>, ProtocolE
     match status {
         101 => Err(ProtocolError::UnexpectedUpgrade),
         100..=199 => Ok(None),
-        _ => ResponseHead::from_parts(HttpVersion::Http2, status, Vec::new(), headers).map(Some),
+        _ => ResponseHead::from_parts(version, status, Vec::new(), headers).map(Some),
     }
 }
 

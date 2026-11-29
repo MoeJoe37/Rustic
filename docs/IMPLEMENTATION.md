@@ -64,6 +64,28 @@ TD-259). Open: installed extensions in the
 shell (EXT-09), worker, media and ping requests, native panels, measured
 budgets and the debt in TD-236–241, TD-245–248, TD-250, TD-256 and TD-259.
 
+## M9 network — HTTP/3 (`network.protocols`, step 3)
+
+HTTP/3 runs over the reviewed `quinn-proto` QUIC state machine
+([ADR 0106](adr/0106-http3-over-quinn-proto.md)); framing, QPACK and
+discovery are Rustic code in `rustic-net` `h3/`. `Alt-Svc` on any `https`
+response (`h3::alt_svc`) records an `h3` alternative per origin and
+connection partition in the transport's `Pool`; `Transport::start` then
+sends later requests to the same IP on the advertised UDP port, where
+`h3::driver` owns one thread per QUIC connection (blocking UDP socket,
+quinn-proto timers) registered in the pool like an HTTP/2 connection.
+QPACK (`h3::qpack`) uses the static table only, with
+`SETTINGS_QPACK_MAX_TABLE_CAPACITY = 0`, so sections never block. A
+handshake that fails or times out marks the alternative broken and runs the
+jobs over TCP; `H3_REQUEST_REJECTED` and GOAWAY retry unprocessed requests
+over TCP. The network process filter gains `bind` for UDP.
+`FixtureServer::start_h3` adds a loopback QUIC server answering from the
+same routes. Evidence: unit tests in `h3/frame.rs`, `h3/qpack.rs` (RFC 9204
+Appendix B.1) and `h3/alt_svc.rs`, and `tests/h3.rs` (discovery and one
+pooled connection, bodies and codings, partitions, backpressure and
+cancellation, rejected requests and GOAWAY, blackholed and refused ports,
+`clear`, timeouts). Limits: TD-261 and TD-262.
+
 ## M9 network — the WebSocket interface (`network.protocols`, step 2 part 2)
 
 `WebSocket` (WebSockets Standard §3), `MessageEvent` and `CloseEvent` are

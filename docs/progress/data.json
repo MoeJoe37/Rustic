@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "daa5ad51a211ae136eb98246d3dd30462d1fc745dd224cc5b39d188da254c832",
-  "percent": "64.09",
+  "source_fingerprint": "336fd924ffb3b818b649c75509a7da8faa63c072041b4fb7bc10ba9ac58b178d",
+  "percent": "64.22",
   "verified_percent": "61.45",
-  "partial_percent": "2.64",
+  "partial_percent": "2.77",
   "completed": 149,
   "in_progress": 17,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 35,
       "total": 58,
-      "percent": "68.50",
+      "percent": "69.04",
       "verified_percent": "60.91",
-      "partial_percent": "7.59"
+      "partial_percent": "8.13"
     },
     {
       "id": "M10",
@@ -7609,9 +7609,45 @@
               ]
             },
             {
-              "label": "HTTP/3 over a reviewed QUIC transport, discovered by Alt-Svc",
-              "status": "planned",
-              "evidence": []
+              "label": "HTTP/3 over reviewed quinn-proto with Rustic QPACK, discovered by Alt-Svc (ADR 0106)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h3/driver.rs",
+                  "marker": "pub(crate) fn start"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h3/qpack.rs",
+                  "marker": "pub(crate) fn decode"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h3/alt_svc.rs",
+                  "marker": "pub(crate) struct AltSvcCache"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/src/h3/qpack.rs",
+                  "marker": "fn rfc_9204_static_only_example_decodes"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/src/h3/frame.rs",
+                  "marker": "fn frames_parse_the_same_at_every_split"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/h3.rs",
+                  "marker": "fn alt_svc_moves_later_requests_to_http3_on_one_connection"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/h3.rs",
+                  "marker": "fn a_blackholed_alternative_falls_back_to_tcp_and_is_marked_broken"
+                }
+              ]
             },
             {
               "label": "Cookie and HTTP cache compatibility fixtures (pinned WPT cases)",
@@ -7624,7 +7660,7 @@
               "evidence": []
             }
           ],
-          "credit": "40.00",
+          "credit": "60.00",
           "engine_share": "0.62"
         },
         {
@@ -7683,10 +7719,10 @@
       "completed": 6,
       "in_progress": 1,
       "total": 8,
-      "contribution": "3.25",
-      "percent": "81.25",
+      "contribution": "3.37",
+      "percent": "84.37",
       "verified_percent": "75.00",
-      "partial_percent": "6.25"
+      "partial_percent": "9.37"
     },
     {
       "id": "storage",

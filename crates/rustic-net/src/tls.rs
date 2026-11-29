@@ -27,6 +27,8 @@ pub struct TlsConfig {
     client: Arc<ClientConfig>,
     /// The same verification offering only `http/1.1` (WebSockets).
     http1: Arc<ClientConfig>,
+    /// The same verification for QUIC, offering `h3` (ADR 0106).
+    quic: Option<Arc<quinn_proto::crypto::rustls::QuicClientConfig>>,
     kind: &'static str,
 }
 
@@ -74,10 +76,15 @@ fn finish(builder: ConfigBuilder<ClientConfig, WantsClientCert>, kind: &'static 
     // HTTP/2 is preferred where the server offers it (ADR 0098).
     let mut http1 = client.clone();
     http1.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let mut quic = client.clone();
+    quic.alpn_protocols = vec![b"h3".to_vec()];
     client.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     TlsConfig {
         client: Arc::new(client),
         http1: Arc::new(http1),
+        quic: quinn_proto::crypto::rustls::QuicClientConfig::try_from(quic)
+            .ok()
+            .map(Arc::new),
         kind,
     }
 }
@@ -115,6 +122,16 @@ impl TlsConfig {
     /// keys.
     pub(crate) fn id(&self) -> usize {
         Arc::as_ptr(&self.client) as usize
+    }
+
+    /// The QUIC client configuration offering `h3`, and its identity for
+    /// pool keys. `None` only if the provider lacks the QUIC initial
+    /// cipher suite (never with `ring`).
+    pub(crate) fn quic(
+        &self,
+    ) -> Option<(Arc<quinn_proto::crypto::rustls::QuicClientConfig>, usize)> {
+        let quic = self.quic.as_ref()?;
+        Some((Arc::clone(quic), Arc::as_ptr(quic) as usize))
     }
 
     /// A client connection for `url`, with the URL host as server name

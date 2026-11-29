@@ -173,6 +173,53 @@ impl Transport {
         let key = tls
             .as_ref()
             .map(|tls| PoolKey::new(&job.request, address, tls.id()));
+        // HTTP/3 where the origin advertised it (ADR 0106).
+        let alternative = match (&tls, &key) {
+            (Some(tls), Some(key)) => tls.quic().and_then(|quic| {
+                let alt_key = (key.origin.clone(), key.partition.clone());
+                let port = self
+                    .pool
+                    .alternatives
+                    .alternative(&alt_key, Instant::now())?;
+                Some((quic, alt_key, port))
+            }),
+            _ => None,
+        };
+        let job = match alternative {
+            Some(((crypto, id), alt_key, port)) => {
+                let key = key.clone().expect("https has a pool key");
+                let h3_key = PoolKey {
+                    address: SocketAddr::new(address.ip(), port),
+                    tls: id,
+                    ..key.clone()
+                };
+                let Some(job) = self.pool.submit(&h3_key, job) else {
+                    return Ok(exchange);
+                };
+                let starter = Arc::new(Starter {
+                    tls,
+                    limits: self.limits.clone(),
+                    address,
+                    pool: Arc::clone(&self.pool),
+                    key: Some(key),
+                });
+                let server_name = server_name(job.request.url())?;
+                crate::h3::driver::start(
+                    job,
+                    crate::h3::driver::Start {
+                        limits: self.limits.clone(),
+                        pool: Arc::clone(&self.pool),
+                        key: h3_key,
+                        alt_key,
+                        server_name,
+                        crypto,
+                        fallback: spawner(&starter),
+                    },
+                )?;
+                return Ok(exchange);
+            }
+            None => job,
+        };
         let job = match &key {
             Some(key) => match self.pool.submit(key, job) {
                 None => return Ok(exchange),
@@ -192,6 +239,30 @@ impl Transport {
     }
 }
 
+/// A spawner that runs jobs on new TCP connections through `starter`.
+fn spawner(starter: &Arc<Starter>) -> Spawn {
+    let respawn = Arc::clone(starter);
+    Arc::new(move |job: Job| {
+        let producer = job.sink.producer.clone_handle();
+        if let Err(error) = respawn.start(job) {
+            let _ = producer.try_push(NetEvent::Failed(error));
+        }
+    })
+}
+
+/// The TLS server name of `url`'s host as QUIC takes it: an IP address
+/// without brackets, or the domain.
+fn server_name(url: &rustic_url::Url) -> Result<String, TransportError> {
+    let host = url
+        .host()
+        .ok_or(TransportError::Certificate(CertificateError::Other))?;
+    Ok(match (host.ipv4(), host.ipv6()) {
+        (Some(octets), _) => std::net::IpAddr::from(octets).to_string(),
+        (_, Some(segments)) => std::net::IpAddr::from(segments).to_string(),
+        _ => host.serialize(),
+    })
+}
+
 /// Starts exchanges on new connections to one address; HTTP/2 connection
 /// threads use it to requeue jobs they cannot serve.
 struct Starter {
@@ -209,6 +280,10 @@ impl Starter {
             .name("rustic-net exchange".to_owned())
             .spawn(move || {
                 let run = Run {
+                    alt: starter
+                        .key
+                        .clone()
+                        .map(|key| (Arc::clone(&starter.pool), key)),
                     tls: starter.tls.clone(),
                     limits: starter.limits.clone(),
                     cancel: job.sink.cancel.clone(),
@@ -232,13 +307,7 @@ impl Starter {
                             },
                             retried: job.retried,
                         };
-                        let respawn = Arc::clone(&starter);
-                        let spawn: Spawn = Arc::new(move |job: Job| {
-                            let producer = job.sink.producer.clone_handle();
-                            if let Err(error) = respawn.start(job) {
-                                let _ = producer.try_push(NetEvent::Failed(error));
-                            }
-                        });
+                        let spawn = spawner(&starter);
                         crate::h2::pool::drive(
                             socket,
                             first,
@@ -502,6 +571,8 @@ impl From<ProtocolError> for TransportError {
 
 /// The network thread's state for one exchange.
 struct Run {
+    /// Where `Alt-Svc` fields of `https` responses are recorded.
+    alt: Option<(Arc<Pool>, PoolKey)>,
     tls: Option<TlsConfig>,
     limits: TransportLimits,
     cancel: CancellationToken,
@@ -661,6 +732,9 @@ impl Run {
                             );
                         }
                         let mut decoder = BodyDecoder::new(body_framing, &self.limits);
+                        if let Some((pool, key)) = &self.alt {
+                            pool.note_alt_svc(key, request.url(), head.headers());
+                        }
                         self.emit(NetEvent::Response(head))?;
                         decoder.feed(&rest, &mut decoded)?;
                         body = Some(decoder);

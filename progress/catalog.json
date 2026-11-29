@@ -7119,9 +7119,45 @@
               ]
             },
             {
-              "label": "HTTP/3 over a reviewed QUIC transport, discovered by Alt-Svc",
-              "status": "planned",
-              "evidence": []
+              "label": "HTTP/3 over reviewed quinn-proto with Rustic QPACK, discovered by Alt-Svc (ADR 0106)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h3/driver.rs",
+                  "marker": "pub(crate) fn start"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h3/qpack.rs",
+                  "marker": "pub(crate) fn decode"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/h3/alt_svc.rs",
+                  "marker": "pub(crate) struct AltSvcCache"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/src/h3/qpack.rs",
+                  "marker": "fn rfc_9204_static_only_example_decodes"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/src/h3/frame.rs",
+                  "marker": "fn frames_parse_the_same_at_every_split"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/h3.rs",
+                  "marker": "fn alt_svc_moves_later_requests_to_http3_on_one_connection"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-net/tests/h3.rs",
+                  "marker": "fn a_blackholed_alternative_falls_back_to_tcp_and_is_marked_broken"
+                }
+              ]
             },
             {
               "label": "Cookie and HTTP cache compatibility fixtures (pinned WPT cases)",

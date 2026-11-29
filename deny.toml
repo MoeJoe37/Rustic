@@ -69,6 +69,8 @@ skip = [
     { crate = "windows-interface@0.58.0", reason = "windows 0.58 under wgpu 26, Windows only" },
     { crate = "windows-result@0.2.0", reason = "windows 0.58 under wgpu 26, Windows only" },
     { crate = "windows-strings@0.1.0", reason = "windows 0.58 under wgpu 26, Windows only" },
+    # QUIC for HTTP/3 (quinn-proto 0.11; ADR 0106).
+    { crate = "rustc-hash@1.1.0", reason = "naga under wgpu 26 (GPU process); quinn-proto uses rustc-hash 2" },
 ]
 
 [sources]

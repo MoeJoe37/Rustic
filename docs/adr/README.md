@@ -115,6 +115,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0103](0103-wasm-exceptions-at-the-host-boundary.md) | WebAssembly tag identity and exceptions across import calls; Window Tag, Exception and JSTag | Accepted for M9 |
 | [0104](0104-wasm-gc-heap-per-instance.md) | WebAssembly GC types, iso-recursive canonicalization and an uncollected heap per instance | Accepted for M9 |
 | [0105](0105-wasm-compilation-completion-source.md) | WebAssembly helper completion through a host signal; streamed bodies read off the agent where the reader can move | Accepted for M9 |
+| [0106](0106-http3-over-quinn-proto.md) | HTTP/3 over reviewed quinn-proto with Rustic QPACK, Alt-Svc discovery and TCP fallback | Accepted for M9 |
 
 ## Records by area
 
@@ -138,7 +139,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Developer tools and automation (M8) | 0072 |
 | Accessibility and editing (M8) | 0073 |
 | WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099, 0101, 0103, 0104, 0105 |
-| Network protocols (M9) | 0098, 0100 |
+| Network protocols (M9) | 0098, 0100, 0106 |
 | Extensions and content filtering (M9) | 0102 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.

@@ -58,11 +58,11 @@ pub(crate) struct Sink {
 }
 
 impl Sink {
-    fn stopped(&self) -> bool {
+    pub(crate) fn stopped(&self) -> bool {
         self.cancel.is_cancelled() || self.producer.consumer_gone()
     }
 
-    fn past_deadline(&self) -> bool {
+    pub(crate) fn past_deadline(&self) -> bool {
         self.deadline
             .is_some_and(|deadline| Instant::now() >= deadline)
     }
@@ -106,22 +106,24 @@ impl Entry {
         None
     }
 
-    fn take(&self) -> VecDeque<Job> {
+    pub(crate) fn take(&self) -> VecDeque<Job> {
         std::mem::take(&mut self.lock().jobs)
     }
 
     /// Stop accepting jobs and return the ones not yet taken.
-    fn close(&self) -> VecDeque<Job> {
+    pub(crate) fn close(&self) -> VecDeque<Job> {
         let mut state = self.lock();
         state.closed = true;
         std::mem::take(&mut state.jobs)
     }
 }
 
-/// The live HTTP/2 connections of one transport (or one network process).
+/// The live HTTP/2 and HTTP/3 connections of one transport (or one
+/// network process), and the HTTP/3 alternatives it learned.
 #[derive(Default)]
 pub struct Pool {
     entries: Mutex<HashMap<PoolKey, Arc<Entry>>>,
+    pub(crate) alternatives: crate::h3::alt_svc::AltSvcCache,
 }
 
 impl std::fmt::Debug for Pool {
@@ -134,6 +136,26 @@ impl std::fmt::Debug for Pool {
 }
 
 impl Pool {
+    /// Record a response's `Alt-Svc` fields for the origin and partition
+    /// of `key` (an `https` exchange).
+    pub(crate) fn note_alt_svc(
+        &self,
+        key: &PoolKey,
+        url: &rustic_url::Url,
+        headers: &crate::Headers,
+    ) {
+        let Some(host) = url.host() else {
+            return;
+        };
+        if let Some(advertised) = crate::h3::alt_svc::parse(headers, &host.serialize()) {
+            self.alternatives.note(
+                &(key.origin.clone(), key.partition.clone()),
+                advertised,
+                Instant::now(),
+            );
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, HashMap<PoolKey, Arc<Entry>>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -153,11 +175,11 @@ impl Pool {
         self.lock().len()
     }
 
-    fn register(&self, key: PoolKey, entry: Arc<Entry>) {
+    pub(crate) fn register(&self, key: PoolKey, entry: Arc<Entry>) {
         self.lock().insert(key, entry);
     }
 
-    fn remove(&self, key: &PoolKey, entry: &Arc<Entry>) {
+    pub(crate) fn remove(&self, key: &PoolKey, entry: &Arc<Entry>) {
         let mut entries = self.lock();
         if entries
             .get(key)
@@ -236,9 +258,14 @@ pub(crate) fn drive(mut socket: Box<Socket>, first: Job, context: Context) {
 /// Push the remaining events of a stream whose connection ended. Control
 /// events always fit; body events wait for the consumer like HTTP/1.1.
 fn deliver_all(active: Active) {
-    let tick = std::time::Duration::from_millis(5);
     let Active { job, pending, .. } = active;
-    for (event, _) in pending {
+    deliver_events(&job, pending.into_iter().map(|(event, _)| event));
+}
+
+/// Push `events` to `job` in order, waiting for the consumer like HTTP/1.1.
+pub(crate) fn deliver_events(job: &Job, events: impl IntoIterator<Item = NetEvent>) {
+    let tick = std::time::Duration::from_millis(5);
+    for event in events {
         if job
             .sink
             .producer
@@ -401,6 +428,11 @@ impl Driver {
                 active.head = true;
                 active.last_progress = Instant::now();
                 active.content = ContentDecoder::for_response(head.headers(), max_body);
+                self.context.pool.note_alt_svc(
+                    &self.context.key,
+                    active.job.request.url(),
+                    head.headers(),
+                );
                 active.pending.push_back((NetEvent::Response(head), 0));
             }
             Event::Data(id, bytes) => {

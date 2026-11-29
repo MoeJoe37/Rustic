@@ -1,14 +1,15 @@
 # Reviewed Rust dependencies
 
 [rust-dependencies.json](rust-dependencies.json) pins every third-party package
-(278 in all) with retained license digests: the font adapter graph
+(355 in all) with retained license digests: the font adapter graph
 ([ADR 0014](../docs/adr/0014-reviewed-font-adapters.md)), the TLS graph and
 `brotli-decompressor` for every target
 ([ADR 0051](../docs/adr/0051-transport-and-tls.md)), `windows-sys` for the
 Windows sandbox ([ADR 0060](../docs/adr/0060-windows-renderer-sandbox.md)),
 the desktop window graph of winit and softbuffer
-([ADR 0065](../docs/adr/0065-desktop-window-host.md)) and the GPU compositor's
-wgpu graph ([ADR 0071](../docs/adr/0071-gpu-backend.md)). Its `direct` table lists
+([ADR 0065](../docs/adr/0065-desktop-window-host.md)) the GPU compositor's
+wgpu graph ([ADR 0071](../docs/adr/0071-gpu-backend.md)) and quinn-proto for
+HTTP/3 ([ADR 0106](../docs/adr/0106-http3-over-quinn-proto.md)). Its `direct` table lists
 each crate's direct dependencies with exact versions and features. `jni`, `jni-macros`, `jni-sys-macros` and
 `rustls-platform-verifier-android` omit license files from their packages, so
 their copies come from upstream at the `source_revision` recorded. The Public

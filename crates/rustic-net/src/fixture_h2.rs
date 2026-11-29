@@ -28,7 +28,7 @@ pub struct H2Options {
 }
 
 /// One step of a stream's scripted answer.
-enum Step {
+pub(crate) enum Step {
     Head(Vec<(String, Vec<u8>)>),
     Data(Vec<u8>),
     Pause(Duration),
@@ -50,7 +50,7 @@ struct Incoming {
 
 /// Turn a scripted HTTP/1.1 reply into HTTP/2 steps. The body keeps its
 /// content coding; chunked framing is removed.
-fn steps(reply: &Reply) -> VecDeque<Step> {
+pub(crate) fn steps(reply: &Reply) -> VecDeque<Step> {
     let mut bytes = Vec::new();
     let mut pause = Duration::ZERO;
     let mut hold = false;

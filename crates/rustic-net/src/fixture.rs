@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use rustic_url::Url;
 
 pub use crate::fixture_h2::H2Options;
+pub use crate::fixture_h3::H3Options;
 pub use crate::fixture_ws::{WsScript, server_frame};
 
 /// Requests larger than this are answered with 431 and recorded truncated.
@@ -125,6 +126,12 @@ pub(crate) struct Shared {
     connections: AtomicUsize,
     /// HTTP/2 streams refused so far, over all connections.
     pub(crate) refused: AtomicUsize,
+    /// An `Alt-Svc` value added to every routed reply (HTTP/3 servers).
+    alt_svc: Option<String>,
+    /// QUIC connections accepted so far.
+    pub(crate) h3_connections: AtomicUsize,
+    /// HTTP/3 requests refused so far.
+    pub(crate) h3_refused: AtomicUsize,
 }
 
 impl Shared {
@@ -137,12 +144,16 @@ impl Shared {
         let conditional = request
             .header("if-none-match")
             .map(|value| format!("{} if-none-match={value}", request.target));
-        conditional
+        let reply = conditional
             .and_then(|key| self.routes.get(&key))
             .or_else(|| self.routes.get(&request.target))
             .or_else(|| self.routes.get(path))
             .cloned()
-            .unwrap_or_else(|| Reply::response(404, &[], b"not found"))
+            .unwrap_or_else(|| Reply::response(404, &[], b"not found"));
+        match &self.alt_svc {
+            Some(value) => reply.with_header("alt-svc", value),
+            None => reply,
+        }
     }
 }
 
@@ -151,6 +162,8 @@ pub struct FixtureServer {
     address: SocketAddr,
     shared: Arc<Shared>,
     acceptor: Option<JoinHandle<()>>,
+    /// The QUIC side of an HTTP/3 server: its UDP address and thread.
+    h3: Option<(SocketAddr, JoinHandle<()>)>,
 }
 
 impl FixtureServer {
@@ -209,11 +222,67 @@ impl FixtureServer {
         Self::bind(routes, Some(Arc::new(config)), Some(options), None)
     }
 
+    /// Like [`Self::start_h2`], plus HTTP/3 over QUIC on a UDP port of
+    /// `127.0.0.1` ([`Self::h3_address`]). Every reply, over any version,
+    /// advertises it with `Alt-Svc` unless `options` says otherwise.
+    pub fn start_h3<'a>(
+        routes: impl IntoIterator<Item = (&'a str, Reply)>,
+        certificate_pem: &[u8],
+        key_pem: &[u8],
+        options: H3Options,
+    ) -> io::Result<Self> {
+        let tcp = server_config(certificate_pem, key_pem, &[b"h2", b"http/1.1"])?;
+        let quic = server_config(certificate_pem, key_pem, &[b"h3"])?;
+        let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let udp = socket.local_addr()?;
+        let alt_svc = options.alt_svc.clone().unwrap_or_else(|| {
+            let max_age = options
+                .max_age
+                .map(|seconds| format!("; ma={seconds}"))
+                .unwrap_or_default();
+            format!("h3=\":{}\"{max_age}", udp.port())
+        });
+        let advertise = options.advertise.then_some(alt_svc);
+        let mut server = Self::bind_with(
+            routes,
+            Some(Arc::new(tcp)),
+            Some(H2Options::default()),
+            None,
+            advertise,
+        )?;
+        let shared = Arc::clone(&server.shared);
+        let thread = std::thread::Builder::new()
+            .name("rustic-net fixture h3".to_owned())
+            .spawn(move || crate::fixture_h3::serve(&socket, Arc::new(quic), &shared, &options))?;
+        server.h3 = Some((udp, thread));
+        Ok(server)
+    }
+
+    /// The UDP address of an HTTP/3 server.
+    pub fn h3_address(&self) -> Option<SocketAddr> {
+        self.h3.as_ref().map(|(address, _)| *address)
+    }
+
+    /// QUIC connections accepted so far.
+    pub fn h3_connections(&self) -> usize {
+        self.shared.h3_connections.load(Ordering::SeqCst)
+    }
+
     fn bind<'a>(
         routes: impl IntoIterator<Item = (&'a str, Reply)>,
         tls: Option<Arc<rustls::ServerConfig>>,
         h2: Option<H2Options>,
         ws: Option<WsScript>,
+    ) -> io::Result<Self> {
+        Self::bind_with(routes, tls, h2, ws, None)
+    }
+
+    fn bind_with<'a>(
+        routes: impl IntoIterator<Item = (&'a str, Reply)>,
+        tls: Option<Arc<rustls::ServerConfig>>,
+        h2: Option<H2Options>,
+        ws: Option<WsScript>,
+        alt_svc: Option<String>,
     ) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let address = listener.local_addr()?;
@@ -229,6 +298,9 @@ impl FixtureServer {
             log: Mutex::new(Vec::new()),
             connections: AtomicUsize::new(0),
             refused: AtomicUsize::new(0),
+            alt_svc,
+            h3_connections: AtomicUsize::new(0),
+            h3_refused: AtomicUsize::new(0),
         });
         let accept_shared = Arc::clone(&shared);
         let acceptor = std::thread::Builder::new()
@@ -238,6 +310,7 @@ impl FixtureServer {
             address,
             shared,
             acceptor: Some(acceptor),
+            h3: None,
         })
     }
 
@@ -280,6 +353,9 @@ impl Drop for FixtureServer {
         let _ = TcpStream::connect_timeout(&self.address, Duration::from_secs(1));
         if let Some(acceptor) = self.acceptor.take() {
             let _ = acceptor.join();
+        }
+        if let Some((_, thread)) = self.h3.take() {
+            let _ = thread.join();
         }
     }
 }
@@ -486,6 +562,20 @@ fn server_config(
 }
 
 impl Reply {
+    /// The reply with a header field added after the status line of its
+    /// first write (scripts that write no response are unchanged).
+    fn with_header(mut self, name: &str, value: &str) -> Self {
+        if let Some(Action::Send(bytes)) = self.actions.first_mut() {
+            if let Some(end) = bytes.windows(2).position(|pair| pair == b"\r\n") {
+                if bytes.starts_with(b"HTTP/") {
+                    let field = format!("{name}: {value}\r\n");
+                    bytes.splice(end + 2..end + 2, field.into_bytes());
+                }
+            }
+        }
+        self
+    }
+
     fn actions_bytes(&self) -> Vec<u8> {
         self.actions
             .iter()

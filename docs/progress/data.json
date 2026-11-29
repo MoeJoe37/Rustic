@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "fc59f9d2633ecf4845b1fa84a34b2236d89fbbc130e3925bd3d0e535859ecb7d",
-  "percent": "56.20",
+  "source_fingerprint": "0a5729a3f801336d05f43596106913db6be5ccc35b6253d6171bbed9c84f3ebe",
+  "percent": "56.40",
   "verified_percent": "54.68",
-  "partial_percent": "1.52",
+  "partial_percent": "1.72",
   "completed": 126,
   "in_progress": 12,
   "total": 242,
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "33.02",
+      "percent": "33.92",
       "verified_percent": "30.29",
-      "partial_percent": "2.73"
+      "partial_percent": "3.63"
     },
     {
       "id": "M10",
@@ -5550,13 +5550,35 @@
             },
             {
               "label": "Fixed-width SIMD (v128) decoding, validation and execution",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/simd.rs",
+                  "marker": "pub(super) fn evaluate(op: u32"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/simd.rs",
+                  "marker": "fn integer_lanes_wrap_saturate_and_widen_per_shape"
+                }
+              ]
             },
             {
               "label": "Relaxed SIMD with deterministic results",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/simd.rs",
+                  "marker": "0x105 | 0x106 =>"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/simd.rs",
+                  "marker": "fn relaxed_operators_use_the_deterministic_profile"
+                }
+              ]
             },
             {
               "label": "Exception handling: tags, throw, try_table, exnref and Window Tag/Exception",
@@ -5574,7 +5596,7 @@
               "evidence": []
             }
           ],
-          "credit": "14.28",
+          "credit": "42.85",
           "engine_share": "0.70"
         },
         {
@@ -5638,10 +5660,10 @@
       "completed": 0,
       "in_progress": 7,
       "total": 8,
-      "contribution": "0.10",
-      "percent": "3.36",
+      "contribution": "0.30",
+      "percent": "10.08",
       "verified_percent": "0.00",
-      "partial_percent": "3.36"
+      "partial_percent": "10.08"
     },
     {
       "id": "web",

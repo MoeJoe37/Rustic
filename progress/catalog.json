@@ -3018,76 +3018,62 @@
           "label": "Incremental/full-layout parity and conformance",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Subtree relayout at layout boundaries, spliced to equal a full layout exactly",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-layout/src/flow/incremental.rs",
-                  "marker": "pub struct IncrementalLayout"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-layout/tests/incremental.rs",
-                  "marker": "fn insertions_and_removals_inside_a_boundary_shift_later_indexes"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow/incremental.rs",
+              "marker": "pub struct IncrementalLayout"
             },
             {
-              "label": "Parity fuzz target: random DOM and style mutations, incremental equals full layout",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-fuzz/src/incremental.rs",
-                  "marker": "\"layout-incremental\""
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-fuzz/tests/harness.rs",
-                  "marker": "fn every_target_replays_its_seed_corpus_cleanly"
-                }
-              ]
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/incremental.rs",
+              "marker": "fn insertions_and_removals_inside_a_boundary_shift_later_indexes"
             },
             {
-              "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-css/src/contain.rs",
-                  "marker": "pub struct Containment"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-layout/src/flow.rs",
-                  "marker": "pub fn containment"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-layout/tests/contain.rs",
-                  "marker": "fn layout_containment_contains_positioned_boxes_and_margins"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-layout/tests/incremental.rs",
-                  "marker": "fn containment_makes_auto_sized_boxes_layout_boundaries"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/incremental.rs",
+              "marker": "\"layout-incremental\""
             },
             {
-              "label": "Document pipeline relays out incrementally: script layout reads and rendered frames",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-fuzz/tests/harness.rs",
+              "marker": "fn every_target_replays_its_seed_corpus_cleanly"
             },
             {
-              "label": "Incremental/full parity over the pinned WPT layout corpora",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-css/src/contain.rs",
+              "marker": "pub struct Containment"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow.rs",
+              "marker": "pub fn containment"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/contain.rs",
+              "marker": "fn layout_containment_contains_positioned_boxes_and_margins"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/incremental.rs",
+              "marker": "fn containment_makes_auto_sized_boxes_layout_boundaries"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub(crate) struct RelayoutCache"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "fn layout_reads_relay_out_only_the_changed_layout_boundary"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/wpt_incremental.rs",
+              "marker": "fn incremental_layout_equals_full_layout_on_the_pinned_wpt_layout_pages"
             }
           ]
         },

@@ -45,6 +45,20 @@ pub struct FontDatabase {
 }
 
 impl FontDatabase {
+    /// Whether `other` holds the same faces in the same order, with the
+    /// same generic families and fallback: layouts made with either agree
+    /// (incremental relayout keeps a layout across databases this way).
+    pub fn same_faces_as(&self, other: &Self) -> bool {
+        self.generics == other.generics
+            && self.fallback == other.fallback
+            && self.faces.len() == other.faces.len()
+            && self
+                .faces
+                .iter()
+                .zip(&other.faces)
+                .all(|(a, b)| a.same_as(b))
+    }
+
     /// An empty database.
     pub fn new() -> Self {
         Self::default()

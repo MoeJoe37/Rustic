@@ -829,6 +829,68 @@ Specification basis, reviewed 2026-11-27: CSS 2.2
 [Editor's Draft](https://drafts.csswg.org/css-tables-3/) and the HTML
 [table processing model](https://html.spec.whatwg.org/multipage/tables.html#forming-a-table).
 
+## Incremental relayout and containment (`layout.incremental`, M9)
+
+### Containment
+
+`contain`, `content-visibility` and `contain-intrinsic-width`/`-height`
+(CSS Containment 2) are typed properties. `rustic_layout::containment`
+gives a box's effective containment: its `contain` value plus what
+`content-visibility` adds (`hidden`: size, layout, style and paint;
+`auto`: layout, style and paint). Layout applies:
+
+- size containment: a block or inline-block box is sized as if empty, its
+  intrinsic width and auto height being `contain-intrinsic-*` (or 0);
+- layout and paint containment: the box is an independent formatting
+  context, the containing block of its absolute and fixed descendants (a
+  fixed box inside one is positioned like an absolute one) and a stacking
+  context in paint;
+- paint containment: the content is clipped to the padding box;
+- `content-visibility: hidden`: the contents generate no boxes.
+
+Limits (remembered sizes, off-screen `auto` skipping, counter scoping,
+size containment of flex, grid and table containers) are TD-225.
+
+### Incremental relayout
+
+`IncrementalLayout` keeps a box tree and its layout. `update` with the
+next tree finds the changed range of boxes (common prefix, and common
+suffix with parent indexes shifted) and then reuses the layout when
+nothing changed, relays out only the subtree of the nearest *layout
+boundary* holding every change, or relays out everything. A boundary is a
+block container whose size cannot depend on its content (size
+containment, or a fixed `px` width and height) and whose content cannot
+escape it (paint containment, or clipping overflow on both axes), under
+block containers in normal flow only, with no fixed or absolute
+descendant positioned outside it and no anchor names.
+
+The subtree is laid out under a synthetic root that puts the boundary at
+its old border-box origin, with its old content size and zero margins.
+The engine places a formatting root's content relative to its own border
+box, so every coordinate is computed by the same floating-point operations
+as in a full layout; if the relaid boundary's rectangles differ in any
+bit, the update falls back to a full layout. The result is spliced into
+the old layout with fragment, line, inline-fragment, box and flow-node
+indexes shifted, and clips are recomputed. The outcome is a `Relayout`:
+`Reused`, `Subtree { boundary, boxes }` or `Full`. Scope limits are
+TD-226.
+
+The CLI's script layout reads (`LocalLayout`) and rendered frames
+(`render --frames`, the live renderer) keep a `RelayoutCache` per
+document: while the font database holds the same faces
+(`FontDatabase::same_faces_as`), each layout is an incremental update.
+
+### Evidence
+
+| Check | Test |
+| --- | --- |
+| Reuse, subtree relayout after text, style, insertion and removal changes, disqualified boundaries, nested boundaries, viewport changes, all equal to full layouts | `crates/rustic-layout/tests/incremental.rs` |
+| Containment effects | `crates/rustic-layout/tests/contain.rs` |
+| Random DOM and style mutations, incremental equal to full | `layout-incremental` fuzz target |
+| Every page of the pinned css-flexbox, css-grid and css-tables corpora, as written and with boundaries, after text and class changes | `crates/rustic-layout/tests/wpt_incremental.rs` |
+| Script layout reads relay out only the changed boundary and agree with uncached reads | `layout_reads_relay_out_only_the_changed_layout_boundary` (rustic-cli) |
+| css-contain parsing cases | `crates/rustic-css/tests/wpt_conformance.rs` |
+
 ## Writing modes (`text.writing`, M9)
 
 Vertical writing modes reuse the `horizontal-tb` engine by transposition

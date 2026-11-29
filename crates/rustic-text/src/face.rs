@@ -397,6 +397,28 @@ fn family_names(table: &[u8], limits: &FontLimits) -> Result<Vec<String>, FontEr
 }
 
 impl Face {
+    /// Whether `other` is the same face: the same bytes and the same
+    /// family, style and `@font-face` descriptors (so that layouts made
+    /// with either agree).
+    pub fn same_as(&self, other: &Self) -> bool {
+        let web = match (&self.web, &other.web) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                Arc::ptr_eq(a, b)
+                    || (a.weight == b.weight
+                        && a.stretch == b.stretch
+                        && a.unicode_range == b.unicode_range)
+            }
+            _ => false,
+        };
+        (Arc::ptr_eq(&self.data, &other.data) || self.data == other.data)
+            && self.families == other.families
+            && self.weight == other.weight
+            && self.style == other.style
+            && self.stretch == other.stretch
+            && web
+    }
+
     /// Parse TrueType/CFF OpenType, WOFF1 or WOFF2. The whole table set
     /// used later is validated here; outlines are parsed on demand.
     pub fn parse(data: Vec<u8>, limits: &FontLimits) -> Result<Self, FontError> {

@@ -821,6 +821,7 @@ fn run_scripted_load(
                 encoding,
                 applied_files: applied_files.clone(),
                 network: source.network.clone(),
+                relayout: Rc::default(),
             }))?;
         }
         if let Some(session) = &devtools {
@@ -957,6 +958,8 @@ fn run_scripted_load(
             rustic_raster::RasterLimits::default(),
         );
         let mut bytes = 0usize;
+        // Frames relay out only what scripts changed since the last one.
+        let frame_layout = RelayoutCache::default();
         for index in 0..limits.frames {
             if index > 0 {
                 document
@@ -976,6 +979,7 @@ fn run_scripted_load(
                 scroll: Some(&state),
                 animations: Some(&*animations),
                 controls: Some(&controls),
+                relayout: Some(&frame_layout),
                 ..LayoutInput::new(
                     &engine_document,
                     &source.path,
@@ -1095,6 +1099,7 @@ fn live_page(
     };
     let (crash_at, hang_at) = (fault_at("crash-on-frame:"), fault_at("hang-on-frame:"));
     let mut frames = 0usize;
+    let frame_layout = RelayoutCache::default();
     let result = (|| -> Result<(), LoadError> {
         loop {
             let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
@@ -1265,6 +1270,7 @@ fn live_page(
                             encoding,
                             applied_files: applied_files.clone(),
                             network: source.network.clone(),
+                            relayout: Rc::default(),
                         }))?;
                         document.rendering_inputs_changed()?;
                     }
@@ -1301,6 +1307,7 @@ fn live_page(
                         scroll: Some(&state),
                         animations: Some(&*animations),
                         controls: Some(&controls),
+                        relayout: Some(&frame_layout),
                         ..LayoutInput::new(
                             &engine_document,
                             &source.path,
@@ -2490,6 +2497,74 @@ struct LayoutInput<'a> {
     animations: Option<&'a RefCell<rustic_style::AnimationController>>,
     /// Form controls' live values and checkedness, for a scripted page.
     controls: Option<&'a ControlStates>,
+    /// The previous layout of this document, updated incrementally.
+    relayout: Option<&'a RelayoutCache>,
+}
+
+/// A document's layout kept between flushes or frames: the next layout
+/// relays out only what changed (`rustic_layout::IncrementalLayout`) while
+/// the fonts stay the same.
+#[derive(Default)]
+pub(crate) struct RelayoutCache {
+    state: RefCell<Option<(rustic_text::FontDatabase, rustic_layout::IncrementalLayout)>>,
+    /// Updates that reused the layout, relaid out one subtree or all.
+    counts: std::cell::Cell<[u64; 3]>,
+}
+
+impl std::fmt::Debug for RelayoutCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RelayoutCache")
+            .field("counts", &self.counts.get())
+            .finish_non_exhaustive()
+    }
+}
+
+impl RelayoutCache {
+    /// Lay out `tree`, reusing the previous layout where nothing changed.
+    fn layout(
+        &self,
+        tree: &rustic_layout::BoxTree,
+        viewport: rustic_layout::CssSize,
+        limits: rustic_layout::LayoutLimits,
+        fonts: &rustic_text::FontDatabase,
+        cancellation: &CancellationToken,
+    ) -> Result<rustic_layout::BlockLayout, rustic_layout::FlowError> {
+        let mut state = self.state.borrow_mut();
+        let kept = state.take().filter(|(kept, _)| kept.same_faces_as(fonts));
+        let (fonts, layout, how) = match kept {
+            Some((kept, mut layout)) => {
+                let how =
+                    layout.update(tree.clone(), viewport, limits, Some(&kept), cancellation)?;
+                (kept, layout, how)
+            }
+            None => {
+                let layout = rustic_layout::IncrementalLayout::new(
+                    tree.clone(),
+                    viewport,
+                    limits,
+                    Some(fonts),
+                    cancellation,
+                )?;
+                (fonts.clone(), layout, rustic_layout::Relayout::Full)
+            }
+        };
+        let mut counts = self.counts.get();
+        counts[match how {
+            rustic_layout::Relayout::Reused => 0,
+            rustic_layout::Relayout::Subtree { .. } => 1,
+            rustic_layout::Relayout::Full => 2,
+        }] += 1;
+        self.counts.set(counts);
+        let result = layout.layout().clone();
+        *state = Some((fonts, layout));
+        Ok(result)
+    }
+
+    /// How many layouts were reused, relaid out in one subtree, or in full.
+    #[cfg(test)]
+    pub(crate) fn counts(&self) -> [u64; 3] {
+        self.counts.get()
+    }
 }
 
 /// Form controls' live state by element (TD-219).
@@ -2536,6 +2611,7 @@ impl<'a> LayoutInput<'a> {
             scroll: None,
             animations: None,
             controls: None,
+            relayout: None,
         }
     }
 }
@@ -2548,6 +2624,8 @@ struct LocalLayout {
     encoding: Encoding,
     applied_files: AppliedLocalFiles,
     network: Option<Rc<dyn Session>>,
+    /// Layout kept between flushes (`layout.incremental`).
+    relayout: Rc<RelayoutCache>,
 }
 
 // CSSOM lists supported longhands in lexicographical order before custom properties.
@@ -2652,6 +2730,7 @@ impl LocalLayout {
         animations: Option<&RefCell<rustic_style::AnimationController>>,
     ) -> Result<LayoutGeometry, LayoutReadError> {
         let (tree, layout, viewport, loaded, styles, _) = block_layout(LayoutInput {
+            relayout: Some(&self.relayout),
             document,
             mode,
             encoding: self.encoding,
@@ -2839,6 +2918,7 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
         cancellation,
         applied_files,
         network,
+        relayout,
         ..
     } = input;
     let canonical = match network {
@@ -2893,6 +2973,11 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
         applied_files.map(|applied| (applied, network.map(|session| &**session))),
     );
     let compute = |tree: &rustic_layout::BoxTree| {
+        if let Some(cache) = relayout {
+            return cache
+                .layout(tree, viewport, layout_limits(limits), &fonts, cancellation)
+                .map_err(LoadError::Flow);
+        }
         rustic_layout::BlockLayout::compute_with_fonts(
             tree,
             viewport,
@@ -4561,6 +4646,7 @@ mod tests {
                 encoding,
                 applied_files: applied,
                 network: None,
+                relayout: Rc::default(),
             }))
             .unwrap();
         scripted
@@ -4580,6 +4666,74 @@ mod tests {
             scripted.run_next(),
             Ok(Some(rustic_engine::ScriptTurn::Completed))
         );
+    }
+
+    #[test]
+    fn layout_reads_relay_out_only_the_changed_layout_boundary() {
+        let html = b"<!doctype html><style>#card { contain: strict; \
+            contain-intrinsic-height: 40px; margin: 3px 7px; } #t { display: inline-block }</style>\
+            <p>before</p><div id=card><span id=t>card</span></div><p id=after>after</p>";
+        let page = TempFile::new(html);
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let parsed = load_document(&mut engine, &page.0, limits).unwrap();
+        let mode = parsed.parsed().mode();
+        let encoding = parsed.parsed().encoding();
+        let token = parsed.cancellation().clone();
+        let applied = AppliedLocalFiles::new(1, 1);
+        let source = |relayout| LocalLayout {
+            path: page.0.clone(),
+            limits,
+            cancellation: token.clone(),
+            encoding,
+            applied_files: applied.clone(),
+            network: None,
+            relayout,
+        };
+        let cache: Rc<RelayoutCache> = Rc::default();
+        let layout = source(Rc::clone(&cache));
+        layout
+            .measure_layout(parsed.parsed().document(), mode)
+            .unwrap();
+        assert_eq!(cache.counts(), [0, 0, 1]);
+        let mut scripted = parsed
+            .document
+            .into_scripted_with_clock(TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        let run = |scripted: &mut rustic_engine::ScriptedDocument<ManualClock>, code: &str| {
+            scripted
+                .queue_script(rustic_js::Source::from_str_limited(code, 4096).unwrap())
+                .unwrap();
+            assert_eq!(
+                scripted.run_next(),
+                Ok(Some(rustic_engine::ScriptTurn::Completed))
+            );
+        };
+        let measure = |scripted: &rustic_engine::ScriptedDocument<ManualClock>,
+                       layout: &LocalLayout| {
+            layout
+                .measure_layout(scripted.document().parsed().document(), mode)
+                .unwrap()
+        };
+        let reused = measure(&scripted, &layout);
+        assert_eq!(cache.counts(), [1, 0, 1]);
+        run(
+            &mut scripted,
+            "document.getElementById('t').textContent = 'a much longer card text';",
+        );
+        let incremental = measure(&scripted, &layout);
+        assert_eq!(cache.counts(), [1, 1, 1]);
+        // The same geometry as a layout without the cache.
+        let full = measure(&scripted, &source(Rc::default()));
+        assert_eq!(incremental.offset_widths, full.offset_widths);
+        assert_eq!(incremental.client_rects, full.client_rects);
+        assert_ne!(reused.offset_widths, incremental.offset_widths);
+        run(
+            &mut scripted,
+            "document.getElementById('after').textContent = 'changed outside';",
+        );
+        measure(&scripted, &layout);
+        assert_eq!(cache.counts(), [1, 1, 2]);
     }
 
     #[test]
@@ -4635,6 +4789,7 @@ mod tests {
             encoding,
             applied_files: applied.clone(),
             network: None,
+            relayout: Rc::default(),
         };
         let get_width = |geometry: &LayoutGeometry, node| {
             geometry
@@ -4864,6 +5019,7 @@ mod tests {
             encoding: parsed.encoding(),
             applied_files: applied,
             network: None,
+            relayout: Rc::default(),
         };
         let width = |snapshot: &LayoutGeometry| {
             snapshot

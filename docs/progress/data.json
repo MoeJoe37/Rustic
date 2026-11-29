@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "a7398aa422a14ef3edf82f19bd54743fc6822466d38d416b85e5c94e3401ec0b",
-  "percent": "56.87",
-  "verified_percent": "54.68",
-  "partial_percent": "2.19",
-  "completed": 126,
-  "in_progress": 13,
+  "source_fingerprint": "110a9d8886701774c6dd1b94a005e4c62b8472084e446c087b7a7b4c4dad0f66",
+  "percent": "57.10",
+  "verified_percent": "55.27",
+  "partial_percent": "1.83",
+  "completed": 127,
+  "in_progress": 12,
   "total": 242,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "22.35",
-      "completed": 12,
+      "completed": 13,
       "total": 54,
-      "percent": "36.03",
-      "verified_percent": "30.29",
-      "partial_percent": "5.74"
+      "percent": "37.08",
+      "verified_percent": "32.92",
+      "partial_percent": "4.16"
     },
     {
       "id": "M10",
@@ -3405,79 +3405,65 @@
           "label": "Incremental/full-layout parity and conformance",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Subtree relayout at layout boundaries, spliced to equal a full layout exactly",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-layout/src/flow/incremental.rs",
-                  "marker": "pub struct IncrementalLayout"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-layout/tests/incremental.rs",
-                  "marker": "fn insertions_and_removals_inside_a_boundary_shift_later_indexes"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow/incremental.rs",
+              "marker": "pub struct IncrementalLayout"
             },
             {
-              "label": "Parity fuzz target: random DOM and style mutations, incremental equals full layout",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-fuzz/src/incremental.rs",
-                  "marker": "\"layout-incremental\""
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-fuzz/tests/harness.rs",
-                  "marker": "fn every_target_replays_its_seed_corpus_cleanly"
-                }
-              ]
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/incremental.rs",
+              "marker": "fn insertions_and_removals_inside_a_boundary_shift_later_indexes"
             },
             {
-              "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-css/src/contain.rs",
-                  "marker": "pub struct Containment"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-layout/src/flow.rs",
-                  "marker": "pub fn containment"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-layout/tests/contain.rs",
-                  "marker": "fn layout_containment_contains_positioned_boxes_and_margins"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-layout/tests/incremental.rs",
-                  "marker": "fn containment_makes_auto_sized_boxes_layout_boundaries"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/incremental.rs",
+              "marker": "\"layout-incremental\""
             },
             {
-              "label": "Document pipeline relays out incrementally: script layout reads and rendered frames",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-fuzz/tests/harness.rs",
+              "marker": "fn every_target_replays_its_seed_corpus_cleanly"
             },
             {
-              "label": "Incremental/full parity over the pinned WPT layout corpora",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-css/src/contain.rs",
+              "marker": "pub struct Containment"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow.rs",
+              "marker": "pub fn containment"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/contain.rs",
+              "marker": "fn layout_containment_contains_positioned_boxes_and_margins"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/incremental.rs",
+              "marker": "fn containment_makes_auto_sized_boxes_layout_boundaries"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub(crate) struct RelayoutCache"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "fn layout_reads_relay_out_only_the_changed_layout_boundary"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/wpt_incremental.rs",
+              "marker": "fn incremental_layout_equals_full_layout_on_the_pinned_wpt_layout_pages"
             }
           ],
-          "credit": "60.00",
+          "credit": "100.00",
           "engine_share": "0.58"
         },
         {
@@ -3533,13 +3519,13 @@
         }
       ],
       "points": 51,
-      "completed": 9,
-      "in_progress": 1,
+      "completed": 10,
+      "in_progress": 0,
       "total": 11,
-      "contribution": "5.17",
-      "percent": "86.27",
-      "verified_percent": "80.39",
-      "partial_percent": "5.88"
+      "contribution": "5.41",
+      "percent": "90.19",
+      "verified_percent": "90.19",
+      "partial_percent": "0.00"
     },
     {
       "id": "paint",

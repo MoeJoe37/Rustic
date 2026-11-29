@@ -10,7 +10,10 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Pull requests cancel superseded runs. Branch pushes let the running
+  # run finish (only the newest queued run waits behind it), so a busy
+  # `feature` still completes full runs that can gate the merge to main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -45,7 +48,7 @@ jobs:
     # Native runners: every desktop OS on both x64 and ARM64 hardware.
     name: Test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -227,10 +230,10 @@ jobs:
     # 32-bit pointers, big-endian byte order and a non-x86/ARM instruction set.
     name: Emulated test (${{ matrix.target }})
     runs-on: ubuntu-24.04
-    # The whole suite under QEMU passed 40 minutes in November 2026 (armv7
-    # and s390x were cut off mid-run, not failing); riscv64 needs about as
-    # long.
-    timeout-minutes: 100
+    # The whole suite under QEMU passed 40 minutes in November 2026 and
+    # 100 minutes by the end of that month (armv7, riscv64 and s390x were cut
+    # off mid-run, not failing), so the limit leaves room to grow.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -407,7 +410,7 @@ jobs:
   compatibility:
     name: Compatibility (${{ matrix.toolchain }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

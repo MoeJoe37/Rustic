@@ -110,7 +110,7 @@ impl BufferData {
         Some(BufferBytes(read))
     }
 
-    fn write(&mut self, write: impl FnOnce(&mut [u8])) {
+    pub(super) fn write(&mut self, write: impl FnOnce(&mut [u8])) {
         if let Some(wasm) = &self.wasm {
             write(&mut wasm.bytes.write().expect("attached Wasm buffer"));
         } else {
@@ -425,6 +425,10 @@ impl Agent {
             Some(Internal::ArrayBuffer(data)) => Some(data),
             _ => None,
         }
+    }
+
+    pub(crate) fn buffer_data_mut_for_host(&mut self, o: ObjectId) -> Option<&mut BufferData> {
+        self.buffer_data_mut(o)
     }
 
     fn buffer_data_mut(&mut self, o: ObjectId) -> Option<&mut BufferData> {

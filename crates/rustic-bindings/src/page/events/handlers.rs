@@ -141,6 +141,23 @@ pub(in crate::page) fn install_animation(agent: &mut Agent, prototype: ObjectId)
     define(agent, prototype, ANIMATION)
 }
 
+/// Install the named handler attributes (`onabort`, `onmessage`, …) on a
+/// non-node interface prototype. Every name must be one of [`NAMES`].
+pub(in crate::page) fn install_named(
+    agent: &mut Agent,
+    prototype: ObjectId,
+    names: &[&str],
+) -> JsResult<()> {
+    let mut indices = Vec::new();
+    for name in names {
+        let Some(index) = NAMES.iter().position(|known| known == name) else {
+            return agent.type_error("unknown event handler name");
+        };
+        indices.push(index);
+    }
+    define(agent, prototype, indices)
+}
+
 fn define(
     agent: &mut Agent,
     prototype: ObjectId,

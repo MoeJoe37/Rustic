@@ -48,6 +48,7 @@ pub use handlers::HandlerPolicy;
 pub(in crate::page) use handlers::attribute_changed as handler_attribute_changed;
 pub(super) use handlers::install as install_handlers;
 pub(in crate::page) use handlers::install_animation as install_animation_handlers;
+pub(in crate::page) use handlers::install_named as install_named_handlers;
 pub(in crate::page) use input::fire_trusted;
 pub use input::{AssistiveAction, InputEvent, KeyInput, Modifiers};
 pub(super) use input::{connected, deliver, install_controls, reaches_root};
@@ -736,6 +737,37 @@ fn fire_with_target(
             Ok(!canceled)
         })
     })
+}
+
+/// Fire a trusted event object at a non-node event target (an
+/// `AbortSignal`, a `MessagePort`, an IndexedDB request); whether it was
+/// not canceled.
+pub(in crate::page) fn fire_at_object(
+    agent: &mut Agent,
+    target: Value,
+    event: Value,
+) -> JsResult<bool> {
+    with_root(agent, target, |agent| {
+        with_root(agent, event, |agent| {
+            let state = Event::receiver(agent, event)?;
+            let target = Target {
+                value: target,
+                node: false,
+            };
+            fire_with_target(agent, target, event, state, target.value)
+        })
+    })
+}
+
+/// Fire a trusted plain `Event` at a non-node event target.
+pub(in crate::page) fn fire_plain_at_object(
+    agent: &mut Agent,
+    target: Value,
+    kind: &str,
+    flags: u16,
+) -> JsResult<bool> {
+    let event = state::trusted_event(agent, "Event", kind, flags, Value::NULL, Value::NULL)?;
+    fire_at_object(agent, target, event)
 }
 
 /// A trusted plain `Event` (not bubbling) for a native caller to fire.

@@ -109,6 +109,18 @@ pub fn to_unsigned_long(
     integer32(agent, value, conversion, false).map(|value| value as u32)
 }
 
+/// Convert a value to IDL `[EnforceRange] unsigned long long`.
+pub fn to_unsigned_long_long_enforce(agent: &mut Agent, value: Value) -> JsResult<u64> {
+    let number = with_input_root(agent, value, Agent::to_number)?;
+    let integer = number.trunc();
+    // 2^53 - 1, the largest safe integer, bounds [EnforceRange].
+    if number.is_finite() && (0.0..=9_007_199_254_740_991.0).contains(&integer) {
+        Ok(integer as u64)
+    } else {
+        agent.type_error("number is outside the Web IDL integer range")
+    }
+}
+
 fn integer32(
     agent: &mut Agent,
     value: Value,

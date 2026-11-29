@@ -17,6 +17,7 @@ use crate::{DomGcError, DomHeap, dom_exception};
 
 pub use rustic_net::csp::Verdict as WasmCompilationPolicy;
 
+mod abort;
 mod activation;
 mod animations;
 mod attributes;
@@ -51,6 +52,7 @@ mod selection;
 mod selectors;
 mod shadow;
 mod slots;
+mod streams;
 mod token_list;
 mod traversal;
 mod url;
@@ -725,6 +727,8 @@ fn install_page(
     web_storage::install(agent)?;
     encoding::install(agent)?;
     blob::install(agent)?;
+    abort::install(agent)?;
+    streams::install(agent)?;
     wasm::install(agent)?;
     let headers_iterator = fetch::install(agent)?;
     let urls = url::install(agent)?;

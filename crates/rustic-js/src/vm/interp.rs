@@ -3467,7 +3467,7 @@ impl Agent {
 
     /// `GetIterator(value, async)` (§7.4.3): `@@asyncIterator`, or the
     /// sync iterator wrapped by CreateAsyncFromSyncIterator (§27.1.6.1).
-    fn get_async_iterator(&mut self, source: Value) -> JsResult<(Value, Value)> {
+    pub(crate) fn get_async_iterator(&mut self, source: Value) -> JsResult<(Value, Value)> {
         let key = PropertyKey::Symbol(self.symbols.async_iterator);
         let iterator = match self.get_method(source, key)? {
             Some(method) => self.call(method, source, &[])?,

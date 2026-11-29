@@ -284,3 +284,23 @@ pub(super) fn default_view(agent: &mut Agent, this: Value, _: &[Value]) -> JsRes
         })
     })
 }
+
+/// Queue a native callback on the Window timer task source, for platform
+/// timers such as `AbortSignal.timeout()`. Without a scheduler the
+/// callback never runs, as a page without timers never advances time.
+pub(super) fn schedule_native_timeout(
+    agent: &mut Agent,
+    callback: Value,
+    milliseconds: u64,
+) -> JsResult<()> {
+    let has_scheduler = with_page(agent, |_, page| Ok(page.scheduler.is_some()))?;
+    if !has_scheduler {
+        return Ok(());
+    }
+    let delay = Duration::from_millis(milliseconds);
+    with_scheduler(agent, |agent, scheduler| {
+        scheduler
+            .set_timer(agent, TimerHandler::Function(callback, &[]), delay, false)
+            .map(drop)
+    })
+}

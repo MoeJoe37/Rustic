@@ -374,7 +374,7 @@ pub(super) struct Capability {
 }
 
 /// `NewPromiseCapability(C)` (§27.2.1.5).
-fn new_capability(agent: &mut Agent, c: Value) -> JsResult<Capability> {
+pub(super) fn new_capability(agent: &mut Agent, c: Value) -> JsResult<Capability> {
     if c == Value::object(agent.intrinsics.promise) {
         let prototype = agent.intrinsics.promise_prototype;
         let promise = new_promise(agent, prototype)?;
@@ -531,6 +531,13 @@ fn add_reactions(
             argument: result,
         }),
     }
+    mark_settled_handled(agent, promise);
+    Ok(())
+}
+
+/// Set `[[PromiseIsHandled]]` and tell the tracker about a rejected
+/// promise that gains its first handler.
+pub(super) fn mark_settled_handled(agent: &mut Agent, promise: ObjectId) {
     let mut newly_handled = false;
     if let Some(p) = record(agent, promise) {
         newly_handled = p.state == PromiseState::Rejected && !p.handled;
@@ -556,7 +563,6 @@ fn add_reactions(
             }),
         }
     }
-    Ok(())
 }
 
 /// `Await(value)` steps 2 to 9 (§27.7.5.3): resolve `value` to an

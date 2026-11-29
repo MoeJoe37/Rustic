@@ -41,7 +41,8 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
             define_method(agent, proto, "slice", slice, 0)?;
             define_method(agent, proto, "text", read::<TEXT>, 0)?;
             define_method(agent, proto, "arrayBuffer", read::<ARRAY_BUFFER>, 0)?;
-            define_method(agent, proto, "bytes", read::<BYTES>, 0)
+            define_method(agent, proto, "bytes", read::<BYTES>, 0)?;
+            define_method(agent, proto, "stream", stream, 0)
         },
     )
 }
@@ -263,4 +264,43 @@ fn read<const FORMAT: u8>(agent: &mut Agent, this: Value, _: &[Value]) -> JsResu
     })();
     settle(agent, promise, outcome)?;
     Ok(Value::object(promise))
+}
+
+/// Bytes handed to a `ReadableStream` per pull by `Blob.stream()` and
+/// Fetch bodies.
+pub(super) const STREAM_CHUNK: usize = 64 * 1024;
+
+/// A native stream source over immutable bytes, read in chunks.
+pub(super) struct BytesSource {
+    data: Rc<Data>,
+    offset: std::cell::Cell<usize>,
+}
+
+impl BytesSource {
+    pub(super) fn new(data: Rc<Data>) -> Self {
+        BytesSource {
+            data,
+            offset: std::cell::Cell::new(0),
+        }
+    }
+}
+
+impl super::streams::ReadableSource for BytesSource {
+    fn pull(&self, _: &mut Agent) -> JsResult<Option<Vec<u8>>> {
+        let offset = self.offset.get();
+        let bytes = &self.data.bytes;
+        if offset >= bytes.len() {
+            return Ok(None);
+        }
+        let end = bytes.len().min(offset + STREAM_CHUNK);
+        self.offset.set(end);
+        Ok(Some(bytes[offset..end].to_vec()))
+    }
+}
+
+/// `Blob.prototype.stream()` (File API §3.3.4): a byte stream of the
+/// blob's data.
+fn stream(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {
+    let data = state(agent, receiver)?;
+    super::streams::new_readable_from_source(agent, Rc::new(BytesSource::new(data)))
 }

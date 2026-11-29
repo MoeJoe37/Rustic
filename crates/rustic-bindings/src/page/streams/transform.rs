@@ -622,6 +622,13 @@ fn cancel_rejected(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Valu
 
 // ---- interface ------------------------------------------------------------------------
 
+/// The `[readable, writable]` sides of a transform stream.
+pub(super) fn sides(agent: &Agent, stream: Value) -> [Value; 2] {
+    let state = stream_of(agent, stream);
+    let state = state.borrow();
+    [state.readable, state.writable]
+}
+
 fn readable_getter(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {
     Ok(this::<Stream>(agent, receiver, STREAM)?.borrow().readable)
 }

@@ -160,10 +160,10 @@ fn with_utf8<T>(
 }
 
 #[derive(Clone)]
-struct DecoderState {
-    encoding: Encoding,
-    mode: DecoderErrorMode,
-    ignore_bom: bool,
+pub(super) struct DecoderState {
+    pub(super) encoding: Encoding,
+    pub(super) mode: DecoderErrorMode,
+    pub(super) ignore_bom: bool,
     seen_bom: bool,
     decoder: Decoder,
 }
@@ -174,7 +174,28 @@ impl DecoderState {
         self.decoder = Decoder::new(self.encoding, self.mode);
     }
 
-    fn strip_bom<'a>(&mut self, text: &'a str) -> &'a str {
+    /// Decode `bytes` into `output`; `end` flushes buffered input.
+    /// `Err` is a fatal-mode decoding error.
+    pub(super) fn decode_into(
+        &mut self,
+        agent: &mut Agent,
+        bytes: &[u8],
+        end: bool,
+        output: &mut String,
+    ) -> JsResult<Result<(), ()>> {
+        for chunk in bytes.chunks(WORK_CHUNK) {
+            agent.check_native_work()?;
+            if self.decoder.decode(chunk, false, output).is_err() {
+                return Ok(Err(()));
+            }
+        }
+        if end && self.decoder.decode(&[], true, output).is_err() {
+            return Ok(Err(()));
+        }
+        Ok(Ok(()))
+    }
+
+    pub(super) fn strip_bom<'a>(&mut self, text: &'a str) -> &'a str {
         if self.ignore_bom
             || self.seen_bom
             || text.is_empty()
@@ -194,6 +215,16 @@ fn decoder_constructor(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<
     let Some(target) = agent.new_target() else {
         return agent.type_error("TextDecoder requires construction");
     };
+    let state = new_decoder_state(agent, args)?;
+    let prototype = agent.host_prototype_from_new_target(DECODER, target)?;
+    // Decoder reconsumes at most a few bytes after malformed input.
+    let object = agent.new_host_state(DECODER, prototype, RefCell::new(state), 16)?;
+    Ok(Value::object(object))
+}
+
+/// The shared TextDecoder and TextDecoderStream constructor steps for
+/// `(label, options)`.
+pub(super) fn new_decoder_state(agent: &mut Agent, args: &[Value]) -> JsResult<DecoderState> {
     let label = args.first().copied().unwrap_or(Value::UNDEFINED);
     let encoding = if label == Value::UNDEFINED {
         Some(Encoding::Utf8)
@@ -210,22 +241,18 @@ fn decoder_constructor(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<
     let Some(encoding) = encoding.filter(|encoding| *encoding != Encoding::Replacement) else {
         return Err(agent.throw(ErrorKind::RangeError, "unsupported text encoding label"));
     };
-    let prototype = agent.host_prototype_from_new_target(DECODER, target)?;
     let mode = if fatal {
         DecoderErrorMode::Fatal
     } else {
         DecoderErrorMode::Replacement
     };
-    let state = DecoderState {
+    Ok(DecoderState {
         encoding,
         mode,
         ignore_bom,
         seen_bom: false,
         decoder: Decoder::new(encoding, mode),
-    };
-    // Decoder reconsumes at most a few bytes after malformed input.
-    let object = agent.new_host_state(DECODER, prototype, RefCell::new(state), 16)?;
-    Ok(Value::object(object))
+    })
 }
 
 fn options(agent: &mut Agent, args: &[Value]) -> JsResult<Option<ObjectId>> {

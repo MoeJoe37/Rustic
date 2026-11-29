@@ -61,7 +61,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-241 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
 | M9, text and codecs | TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
-| M9, language and web APIs | TD-203, TD-200, TD-223, TD-234, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
+| M9, language and web APIs | TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
 | M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
 | M12 (performance leadership) | TD-235, TD-224, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
@@ -235,7 +235,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-166 | Deliberate | Storage | A persistent profile's `LOCK` file is not checked for a dead owner; after a crash the user removes it | Open, M10 |
 | TD-167 | Deliberate | Storage / web APIs | Web Storage changes fire no `storage` event in other documents with the same storage key | Open, M9 web APIs |
 | TD-168 | Deliberate | Network / storage | The HTTP cache is in memory only: persistent profiles do not keep it, and there is no `Cache-Control: immutable`, `stale-while-revalidate` or range caching | Open, M12 |
-| TD-169 | Deliberate | Web bindings / network | `fetch()` blocks the script thread until the whole response arrives. Bodies remain buffered. `ReadableStream`, `formData()` and `AbortSignal` are pending. The CLI's API base URL ignores `<base>`. | Partly paid, M9 web APIs |
+| TD-169 | Deliberate | Web bindings / network | `fetch()` blocks the script thread until the whole response arrives. Bodies remain buffered underneath (`ReadableStream` bodies and `AbortSignal` paid 2026-11-29, see TD-243). `formData()` and `fetch()` cancellation by signal are pending. The CLI's API base URL ignores `<base>`. | Partly paid, M9 web APIs |
 | TD-170 | Deliberate | IPC | Broker/renderer IPC copies every body through a pipe: no shared memory, one outstanding request per renderer | Open, M12 |
 | TD-171 | Deliberate | Isolation | The renderer was split but not confined, and `reftest` ran single-process | Paid 2026-11-22 (watchdog 2026-11-20, Linux and Windows sandboxes 2026-11-21, macOS and `reftest` 2026-11-22) |
 | TD-172 | Deliberate | Isolation | The Linux sandbox had no seccomp-bpf syscall filter | Paid |
@@ -292,6 +292,9 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-232 | Deliberate | Editing | `execCommand` formatting reads and writes elements only (`styleWithCSS` and computed font weights are ignored), a collapsed selection has no pending style, `beforeinput` has no `getTargetRanges()`, and there is no clipboard (copy, cut and paste commands and events) | Open, M9 usability |
 | TD-233 | Deliberate | DOM parsing | XML documents serialize and parse as HTML, `DOMParser` has no XML parser (XML types return a `parsererror` document), `setHTMLUnsafe`/`parseHTMLUnsafe` do not attach declarative shadow roots, and `getHTML()` ignores the `shadowRoots` list | Open, M9 usability |
 | TD-241 | Deliberate | Printing | Pagination breaks only between lines and leaf blocks: no `break-before/after: avoid`, no left/right blank pages, no `@page` rules (size, margins, margin boxes), boxes split across pages keep one box (no `box-decoration-break`), and `rustic print` writes one raster image per page instead of PDF text and vectors | Open, M9 usability |
+| TD-242 | Deliberate | Web bindings | `AbortSignal.any()` keeps every dependent signal alive from its sources until they abort, so a long-lived source signal that never aborts retains all signals combined from it | Open, M9 web APIs |
+| TD-243 | Deliberate | Web bindings / network | `Request` bodies cannot be a `ReadableStream` (no `duplex: "half"` streaming upload), and a network `Response.body` buffers the whole body before its stream yields the first chunk | Open, M9 web APIs |
+| TD-244 | Deliberate | Web bindings | Streams that need structured clone are missing: transferable streams (`postMessage` of a stream), `Response.clone()` teeing with cloned chunks, and the tentative `type: "owning"` streams | Open, M9 web APIs |
 | TD-222 | Deliberate | DOM | Shadow DOM and custom element integration | Partly paid, web parity |
 
 ### TD-01 — Diagnostic count limits made error-heavy pages fail (Paid)
@@ -2856,8 +2859,19 @@ the promise queue. The file reading task source and Blob streams await
 Streams integration. `Headers` iterators read the current list on each step.
 The static `Response.json()` factory uses intrinsic JSON serialization.
 
+**Partly paid 2026-11-29 (M9 platform APIs):** WHATWG Streams exist in
+Window (`page/streams/`), with `AbortController` and `AbortSignal`
+(`page/abort.rs`). `Request.body` and `Response.body` are byte streams
+created on first access, `bodyUsed` and the "unusable" checks see a
+disturbed or locked stream, `new Response(readableStream)` reads the
+stream when the body is consumed (Streams "read all bytes", no default
+`Content-Type`), `Response.clone()` tees a stream body, and
+`Blob.stream()`, `TextEncoderStream` and `TextDecoderStream` exist. A
+`ReadableStream` request body and incremental network bodies moved to
+TD-243; `fetch()` still ignores `signal`.
+
 **Pay:** the event-driven fetch controller of TD-161 queuing response and
-body tasks on the networking task source, Streams and FormData body
+body tasks on the networking task source, FormData body
 support (including streaming request bodies, moved here from TD-161 on
 2026-11-23), `AbortSignal`, upload progress and `<base>`.
 **Trigger:** the M9 web platform APIs work (Streams, Blob, FormData).
@@ -3893,3 +3907,48 @@ takeover limits, RFC 8441 on pooled HTTP/2 connections, and proxy tunnels
 with the proxy work.
 **Trigger:** M12 measurements, or a compatibility report from an
 HTTP/2-only WebSocket server.
+
+### TD-242 — AbortSignal.any() dependents are held strongly
+
+DOM §3.2 lets an implementation drop a dependent signal created by
+`AbortSignal.any()` once nothing observes it: it has no `abort` listener
+and no algorithm. `page/abort.rs` keeps each dependent in its sources'
+lists until the sources abort, because the collector has no weak lists
+with liveness callbacks. A page that repeatedly combines a long-lived
+signal (for example, a controller kept for the page's life) with
+short-lived ones grows that list without bound. Signals stay correct; only
+memory is retained.
+
+**Pay:** hold dependents through a weak list (`Agent` weak references or
+an ephemeron table) and remove the entry when the dependent is collected,
+matching Blink's `AbortSignal::DetachFromController` behavior.
+**Trigger:** the M9 web platform APIs work or a memory report naming
+`AbortSignal`.
+
+### TD-243 — Streaming request bodies and incremental response bodies
+
+`new Request(url, {body: readableStream, duplex: "half"})` throws a
+`TypeError`: the network process takes whole request bodies (TD-161's
+streaming half). A response from the network keeps its existing private
+reader, and the first `response.body` access drains it into memory before
+the stream yields its first chunk, so a large or endless response is not
+streamed to script. Body methods without `body` access are unaffected.
+
+**Pay:** a native `ReadableSource` that pulls one chunk from the
+`ScriptBodyReader` per `pull()` on the networking task source, and
+request-body streaming through the broker with `duplex: "half"`.
+**Trigger:** the event-driven fetch controller (TD-161, TD-169).
+
+### TD-244 — Streams that need structured clone
+
+Transferable streams (Streams §8, `postMessage` of a `ReadableStream`,
+`WritableStream` or `TransformStream`), the Fetch "clone a body" step that
+tees with `cloneForBranch2` and structured-clones each chunk (WPT
+`response-clone.any.js` checks that the clone's buffer is distinct), and
+the tentative `type: "owning"` streams with a `transfer` list need
+`structuredClone` and `MessagePort`, which arrive next in the M9 platform
+APIs work. `ReadableStreamTee` copies only byte-stream chunks today.
+
+**Pay:** structured serialize/transfer, then the transfer-receiving and
+cloning steps.
+**Trigger:** `structuredClone` and `MessageChannel` landing.

@@ -2080,8 +2080,10 @@ impl<'a, 't> Gen<'a, 't> {
         // Simple parameters that stay in registers are the incoming
         // registers themselves.
         let scope = self.function_scope;
-        let simple =
-            rest.is_none() && params.iter().all(|p| matches!(p.kind, PatternKind::Identifier(_)));
+        let simple = rest.is_none()
+            && params
+                .iter()
+                .all(|p| matches!(p.kind, PatternKind::Identifier(_)));
         for (i, p) in params.iter().enumerate() {
             if !simple {
                 // Each parameter gets its own register, in the TDZ until

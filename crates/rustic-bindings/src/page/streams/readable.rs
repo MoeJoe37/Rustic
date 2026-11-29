@@ -456,8 +456,22 @@ pub(crate) fn readable_is_disturbed(agent: &Agent, stream: Value) -> bool {
 }
 
 /// Whether `value` is a `ReadableStream` in the readable state.
-pub(crate) fn readable_is_readable(agent: &Agent, stream: Value) -> bool {
+pub(super) fn readable_is_readable(agent: &Agent, stream: Value) -> bool {
     stream_state(agent, stream).is_some_and(|state| state.borrow().state == State::Readable)
+}
+
+/// Lock a body stream and mark it disturbed when its owner consumes the
+/// bytes directly (Fetch "consume body" when nothing has read the stream
+/// yet): later readers see a locked, used stream.
+pub(crate) fn mark_consumed(agent: &mut Agent, stream: Value) -> JsResult<()> {
+    if stream_state(agent, stream).is_none() || is_locked(agent, stream) {
+        return Ok(());
+    }
+    acquire_default_reader(agent, stream)?;
+    if let Some(state) = stream_state(agent, stream) {
+        state.borrow_mut().disturbed = true;
+    }
+    Ok(())
 }
 
 /// `ReadableStreamCancel(stream, reason)`.
@@ -549,22 +563,6 @@ pub(super) fn error_stream(agent: &mut Agent, stream: Value, error: Value) -> Js
         request.error(agent, error)?;
     }
     Ok(())
-}
-
-/// Error a readable stream through its controller (for embedders).
-pub(crate) fn error_readable(agent: &mut Agent, stream: Value, error: Value) -> JsResult<()> {
-    let Some(state) = stream_state(agent, stream) else {
-        return Ok(());
-    };
-    let (controller, byte) = {
-        let state = state.borrow();
-        (state.controller, state.byte)
-    };
-    if byte {
-        byte::controller_error(agent, controller, error)
-    } else {
-        controller_error_steps(agent, controller, error)
-    }
 }
 
 pub(super) fn add_read_request(agent: &mut Agent, stream: Value, request: Request) -> JsResult<()> {
@@ -1159,12 +1157,7 @@ impl Trace for Tee {
 
 fn tee(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {
     stream_of(agent, receiver)?;
-    let byte = stream_state(agent, receiver).is_some_and(|state| state.borrow().byte);
-    let [first, second] = if byte {
-        byte::tee(agent, receiver)?
-    } else {
-        default_tee(agent, receiver)?
-    };
+    let [first, second] = tee_stream(agent, receiver)?;
     let array = agent.create_array_from_list(&[first, second])?;
     Ok(Value::object(array))
 }
@@ -1819,4 +1812,162 @@ fn native_pull(agent: &mut Agent, data: Value, _: &[Value]) -> JsResult<Value> {
         Err(other) => return Err(other),
     }
     resolved(agent, Value::UNDEFINED)
+}
+
+// ---- embedder operations ------------------------------------------------------
+
+/// Whether `value` is a `ReadableStream`.
+pub(crate) fn is_readable_stream(agent: &Agent, value: Value) -> bool {
+    stream_state(agent, value).is_some()
+}
+
+/// ReadableStreamTee with `cloneForBranch2` false (Fetch body cloning).
+pub(crate) fn tee_stream(agent: &mut Agent, stream: Value) -> JsResult<[Value; 2]> {
+    let byte = stream_state(agent, stream).is_some_and(|state| state.borrow().byte);
+    if byte {
+        byte::tee(agent, stream)
+    } else {
+        default_tee(agent, stream)
+    }
+}
+
+const READ_ALL: &str = "ReadableStream read all";
+
+struct ReadAll {
+    reader: Value,
+    success: NativeFn,
+    failure: NativeFn,
+    data: Value,
+    bytes: Vec<u8>,
+    /// A read loop is on the stack; chunk steps set `again` instead of
+    /// recursing, so a long queue of chunks does not grow the stack.
+    looping: bool,
+    again: bool,
+}
+
+impl Trace for ReadAll {
+    fn trace(&self, visit: &mut dyn FnMut(Value)) {
+        visit(self.reader);
+        visit(self.data);
+    }
+}
+
+/// Streams "read all bytes": lock the stream and read it to the end, then
+/// call `success(agent, data, [Uint8Array])` with every chunk's bytes, or
+/// `failure(agent, data, [error])` with the stream's error or a
+/// `TypeError` for a chunk that is not a `Uint8Array`. No promise is
+/// resolved with the bytes, so a patched `then` cannot intercept them.
+pub(crate) fn read_all_bytes(
+    agent: &mut Agent,
+    stream: Value,
+    success: NativeFn,
+    failure: NativeFn,
+    data: Value,
+) -> JsResult<()> {
+    let reader = acquire_default_reader(agent, stream)?;
+    let state = super::new_object(
+        agent,
+        READ_ALL,
+        agent.intrinsics.object_prototype,
+        ReadAll {
+            reader,
+            success,
+            failure,
+            data,
+            bytes: Vec::new(),
+            looping: false,
+            again: false,
+        },
+    )?;
+    super::rooted(agent, state, |agent| read_all_loop(agent, state))
+}
+
+fn read_all_state(agent: &Agent, data: Value) -> Shared<ReadAll> {
+    find(agent, data, READ_ALL).expect("read-all state")
+}
+
+fn read_all_loop(agent: &mut Agent, data: Value) -> JsResult<()> {
+    let state = read_all_state(agent, data);
+    state.borrow_mut().looping = true;
+    loop {
+        state.borrow_mut().again = false;
+        let reader = state.borrow().reader;
+        default_reader_read(
+            agent,
+            reader,
+            Request::Steps(Steps {
+                chunk: read_all_chunk,
+                close: read_all_close,
+                error: read_all_error,
+                data,
+            }),
+        )?;
+        if !state.borrow().again {
+            break;
+        }
+    }
+    state.borrow_mut().looping = false;
+    Ok(())
+}
+
+fn read_all_chunk(agent: &mut Agent, data: Value, args: &[Value]) -> JsResult<Value> {
+    let chunk = arg(args, 0);
+    let view = agent
+        .web_view(chunk)
+        .filter(|view| matches!(view.kind, rustic_js::runtime::WebViewKind::Typed(1)));
+    let state = read_all_state(agent, data);
+    let Some(view) = view else {
+        let (failure, target) = {
+            let state = state.borrow();
+            (state.failure, state.data)
+        };
+        let error = super::type_error_value(agent, "a body chunk must be a Uint8Array")?;
+        // The loop stops here: no further read is issued.
+        failure(agent, target, &[error])?;
+        return Ok(Value::UNDEFINED);
+    };
+    {
+        let source = agent.web_buffer_bytes(view.buffer);
+        let start = view.byte_offset.min(source.len());
+        let end = (view.byte_offset + view.byte_length).min(source.len());
+        let mut state = state.borrow_mut();
+        state
+            .bytes
+            .try_reserve(end - start)
+            .map_err(|_| Abrupt::OutOfMemory)?;
+        state.bytes.extend_from_slice(&source[start..end]);
+    }
+    if state.borrow().looping {
+        state.borrow_mut().again = true;
+    } else {
+        read_all_loop(agent, data)?;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+fn read_all_close(agent: &mut Agent, data: Value, _: &[Value]) -> JsResult<Value> {
+    let state = read_all_state(agent, data);
+    let (reader, success, target, bytes) = {
+        let mut state = state.borrow_mut();
+        (
+            state.reader,
+            state.success,
+            state.data,
+            std::mem::take(&mut state.bytes),
+        )
+    };
+    let owner = reader.as_object().expect("a reader object");
+    let array = agent.new_web_uint8_array(owner, &bytes)?;
+    success(agent, target, &[array])?;
+    Ok(Value::UNDEFINED)
+}
+
+fn read_all_error(agent: &mut Agent, data: Value, args: &[Value]) -> JsResult<Value> {
+    let (failure, target) = {
+        let state = read_all_state(agent, data);
+        let state = state.borrow();
+        (state.failure, state.data)
+    };
+    failure(agent, target, &[arg(args, 0)])?;
+    Ok(Value::UNDEFINED)
 }

@@ -5,7 +5,7 @@
 //! the writable stream controller) add, and for a dependent signal made by
 //! `AbortSignal.any()` its sources. A source keeps its dependents strongly;
 //! an aborted signal drops its dependents and algorithms, so the strong
-//! references end with the first abort (TD-231).
+//! references end with the first abort (TD-242).
 
 use std::cell::RefCell;
 use std::rc::Rc;

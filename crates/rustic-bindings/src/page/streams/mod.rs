@@ -15,9 +15,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rustic_js::runtime::{
-    Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor, PropertyKey, Value,
-};
+use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyKey, Value};
 
 use super::events::{define_method, with_root};
 use super::{install_interface, prototype};
@@ -26,12 +24,13 @@ mod byte;
 mod pipe;
 mod readable;
 mod strategy;
+mod text;
 mod transform;
 mod writable;
 
 pub(super) use readable::{
-    ReadableSource, error_readable, new_readable_from_source, readable_is_disturbed,
-    readable_is_locked, readable_is_readable,
+    ReadableSource, is_readable_stream, mark_consumed, new_readable_from_source, read_all_bytes,
+    readable_is_disturbed, readable_is_locked, tee_stream,
 };
 
 /// State that reports the JS values it holds to the collector.
@@ -297,21 +296,6 @@ pub(super) fn define_static(
     define_method(agent, constructor, name, behavior, length)
 }
 
-/// Define a read-only data property (used for `highWaterMark` defaults).
-pub(super) fn define_value(
-    agent: &mut Agent,
-    object: ObjectId,
-    name: &str,
-    value: Value,
-) -> JsResult<()> {
-    let key = agent.heap.key(name)?;
-    agent.define_property_or_throw(
-        object,
-        key,
-        PropertyDescriptor::data_with(value, true, true, true),
-    )
-}
-
 /// Install every Streams interface in the current realm.
 pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     strategy::install(agent)?;
@@ -319,6 +303,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     byte::install(agent)?;
     writable::install(agent)?;
     transform::install(agent)?;
+    text::install(agent)?;
     Ok(())
 }
 

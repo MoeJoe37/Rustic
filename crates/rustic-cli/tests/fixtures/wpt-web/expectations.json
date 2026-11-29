@@ -92,8 +92,7 @@
   "FileAPI/blob/Blob-newobject.any.js": [
     {
       "name": "Blob.stream() returns [NewObject]",
-      "status": "FAIL",
-      "message": "value is not a function"
+      "status": "PASS"
     },
     {
       "name": "Blob.text() returns [NewObject]",
@@ -123,6 +122,32 @@
     },
     {
       "name": "slice end is greater than blob size, relativeEnd will be min(end, size)",
+      "status": "PASS"
+    }
+  ],
+  "FileAPI/blob/Blob-stream.any.js": [
+    {
+      "name": "Blob.stream()",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob.stream() empty Blob",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob.stream() non-unicode input",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob.stream() garbage collection of blob shouldn't break stream consumption",
+      "status": "PASS"
+    },
+    {
+      "name": "Blob.stream() garbage collection of stream shouldn't break stream consumption",
+      "status": "PASS"
+    },
+    {
+      "name": "Reading Blob.stream() with BYOB reader",
       "status": "PASS"
     }
   ],
@@ -22078,6 +22103,434 @@
       "status": "PASS"
     }
   ],
+  "encoding/streams/backpressure.any.js": [
+    {
+      "name": "write() should not complete until read relieves backpressure for TextDecoderStream",
+      "status": "PASS"
+    },
+    {
+      "name": "additional writes should wait for backpressure to be relieved for class TextDecoderStream",
+      "status": "PASS"
+    },
+    {
+      "name": "write() should not complete until read relieves backpressure for TextEncoderStream",
+      "status": "PASS"
+    },
+    {
+      "name": "additional writes should wait for backpressure to be relieved for class TextEncoderStream",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/decode-attributes.any.js": [
+    {
+      "name": "encoding attribute should have correct value for 'unicode-1-1-utf-8'",
+      "status": "PASS"
+    },
+    {
+      "name": "encoding attribute should have correct value for 'iso-8859-2'",
+      "status": "PASS"
+    },
+    {
+      "name": "encoding attribute should have correct value for 'ascii'",
+      "status": "PASS"
+    },
+    {
+      "name": "encoding attribute should have correct value for 'utf-16'",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to 'false' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to 'false' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to '0' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to '0' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to '' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to '' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to 'undefined' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to 'undefined' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to 'null' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to 'null' should set the attribute to false",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to 'true' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to 'true' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to '1' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to '1' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to '[object Object]' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to '[object Object]' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to '' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to '' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting fatal to 'yes' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "setting ignoreBOM to 'yes' should set the attribute to true",
+      "status": "PASS"
+    },
+    {
+      "name": "constructing with an invalid encoding should throw",
+      "status": "PASS"
+    },
+    {
+      "name": "constructing with a non-stringifiable encoding should throw",
+      "status": "PASS"
+    },
+    {
+      "name": "a throwing fatal member should cause the constructor to throw",
+      "status": "PASS"
+    },
+    {
+      "name": "a throwing ignoreBOM member should cause the constructor to throw",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/decode-bad-chunks.any.js": [
+    {
+      "name": "chunk of type undefined should error the stream",
+      "status": "PASS"
+    },
+    {
+      "name": "chunk of type null should error the stream",
+      "status": "PASS"
+    },
+    {
+      "name": "chunk of type numeric should error the stream",
+      "status": "PASS"
+    },
+    {
+      "name": "chunk of type object, not BufferSource should error the stream",
+      "status": "PASS"
+    },
+    {
+      "name": "chunk of type array should error the stream",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/decode-ignore-bom.any.js": [
+    {
+      "name": "ignoreBOM should work for encoding utf-8, split at character 0",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-8, split at character 1",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-8, split at character 2",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-8, split at character 3",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16le, split at character 0",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16le, split at character 1",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16le, split at character 2",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16le, split at character 3",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16be, split at character 0",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16be, split at character 1",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16be, split at character 2",
+      "status": "PASS"
+    },
+    {
+      "name": "ignoreBOM should work for encoding utf-16be, split at character 3",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/decode-incomplete-input.any.js": [
+    {
+      "name": "incomplete input with error mode \"replacement\" should end with a replacement character",
+      "status": "PASS"
+    },
+    {
+      "name": "incomplete input with error mode \"fatal\" should error the stream",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/decode-non-utf8.any.js": [
+    {
+      "name": "TextDecoderStream should be able to decode UTF-16BE",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode invalid sequences in UTF-16BE",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to reject invalid sequences in UTF-16BE",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode UTF-16LE",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode invalid sequences in UTF-16LE",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to reject invalid sequences in UTF-16LE",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode Shift_JIS",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode invalid sequences in Shift_JIS",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to reject invalid sequences in Shift_JIS",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode ISO-2022-JP",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode invalid sequences in ISO-2022-JP",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to reject invalid sequences in ISO-2022-JP",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream should be able to decode ISO-8859-14",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/decode-split-character.any.js": [
+    {
+      "name": "a code point split between chunks should not be emitted until all bytes are available; split point = 2",
+      "status": "PASS"
+    },
+    {
+      "name": "a code point split between chunks should not be emitted until all bytes are available; split point = 3",
+      "status": "PASS"
+    },
+    {
+      "name": "a code point split between chunks should not be emitted until all bytes are available; split point = 4",
+      "status": "PASS"
+    },
+    {
+      "name": "a code point split between chunks should not be emitted until all bytes are available; split point = 5",
+      "status": "PASS"
+    },
+    {
+      "name": "a code point should be emitted as soon as all bytes are available",
+      "status": "PASS"
+    },
+    {
+      "name": "an empty chunk inside a code point split between chunks should not change the output; split point = 1",
+      "status": "PASS"
+    },
+    {
+      "name": "an empty chunk inside a code point split between chunks should not change the output; split point = 2",
+      "status": "PASS"
+    },
+    {
+      "name": "an empty chunk inside a code point split between chunks should not change the output; split point = 3",
+      "status": "PASS"
+    },
+    {
+      "name": "an empty chunk inside a code point split between chunks should not change the output; split point = 4",
+      "status": "PASS"
+    },
+    {
+      "name": "an empty chunk inside a code point split between chunks should not change the output; split point = 5",
+      "status": "PASS"
+    },
+    {
+      "name": "an empty chunk inside a code point split between chunks should not change the output; split point = 6",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/encode-bad-chunks.any.js": [
+    {
+      "name": "a chunk that cannot be converted to a string should error the streams",
+      "status": "PASS"
+    },
+    {
+      "name": "input of type undefined should be converted correctly to string",
+      "status": "PASS"
+    },
+    {
+      "name": "input of type null should be converted correctly to string",
+      "status": "PASS"
+    },
+    {
+      "name": "input of type numeric should be converted correctly to string",
+      "status": "PASS"
+    },
+    {
+      "name": "input of type object should be converted correctly to string",
+      "status": "PASS"
+    },
+    {
+      "name": "input of type array should be converted correctly to string",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/encode-utf8.any.js": [
+    {
+      "name": "encoding one string of UTF-8 should give one complete chunk",
+      "status": "PASS"
+    },
+    {
+      "name": "a character split between chunks should be correctly encoded",
+      "status": "PASS"
+    },
+    {
+      "name": "a character following one split between chunks should be correctly encoded",
+      "status": "PASS"
+    },
+    {
+      "name": "two consecutive astral characters each split down the middle should be correctly reassembled",
+      "status": "PASS"
+    },
+    {
+      "name": "two consecutive astral characters each split down the middle with an invalid surrogate in the middle should be correctly encoded",
+      "status": "PASS"
+    },
+    {
+      "name": "a stream ending in a leading surrogate should emit a replacement character as a final chunk",
+      "status": "PASS"
+    },
+    {
+      "name": "an unmatched surrogate at the end of a chunk followed by an astral character in the next chunk should be replaced with the replacement character at the start of the next output chunk",
+      "status": "PASS"
+    },
+    {
+      "name": "an unmatched surrogate at the end of a chunk followed by an ascii character in the next chunk should be replaced with the replacement character at the start of the next output chunk",
+      "status": "PASS"
+    },
+    {
+      "name": "an unmatched surrogate at the end of a chunk followed by a plane 1 character split into two chunks should result in the encoded plane 1 character appearing in the last output chunk",
+      "status": "PASS"
+    },
+    {
+      "name": "two leading chunks should result in two replacement characters",
+      "status": "PASS"
+    },
+    {
+      "name": "a non-terminal unpaired leading surrogate should immediately be replaced",
+      "status": "PASS"
+    },
+    {
+      "name": "a terminal unpaired trailing surrogate should immediately be replaced",
+      "status": "PASS"
+    },
+    {
+      "name": "a leading surrogate chunk should be carried past empty chunks",
+      "status": "PASS"
+    },
+    {
+      "name": "a leading surrogate chunk should error when it is clear it didn't form a pair",
+      "status": "PASS"
+    },
+    {
+      "name": "an empty string should result in no output chunk",
+      "status": "PASS"
+    },
+    {
+      "name": "a leading empty chunk should be ignored",
+      "status": "PASS"
+    },
+    {
+      "name": "a trailing empty chunk should be ignored",
+      "status": "PASS"
+    },
+    {
+      "name": "a plain ASCII chunk should be converted",
+      "status": "PASS"
+    },
+    {
+      "name": "characters in the ISO-8859-1 range should be encoded correctly",
+      "status": "PASS"
+    }
+  ],
+  "encoding/streams/readable-writable-properties.any.js": [
+    {
+      "name": "TextEncoderStream readable and writable properties must pass brand checks",
+      "status": "PASS"
+    },
+    {
+      "name": "TextDecoderStream readable and writable properties must pass brand checks",
+      "status": "PASS"
+    }
+  ],
   "encoding/textdecoder-arguments.any.js": [
     {
       "name": "TextDecoder decode() with explicit undefined",
@@ -23116,6 +23569,151 @@
       "status": "PASS"
     }
   ],
+  "fetch/api/request/request-disturbed.any.js": [
+    {
+      "name": "Request's body: initial state",
+      "status": "PASS"
+    },
+    {
+      "name": "Request without body cannot be disturbed",
+      "status": "PASS"
+    },
+    {
+      "name": "Check cloning a disturbed request",
+      "status": "PASS"
+    },
+    {
+      "name": "Check creating a new request from a disturbed request",
+      "status": "PASS"
+    },
+    {
+      "name": "Check creating a new request with a new body from a disturbed request",
+      "status": "FAIL",
+      "message": "the request body is already used"
+    },
+    {
+      "name": "Input request used for creating new request became disturbed",
+      "status": "FAIL",
+      "message": "assert_true: bodyUsed is true when request is disturbed expected true got false"
+    },
+    {
+      "name": "Input request used for creating new request with a new body is not disturbed",
+      "status": "PASS"
+    },
+    {
+      "name": "Check consuming a disturbed request",
+      "status": "PASS"
+    },
+    {
+      "name": "Request construction failure should not set \"bodyUsed\"",
+      "status": "FAIL",
+      "message": "expected a Request receiver"
+    }
+  ],
+  "fetch/api/request/request-init-stream.any.js": [
+    {
+      "name": "Constructing a Request with a stream holds the original object.",
+      "status": "FAIL",
+      "message": "ReadableStream request bodies are not supported"
+    },
+    {
+      "name": "Constructing a Request with a stream on which getReader() is called",
+      "status": "PASS"
+    },
+    {
+      "name": "Constructing a Request with a stream on which read() is called",
+      "status": "PASS"
+    },
+    {
+      "name": "Constructing a Request with a stream on which read() and releaseLock() are called",
+      "status": "PASS"
+    },
+    {
+      "name": "Constructing a Request with a Request on which body.getReader() is called",
+      "status": "FAIL",
+      "message": "assert_throws_js: function \"function () { [native code] }\" did not throw"
+    },
+    {
+      "name": "Constructing a Request with a Request on which body.getReader().read() is called",
+      "status": "FAIL",
+      "message": "assert_throws_js: function \"function () { [native code] }\" did not throw"
+    },
+    {
+      "name": "Constructing a Request with a Request on which read() and releaseLock() are called",
+      "status": "FAIL",
+      "message": "assert_throws_js: function \"function () { [native code] }\" did not throw"
+    },
+    {
+      "name": "It is OK to omit .duplex when the body is null.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to omit .duplex when the body is a string.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to omit .duplex when the body is a Uint8Array.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to omit .duplex when the body is a Blob.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is error to omit .duplex when the body is a ReadableStream.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to set .duplex = 'half' when the body is null.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to set .duplex = 'half' when the body is a string.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to set .duplex = 'half' when the body is a Uint8Array.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to set .duplex = 'half' when the body is a Blob.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to set .duplex = 'half' when the body is a ReadableStream.",
+      "status": "FAIL",
+      "message": "ReadableStream request bodies are not supported"
+    },
+    {
+      "name": "It is error to set .duplex = 'full' when the body is null.",
+      "status": "FAIL",
+      "message": "assert_throws_js: function \"function () { [native code] }\" did not throw"
+    },
+    {
+      "name": "It is error to set .duplex = 'full' when the body is a string.",
+      "status": "FAIL",
+      "message": "assert_throws_js: function \"function () { [native code] }\" did not throw"
+    },
+    {
+      "name": "It is error to set .duplex = 'full' when the body is a Uint8Array.",
+      "status": "FAIL",
+      "message": "assert_throws_js: function \"function () { [native code] }\" did not throw"
+    },
+    {
+      "name": "It is error to set .duplex = 'full' when the body is a Blob.",
+      "status": "FAIL",
+      "message": "assert_throws_js: function \"function () { [native code] }\" did not throw"
+    },
+    {
+      "name": "It is error to set .duplex = 'full' when the body is a ReadableStream.",
+      "status": "PASS"
+    },
+    {
+      "name": "It is OK to omit duplex when init.body is not given and input.body is given.",
+      "status": "FAIL",
+      "message": "ReadableStream request bodies are not supported"
+    }
+  ],
   "fetch/api/request/request-structure.any.js": [
     {
       "name": "Request has clone method",
@@ -23215,6 +23813,202 @@
       "status": "PASS"
     }
   ],
+  "fetch/api/response/response-cancel-stream.any.js": [
+    {
+      "name": "Cancelling a starting blob Response stream",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancelling a loading blob Response stream",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancelling a closed blob Response stream",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancelling a starting Response stream",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Cancelling a loading Response stream",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Cancelling a closed Response stream",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Accessing .body after canceling it",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    }
+  ],
+  "fetch/api/response/response-clone.any.js": [
+    {
+      "name": "Check Response's clone with default values, without body",
+      "status": "PASS"
+    },
+    {
+      "name": "Check Response's clone has the expected attribute values",
+      "status": "PASS"
+    },
+    {
+      "name": "Check original response's body after cloning",
+      "status": "PASS"
+    },
+    {
+      "name": "Check cloned response's body",
+      "status": "PASS"
+    },
+    {
+      "name": "Cannot clone a disturbed response",
+      "status": "PASS"
+    },
+    {
+      "name": "Cloned responses should provide the same data",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Cancelling stream should not affect cloned one",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Int8Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Int16Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Int32Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (ArrayBufferchunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"[object ArrayBuffer]\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Uint8Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Uint8ClampedArraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Uint16Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Uint32Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (BigInt64Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (BigUint64Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Float16Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Float32Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (Float64Arraychunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+    },
+    {
+      "name": "Check response clone use structureClone for teed ReadableStreams (DataViewchunk)",
+      "status": "FAIL",
+      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"[object DataView]\""
+    }
+  ],
+  "fetch/api/response/response-error-from-stream.any.js": [
+    {
+      "name": "ReadableStreamDefaultReader Promise receives ReadableStream start() Error",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStreamDefaultReader Promise receives ReadableStream pull() Error",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream start() Error propagates to Response.arrayBuffer() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream start() Error propagates to Response.blob() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream start() Error propagates to Response.bytes() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream start() Error propagates to Response.formData() Promise",
+      "status": "FAIL",
+      "message": "value is not a function"
+    },
+    {
+      "name": "ReadableStream start() Error propagates to Response.json() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream start() Error propagates to Response.text() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream pull() Error propagates to Response.arrayBuffer() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream pull() Error propagates to Response.blob() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream pull() Error propagates to Response.bytes() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream pull() Error propagates to Response.formData() Promise",
+      "status": "FAIL",
+      "message": "value is not a function"
+    },
+    {
+      "name": "ReadableStream pull() Error propagates to Response.json() Promise",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream pull() Error propagates to Response.text() Promise",
+      "status": "PASS"
+    }
+  ],
   "fetch/api/response/response-error.any.js": [
     {
       "name": "Throws RangeError when responseInit's status is 0",
@@ -23257,6 +24051,20 @@
       "status": "PASS"
     }
   ],
+  "fetch/api/response/response-from-stream.any.js": [
+    {
+      "name": "Constructing a Response with a stream on which getReader() is called",
+      "status": "PASS"
+    },
+    {
+      "name": "Constructing a Response with a stream on which read() is called",
+      "status": "PASS"
+    },
+    {
+      "name": "Constructing a Response with a stream on which read() and releaseLock() are called",
+      "status": "PASS"
+    }
+  ],
   "fetch/api/response/response-init-001.any.js": [
     {
       "name": "Check default value for type attribute",
@@ -23280,8 +24088,7 @@
     },
     {
       "name": "Check default value for body attribute",
-      "status": "FAIL",
-      "message": "assert_equals: Expect default response.body is null expected (object) null but got (undefined) undefined"
+      "status": "PASS"
     },
     {
       "name": "Check status init values and associated getter",
@@ -23332,8 +24139,7 @@
     },
     {
       "name": "Default Content-Type for Response with ReadableStream body",
-      "status": "FAIL",
-      "message": "assert_equals: expected (object) null but got (string) \"text/plain;charset=UTF-8\""
+      "status": "PASS"
     },
     {
       "name": "Can override Content-Type for Response with empty body",
@@ -23376,8 +24182,7 @@
   "fetch/api/response/response-static-error.any.js": [
     {
       "name": "Check response returned by static method error()",
-      "status": "FAIL",
-      "message": "assert_equals: Network error response's body is null expected (object) null but got (undefined) undefined"
+      "status": "PASS"
     },
     {
       "name": "the 'guard' of the Headers instance should be immutable",
@@ -23447,6 +24252,361 @@
     },
     {
       "name": "Check response returned by static json() with input U+dead",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-bad-chunk.any.js": [
+    {
+      "name": "ReadableStream with non-Uint8Array chunk passed to Response.arrayBuffer() causes TypeError",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream with non-Uint8Array chunk passed to Response.blob() causes TypeError",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream with non-Uint8Array chunk passed to Response.bytes() causes TypeError",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream with non-Uint8Array chunk passed to Response.formData() causes TypeError",
+      "status": "FAIL",
+      "message": "value is not a function"
+    },
+    {
+      "name": "ReadableStream with non-Uint8Array chunk passed to Response.json() causes TypeError",
+      "status": "PASS"
+    },
+    {
+      "name": "ReadableStream with non-Uint8Array chunk passed to Response.text() causes TypeError",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-disturbed-1.any.js": [
+    {
+      "name": "Getting blob after getting the Response body - not disturbed, not locked (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting text after getting the Response body - not disturbed, not locked (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting json after getting the Response body - not disturbed, not locked (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting arrayBuffer after getting the Response body - not disturbed, not locked (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting blob after getting the Response body - not disturbed, not locked (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after getting the Response body - not disturbed, not locked (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after getting the Response body - not disturbed, not locked (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after getting the Response body - not disturbed, not locked (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting blob after getting the Response body - not disturbed, not locked (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after getting the Response body - not disturbed, not locked (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after getting the Response body - not disturbed, not locked (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after getting the Response body - not disturbed, not locked (body source: string)",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-disturbed-2.any.js": [
+    {
+      "name": "Getting blob after getting a locked Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting text after getting a locked Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting json after getting a locked Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting arrayBuffer after getting a locked Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting blob after getting a locked Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after getting a locked Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after getting a locked Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after getting a locked Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting blob after getting a locked Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after getting a locked Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after getting a locked Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after getting a locked Response body (body source: string)",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-disturbed-3.any.js": [
+    {
+      "name": "Getting blob after reading the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting text after reading the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting json after reading the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting arrayBuffer after reading the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting blob after reading the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after reading the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after reading the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after reading the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting blob after reading the Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after reading the Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after reading the Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after reading the Response body (body source: string)",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-disturbed-4.any.js": [
+    {
+      "name": "Getting blob after cancelling the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting text after cancelling the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting json after cancelling the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting arrayBuffer after cancelling the Response body (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting blob after cancelling the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after cancelling the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after cancelling the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after cancelling the Response body (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting blob after cancelling the Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting text after cancelling the Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting json after cancelling the Response body (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting arrayBuffer after cancelling the Response body (body source: string)",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-disturbed-5.any.js": [
+    {
+      "name": "Getting a body reader after consuming as blob (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting a body reader after consuming as text (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting a body reader after consuming as json (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting a body reader after consuming as arrayBuffer (body source: fetch)",
+      "status": "FAIL",
+      "message": "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch\""
+    },
+    {
+      "name": "Getting a body reader after consuming as blob (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting a body reader after consuming as text (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting a body reader after consuming as json (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting a body reader after consuming as arrayBuffer (body source: stream)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting a body reader after consuming as blob (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting a body reader after consuming as text (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting a body reader after consuming as json (body source: string)",
+      "status": "PASS"
+    },
+    {
+      "name": "Getting a body reader after consuming as arrayBuffer (body source: string)",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-disturbed-6.any.js": [
+    {
+      "name": "A non-closed stream on which read() has been called",
+      "status": "PASS"
+    },
+    {
+      "name": "A non-closed stream on which cancel() has been called",
+      "status": "PASS"
+    },
+    {
+      "name": "A closed stream on which read() has been called",
+      "status": "PASS"
+    },
+    {
+      "name": "An errored stream on which read() has been called",
+      "status": "PASS"
+    },
+    {
+      "name": "An errored stream on which cancel() has been called",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-disturbed-by-pipe.any.js": [
+    {
+      "name": "using pipeTo on Response body should disturb it synchronously",
+      "status": "PASS"
+    },
+    {
+      "name": "using pipeThrough on Response body should disturb it synchronously",
+      "status": "PASS"
+    }
+  ],
+  "fetch/api/response/response-stream-with-broken-then.any.js": [
+    {
+      "name": "Attempt to inject {done: false, value: bye} via Object.prototype.then.",
+      "status": "PASS"
+    },
+    {
+      "name": "Attempt to inject value: undefined via Object.prototype.then.",
+      "status": "PASS"
+    },
+    {
+      "name": "Attempt to inject undefined via Object.prototype.then.",
+      "status": "PASS"
+    },
+    {
+      "name": "Attempt to inject 8.2 via Object.prototype.then.",
+      "status": "PASS"
+    },
+    {
+      "name": "intercepting arraybuffer to text conversion via Object.prototype.then should not be possible",
+      "status": "PASS"
+    },
+    {
+      "name": "intercepting arraybuffer to body readable stream conversion via Object.prototype.then should not be possible",
       "status": "PASS"
     }
   ],

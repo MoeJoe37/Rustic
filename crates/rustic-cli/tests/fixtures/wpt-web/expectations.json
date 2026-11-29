@@ -30400,8 +30400,7 @@
     },
     {
       "name": "Growing shared memory does not detach old buffer",
-      "status": "FAIL",
-      "message": "shared WebAssembly memory is unavailable"
+      "status": "PASS"
     }
   ],
   "wasm/jsapi/memory/to-fixed-length-buffer.any.js": [

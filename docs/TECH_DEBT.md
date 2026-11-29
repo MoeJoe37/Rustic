@@ -267,7 +267,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-198 | Deliberate | Network / CLI | Frame and popup documents are read whole in the broker before their renderer parses them; only top-level documents stream | Open, M12 |
 | TD-199 | Deliberate | Dependencies / accessibility | The AT-SPI graph of AccessKit 0.25 carries quick-xml 0.38 (RUSTSEC-2026-0194/0195, reached only by atspi-common's own tests) and the unmaintained zvariant, zvariant_derive and zbus_names (RUSTSEC-2026-0370..0372); `deny.toml` ignores them with reasons | Open, M10 |
 | TD-200 | Deliberate | WebAssembly | The progressive decoder pulls response chunks and compiles in an agent promise reaction | Partly paid by ADR 0094, M9 |
-| TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window cannot export or construct shared memory yet | Open, M9 language and web APIs |
+| TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window SharedArrayBuffer views cannot be posted to workers | Open, M9 language and web APIs |
 | TD-234 | Deliberate | WebAssembly | Exceptions stay inside one invocation: no tag imports, no Window `Tag`/`Exception`, no `exnref` in tables, globals or host calls, and no legacy `try`/`catch` | Open, M9 language and web APIs |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
@@ -3440,9 +3440,13 @@ waiter, so a matching `memory.atomic.wait` with a finite timeout reports a
 timeout at once, and an infinite one traps instead of blocking forever. A
 Window agent cannot suspend, so every matching wait traps there.
 
+Window constructs and exports shared `WebAssembly.Memory` with frozen
+SharedArrayBuffer views that never detach, but the views cannot be posted
+to a worker.
+
 **Pay:** back shared memories with storage that worker agents can map,
-park waiters per address, and expose shared `WebAssembly.Memory` through
-SharedArrayBuffer views once workers can receive them.
+park waiters per address, and let `postMessage` share the memory and its
+views with workers.
 
 ### TD-234 — Module-local WebAssembly exceptions
 

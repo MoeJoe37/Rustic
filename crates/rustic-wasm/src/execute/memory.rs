@@ -95,6 +95,11 @@ impl LinearMemory {
 
     fn allocate(limits: Limits, length: usize, pool: &MemoryPool) -> Option<Self> {
         let bytes = LinearBuffer::zeroed(length)?;
+        if limits.shared {
+            // SharedArrayBuffer views never detach, so a shared memory keeps one
+            // resizable generation for its whole lifetime.
+            bytes.replace_view(true, |_| Ok::<(), ()>(())).ok()?;
+        }
         pool.0.used.set(pool.0.used.get() + length);
         Some(Self(Rc::new(Memory {
             bytes,

@@ -4961,8 +4961,19 @@
             },
             {
               "label": "Shared memory in Window with SharedArrayBuffer views",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm/memory.rs",
+                  "marker": "fn shared_buffer("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/page.rs",
+                  "marker": "fn wasm_shared_memory_exposes_shared_array_buffers_that_never_detach"
+                }
+              ]
             },
             {
               "label": "Fixed-width SIMD (v128) decoding, validation and execution",

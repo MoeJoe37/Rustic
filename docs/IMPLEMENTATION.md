@@ -3852,11 +3852,19 @@ waiters. A wait whose value differs returns 1. A matching wait returns 2
 for a finite timeout. A negative timeout would block forever, so it traps.
 `ExecutionLimits::can_block` selects whether an agent may wait. Window
 instances cannot block, so a matching wait traps there. Memory imports must
-match the declared sharing. Window rejects shared memory exports until it
-can expose SharedArrayBuffer views (TD-223).
+match the declared sharing.
+
+Window constructs and exports shared memories. Their `buffer` is a frozen
+fixed-length SharedArrayBuffer that is replaced, never detached, after
+growth. `toResizableBuffer()` gives a frozen growable SharedArrayBuffer whose
+`grow()` grows the memory by whole pages. The views cannot be posted to
+workers yet (TD-223).
 [ADR 0096](adr/0096-wasm-threads-in-one-agent.md)
 `crates/rustic-wasm/tests/atomics.rs` covers each instruction group,
 masking, trap order, waits, validation and import matching.
+`crates/rustic-bindings/tests/page.rs`
+(`wasm_shared_memory_exposes_shared_array_buffers_that_never_detach`) covers
+the Window views, Atomics on them, growth from either side and exports.
 
 ### WASM-08 — Fixed-width and relaxed SIMD
 

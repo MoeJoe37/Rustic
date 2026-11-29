@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "66dd217c6760d5c8ef44426464eb235f3e46b850c05c5669a5a2e245a3e662b2",
-  "percent": "56.78",
+  "source_fingerprint": "a7398aa422a14ef3edf82f19bd54743fc6822466d38d416b85e5c94e3401ec0b",
+  "percent": "56.87",
   "verified_percent": "54.68",
-  "partial_percent": "2.10",
+  "partial_percent": "2.19",
   "completed": 126,
   "in_progress": 13,
   "total": 242,
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "35.63",
+      "percent": "36.03",
       "verified_percent": "30.29",
-      "partial_percent": "5.34"
+      "partial_percent": "5.74"
     },
     {
       "id": "M10",
@@ -5566,8 +5566,19 @@
             },
             {
               "label": "Shared memory in Window with SharedArrayBuffer views",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm/memory.rs",
+                  "marker": "fn shared_buffer("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/page.rs",
+                  "marker": "fn wasm_shared_memory_exposes_shared_array_buffers_that_never_detach"
+                }
+              ]
             },
             {
               "label": "Fixed-width SIMD (v128) decoding, validation and execution",
@@ -5644,7 +5655,7 @@
               "evidence": []
             }
           ],
-          "credit": "62.50",
+          "credit": "75.00",
           "engine_share": "0.70"
         },
         {
@@ -5708,10 +5719,10 @@
       "completed": 0,
       "in_progress": 7,
       "total": 8,
-      "contribution": "0.44",
-      "percent": "14.70",
+      "contribution": "0.52",
+      "percent": "17.64",
       "verified_percent": "0.00",
-      "partial_percent": "14.70"
+      "partial_percent": "17.64"
     },
     {
       "id": "web",

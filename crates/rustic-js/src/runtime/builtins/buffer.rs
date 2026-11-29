@@ -45,6 +45,9 @@ struct WasmBuffer {
     bytes: LinearBytes,
     owner: ObjectId,
     resize: Option<WasmBufferResize>,
+    /// The byte length of a fixed-length SharedArrayBuffer over shared
+    /// memory, which keeps its length while the memory grows.
+    length: Option<usize>,
 }
 
 impl WasmBuffer {
@@ -104,7 +107,15 @@ impl BufferData {
 
     fn read(&self) -> Option<BufferBytes<'_>> {
         let read = match &self.wasm {
-            Some(wasm) => BufferRead::Wasm(wasm.bytes.read()?),
+            Some(wasm) => {
+                let bytes = wasm.bytes.read()?;
+                match wasm.length {
+                    Some(length) => {
+                        BufferRead::Wasm(Ref::map(bytes, |bytes| &bytes[..length.min(bytes.len())]))
+                    }
+                    None => BufferRead::Wasm(bytes),
+                }
+            }
             None => BufferRead::Inline(self.bytes.as_deref()?),
         };
         Some(BufferBytes(read))
@@ -112,7 +123,9 @@ impl BufferData {
 
     pub(super) fn write(&mut self, write: impl FnOnce(&mut [u8])) {
         if let Some(wasm) = &self.wasm {
-            write(&mut wasm.bytes.write().expect("attached Wasm buffer"));
+            let mut bytes = wasm.bytes.write().expect("attached Wasm buffer");
+            let length = wasm.length.unwrap_or(bytes.len()).min(bytes.len());
+            write(&mut bytes[..length]);
         } else {
             write(self.bytes.as_deref_mut().expect("attached ArrayBuffer"));
         }
@@ -588,6 +601,12 @@ impl Agent {
         }
     }
 
+    /// Whether an ArrayBuffer or SharedArrayBuffer is resizable (growable).
+    pub fn is_resizable_array_buffer(&self, buffer: ObjectId) -> bool {
+        self.buffer_data(buffer)
+            .is_some_and(BufferData::is_resizable)
+    }
+
     /// The bytes of an attached ArrayBuffer.
     pub fn array_buffer_bytes(&self, buffer: ObjectId) -> Option<BufferBytes<'_>> {
         self.buffer_data(buffer)?.read()
@@ -621,9 +640,49 @@ impl Agent {
                 bytes,
                 owner,
                 resize,
+                length: None,
             })),
             max: None,
             shared: false,
+            immutable: false,
+        })));
+        let result = self.heap.alloc_object(object);
+        self.switch_realm(previous);
+        Ok(Value::object(result?))
+    }
+
+    /// Wrap shared Wasm memory as a SharedArrayBuffer in the owner's realm.
+    /// A growable buffer tracks the memory's length; a fixed-length one keeps
+    /// the length the memory had now. Neither is ever detached.
+    pub fn new_wasm_shared_array_buffer(
+        &mut self,
+        owner: ObjectId,
+        bytes: LinearBytes,
+        resize: Option<WasmBufferResize>,
+    ) -> JsResult<Value> {
+        let length = bytes.read().map(|bytes| bytes.len());
+        let Some(length) = length.filter(|&length| length <= MAX_BUFFER_BYTES) else {
+            return Err(self.throw(
+                ErrorKind::RangeError,
+                "invalid Wasm SharedArrayBuffer length",
+            ));
+        };
+        self.heap
+            .charge(size_of::<crate::runtime::Extra>() + WasmBuffer::STORAGE_BYTES)?;
+        let previous = self.heap.realm;
+        self.switch_realm(self.heap.object(owner).realm);
+        let prototype = self.intrinsics.shared_array_buffer_prototype;
+        let mut object = Object::new(Class::ArrayBuffer, Some(prototype));
+        object.extra_mut().internal = Some(Internal::ArrayBuffer(Box::new(BufferData {
+            bytes: None,
+            wasm: Some(Box::new(WasmBuffer {
+                bytes,
+                owner,
+                length: resize.is_none().then_some(length),
+                resize,
+            })),
+            max: None,
+            shared: true,
             immutable: false,
         })));
         let result = self.heap.alloc_object(object);
@@ -1058,22 +1117,45 @@ fn shared_byte_length(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<V
 fn shared_growable(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let buffer = this_shared(agent, this, "growable")?;
     let data = agent.buffer_data(buffer).expect("checked above");
-    Ok(Value::boolean(data.max.is_some()))
+    Ok(Value::boolean(data.is_resizable()))
 }
 
 fn shared_max_byte_length(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let buffer = this_shared(agent, this, "maxByteLength")?;
     let data = agent.buffer_data(buffer).expect("checked above");
-    let length = data
-        .max
-        .unwrap_or_else(|| data.bytes.as_ref().map_or(0, Vec::len));
-    Ok(Value::number(length as f64))
+    let length = match data.resize_limit() {
+        Some(limit) => limit,
+        None => data.read().map_or(0, |bytes| bytes.len()) as f64,
+    };
+    Ok(Value::number(length))
 }
 
 /// `SharedArrayBuffer.prototype.grow(newLength)` (§25.2.5.3): a shared
 /// buffer never shrinks.
 fn shared_grow(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     let buffer = this_shared(agent, this, "grow")?;
+    if let Some((owner, resize)) = agent.buffer_data(buffer).and_then(|data| {
+        let wasm = data.wasm.as_ref()?;
+        Some((wasm.owner, wasm.resize))
+    }) {
+        let Some(resize) = resize else {
+            return agent
+                .type_error("SharedArrayBuffer.prototype.grow: the buffer is not growable");
+        };
+        let new_length = agent.to_index(arg(args, 0))?;
+        let old_length = agent.buffer_len(buffer).unwrap_or(0);
+        let new_length = match usize::try_from(new_length) {
+            Ok(n) if n as f64 <= resize.maximum && n >= old_length => n,
+            _ => {
+                return Err(agent.throw(
+                    ErrorKind::RangeError,
+                    "SharedArrayBuffer.prototype.grow: the length is below the current length or above maxByteLength",
+                ));
+            }
+        };
+        (resize.grow)(agent, owner, new_length)?;
+        return Ok(Value::UNDEFINED);
+    }
     let Some(max) = agent.buffer_data(buffer).and_then(|d| d.max) else {
         return agent.type_error("SharedArrayBuffer.prototype.grow: the buffer is not growable");
     };

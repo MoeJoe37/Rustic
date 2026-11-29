@@ -1,4 +1,4 @@
-use rustic_js::runtime::{ErrorKind, WasmBufferResize};
+use rustic_js::runtime::{ErrorKind, IntegrityLevel, WasmBufferResize};
 use rustic_wasm::{AddressType, Limits, LinearMemory, MEMORY_PAGE_BYTES};
 
 use super::*;
@@ -51,8 +51,9 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     };
     let key = agent.heap.key("shared")?;
     let shared = agent.get(descriptor, key)?;
-    if agent.to_boolean(shared) {
-        return agent.type_error("shared WebAssembly memory is unavailable");
+    let shared = agent.to_boolean(shared);
+    if shared && maximum.is_none() {
+        return agent.type_error("shared WebAssembly memory requires a maximum");
     }
     let address_limit = address_type.max_memory_pages();
     let maximum_pages = maximum.unwrap_or(address_limit);
@@ -69,7 +70,7 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
             address_type,
             min: initial,
             max: maximum,
-            shared: false,
+            shared,
         };
         Ok(LinearMemory::with_limits(limits, byte_limit))
     });
@@ -119,18 +120,25 @@ fn resizable_buffer(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Val
     buffer_with_mode(agent, this, Some(true))
 }
 
+fn resize_mode(agent: &mut Agent, memory: &LinearMemory) -> JsResult<WasmBufferResize> {
+    let Some(maximum) = memory.maximum() else {
+        return agent.type_error("resizable WebAssembly memory requires a maximum");
+    };
+    Ok(WasmBufferResize {
+        maximum: maximum as f64 * MEMORY_PAGE_BYTES as f64,
+        grow: resize_buffer,
+    })
+}
+
 fn buffer_with_mode(agent: &mut Agent, this: Value, mode: Option<bool>) -> JsResult<Value> {
     let memory = state(agent, this)?;
+    if memory.is_shared() {
+        return shared_buffer(agent, this, &memory, mode);
+    }
     let current = memory.buffer();
     let resizable = mode.unwrap_or(current.is_resizable());
     let resize = if resizable {
-        let Some(maximum) = memory.maximum() else {
-            return agent.type_error("resizable WebAssembly memory requires a maximum");
-        };
-        Some(WasmBufferResize {
-            maximum: maximum as f64 * MEMORY_PAGE_BYTES as f64,
-            grow: resize_buffer,
-        })
+        Some(resize_mode(agent, &memory)?)
     } else {
         None
     };
@@ -157,6 +165,45 @@ fn buffer_with_mode(agent: &mut Agent, this: Value, mode: Option<bool>) -> JsRes
         } else {
             memory.replace_buffer(resizable, install)
         }
+    })
+}
+
+/// Shared memories are never detached: the cached SharedArrayBuffer is kept
+/// while it still describes the memory. A growable one always does; a
+/// fixed-length one is replaced by a new fixed-length buffer once the memory
+/// has grown (the WebAssembly JS API "refresh the Memory buffer" steps).
+fn shared_buffer(
+    agent: &mut Agent,
+    this: Value,
+    memory: &LinearMemory,
+    mode: Option<bool>,
+) -> JsResult<Value> {
+    let length = memory.pages() as usize * MEMORY_PAGE_BYTES;
+    with_page(agent, |agent, page| {
+        let cached = agent.weak_map_get(page.wasm_calls, this);
+        let cached_mode = cached.as_object().map(|id| {
+            let growable = agent.is_resizable_array_buffer(id);
+            let current =
+                growable || agent.array_buffer_bytes(id).map(|bytes| bytes.len()) == Some(length);
+            (growable, current)
+        });
+        let growable = mode.unwrap_or(cached_mode.is_some_and(|(growable, _)| growable));
+        if cached_mode == Some((growable, true)) {
+            return Ok(cached);
+        }
+        let resize = if growable {
+            Some(resize_mode(agent, memory)?)
+        } else {
+            None
+        };
+        let owner = this.as_object().expect("branded Memory");
+        let buffer = agent.new_wasm_shared_array_buffer(owner, memory.buffer(), resize)?;
+        let id = buffer.as_object().expect("SharedArrayBuffer object");
+        agent.set_integrity_level(id, IntegrityLevel::Frozen)?;
+        with_root(agent, buffer, |agent| {
+            agent.weak_map_set(page.wasm_calls, this, buffer)
+        })?;
+        Ok(buffer)
     })
 }
 

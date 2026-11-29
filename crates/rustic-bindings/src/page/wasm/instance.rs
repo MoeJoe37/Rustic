@@ -206,10 +206,7 @@ fn instantiate_module(
                         None => true,
                     }
                 }
-                // Shared memories need SharedArrayBuffer views in Window.
-                ExportIndex::Memory(index) => (index as usize)
-                    .checked_sub(state.memories.len())
-                    .is_none_or(|local| !declarations.memories[local].value.shared),
+                ExportIndex::Memory(_) => true,
                 ExportIndex::Table(index) => {
                     match (index as usize).checked_sub(state.tables.len()) {
                         Some(local) => declarations.tables.get(local).is_some_and(|table| {

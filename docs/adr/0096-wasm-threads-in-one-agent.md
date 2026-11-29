@@ -27,9 +27,15 @@ before it expires. An infinite timeout traps instead of blocking forever.
 `ExecutionLimits::can_block` defaults to true. Window sets it to false, so
 a matching wait traps, mirroring `Atomics.wait` on a Window agent.
 
-Memory imports match sharing exactly. Window rejects modules that export a
-shared memory and `WebAssembly.Memory({shared: true})` until it can expose
-SharedArrayBuffer views over Wasm storage (TD-223).
+Memory imports match sharing exactly. Window constructs and exports shared
+memories through SharedArrayBuffer views (added 2026-11-29). A shared memory
+keeps one resizable storage generation, so no view ever detaches. The
+`buffer` getter returns a frozen fixed-length SharedArrayBuffer and replaces
+it with a new one after the memory grows. `toResizableBuffer()` returns a
+frozen growable one whose `grow()` grows the memory by whole pages, and
+`toFixedLengthBuffer()` switches back. Old fixed-length views keep their
+length and still see the shared bytes. The views stay in the Window agent,
+since workers cannot receive them yet (TD-223).
 
 ## Alternatives considered
 
@@ -42,7 +48,7 @@ with ArrayBuffer views would detach buffers that must never detach.
 
 Modules compiled for threads run single-threaded with exact results.
 Revisit when workers can receive memories: back shared memories with
-mappable storage, park waiters per address and expose the Window API.
+mappable storage and park waiters per address.
 
 ## Validation
 

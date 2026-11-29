@@ -496,7 +496,7 @@ impl DomHeap {
     }
 
     /// The nodes that have a live wrapper in `agent`, for a host whose
-    /// other agents share the documents (isolated worlds, ADR 0100): their
+    /// other agents share the documents (isolated worlds, ADR 0102): their
     /// collections keep these nodes.
     pub fn live_wrapped_nodes(&self, agent: &Agent) -> Vec<NodeId> {
         self.nodes

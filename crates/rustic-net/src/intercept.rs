@@ -1,5 +1,5 @@
 //! Broker request interception for content filtering and extensions (EXT-06,
-//! BLK-04, ADR 0100).
+//! BLK-04, ADR 0102).
 //!
 //! A [`RequestInterceptor`] sees every hop of a [`crate::fetch::Fetcher`]
 //! fetch before anything is sent, the first hop and each redirect included,
@@ -201,7 +201,7 @@ pub(crate) fn substitute_head(content_type: &str) -> ResponseHead {
 }
 
 /// Several interceptors consulted in order, for the built-in content
-/// blocker followed by extensions (ADR 0100): every member sees every hop;
+/// blocker followed by extensions (ADR 0102): every member sees every hop;
 /// a cancel from any member wins; otherwise the first redirect or
 /// substitution wins, in member order; header replacements apply in
 /// member order, each to the previous result. The completion event goes to

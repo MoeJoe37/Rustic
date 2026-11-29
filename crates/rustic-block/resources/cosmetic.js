@@ -1,4 +1,4 @@
-// Rustic Block content-world cosmetic evaluator (BLK-03, ADR 0100).
+// Rustic Block content-world cosmetic evaluator (BLK-03, ADR 0102).
 //
 // Runs in an isolated world, never in the page world. It receives plans
 // that crates/rustic-block/src/procedural.rs produced and validated; it

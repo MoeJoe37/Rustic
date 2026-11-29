@@ -1,5 +1,5 @@
 //! The separately reviewed response-body filter (`rustic.webRequest.
-//! filterResponseData`, EXT-06, ADR 0100).
+//! filterResponseData`, EXT-06, ADR 0102).
 //!
 //! A filter sees a response body only when its extension holds the
 //! `rustic.responseFilter` permission and a host permission for the

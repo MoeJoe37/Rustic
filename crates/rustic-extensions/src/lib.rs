@@ -1,4 +1,4 @@
-//! Rustic-native Manifest V2 extensions (M9 EXT-01–10, ADR 0100).
+//! Rustic-native Manifest V2 extensions (M9 EXT-01–10, ADR 0102).
 //!
 //! The crate is the browser side of the extension platform:
 //!

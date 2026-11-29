@@ -1,6 +1,6 @@
 [package]
 name = "rustic-block"
-description = "Rustic Block: a Rust port of the uBlock Origin filtering model (static and dynamic network filtering, cosmetic and procedural filters, scriptlets, redirect resources, list management) running in the network broker (ADR 0100)"
+description = "Rustic Block: a Rust port of the uBlock Origin filtering model (static and dynamic network filtering, cosmetic and procedural filters, scriptlets, redirect resources, list management) running in the network broker (ADR 0102)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

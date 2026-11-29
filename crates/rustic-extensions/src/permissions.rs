@@ -38,7 +38,7 @@ pub enum ApiPermission {
     Notifications,
     /// Writing to the clipboard from a user gesture.
     ClipboardWrite,
-    /// The separately reviewed streaming response filter (ADR 0100).
+    /// The separately reviewed streaming response filter (ADR 0102).
     ResponseFilter,
     /// Resolving host names through the broker (CNAME uncloaking).
     Dns,

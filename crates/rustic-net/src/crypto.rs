@@ -1,5 +1,5 @@
 //! Digests and signatures for package and filter-list authentication
-//! (EXT-02, BLK-06, ADR 0100), from the reviewed `ring` dependency that
+//! (EXT-02, BLK-06, ADR 0102), from the reviewed `ring` dependency that
 //! TLS already uses, so other crates need no cryptography dependency of
 //! their own.
 

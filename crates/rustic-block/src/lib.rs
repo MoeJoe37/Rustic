@@ -1,5 +1,5 @@
 //! Rustic Block: an original Rust implementation of the uBlock Origin
-//! filtering model for Rustic (BLK-01 to BLK-08, ADR 0100).
+//! filtering model for Rustic (BLK-01 to BLK-08, ADR 0102).
 //!
 //! The filter syntax and decision semantics follow uBlock Origin's
 //! documentation at the pinned upstream revision ([`matrix::UPSTREAM`]); no

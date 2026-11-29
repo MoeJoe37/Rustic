@@ -105,7 +105,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 [![Rustic engine progress map](docs/progress/engine.svg)](docs/progress/summary.md)
 
-**Overall engine completion: 63.96%** (61.31% verified complete + 2.65% partial credit) — 148/246 capabilities complete and 17 in progress across 26 subsystems. Current milestone: **M9 Compatibility expansion**, 67.93% done.
+**Overall engine completion: 64.09%** (61.45% verified complete + 2.64% partial credit) — 149/246 capabilities complete and 17 in progress across 26 subsystems. Current milestone: **M9 Compatibility expansion**, 68.50% done.
 
 100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).
 

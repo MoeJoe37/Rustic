@@ -61,7 +61,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-249 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
 | M9, text and codecs | TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
-| M9, language and web APIs | TD-254, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-255, TD-257, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
+| M9, language and web APIs | TD-254, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
 | M9, extensions and content filtering | TD-236, TD-237, TD-238, TD-239, TD-240, TD-241, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-259 | Host APIs the Rustic MV2 platform and Rustic Block need beyond their first release (ADR 0102): broker destinations and attribution, streaming filters, world styles and the shell's panels |
 | M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
@@ -313,6 +313,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-244 | Deliberate | Web bindings | Streams that need structured clone are missing: transferable streams (`postMessage` of a stream), `Response.clone()` teeing with cloned chunks, and the tentative `type: "owning"` streams | Open, M9 web APIs |
 | TD-255 | Deliberate | Web bindings | Messaging reaches only this page: a port object waiting for its transferred peer can be collected, BroadcastChannel spans one page, and a listening channel or port pair stays alive until closed | Open, M9 workers |
 | TD-257 | Deliberate | Web bindings | Events fired from native tasks run every listener before the microtask checkpoint; HTML checks microtasks after each callback when the stack is empty | Open, M9 web APIs |
+| TD-260 | Deliberate | Web bindings | Blob URLs resolve at fetch time in `fetch()` only: a `Request` does not bind its entry, the document loader, subresources and workers cannot load `blob:` URLs, and Range requests are not served | Open, M9 web APIs |
 | TD-256 | Deliberate | Extensions | The `webNavigation`, `contextMenus`, `notifications`, `dns` and `privacy` permissions are granted but their `rustic.*` namespaces are not provided, so an extension that asks for them finds the namespace absent | Open, M9 extensions and content filtering |
 | TD-259 | Deliberate | Content filtering | A 100,000-filter list costs about 140 MiB of resident memory (each filter keeps its parsed form, raw text and compiled pattern as separate heap values), more than uBlock Origin needs for the same lists | Open, M9 extensions and content filtering |
 | TD-249 | Deliberate | Printing | Pagination breaks only between lines and leaf blocks: no `break-before/after: avoid`, no left/right blank pages, no `@page` rules (size, margins, margin boxes), boxes split across pages keep one box (no `box-decoration-break`), and `rustic print` writes one raster image per page instead of PDF text and vectors | Open, M9 usability |
@@ -460,8 +461,8 @@ pinned Unicode data and `ParseError::UnsupportedIdna` is gone. What remains
 there is deliberate and documented in [URL.md](URL.md): strict (`beStrict`)
 domain validation is only needed by conformance checkers, and Punycode labels
 past 2,000 bytes / 1,000 code points fail to bound quadratic work. The pinned
-WPT `urltestdata.json` subset now includes every record (899 of 899; the
-blob cases joined with `url.blob`).
+WPT `urltestdata.json` subset now includes all non-ASCII records (887 of 899;
+only blob cases are excluded).
 
 ### TD-12 — Mobile is check-only; hosted CI is intermittent
 
@@ -4124,6 +4125,20 @@ and cannot run while dispatch holds unrooted handles. FileReader queues
 **Pay:** root the dispatch state and checkpoint after each callback when
 no script is on the stack.
 **Trigger:** the next event-loop pass or a WPT gap that needs it.
+
+### TD-260 — Blob URLs outside fetch()
+
+The page's blob URL store (`page/blob_url.rs`) answers `fetch()` when the
+fetch starts. The URL parser does not bind the store entry, so a `Request`
+made before `revokeObjectURL()` fails afterwards (two WPT
+`url-with-fetch.any.js` subtests). Navigation, `<img>`, `<script>`, CSS and
+worker loads go through the network process, which has no `blob:` scheme
+handler, and `Range` headers are ignored.
+
+**Pay:** carry the resolved entry in URL records the bindings create, and
+give the loader a blob scheme fetch backed by the page's store.
+**Trigger:** workers (storage.workers) or a site that loads `blob:`
+subresources.
 
 ### TD-251 — Variable fonts beyond glyph outlines and advances
 

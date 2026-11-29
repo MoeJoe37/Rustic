@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 63.96%** = 61.31% verified complete + 2.65% partial credit. 148/246 capabilities complete, 17 in progress.
+**Overall completion: 64.09%** = 61.45% verified complete + 2.64% partial credit. 149/246 capabilities complete, 17 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `cc9543f9b0bc065586fc2f47f6b6ae586c465b1f590ee37fdb2cc9cf917a5a0b`.
+Catalog: `engine-v6`. Source fingerprint: `daa5ad51a211ae136eb98246d3dd30462d1fc745dd224cc5b39d188da254c832`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `cc9543f9b0bc065586fc2f47f6b6ae586c465
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 34/58 | 67.93% | 60.34% | 23.38% |
+| M9 Compatibility expansion | 35/58 | 68.50% | 60.91% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -30,7 +30,7 @@ Catalog: `engine-v6`. Source fingerprint: `cc9543f9b0bc065586fc2f47f6b6ae586c465
 | Subsystem | Completed | In progress | Progress | Verified | Engine weight | Engine points |
 | --- | --- | --- | --- | --- | --- | --- |
 | Foundation | 8/8 | 0 | 100.00% | 100.00% | 1% | 1.00 |
-| URLs & encoding | 10/12 | 0 | 83.33% | 83.33% | 2% | 1.66 |
+| URLs & encoding | 11/12 | 0 | 90.00% | 90.00% | 2% | 1.80 |
 | DOM | 11/11 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | HTML | 11/11 | 0 | 100.00% | 100.00% | 5% | 5.00 |
 | CSS & style | 10/10 | 0 | 100.00% | 100.00% | 6% | 6.00 |
@@ -78,7 +78,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `url.origins` — Tuple and process-local opaque origin identity · size 2 · M1 · 0.13% of engine ([source](../../crates/rustic-url/src/origin.rs), [test](../../crates/rustic-url/tests/url.rs))
 - **complete** `url.idna` — Unicode IDNA and data adapter · size 3 · M1 · 0.20% of engine ([source](../../crates/rustic-url/src/idna/mod.rs), [source](../../crates/rustic-url/src/host.rs), [test](../../crates/rustic-url/tests/idna.rs), [test](../../crates/rustic-url/tests/idna.rs))
 - **complete** `url.file` — File URL and platform rules · size 2 · M1 · 0.13% of engine ([source](../../crates/rustic-url/src/parser.rs), [test](../../crates/rustic-url/tests/url.rs))
-- **planned** `url.blob` — Blob registry and origin rules · size 2 · M9 · 0.13% of engine
+- **complete** `url.blob` — Blob registry and origin rules · size 2 · M9 · 0.13% of engine ([source](../../crates/rustic-bindings/src/page/blob_url.rs), [source](../../crates/rustic-url/src/origin.rs), [test](../../crates/rustic-bindings/tests/file_api.rs))
 - **complete** `url.setters` — URL setters and URLSearchParams · size 2 · M9 · 0.13% of engine ([source](../../crates/rustic-url/src/parser/setter.rs), [test](../../crates/rustic-bindings/tests/url.rs), [test](../../crates/rustic-bindings/tests/url.rs))
 - **complete** `url.encoding` — Required legacy decoders and charset selection · size 5 · M6 · 0.33% of engine ([source](../../crates/rustic-encoding/src/decoder.rs), [test](../../crates/rustic-encoding/tests/encoding.rs), [source](../../crates/rustic-css/src/decode.rs), [test](../../crates/rustic-cli/tests/cli.rs), [source](../../crates/rustic-url/src/encoding.rs), [test](../../crates/rustic-url/tests/query_encoding.rs), [source](../../crates/rustic-engine/src/inline_scripts.rs), [source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/network.rs), [test](../../crates/rustic-cli/tests/network.rs))
 - **complete** `url.restart` — Encoding sniff/restart integration · size 2 · M6 · 0.13% of engine ([source](../../crates/rustic-html/src/local_encoding.rs), [test](../../crates/rustic-html/src/local_encoding.rs), [source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/network.rs))

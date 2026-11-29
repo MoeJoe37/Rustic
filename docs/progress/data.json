@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "cc9543f9b0bc065586fc2f47f6b6ae586c465b1f590ee37fdb2cc9cf917a5a0b",
-  "percent": "63.96",
-  "verified_percent": "61.31",
-  "partial_percent": "2.65",
-  "completed": 148,
+  "source_fingerprint": "daa5ad51a211ae136eb98246d3dd30462d1fc745dd224cc5b39d188da254c832",
+  "percent": "64.09",
+  "verified_percent": "61.45",
+  "partial_percent": "2.64",
+  "completed": 149,
   "in_progress": 17,
   "total": 246,
   "fully_complete": false,
@@ -95,10 +95,10 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 34,
+      "completed": 35,
       "total": 58,
-      "percent": "67.93",
-      "verified_percent": "60.34",
+      "percent": "68.50",
+      "verified_percent": "60.91",
       "partial_percent": "7.59"
     },
     {
@@ -491,9 +491,25 @@
           "label": "Blob registry and origin rules",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/blob_url.rs",
+              "marker": "pub(super) fn create"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-url/src/origin.rs",
+              "marker": "if url.scheme() == \"blob\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/file_api.rs",
+              "marker": "fn blob_urls_resolve_through_fetch_until_revoked"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.13"
         },
         {
@@ -678,12 +694,12 @@
         }
       ],
       "points": 30,
-      "completed": 10,
+      "completed": 11,
       "in_progress": 0,
       "total": 12,
-      "contribution": "1.66",
-      "percent": "83.33",
-      "verified_percent": "83.33",
+      "contribution": "1.80",
+      "percent": "90.00",
+      "verified_percent": "90.00",
       "partial_percent": "0.00"
     },
     {

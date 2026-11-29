@@ -365,8 +365,24 @@
           "label": "Blob registry and origin rules",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/blob_url.rs",
+              "marker": "pub(super) fn create"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-url/src/origin.rs",
+              "marker": "if url.scheme() == \"blob\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/file_api.rs",
+              "marker": "fn blob_urls_resolve_through_fetch_until_revoked"
+            }
+          ]
         },
         {
           "id": "url.setters",

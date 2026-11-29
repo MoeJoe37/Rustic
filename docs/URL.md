@@ -50,7 +50,7 @@ not use IDNA.
 
 Pending: strict (`beStrict`) domain validation for conformance checkers, the
 `domain-to-ASCII` validation error, binding a blob URL entry when a URL is
-parsed (TD-259) and `blob:` URLs in the document loader.
+parsed (TD-260) and `blob:` URLs in the document loader.
 Queries of special URLs can be encoded in a legacy document encoding with
 `UrlParser::with_query_encoding` ([ENCODING.md](ENCODING.md)).
 Parsing produces a URL record. The broker and network host separately decide

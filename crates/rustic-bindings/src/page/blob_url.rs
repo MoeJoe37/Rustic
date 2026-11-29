@@ -121,7 +121,7 @@ fn key(url: &Url) -> String {
 
 /// The Fetch "scheme fetch" steps for `blob:` (GET only, no ranges): the
 /// response, or `None` for a network error. The entry is resolved when the
-/// fetch starts, not when a `Request` is made (TD-259).
+/// fetch starts, not when a `Request` is made (TD-260).
 pub(super) fn fetch(
     agent: &mut Agent,
     url: &Url,

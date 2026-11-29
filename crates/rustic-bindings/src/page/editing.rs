@@ -189,12 +189,14 @@ pub(in crate::page) fn assistive_select(
     Ok(true)
 }
 
+/// An editing host, its text and the selection in it (see
+/// [`accessible_host`]).
+pub(in crate::page) type AccessibleHost = (NodeId, String, (u32, u32));
+
 /// The editing host holding the selection's focus, its text (the text
 /// of its text descendants in tree order) and the selection as (anchor,
 /// focus) UTF-16 offsets into that text, for the accessibility tree.
-pub(in crate::page) fn accessible_host(
-    agent: &mut Agent,
-) -> JsResult<Option<(NodeId, String, (u32, u32))>> {
+pub(in crate::page) fn accessible_host(agent: &mut Agent) -> JsResult<Option<AccessibleHost>> {
     let Some((anchor, focus)) = super::selection::anchor_and_focus(agent)? else {
         return Ok(None);
     };

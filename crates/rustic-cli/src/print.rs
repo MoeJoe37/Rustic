@@ -304,18 +304,25 @@ mod tests {
         assert_eq!(text.matches("/Type /Page ").count(), 2);
         assert!(text.contains("/Count 2"));
         assert!(text.contains("/MediaBox [0 0 75.00 150.00]"));
-        let start: usize = text
-            .rsplit("startxref\n")
-            .next()
-            .and_then(|t| t.lines().next())
-            .and_then(|n| n.parse().ok())
-            .unwrap();
-        assert!(text[start..].starts_with("xref\n0 9\n"));
+        // Offsets are in bytes: the image data is binary.
+        let find = |needle: &[u8]| {
+            pdf.windows(needle.len())
+                .rposition(|w| w == needle)
+                .unwrap()
+        };
+        let tail = &pdf[find(b"startxref\n") + 10..];
+        let start: usize =
+            std::str::from_utf8(&tail[..tail.iter().position(|&b| b == b'\n').unwrap()])
+                .unwrap()
+                .parse()
+                .unwrap();
+        assert!(pdf[start..].starts_with(b"xref\n0 9\n"));
         // Every xref offset points at its object.
-        for (n, line) in text[start..].lines().skip(3).take(8).enumerate() {
+        let table = std::str::from_utf8(&pdf[start..]).unwrap();
+        for (n, line) in table.lines().skip(3).take(8).enumerate() {
             let offset: usize = line[..10].parse().unwrap();
             assert!(
-                text[offset..].starts_with(&format!("{} 0 obj", n + 1)),
+                pdf[offset..].starts_with(format!("{} 0 obj", n + 1).as_bytes()),
                 "{n}"
             );
         }

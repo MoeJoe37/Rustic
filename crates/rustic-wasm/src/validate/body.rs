@@ -7,7 +7,13 @@ pub(super) fn function(
     budget: &mut Budget<'_>,
 ) -> Result<(), ValidationError> {
     let signature = context.signature(function.value.type_index, function.offset)?;
-    let locals = Locals::new(signature, &function.value.locals, function.offset, budget)?;
+    let locals = Locals::new(
+        signature,
+        &function.value.locals,
+        context.types(),
+        function.offset,
+        budget,
+    )?;
     let mut validator = Body {
         context,
         locals,
@@ -15,9 +21,21 @@ pub(super) fn function(
         returns: &signature.results,
         frames: Vec::new(),
         values: Vec::new(),
+        initialized: Vec::new(),
+        init_log: Vec::new(),
         budget,
         offset: function.offset,
     };
+    if validator.locals.tracked {
+        let count = validator.locals.count();
+        validator.budget.spend(function.offset, count)?;
+        let initialized = &mut validator.initialized;
+        initialized
+            .try_reserve_exact(count)
+            .map_err(|_| error(function.offset, Fault::LimitExceeded))?;
+        initialized.resize(count, false);
+        initialized[..signature.params.len()].fill(true);
+    }
     validator.open(FrameKind::Block, &[], &signature.results)?;
     for instruction in &function.value.instructions {
         validator.check(instruction)?;
@@ -38,11 +56,14 @@ pub(super) fn constant(
         locals: Locals {
             params: &[],
             groups: Vec::new(),
+            tracked: false,
         },
         visible_globals,
         returns: &returns,
         frames: Vec::new(),
         values: Vec::new(),
+        initialized: Vec::new(),
+        init_log: Vec::new(),
         budget,
         offset: instructions[0].offset,
     };
@@ -71,18 +92,22 @@ pub(super) fn constant(
 struct Locals<'a> {
     params: &'a [Ty],
     groups: Vec<(usize, Ty)>,
+    /// Whether any declared local needs explicit initialization.
+    tracked: bool,
 }
 
 impl<'a> Locals<'a> {
     fn new(
         signature: &'a FunctionType,
         groups: &[LocalGroup],
+        types: usize,
         offset: usize,
         budget: &mut Budget<'_>,
     ) -> Result<Self, ValidationError> {
         let mut locals = Self {
             params: &signature.params,
             groups: Vec::new(),
+            tracked: false,
         };
         let mut end = locals.params.len();
         if end > budget.limits.locals {
@@ -90,16 +115,23 @@ impl<'a> Locals<'a> {
         }
         for group in groups {
             budget.spend(offset, 1)?;
-            declared_type(group.value_type, offset)?;
+            declared_type(group.value_type, types, offset)?;
             end = end
                 .checked_add(group.count as usize)
                 .filter(|&count| count <= budget.limits.locals)
                 .ok_or_else(|| error(offset, Fault::LimitExceeded))?;
             if group.count != 0 {
+                locals.tracked |= !defaultable(group.value_type);
                 append(&mut locals.groups, (end, group.value_type), offset)?;
             }
         }
         Ok(locals)
+    }
+
+    fn count(&self) -> usize {
+        self.groups
+            .last()
+            .map_or(self.params.len(), |&(end, _)| end)
     }
 
     fn get(&self, index: u32, offset: usize) -> Result<Ty, ValidationError> {
@@ -130,6 +162,8 @@ struct Frame<'a> {
     unreachable: bool,
     params: &'a [Ty],
     results: &'a [Ty],
+    /// Length of the initialization log when the frame opened.
+    initialized: usize,
 }
 
 impl<'a> Frame<'a> {
@@ -150,6 +184,9 @@ struct Body<'a, 'context, 'bytes, 'budget, 'token> {
     frames: Vec<Frame<'a>>,
     // None represents the polymorphic bottom type while typing dead code.
     values: Vec<Option<Ty>>,
+    /// Which locals are set, when any local is non-defaultable.
+    initialized: Vec<bool>,
+    init_log: Vec<u32>,
     budget: &'budget mut Budget<'token>,
     offset: usize,
 }
@@ -195,7 +232,9 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                             .iter()
                             .chain(catch.reference.then_some(&exception))
                             .zip(label)
-                            .all(|(&actual, &expected)| matches_type(Some(actual), expected));
+                            .all(|(&actual, &expected)| {
+                                matches_type(&self.context.canon, Some(actual), expected)
+                            });
                     if !matches {
                         return Err(self.error(Fault::TypeMismatch));
                     }
@@ -221,7 +260,13 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             (Opcode::Core(0x0b), _) => {
                 let frame = self.close()?;
                 if frame.kind == FrameKind::If
-                    && !matches_values(frame.params, frame.results, self.offset, self.budget)?
+                    && !matches_values(
+                        &self.context.canon,
+                        frame.params,
+                        frame.results,
+                        self.offset,
+                        self.budget,
+                    )?
                 {
                     return Err(self.error(Fault::InvalidSignature));
                 }
@@ -263,7 +308,7 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             }
             (Opcode::Core(0x11 | 0x13), Immediate::Indices(ty, table)) => {
                 let table = self.context.table(*table, self.offset)?;
-                if !matches_type(Some(table.element_type), FUNCREF) {
+                if !matches_type(&self.context.canon, Some(table.element_type), FUNCREF) {
                     return Err(self.error(Fault::TypeMismatch));
                 }
                 self.pop(table.limits.address_type.value_type())?;
@@ -290,11 +335,22 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                 let [ty] = types.as_slice() else {
                     return Err(self.error(Fault::InvalidSignature));
                 };
-                declared_type(*ty, self.offset)?;
+                declared_type(*ty, self.context.types(), self.offset)?;
                 self.effect(&[*ty, *ty, Ty::I32], &[*ty])?;
             }
             (Opcode::Core(0x20..=0x22), Immediate::Index(local)) => {
                 let ty = self.locals.get(*local, self.offset)?;
+                if !defaultable(ty) {
+                    let index = *local as usize;
+                    if op == Opcode::Core(0x20) {
+                        if !self.initialized[index] {
+                            return Err(self.error(Fault::UninitializedLocal));
+                        }
+                    } else if !self.initialized[index] {
+                        self.initialized[index] = true;
+                        append(&mut self.init_log, *local, self.offset)?;
+                    }
+                }
                 match op {
                     Opcode::Core(0x20) => self.push(Some(ty))?,
                     Opcode::Core(0x21) => self.pop(ty)?,
@@ -354,7 +410,7 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                     heap_type: *heap_type,
                     nullable: true,
                 };
-                declared_type(ty, self.offset)?;
+                declared_type(ty, self.context.types(), self.offset)?;
                 self.push(Some(ty))?;
             }
             (Opcode::Core(0xd1 | 0xd4), _) => {
@@ -375,6 +431,39 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                     self.push(narrowed)?;
                 }
             }
+            (Opcode::Core(0x14 | 0x15), Immediate::Index(ty)) => {
+                let signature = self.context.signature(*ty, self.offset)?;
+                self.pop(Ty::Ref {
+                    heap_type: i64::from(*ty),
+                    nullable: true,
+                })?;
+                self.call(signature, op == Opcode::Core(0x15))?;
+            }
+            (Opcode::Core(0xd5), Immediate::Index(depth)) => {
+                let reference = self.pop_reference()?;
+                let label = self.label(*depth)?;
+                self.pop_types(label)?;
+                self.push_types(label)?;
+                self.push(reference.map(|heap_type| Ty::Ref {
+                    heap_type,
+                    nullable: false,
+                }))?;
+            }
+            (Opcode::Core(0xd6), Immediate::Index(depth)) => {
+                let label = self.label(*depth)?;
+                let Some((&last, rest)) = label.split_last() else {
+                    return Err(self.error(Fault::TypeMismatch));
+                };
+                let reference = self.pop_reference()?.map(|heap_type| Ty::Ref {
+                    heap_type,
+                    nullable: false,
+                });
+                if !matches_type(&self.context.canon, reference, last) {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                self.pop_types(rest)?;
+                self.push_types(rest)?;
+            }
             (Opcode::Core(0xd2), Immediate::Index(function)) => {
                 if !*index(
                     &self.context.referenced_functions,
@@ -384,8 +473,9 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                 )? {
                     return Err(self.error(Fault::UndeclaredFunction));
                 }
+                let ty = self.context.function_types[*function as usize];
                 self.push(Some(Ty::Ref {
-                    heap_type: -16,
+                    heap_type: i64::from(ty),
                     nullable: false,
                 }))?;
             }
@@ -507,7 +597,7 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             (Opcode::Misc(12), Immediate::Indices(element, table)) => {
                 let element = context.element(*element, at)?;
                 let table = context.table(*table, at)?;
-                if !matches_type(Some(element), table.element_type) {
+                if !matches_type(&self.context.canon, Some(element), table.element_type) {
                     return Err(self.error(Fault::TypeMismatch));
                 }
                 self.pop_types(&[table.limits.address_type.value_type(), Ty::I32, Ty::I32])
@@ -518,7 +608,11 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             (Opcode::Misc(14), Immediate::Indices(dst, src)) => {
                 let dst = context.table(*dst, at)?;
                 let src = context.table(*src, at)?;
-                if !matches_type(Some(src.element_type), dst.element_type) {
+                if !matches_type(
+                    &self.context.canon,
+                    Some(src.element_type),
+                    dst.element_type,
+                ) {
                     return Err(self.error(Fault::TypeMismatch));
                 }
                 let dst = dst.limits.address_type.value_type();
@@ -547,7 +641,13 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
     fn call(&mut self, signature: &FunctionType, tail: bool) -> Result<(), ValidationError> {
         self.pop_types(&signature.params)?;
         if tail {
-            if !matches_values(&signature.results, self.returns, self.offset, self.budget)? {
+            if !matches_values(
+                &self.context.canon,
+                &signature.results,
+                self.returns,
+                self.offset,
+                self.budget,
+            )? {
                 return Err(self.error(Fault::InvalidSignature));
             }
             self.make_unreachable();
@@ -569,7 +669,7 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
         match signature {
             BlockType::Empty => Ok((&[], &[])),
             BlockType::Result(ty) => {
-                declared_type(*ty, self.offset)?;
+                declared_type(*ty, self.context.types(), self.offset)?;
                 Ok((&[], std::slice::from_ref(ty)))
             }
             BlockType::TypeIndex(index) => {
@@ -603,6 +703,7 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                 unreachable: false,
                 params,
                 results,
+                initialized: self.init_log.len(),
             },
             self.offset,
         )?;
@@ -626,6 +727,10 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             return Err(self.error(Fault::ExtraOperands));
         }
         self.frames.pop();
+        // Initialization inside a block does not outlive it.
+        for local in self.init_log.drain(frame.initialized..) {
+            self.initialized[local as usize] = false;
+        }
         Ok(frame)
     }
 
@@ -652,7 +757,7 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             .iter()
             .rev()
             .zip(types.iter().rev())
-            .any(|(&a, &b)| !matches_type(a, b))
+            .any(|(&a, &b)| !matches_type(&self.context.canon, a, b))
         {
             return Err(self.error(Fault::TypeMismatch));
         }
@@ -673,8 +778,18 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
         }
     }
 
+    /// Pop any reference and return its heap type, or None in dead code.
+    fn pop_reference(&mut self) -> Result<Option<i64>, ValidationError> {
+        match self.pop_any()? {
+            None => Ok(None),
+            Some(Ty::Ref { heap_type, .. }) => Ok(Some(heap_type)),
+            Some(_) => Err(self.error(Fault::TypeMismatch)),
+        }
+    }
+
     fn pop(&mut self, ty: Ty) -> Result<(), ValidationError> {
-        if matches_type(self.pop_any()?, ty) {
+        let actual = self.pop_any()?;
+        if matches_type(&self.context.canon, actual, ty) {
             Ok(())
         } else {
             Err(self.error(Fault::TypeMismatch))

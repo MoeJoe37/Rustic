@@ -329,6 +329,26 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 let owner = self.state.borrow().function_owner;
                 self.push(Slot::Ref(FunctionAddress::reference(owner, *function)))?;
             }
+            (op @ Opcode::Core(0x14 | 0x15), Immediate::Index(ty)) => {
+                let Reference::Function(address) = self.pop().reference() else {
+                    return Err(error(self.offset, Fault::NullReference));
+                };
+                self.call_address(address, *ty, op == Opcode::Core(0x15))?;
+            }
+            (Opcode::Core(0xd5), Immediate::Index(depth)) => {
+                let value = self.pop().reference();
+                if value.is_null() {
+                    return self.branch(*depth);
+                }
+                self.push(Slot::Ref(value))?;
+            }
+            (Opcode::Core(0xd6), Immediate::Index(depth)) => {
+                let value = self.pop().reference();
+                if !value.is_null() {
+                    self.push(Slot::Ref(value))?;
+                    return self.branch(*depth);
+                }
+            }
             (Opcode::Core(0xd4), _) => {
                 let value = self.pop().reference();
                 if value.is_null() {
@@ -596,8 +616,18 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         let Reference::Function(address) = value else {
             return Err(error(self.offset, Fault::NullReference));
         };
-        let owner = state.function_owner;
         drop(state);
+        self.call_address(address, ty, tail)
+    }
+
+    /// Call a function reference whose type the caller expects to be `ty`.
+    fn call_address(
+        &mut self,
+        address: FunctionAddress,
+        ty: u32,
+        tail: bool,
+    ) -> Result<(), ExecutionError> {
+        let owner = self.state.borrow().function_owner;
         let expected = self.instance.signature(ty);
         if address.owner() != owner {
             if tail {

@@ -3959,6 +3959,24 @@ immutable global, `ref.null`, `ref.func` and `v128.const`. Other operators
 remain non-constant. `crates/rustic-wasm/tests/constants.rs` checks global
 and data offset arithmetic.
 
+### WASM-12 — Typed function references
+
+Value types may name a function type, `(ref null? $t)`, and the bottom
+types `nofunc`, `noextern` and `noexn`. Validation gives each function type
+the index of its first equivalent definition, so equivalent types match,
+and applies the subtyping rules: non-null below nullable, concrete function
+types below `func`, and the bottom types below their hierarchy. `ref.func`
+produces a non-null reference of the function's type. `call_ref` and
+`return_call_ref` call a typed reference and trap on null; `br_on_null`
+and `br_on_non_null` branch on nullness and narrow the reference. Locals of
+non-nullable types must be set before they are read, and a set inside a
+block lasts only until the block ends. Tables of non-nullable references
+need an initializer. Concrete types do not cross module or host
+boundaries: such table and global imports are unsupported, and Window
+rejects functions with concrete reference types at its boundary.
+`crates/rustic-wasm/tests/typed_references.rs` covers calls, branches,
+narrowing, equivalence and the validation rules.
+
 ### WASM-11 — Byte compilation off the agent
 
 With an event loop, `WebAssembly.compile()` and `instantiate()` from bytes

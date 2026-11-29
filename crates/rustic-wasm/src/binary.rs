@@ -102,7 +102,7 @@ pub struct Section<'a> {
 
 /// Binary local declaration type. Reference indexes and abstract type
 /// codes are resolved by later validation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ValueType {
     /// 32-bit integer.
     I32,

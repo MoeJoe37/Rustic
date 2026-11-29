@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 62.72%** = 59.70% verified complete + 3.02% partial credit. 144/246 capabilities complete, 18 in progress.
+**Overall completion: 62.73%** = 59.70% verified complete + 3.03% partial credit. 144/246 capabilities complete, 18 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `1de2d4a2826fac0c4b13f1deaa1bb0eacc09feca86e0b9052cc5f7b6763efad6`.
+Catalog: `engine-v6`. Source fingerprint: `6007153f4d0212e9baae0b68b9863ea10bf36637933cca71ff8a80f110de8007`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `1de2d4a2826fac0c4b13f1deaa1bb0eacc09f
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 30/58 | 62.66% | 53.45% | 23.38% |
+| M9 Compatibility expansion | 30/58 | 62.70% | 53.45% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -38,7 +38,7 @@ Catalog: `engine-v6`. Source fingerprint: `1de2d4a2826fac0c4b13f1deaa1bb0eacc09f
 | Layout | 11/11 | 0 | 100.00% | 100.00% | 6% | 6.00 |
 | Paint & raster | 7/7 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | JavaScript & GC | 13/15 | 1 | 91.78% | 89.04% | 10% | 9.17 |
-| WebAssembly | 0/8 | 7 | 27.20% | 0.00% | 3% | 0.81 |
+| WebAssembly | 0/8 | 7 | 27.53% | 0.00% | 3% | 0.82 |
 | Bindings & web APIs | 10/13 | 1 | 79.84% | 73.46% | 5% | 3.99 |
 | Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
 | Graphics web APIs | 0/6 | 0 | 0.00% | 0.00% | 4% | 0.00 |
@@ -200,7 +200,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
   - [x] Progressive decoding of Fetch responses in both renderer modes ([source](../../crates/rustic-bindings/src/page/wasm.rs), [test](../../crates/rustic-cli/tests/network.rs))
   - [x] Byte compilation on a helper thread, settled by a Window task ([source](../../crates/rustic-bindings/src/page/wasm/background.rs), [test](../../crates/rustic-engine/tests/wasm_compile.rs))
   - [ ] Streaming compilation off the agent with networking task source completion
-- **in progress 87.50%** `wasm.features` — Required reference/GC, exception, SIMD, shared-memory and baseline features · size 8 · M9 · 0.70% of engine
+- **in progress 88.88%** `wasm.features` — Required reference/GC, exception, SIMD, shared-memory and baseline features · size 8 · M9 · 0.70% of engine
   - [x] Threads: shared memories and atomic instructions in the core interpreter ([source](../../crates/rustic-wasm/src/execute/atomic.rs), [test](../../crates/rustic-wasm/tests/atomics.rs), [test](../../crates/rustic-wasm/tests/atomics.rs), [test](../../crates/rustic-wasm/tests/atomics.rs))
   - [x] Shared memory in Window with SharedArrayBuffer views ([source](../../crates/rustic-bindings/src/page/wasm/memory.rs), [test](../../crates/rustic-bindings/tests/page.rs))
   - [x] Fixed-width SIMD (v128) decoding, validation and execution ([source](../../crates/rustic-wasm/src/execute/simd.rs), [test](../../crates/rustic-wasm/tests/simd.rs))
@@ -208,7 +208,8 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
   - [x] Exception handling in the interpreter: tags, throw, throw_ref, try_table and exnref ([source](../../crates/rustic-wasm/src/execute/machine.rs), [test](../../crates/rustic-wasm/tests/exceptions.rs))
   - [x] Window WebAssembly.Tag and WebAssembly.Exception, tag imports and exceptions across host calls ([source](../../crates/rustic-bindings/src/page/wasm/exception.rs), [test](../../crates/rustic-wasm/tests/exceptions.rs), [test](../../crates/rustic-bindings/tests/page.rs))
   - [x] Extended constant expressions ([source](../../crates/rustic-wasm/src/validate/body.rs), [test](../../crates/rustic-wasm/tests/constants.rs))
-  - [ ] Typed function references and GC structs, arrays and i31
+  - [x] Typed function references: concrete reference types, call_ref, br_on_null and non-nullable locals ([source](../../crates/rustic-wasm/src/validate.rs), [test](../../crates/rustic-wasm/tests/typed_references.rs))
+  - [ ] GC structs, arrays, i31, recursive type groups and subtyping casts
 - **planned** `wasm.accelerate` — Reviewed acceleration with interpreter fallback on mobile/desktop · size 5 · M9 · 0.44% of engine
 - **in progress 0.00%** `wasm.conformance` — Core/JS/Web suites, fuzzing and five-platform acceptance · size 5 · M9 · 0.44% of engine ([source](../../crates/rustic-fuzz/src/wasm.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json))
 

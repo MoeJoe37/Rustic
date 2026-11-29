@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "1de2d4a2826fac0c4b13f1deaa1bb0eacc09feca86e0b9052cc5f7b6763efad6",
-  "percent": "62.72",
+  "source_fingerprint": "6007153f4d0212e9baae0b68b9863ea10bf36637933cca71ff8a80f110de8007",
+  "percent": "62.73",
   "verified_percent": "59.70",
-  "partial_percent": "3.02",
+  "partial_percent": "3.03",
   "completed": 144,
   "in_progress": 18,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 30,
       "total": 58,
-      "percent": "62.66",
+      "percent": "62.70",
       "verified_percent": "53.45",
-      "partial_percent": "9.21"
+      "partial_percent": "9.25"
     },
     {
       "id": "M10",
@@ -5832,12 +5832,28 @@
               ]
             },
             {
-              "label": "Typed function references and GC structs, arrays and i31",
+              "label": "Typed function references: concrete reference types, call_ref, br_on_null and non-nullable locals",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/validate.rs",
+                  "marker": "fn heap_matches("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/typed_references.rs",
+                  "marker": "fn function_references_call_branch_and_narrow_by_type"
+                }
+              ]
+            },
+            {
+              "label": "GC structs, arrays, i31, recursive type groups and subtyping casts",
               "status": "planned",
               "evidence": []
             }
           ],
-          "credit": "87.50",
+          "credit": "88.88",
           "engine_share": "0.70"
         },
         {
@@ -5901,10 +5917,10 @@
       "completed": 0,
       "in_progress": 7,
       "total": 8,
-      "contribution": "0.81",
-      "percent": "27.20",
+      "contribution": "0.82",
+      "percent": "27.53",
       "verified_percent": "0.00",
-      "partial_percent": "27.20"
+      "partial_percent": "27.53"
     },
     {
       "id": "web",

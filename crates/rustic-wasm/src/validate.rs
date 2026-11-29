@@ -1,4 +1,7 @@
-use std::{collections::HashSet, fmt};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+};
 
 use rustic_base::CancellationToken;
 
@@ -60,6 +63,8 @@ pub enum ValidationErrorKind {
     InvalidLane,
     /// An initializer contains an instruction that is not a constant expression.
     NonConstant,
+    /// A local of a non-nullable reference type is read before it is set.
+    UninitializedLocal,
     /// An instruction would write to an immutable global.
     ImmutableGlobal,
     /// A function reference was not declared outside the function bodies.
@@ -165,14 +170,6 @@ const FUNCREF: Ty = Ty::Ref {
     heap_type: -16,
     nullable: true,
 };
-const EXTERNREF: Ty = Ty::Ref {
-    heap_type: -17,
-    nullable: true,
-};
-const EXNREF: Ty = Ty::Ref {
-    heap_type: -23,
-    nullable: true,
-};
 
 fn error(offset: usize, kind: Fault) -> ValidationError {
     ValidationError { offset, kind }
@@ -197,36 +194,85 @@ impl Budget<'_> {
     }
 }
 
+// Abstract heap types of the function references and exception profile.
+const FUNC: i64 = -16;
+const EXTERN: i64 = -17;
+const EXN: i64 = -23;
+const NOFUNC: i64 = -13;
+const NOEXTERN: i64 = -14;
+const NOEXN: i64 = -12;
+
 /// Exception references live only in function frames in this profile.
-fn stored_type(ty: Ty, offset: usize) -> Result<(), ValidationError> {
-    if matches!(ty, Ty::Ref { heap_type: -23, .. }) {
+fn stored_type(ty: Ty, types: usize, offset: usize) -> Result<(), ValidationError> {
+    if matches!(
+        ty,
+        Ty::Ref {
+            heap_type: EXN | NOEXN,
+            ..
+        }
+    ) {
         return Err(error(offset, Fault::UnsupportedType));
     }
-    declared_type(ty, offset)
+    declared_type(ty, types, offset)
 }
 
-fn declared_type(ty: Ty, offset: usize) -> Result<(), ValidationError> {
+/// Check a value type. Concrete heap types must name one of the first
+/// `types` type definitions, which are all function types.
+fn declared_type(ty: Ty, types: usize, offset: usize) -> Result<(), ValidationError> {
     match ty {
-        Ty::I32 | Ty::I64 | Ty::F32 | Ty::F64 | Ty::V128 | FUNCREF | EXTERNREF | EXNREF => Ok(()),
+        Ty::I32 | Ty::I64 | Ty::F32 | Ty::F64 | Ty::V128 => Ok(()),
+        Ty::Ref {
+            heap_type: FUNC | EXTERN | EXN | NOFUNC | NOEXTERN | NOEXN,
+            ..
+        } => Ok(()),
+        Ty::Ref { heap_type, .. } if heap_type >= 0 && (heap_type as u64) < types as u64 => Ok(()),
         _ => Err(error(offset, Fault::UnsupportedType)),
     }
 }
 
-fn matches_type(actual: Option<Ty>, expected: Ty) -> bool {
+/// Whether a value of this type has a default (null or zero) value.
+fn defaultable(ty: Ty) -> bool {
+    !matches!(
+        ty,
+        Ty::Ref {
+            nullable: false,
+            ..
+        }
+    )
+}
+
+/// Heap subtyping. `canon` maps each type index to its first equivalent.
+fn heap_matches(canon: &[u32], actual: i64, expected: i64) -> bool {
+    let concrete = |index: i64| index >= 0;
+    actual == expected
+        || (concrete(actual)
+            && concrete(expected)
+            && canon[actual as usize] == canon[expected as usize])
+        || (concrete(actual) && expected == FUNC)
+        || (actual == NOFUNC && (expected == FUNC || concrete(expected)))
+        || (actual == NOEXTERN && expected == EXTERN)
+        || (actual == NOEXN && expected == EXN)
+}
+
+fn matches_type(canon: &[u32], actual: Option<Ty>, expected: Ty) -> bool {
     match (actual, expected) {
         (None, _) => true,
         (
             Some(Ty::Ref {
                 heap_type: a,
-                nullable: false,
+                nullable: actual_null,
             }),
-            Ty::Ref { heap_type: b, .. },
-        ) => a == b,
+            Ty::Ref {
+                heap_type: b,
+                nullable: expected_null,
+            },
+        ) => (!actual_null || expected_null) && heap_matches(canon, a, b),
         (Some(actual), expected) => actual == expected,
     }
 }
 
 fn matches_values(
+    canon: &[u32],
     actual: &[Ty],
     expected: &[Ty],
     offset: usize,
@@ -237,7 +283,44 @@ fn matches_values(
         && actual
             .iter()
             .zip(expected)
-            .all(|(&a, &b)| matches_type(Some(a), b)))
+            .all(|(&a, &b)| matches_type(canon, Some(a), b)))
+}
+
+/// Give each function type the index of its first equivalent definition.
+/// Types may only refer to earlier types, so one pass suffices.
+fn canonical_types(
+    types: &[Declaration<FunctionType>],
+    budget: &mut Budget<'_>,
+) -> Result<Vec<u32>, ValidationError> {
+    let mut canon = Vec::new();
+    canon
+        .try_reserve_exact(types.len())
+        .map_err(|_| error(0, Fault::LimitExceeded))?;
+    let mut seen: HashMap<Vec<(bool, Ty)>, u32> = HashMap::new();
+    for (index, ty) in types.iter().enumerate() {
+        let size = ty.value.params.len() + ty.value.results.len();
+        budget.spend(ty.offset, 1 + size)?;
+        let mut key = Vec::new();
+        key.try_reserve_exact(size)
+            .map_err(|_| error(ty.offset, Fault::LimitExceeded))?;
+        let canonical = |value: Ty| match value {
+            Ty::Ref {
+                heap_type,
+                nullable,
+            } if heap_type >= 0 => Ty::Ref {
+                heap_type: i64::from(canon[heap_type as usize]),
+                nullable,
+            },
+            value => value,
+        };
+        key.extend(ty.value.params.iter().map(|&v| (false, canonical(v))));
+        key.extend(ty.value.results.iter().map(|&v| (true, canonical(v))));
+        seen.try_reserve(1)
+            .map_err(|_| error(ty.offset, Fault::LimitExceeded))?;
+        let first = *seen.entry(key).or_insert(index as u32);
+        canon.push(first);
+    }
+    Ok(canon)
 }
 
 fn index<T>(
@@ -268,6 +351,10 @@ struct Context<'a, 'bytes> {
     tables: Vec<TableType>,
     tags: Vec<u32>,
     referenced_functions: Vec<bool>,
+    /// Function type index of each function, imports first.
+    function_types: Vec<u32>,
+    /// The first equivalent definition of each type index.
+    canon: Vec<u32>,
 }
 
 impl<'a, 'bytes> Context<'a, 'bytes> {
@@ -285,17 +372,20 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
             tables: Vec::new(),
             tags: Vec::new(),
             referenced_functions: Vec::new(),
+            function_types: Vec::new(),
+            canon: Vec::new(),
         };
         budget.spend(0, 0)?;
-        for ty in &declarations.types {
+        for (index, ty) in declarations.types.iter().enumerate() {
             budget.spend(
                 ty.offset,
                 1 + ty.value.params.len() + ty.value.results.len(),
             )?;
             for &value in ty.value.params.iter().chain(&ty.value.results) {
-                declared_type(value, ty.offset)?;
+                declared_type(value, index, ty.offset)?;
             }
         }
+        context.canon = canonical_types(&declarations.types, budget)?;
         for import in &declarations.imports {
             let offset = import.offset;
             budget.spend(offset, 1)?;
@@ -349,11 +439,16 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
 
     fn add_function(&mut self, ty: u32, offset: usize) -> Result<(), ValidationError> {
         let signature = self.signature(ty, offset)?;
+        append(&mut self.function_types, ty, offset)?;
         append(&mut self.functions, signature, offset)
     }
 
+    fn types(&self) -> usize {
+        self.declarations.types.len()
+    }
+
     fn add_table(&mut self, ty: TableType, offset: usize) -> Result<(), ValidationError> {
-        stored_type(ty.element_type, offset)?;
+        stored_type(ty.element_type, self.types(), offset)?;
         if !ty.limits.fits(ty.limits.address_type.max_table_elements()) {
             return Err(error(offset, Fault::InvalidLimits));
         }
@@ -372,7 +467,7 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
     }
 
     fn add_global(&mut self, ty: GlobalType, offset: usize) -> Result<(), ValidationError> {
-        stored_type(ty.value_type, offset)?;
+        stored_type(ty.value_type, self.types(), offset)?;
         append(&mut self.globals, ty, offset)
     }
 
@@ -455,6 +550,8 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
                     self.imported_globals,
                     budget,
                 )?;
+            } else if !defaultable(table.value.ty.element_type) {
+                return Err(error(table.offset, Fault::TypeMismatch));
             }
         }
         for segment in &declarations.data {
@@ -469,7 +566,7 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
             match &segment.value.items {
                 ElementItems::Functions(_) => {}
                 ElementItems::Expressions(expressions) => {
-                    declared_type(ty, segment.offset)?;
+                    declared_type(ty, self.types(), segment.offset)?;
                     for initializer in expressions {
                         body::constant(self, initializer, ty, self.globals.len(), budget)?;
                     }
@@ -477,7 +574,7 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
             }
             if let ElementMode::Active(active) = &segment.value.mode {
                 let table = self.table(active.target, segment.offset)?;
-                if !matches_type(Some(ty), table.element_type) {
+                if !matches_type(&self.canon, Some(ty), table.element_type) {
                     return Err(error(segment.offset, Fault::TypeMismatch));
                 }
                 let address = table.limits.address_type.value_type();

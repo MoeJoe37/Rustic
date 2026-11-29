@@ -241,10 +241,11 @@ pub enum Reference {
 impl Reference {
     fn null(heap_type: i64) -> Self {
         match heap_type {
-            -16 => Self::NullFunction,
-            -17 => Self::NullExtern,
-            -23 => Self::NullException,
-            _ => unreachable!("validated abstract reference type"),
+            // func, nofunc and concrete function types.
+            -16 | -13 | 0.. => Self::NullFunction,
+            -17 | -14 => Self::NullExtern,
+            -23 | -12 => Self::NullException,
+            _ => unreachable!("validated reference type"),
         }
     }
 
@@ -1030,6 +1031,19 @@ fn check_profile(
     if let Some(offset) = unsupported.flatten().min() {
         return Err(error(offset, Fault::UnsupportedModule));
     }
+    // Concrete type indices mean nothing in another module, so table and
+    // global imports keep to abstract reference types.
+    for entry in &declarations.imports {
+        budget.spend(entry.offset, 1)?;
+        let ty = match entry.value.ty {
+            crate::ImportType::Global(global) => global.value_type,
+            crate::ImportType::Table(table) => table.element_type,
+            _ => continue,
+        };
+        if matches!(ty, ValueType::Ref { heap_type: 0.., .. }) {
+            return Err(error(entry.offset, Fault::UnsupportedModule));
+        }
+    }
     for entry in &declarations.types {
         let types = entry.value.params.iter().chain(&entry.value.results);
         budget.spend(
@@ -1163,7 +1177,9 @@ impl<'a> PreparedFunction<'a> {
                 | Opcode::Misc(8..=11)
                 | Opcode::Atomic(0x00..=0x03 | 0x10..=0x4e)
                 | Opcode::Simd(0x00..=0x0b | 0x54..=0x5d) => {}
-                Opcode::Core(0x11 | 0x13 | 0x25..=0x26 | 0xd0..=0xd2 | 0xd4)
+                Opcode::Core(
+                    0x11 | 0x13 | 0x14 | 0x15 | 0x25..=0x26 | 0xd0..=0xd2 | 0xd4..=0xd6,
+                )
                 | Opcode::Misc(12..=17)
                     if profile == Profile::LocalState => {}
                 opcode if effect(opcode).is_some() => {}

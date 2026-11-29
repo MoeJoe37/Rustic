@@ -5474,7 +5474,23 @@
               ]
             },
             {
-              "label": "Typed function references and GC structs, arrays and i31",
+              "label": "Typed function references: concrete reference types, call_ref, br_on_null and non-nullable locals",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/validate.rs",
+                  "marker": "fn heap_matches("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/typed_references.rs",
+                  "marker": "fn function_references_call_branch_and_narrow_by_type"
+                }
+              ]
+            },
+            {
+              "label": "GC structs, arrays, i31, recursive type groups and subtyping casts",
               "status": "planned",
               "evidence": []
             }

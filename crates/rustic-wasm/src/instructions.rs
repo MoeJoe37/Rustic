@@ -35,6 +35,8 @@ pub enum Opcode {
     Atomic(u32),
     /// A vector opcode following prefix `0xFD`, including relaxed SIMD.
     Simd(u32),
+    /// A garbage-collection opcode following prefix `0xFB`.
+    Gc(u32),
 }
 
 /// The type immediate of a block, loop, or conditional.
@@ -110,6 +112,22 @@ pub enum Immediate {
         offset: u64,
         /// Lane index.
         lane: u8,
+    },
+    /// The target reference type of `ref.test` or `ref.cast`.
+    Cast {
+        /// Whether null passes the test.
+        nullable: bool,
+        /// Abstract heap type code or type index.
+        heap_type: i64,
+    },
+    /// The label and types of `br_on_cast` and `br_on_cast_fail`.
+    BranchCast {
+        /// The branch target.
+        label: u32,
+        /// The operand's declared type: (nullable, heap type).
+        from: (bool, i64),
+        /// The tested type: (nullable, heap type).
+        to: (bool, i64),
     },
 }
 
@@ -328,6 +346,37 @@ pub(crate) fn expression(
                     }
                 }
             }
+            0xfb => {
+                let subcode = source.u32()?;
+                opcode = Opcode::Gc(subcode);
+                match subcode {
+                    0 | 1 | 6 | 7 | 11..=14 | 16 => Immediate::Index(source.u32()?),
+                    2..=5 | 8..=10 | 17..=19 => Immediate::Indices(source.u32()?, source.u32()?),
+                    15 | 26..=30 => Immediate::None,
+                    20..=23 => Immediate::Cast {
+                        nullable: subcode & 1 == 1,
+                        heap_type: heap_type(source)?,
+                    },
+                    24 | 25 => {
+                        let error = source.error(Fault::InvalidInstruction);
+                        let flags = source.byte()?;
+                        if flags > 3 {
+                            return Err(error);
+                        }
+                        Immediate::BranchCast {
+                            label: source.u32()?,
+                            from: (flags & 1 == 1, heap_type(source)?),
+                            to: (flags & 2 == 2, heap_type(source)?),
+                        }
+                    }
+                    _ => {
+                        return Err(BinaryError {
+                            offset,
+                            kind: Fault::InvalidInstruction,
+                        });
+                    }
+                }
+            }
             0xfd => {
                 let subcode = source.u32()?;
                 opcode = Opcode::Simd(subcode);
@@ -365,7 +414,7 @@ pub(crate) fn expression(
                     }
                 }
             }
-            0x06 | 0x07 | 0x09 | 0x18 | 0x19 | 0xfb => {
+            0x06 | 0x07 | 0x09 | 0x18 | 0x19 => {
                 return Err(BinaryError {
                     offset,
                     kind: Fault::UnsupportedInstruction,

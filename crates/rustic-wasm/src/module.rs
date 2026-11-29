@@ -20,6 +20,63 @@ pub struct FunctionType {
     pub results: Vec<ValueType>,
 }
 
+/// The storage type of a struct field or array element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StorageType {
+    /// A packed 8-bit integer, read as i32.
+    I8,
+    /// A packed 16-bit integer, read as i32.
+    I16,
+    /// An unpacked value.
+    Value(ValueType),
+}
+
+impl StorageType {
+    /// The operand type used to read and write the field.
+    pub const fn unpacked(self) -> ValueType {
+        match self {
+            Self::I8 | Self::I16 => ValueType::I32,
+            Self::Value(ty) => ty,
+        }
+    }
+}
+
+/// A struct field or array element type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FieldType {
+    /// How the value is stored.
+    pub storage: StorageType,
+    /// Whether instructions may write it after allocation.
+    pub mutable: bool,
+}
+
+/// The structure of a defined type.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum CompositeType {
+    /// A function type; its signature is the matching entry of
+    /// [`Declarations::types`].
+    Function,
+    /// A struct with fields in declaration order.
+    Struct(Vec<FieldType>),
+    /// An array of one element type.
+    Array(FieldType),
+}
+
+/// A defined type with its subtyping declaration and recursion group.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubType {
+    /// Whether no type may declare this type as its supertype.
+    pub is_final: bool,
+    /// The declared supertype index, at most one.
+    pub supertype: Option<u32>,
+    /// The structure of the type.
+    pub composite: CompositeType,
+    /// The first type index of this type's recursion group.
+    pub group_start: u32,
+    /// The number of types in the recursion group.
+    pub group_len: u32,
+}
+
 /// The address type of a memory or table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddressType {
@@ -227,8 +284,11 @@ pub struct Function {
 /// definitions are stored separately and precede local definitions in each space.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Declarations<'a> {
-    /// Function signatures.
+    /// Function signatures by type index. Entries for struct and array
+    /// types are empty; [`Self::subtypes`] describes every type.
     pub types: Vec<Declaration<FunctionType>>,
+    /// Every defined type by type index, parallel to [`Self::types`].
+    pub subtypes: Vec<SubType>,
     /// Unresolved imports.
     pub imports: Vec<Declaration<Import<'a>>>,
     /// Locally declared tables.

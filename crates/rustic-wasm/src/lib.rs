@@ -12,6 +12,7 @@ mod instructions;
 mod module;
 mod reader;
 mod sections;
+mod types;
 mod validate;
 
 pub use binary::{
@@ -29,9 +30,10 @@ pub use instructions::{
     BlockType, Catch, Immediate, Instruction, InstructionLimits, Opcode, decode_instructions,
 };
 pub use module::{
-    ActiveSegment, AddressType, DataSegment, Declaration, Declarations, DecodedModule,
-    ElementItems, ElementMode, ElementSegment, Export, ExportIndex, Function, FunctionType, Global,
-    GlobalType, Import, ImportType, Limits, Table, TableType,
+    ActiveSegment, AddressType, CompositeType, DataSegment, Declaration, Declarations,
+    DecodedModule, ElementItems, ElementMode, ElementSegment, Export, ExportIndex, FieldType,
+    Function, FunctionType, Global, GlobalType, Import, ImportType, Limits, StorageType, SubType,
+    Table, TableType,
 };
 pub use reader::{BinaryError, BinaryErrorKind};
 pub use sections::{DecodeLimits, StreamingDecoder, decode_module};

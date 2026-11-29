@@ -79,7 +79,8 @@ pub(super) fn constant(
             }
             (
                 Opcode::Core(0x0b | 0x41..=0x44 | 0x6a..=0x6c | 0x7c..=0x7e | 0xd0 | 0xd2)
-                | Opcode::Simd(0x0c),
+                | Opcode::Simd(0x0c)
+                | Opcode::Gc(0 | 1 | 6..=8 | 26..=28),
                 _,
             ) => {}
             _ => return Err(error(instruction.offset, Fault::NonConstant)),
@@ -480,6 +481,14 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                 }))?;
             }
             (Opcode::Misc(8..=17), immediate) => self.bulk(op, immediate)?,
+            (Opcode::Gc(code), immediate) => self.gc(code, immediate)?,
+            (Opcode::Core(0xd3), _) => {
+                let eq = Ty::Ref {
+                    heap_type: crate::types::EQ,
+                    nullable: true,
+                };
+                self.effect(&[eq, eq], &[Ty::I32])?;
+            }
             (
                 Opcode::Simd(code),
                 Immediate::Memory {
@@ -572,6 +581,281 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             },
         }
         Ok(())
+    }
+
+    fn concrete(ty: u32, nullable: bool) -> Ty {
+        Ty::Ref {
+            heap_type: i64::from(ty),
+            nullable,
+        }
+    }
+
+    fn pop_ref_type(&mut self) -> Result<Option<(bool, i64)>, ValidationError> {
+        match self.pop_any()? {
+            None => Ok(None),
+            Some(Ty::Ref {
+                heap_type,
+                nullable,
+            }) => Ok(Some((nullable, heap_type))),
+            Some(_) => Err(self.error(Fault::TypeMismatch)),
+        }
+    }
+
+    /// A cast target must be in the same hierarchy as the operand.
+    fn cast_operand(&mut self, target: i64) -> Result<Option<(bool, i64)>, ValidationError> {
+        let types = &self.context.canon;
+        let Some(top) = types.top_heap(target) else {
+            return Err(self.error(Fault::UnsupportedType));
+        };
+        declared_type(
+            Ty::Ref {
+                heap_type: target,
+                nullable: true,
+            },
+            self.context.types(),
+            self.offset,
+        )?;
+        let operand = self.pop_ref_type()?;
+        if operand.is_some_and(|(_, heap)| types.top_heap(heap) != Some(top)) {
+            return Err(self.error(Fault::TypeMismatch));
+        }
+        Ok(operand)
+    }
+
+    fn gc(&mut self, code: u32, immediate: &Immediate) -> Result<(), ValidationError> {
+        let context = self.context;
+        let at = self.offset;
+        let numeric = |field: FieldType| match field.storage {
+            StorageType::I8 | StorageType::I16 => true,
+            StorageType::Value(ty) => !matches!(ty, Ty::Ref { .. }),
+        };
+        let any_ref = Ty::Ref {
+            heap_type: crate::types::ANY,
+            nullable: true,
+        };
+        match (code, immediate) {
+            (0 | 1, Immediate::Index(ty)) => {
+                let fields = context.struct_fields(*ty, at)?;
+                self.budget.spend(at, fields.len())?;
+                if code == 0 {
+                    for field in fields.iter().rev() {
+                        self.pop(field.storage.unpacked())?;
+                    }
+                } else if !fields.iter().all(|f| defaultable(f.storage.unpacked())) {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                self.push(Some(Self::concrete(*ty, false)))
+            }
+            (2..=5, Immediate::Indices(ty, field)) => {
+                let fields = context.struct_fields(*ty, at)?;
+                let Some(&field) = fields.get(*field as usize) else {
+                    return Err(self.error(Fault::InvalidIndex(IndexSpace::Field)));
+                };
+                let packed = !matches!(field.storage, StorageType::Value(_));
+                if code == 5 {
+                    if !field.mutable {
+                        return Err(self.error(Fault::ImmutableGlobal));
+                    }
+                    return self.pop_types(&[Self::concrete(*ty, true), field.storage.unpacked()]);
+                }
+                if packed != (code != 2) {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                self.effect(&[Self::concrete(*ty, true)], &[field.storage.unpacked()])
+            }
+            (6 | 7, Immediate::Index(ty)) => {
+                let field = context.array_field(*ty, at)?;
+                if code == 6 {
+                    self.pop_types(&[field.storage.unpacked(), Ty::I32])?;
+                } else {
+                    if !defaultable(field.storage.unpacked()) {
+                        return Err(self.error(Fault::TypeMismatch));
+                    }
+                    self.pop(Ty::I32)?;
+                }
+                self.push(Some(Self::concrete(*ty, false)))
+            }
+            (8, Immediate::Indices(ty, count)) => {
+                let field = context.array_field(*ty, at)?;
+                if *count as usize > self.budget.limits.operands {
+                    return Err(self.error(Fault::LimitExceeded));
+                }
+                for _ in 0..*count {
+                    self.pop(field.storage.unpacked())?;
+                }
+                self.push(Some(Self::concrete(*ty, false)))
+            }
+            (9 | 10, Immediate::Indices(ty, segment)) => {
+                let field = context.array_field(*ty, at)?;
+                self.segment_source(code == 9, field, *segment, numeric(field))?;
+                self.effect(&[Ty::I32, Ty::I32], &[Self::concrete(*ty, false)])
+            }
+            (11..=13, Immediate::Index(ty)) => {
+                let field = context.array_field(*ty, at)?;
+                let packed = !matches!(field.storage, StorageType::Value(_));
+                if packed != (code != 11) {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                self.effect(
+                    &[Self::concrete(*ty, true), Ty::I32],
+                    &[field.storage.unpacked()],
+                )
+            }
+            (14 | 16, Immediate::Index(ty)) => {
+                let field = context.array_field(*ty, at)?;
+                if !field.mutable {
+                    return Err(self.error(Fault::ImmutableGlobal));
+                }
+                let reference = Self::concrete(*ty, true);
+                let value = field.storage.unpacked();
+                if code == 14 {
+                    self.pop_types(&[reference, Ty::I32, value])
+                } else {
+                    self.pop_types(&[reference, Ty::I32, value, Ty::I32])
+                }
+            }
+            (15, _) => {
+                let array = Ty::Ref {
+                    heap_type: crate::types::ARRAY,
+                    nullable: true,
+                };
+                self.effect(&[array], &[Ty::I32])
+            }
+            (17, Immediate::Indices(dst, src)) => {
+                let target = context.array_field(*dst, at)?;
+                let source = context.array_field(*src, at)?;
+                let compatible = match (target.storage, source.storage) {
+                    (StorageType::Value(a), StorageType::Value(b)) => context.canon.matches(b, a),
+                    (a, b) => a == b,
+                };
+                if !target.mutable || !compatible {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                self.pop_types(&[
+                    Self::concrete(*dst, true),
+                    Ty::I32,
+                    Self::concrete(*src, true),
+                    Ty::I32,
+                    Ty::I32,
+                ])
+            }
+            (18 | 19, Immediate::Indices(ty, segment)) => {
+                let field = context.array_field(*ty, at)?;
+                if !field.mutable {
+                    return Err(self.error(Fault::ImmutableGlobal));
+                }
+                self.segment_source(code == 18, field, *segment, numeric(field))?;
+                self.pop_types(&[Self::concrete(*ty, true), Ty::I32, Ty::I32, Ty::I32])
+            }
+            (
+                20..=23,
+                Immediate::Cast {
+                    nullable,
+                    heap_type,
+                },
+            ) => {
+                self.cast_operand(*heap_type)?;
+                if code <= 21 {
+                    self.push(Some(Ty::I32))
+                } else {
+                    self.push(Some(Ty::Ref {
+                        heap_type: *heap_type,
+                        nullable: *nullable,
+                    }))
+                }
+            }
+            (24 | 25, Immediate::BranchCast { label, from, to }) => {
+                let types = &context.canon;
+                let source = Ty::Ref {
+                    nullable: from.0,
+                    heap_type: from.1,
+                };
+                let target = Ty::Ref {
+                    nullable: to.0,
+                    heap_type: to.1,
+                };
+                declared_type(source, context.types(), at)?;
+                declared_type(target, context.types(), at)?;
+                if !types.matches(target, source) {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                // The operand without the values that pass the cast.
+                let difference = Ty::Ref {
+                    nullable: from.0 && !to.0,
+                    heap_type: from.1,
+                };
+                let (taken, kept) = if code == 24 {
+                    (target, difference)
+                } else {
+                    (difference, target)
+                };
+                self.pop(source)?;
+                let types_label = self.label(*label)?;
+                let Some((&last, rest)) = types_label.split_last() else {
+                    return Err(self.error(Fault::TypeMismatch));
+                };
+                if !types.matches(taken, last) {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                self.pop_types(rest)?;
+                self.push_types(rest)?;
+                self.push(Some(kept))
+            }
+            (26 | 27, _) => {
+                let (from, to) = if code == 26 {
+                    (crate::types::EXTERN, crate::types::ANY)
+                } else {
+                    (crate::types::ANY, crate::types::EXTERN)
+                };
+                let operand = self.pop_ref_type()?;
+                if operand.is_some_and(|(_, heap)| context.canon.top_heap(heap) != Some(from)) {
+                    return Err(self.error(Fault::TypeMismatch));
+                }
+                self.push(Some(Ty::Ref {
+                    heap_type: to,
+                    nullable: operand.is_none_or(|(nullable, _)| nullable),
+                }))
+            }
+            (28, _) => self.effect(
+                &[Ty::I32],
+                &[Ty::Ref {
+                    heap_type: crate::types::I31,
+                    nullable: false,
+                }],
+            ),
+            (29 | 30, _) => self.effect(
+                &[Ty::Ref {
+                    heap_type: crate::types::I31,
+                    nullable: true,
+                }],
+                &[Ty::I32],
+            ),
+            _ => {
+                let _ = any_ref;
+                Err(self.error(Fault::UnsupportedInstruction))
+            }
+        }
+    }
+
+    /// Check the data or element segment that fills an array.
+    fn segment_source(
+        &mut self,
+        data: bool,
+        field: FieldType,
+        segment: u32,
+        numeric: bool,
+    ) -> Result<(), ValidationError> {
+        if data {
+            if !numeric {
+                return Err(self.error(Fault::TypeMismatch));
+            }
+            return self.context.data(segment, self.offset);
+        }
+        let element = self.context.element(segment, self.offset)?;
+        match field.storage {
+            StorageType::Value(ty) if self.context.canon.matches(element, ty) => Ok(()),
+            _ => Err(self.error(Fault::TypeMismatch)),
+        }
     }
 
     fn bulk(&mut self, op: Opcode, immediate: &Immediate) -> Result<(), ValidationError> {

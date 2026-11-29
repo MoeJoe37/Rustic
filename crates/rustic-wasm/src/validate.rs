@@ -1,12 +1,9 @@
-use std::{
-    collections::{HashMap, HashSet},
-    fmt,
-};
+use std::{collections::HashSet, fmt};
 
 use rustic_base::CancellationToken;
 
 use crate::module::*;
-use crate::{Immediate, Instruction, Opcode, ValueType};
+use crate::{CompositeType, FieldType, Immediate, Instruction, Opcode, StorageType, ValueType};
 
 mod body;
 pub(crate) mod numeric;
@@ -34,6 +31,8 @@ pub enum IndexSpace {
     Local,
     /// Open control frames, starting with the innermost one.
     Label,
+    /// Fields of a struct type.
+    Field,
 }
 
 /// Why the module failed validation.
@@ -194,13 +193,7 @@ impl Budget<'_> {
     }
 }
 
-// Abstract heap types of the function references and exception profile.
-const FUNC: i64 = -16;
-const EXTERN: i64 = -17;
-const EXN: i64 = -23;
-const NOFUNC: i64 = -13;
-const NOEXTERN: i64 = -14;
-const NOEXN: i64 = -12;
+use crate::types::{EXN, NOEXN, TypeTable, is_abstract};
 
 /// Exception references live only in function frames in this profile.
 fn stored_type(ty: Ty, types: usize, offset: usize) -> Result<(), ValidationError> {
@@ -217,16 +210,20 @@ fn stored_type(ty: Ty, types: usize, offset: usize) -> Result<(), ValidationErro
 }
 
 /// Check a value type. Concrete heap types must name one of the first
-/// `types` type definitions, which are all function types.
+/// `types` type definitions.
 fn declared_type(ty: Ty, types: usize, offset: usize) -> Result<(), ValidationError> {
     match ty {
         Ty::I32 | Ty::I64 | Ty::F32 | Ty::F64 | Ty::V128 => Ok(()),
-        Ty::Ref {
-            heap_type: FUNC | EXTERN | EXN | NOFUNC | NOEXTERN | NOEXN,
-            ..
-        } => Ok(()),
+        Ty::Ref { heap_type, .. } if is_abstract(heap_type) => Ok(()),
         Ty::Ref { heap_type, .. } if heap_type >= 0 && (heap_type as u64) < types as u64 => Ok(()),
         _ => Err(error(offset, Fault::UnsupportedType)),
+    }
+}
+
+fn storage_type(ty: StorageType, types: usize, offset: usize) -> Result<(), ValidationError> {
+    match ty {
+        StorageType::I8 | StorageType::I16 => Ok(()),
+        StorageType::Value(ty) => stored_type(ty, types, offset),
     }
 }
 
@@ -241,38 +238,12 @@ fn defaultable(ty: Ty) -> bool {
     )
 }
 
-/// Heap subtyping. `canon` maps each type index to its first equivalent.
-fn heap_matches(canon: &[u32], actual: i64, expected: i64) -> bool {
-    let concrete = |index: i64| index >= 0;
-    actual == expected
-        || (concrete(actual)
-            && concrete(expected)
-            && canon[actual as usize] == canon[expected as usize])
-        || (concrete(actual) && expected == FUNC)
-        || (actual == NOFUNC && (expected == FUNC || concrete(expected)))
-        || (actual == NOEXTERN && expected == EXTERN)
-        || (actual == NOEXN && expected == EXN)
-}
-
-fn matches_type(canon: &[u32], actual: Option<Ty>, expected: Ty) -> bool {
-    match (actual, expected) {
-        (None, _) => true,
-        (
-            Some(Ty::Ref {
-                heap_type: a,
-                nullable: actual_null,
-            }),
-            Ty::Ref {
-                heap_type: b,
-                nullable: expected_null,
-            },
-        ) => (!actual_null || expected_null) && heap_matches(canon, a, b),
-        (Some(actual), expected) => actual == expected,
-    }
+fn matches_type(types: &TypeTable, actual: Option<Ty>, expected: Ty) -> bool {
+    actual.is_none_or(|actual| types.matches(actual, expected))
 }
 
 fn matches_values(
-    canon: &[u32],
+    types: &TypeTable,
     actual: &[Ty],
     expected: &[Ty],
     offset: usize,
@@ -283,44 +254,115 @@ fn matches_values(
         && actual
             .iter()
             .zip(expected)
-            .all(|(&a, &b)| matches_type(canon, Some(a), b)))
+            .all(|(&a, &b)| matches_type(types, Some(a), b)))
 }
 
-/// Give each function type the index of its first equivalent definition.
-/// Types may only refer to earlier types, so one pass suffices.
-fn canonical_types(
-    types: &[Declaration<FunctionType>],
+fn field_matches(types: &TypeTable, actual: FieldType, expected: FieldType) -> bool {
+    let storage = |field: FieldType| match field.storage {
+        StorageType::Value(ty) => Some(ty),
+        StorageType::I8 | StorageType::I16 => None,
+    };
+    actual.mutable == expected.mutable
+        && match (storage(actual), storage(expected)) {
+            (Some(a), Some(b)) => types.matches(a, b) && (!actual.mutable || types.matches(b, a)),
+            _ => actual.storage == expected.storage,
+        }
+}
+
+/// Check every type definition's references and declared supertype, then
+/// build the equivalence and subtyping table.
+fn check_types(
+    declarations: &Declarations<'_>,
     budget: &mut Budget<'_>,
-) -> Result<Vec<u32>, ValidationError> {
-    let mut canon = Vec::new();
-    canon
-        .try_reserve_exact(types.len())
-        .map_err(|_| error(0, Fault::LimitExceeded))?;
-    let mut seen: HashMap<Vec<(bool, Ty)>, u32> = HashMap::new();
-    for (index, ty) in types.iter().enumerate() {
-        let size = ty.value.params.len() + ty.value.results.len();
-        budget.spend(ty.offset, 1 + size)?;
-        let mut key = Vec::new();
-        key.try_reserve_exact(size)
-            .map_err(|_| error(ty.offset, Fault::LimitExceeded))?;
-        let canonical = |value: Ty| match value {
-            Ty::Ref {
-                heap_type,
-                nullable,
-            } if heap_type >= 0 => Ty::Ref {
-                heap_type: i64::from(canon[heap_type as usize]),
-                nullable,
-            },
-            value => value,
-        };
-        key.extend(ty.value.params.iter().map(|&v| (false, canonical(v))));
-        key.extend(ty.value.results.iter().map(|&v| (true, canonical(v))));
-        seen.try_reserve(1)
-            .map_err(|_| error(ty.offset, Fault::LimitExceeded))?;
-        let first = *seen.entry(key).or_insert(index as u32);
-        canon.push(first);
+) -> Result<TypeTable, ValidationError> {
+    let types = &declarations.types;
+    let subtypes = &declarations.subtypes;
+    if types.len() != subtypes.len() {
+        return Err(error(0, Fault::InvalidSignature));
     }
-    Ok(canon)
+    for (ty, subtype) in types.iter().zip(subtypes) {
+        // References may point anywhere up to the end of the recursion group.
+        let bound = (subtype.group_start + subtype.group_len) as usize;
+        budget.spend(
+            ty.offset,
+            1 + ty.value.params.len() + ty.value.results.len(),
+        )?;
+        for &value in ty.value.params.iter().chain(&ty.value.results) {
+            declared_type(value, bound, ty.offset)?;
+        }
+        match &subtype.composite {
+            CompositeType::Function => {}
+            CompositeType::Struct(fields) => {
+                budget.spend(ty.offset, fields.len())?;
+                for field in fields {
+                    storage_type(field.storage, bound, ty.offset)?;
+                }
+            }
+            CompositeType::Array(field) => storage_type(field.storage, bound, ty.offset)?,
+        }
+    }
+    let mut failure = None;
+    let built = TypeTable::new(types, subtypes, |index, work| {
+        match budget.spend(types[index].offset, work) {
+            Ok(()) => true,
+            Err(stop) => {
+                failure = Some(stop);
+                false
+            }
+        }
+    });
+    let table = built.map_err(|built| {
+        failure.unwrap_or_else(|| {
+            let offset = types.get(built.index).map_or(0, |ty| ty.offset);
+            error(offset, Fault::LimitExceeded)
+        })
+    })?;
+    for (index, (ty, subtype)) in types.iter().zip(subtypes).enumerate() {
+        let Some(parent) = subtype.supertype else {
+            continue;
+        };
+        let offset = ty.offset;
+        let Some(expected) = subtypes
+            .get(parent as usize)
+            .filter(|_| (parent as usize) < index)
+        else {
+            return Err(error(offset, Fault::InvalidIndex(IndexSpace::Type)));
+        };
+        if expected.is_final {
+            return Err(error(offset, Fault::TypeMismatch));
+        }
+        let parent_signature = &types[parent as usize].value;
+        let compatible = match (&subtype.composite, &expected.composite) {
+            (CompositeType::Function, CompositeType::Function) => {
+                let (a, b) = (&ty.value, parent_signature);
+                budget.spend(offset, a.params.len() + a.results.len())?;
+                a.params.len() == b.params.len()
+                    && a.results.len() == b.results.len()
+                    && a.params
+                        .iter()
+                        .zip(&b.params)
+                        .all(|(&x, &y)| table.matches(y, x))
+                    && a.results
+                        .iter()
+                        .zip(&b.results)
+                        .all(|(&x, &y)| table.matches(x, y))
+            }
+            (CompositeType::Struct(fields), CompositeType::Struct(parents)) => {
+                budget.spend(offset, parents.len())?;
+                fields.len() >= parents.len()
+                    && fields
+                        .iter()
+                        .zip(parents)
+                        .all(|(&a, &b)| field_matches(&table, a, b))
+            }
+            (CompositeType::Array(a), CompositeType::Array(b)) => field_matches(&table, *a, *b),
+            _ => false,
+        };
+        if !compatible {
+            return Err(error(offset, Fault::TypeMismatch));
+        }
+    }
+    Ok(table)
 }
 
 fn index<T>(
@@ -353,8 +395,8 @@ struct Context<'a, 'bytes> {
     referenced_functions: Vec<bool>,
     /// Function type index of each function, imports first.
     function_types: Vec<u32>,
-    /// The first equivalent definition of each type index.
-    canon: Vec<u32>,
+    /// Type equivalence and subtyping.
+    canon: TypeTable,
 }
 
 impl<'a, 'bytes> Context<'a, 'bytes> {
@@ -373,19 +415,10 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
             tags: Vec::new(),
             referenced_functions: Vec::new(),
             function_types: Vec::new(),
-            canon: Vec::new(),
+            canon: TypeTable::default(),
         };
         budget.spend(0, 0)?;
-        for (index, ty) in declarations.types.iter().enumerate() {
-            budget.spend(
-                ty.offset,
-                1 + ty.value.params.len() + ty.value.results.len(),
-            )?;
-            for &value in ty.value.params.iter().chain(&ty.value.results) {
-                declared_type(value, index, ty.offset)?;
-            }
-        }
-        context.canon = canonical_types(&declarations.types, budget)?;
+        context.canon = check_types(declarations, budget)?;
         for import in &declarations.imports {
             let offset = import.offset;
             budget.spend(offset, 1)?;
@@ -434,7 +467,11 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
     }
 
     fn signature(&self, ty: u32, offset: usize) -> Result<&'a FunctionType, ValidationError> {
-        Ok(&index(&self.declarations.types, ty, IndexSpace::Type, offset)?.value)
+        let signature = &index(&self.declarations.types, ty, IndexSpace::Type, offset)?.value;
+        if self.canon.kind(ty) != Some(crate::types::Kind::Function) {
+            return Err(error(offset, Fault::TypeMismatch));
+        }
+        Ok(signature)
     }
 
     fn add_function(&mut self, ty: u32, offset: usize) -> Result<(), ValidationError> {
@@ -633,6 +670,32 @@ impl<'a, 'bytes> Context<'a, 'bytes> {
 
     fn global(&self, value: u32, offset: usize) -> Result<GlobalType, ValidationError> {
         Ok(*index(&self.globals, value, IndexSpace::Global, offset)?)
+    }
+
+    fn struct_fields(&self, ty: u32, offset: usize) -> Result<&'a [FieldType], ValidationError> {
+        check_index(
+            ty,
+            self.declarations.subtypes.len(),
+            IndexSpace::Type,
+            offset,
+        )?;
+        match &self.declarations.subtypes[ty as usize].composite {
+            CompositeType::Struct(fields) => Ok(fields),
+            _ => Err(error(offset, Fault::TypeMismatch)),
+        }
+    }
+
+    fn array_field(&self, ty: u32, offset: usize) -> Result<FieldType, ValidationError> {
+        check_index(
+            ty,
+            self.declarations.subtypes.len(),
+            IndexSpace::Type,
+            offset,
+        )?;
+        match &self.declarations.subtypes[ty as usize].composite {
+            CompositeType::Array(field) => Ok(*field),
+            _ => Err(error(offset, Fault::TypeMismatch)),
+        }
     }
 
     fn table(&self, value: u32, offset: usize) -> Result<TableType, ValidationError> {

@@ -132,7 +132,7 @@ fn all_eight_element_flag_encodings_preserve_mode_and_initializer_form() {
 #[test]
 fn malformed_sections_are_located_separately_from_unsupported_types() {
     for (id, payload, kind) in [
-        (1, &[1, 0x4e][..], Fault::UnsupportedType),
+        (1, &[1, 0x4e][..], Fault::UnexpectedEnd),
         (2, &[1, 1, 0xff, 0, 0, 0], Fault::InvalidName),
         (2, &[1, 0, 0, 5], Fault::InvalidDescriptor),
         (4, &[1, 0x70, 3, 0, 0], Fault::UnsupportedType),

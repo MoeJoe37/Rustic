@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "ed7b82822d4eff8ca2f2cf305efb185b64e66d4d12f56fee9accd8bd1e0fd26a",
-  "percent": "58.30",
+  "source_fingerprint": "47e1d98186d4de1748db313542ded809e86931bdde484ef806df8b0dc118cf64",
+  "percent": "58.62",
   "verified_percent": "56.30",
-  "partial_percent": "2.00",
+  "partial_percent": "2.32",
   "completed": 132,
-  "in_progress": 12,
+  "in_progress": 13,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 18,
       "total": 58,
-      "percent": "43.73",
+      "percent": "45.09",
       "verified_percent": "38.91",
-      "partial_percent": "4.82"
+      "partial_percent": "6.18"
     },
     {
       "id": "M10",
@@ -6495,9 +6495,106 @@
           "label": "Streams, messaging and structured clone",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "ReadableStream, WritableStream, TransformStream, pipes, tee, from() and async iteration",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/streams/readable.rs",
+                  "marker": "pub(super) fn create_readable"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn readable_writable_and_transform_streams_pipe_chunks_in_order"
+                }
+              ]
+            },
+            {
+              "label": "Readable byte streams, BYOB readers and requests with min",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/streams/byte.rs",
+                  "marker": "pub(super) fn create_byte_stream"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn byte_streams_fill_byob_views_and_respect_min"
+                }
+              ]
+            },
+            {
+              "label": "AbortController and AbortSignal (abort, timeout, any)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/abort.rs",
+                  "marker": "pub(super) fn signal_abort"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn abort_signals_abort_pipes_and_combine"
+                }
+              ]
+            },
+            {
+              "label": "Fetch body streams, Blob.stream(), TextEncoderStream and TextDecoderStream",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/streams/text.rs",
+                  "marker": "fn decode_and_enqueue"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn bodies_blobs_and_text_streams_share_the_stream_machinery"
+                }
+              ]
+            },
+            {
+              "label": "Pinned WPT streams and encoding-streams files in the Window baseline",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "tools/import_wpt_web_tests.py",
+                  "marker": "def helper_scripts"
+                },
+                {
+                  "kind": "test",
+                  "path": "tools/tests/test_import_wpt_web_tests.py",
+                  "marker": "def test_meta_scripts_resolve_against_the_root_and_the_case_directory"
+                }
+              ]
+            },
+            {
+              "label": "structuredClone with transfer",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "MessageChannel, MessagePort, BroadcastChannel and window.postMessage",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Transferable streams and cloned Response.clone() chunks (TD-244)",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "62.50",
           "engine_share": "0.51"
         },
         {
@@ -6615,12 +6712,12 @@
       ],
       "points": 49,
       "completed": 10,
-      "in_progress": 0,
+      "in_progress": 1,
       "total": 13,
-      "contribution": "3.67",
-      "percent": "73.46",
+      "contribution": "3.99",
+      "percent": "79.84",
       "verified_percent": "73.46",
-      "partial_percent": "0.00"
+      "partial_percent": "6.38"
     },
     {
       "id": "media",

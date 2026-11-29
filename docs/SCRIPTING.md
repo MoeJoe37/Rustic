@@ -225,7 +225,7 @@ layout snapshot as other script reads. [ADR 0050](adr/0050-resize-observer.md)
 | Observers | `IntersectionObserver` and remaining `ResizeObserver` lifetime and geometry details are tracked in TD-155. |
 | Controls and event handlers | The forms subset still lacks controls such as `select` and label association. Handler attributes in markup need CSP-aware compilation. Error reports still lack full source locations (TD-152–154). |
 | Browsing contexts | The desktop host has navigation and out-of-process frames and popups. Window-side `location`, history and cross-context scripting remain separate work (TD-130, TD-178). |
-| Browser services | `fetch()` and Web Storage are available in the supported page host. Streams, workers and IndexedDB remain M9 work. |
+| Browser services | `fetch()`, Web Storage, WHATWG Streams and `AbortController` are available in the supported page host. Workers and IndexedDB remain M9 work. |
 
 Unimplemented Web APIs are absent from the exposed interface.
 
@@ -292,9 +292,10 @@ Limits: TD-230 (caret without layout lines), TD-231 (snapshot undo), TD-232
 
 | Area | Implemented Window surface | Scope and evidence |
 | --- | --- | --- |
-| Text encoding | `TextEncoder.encode()` and `encodeInto()`, and `TextDecoder.decode()` with streaming state, BOM handling and fatal mode | [Encoding guide](ENCODING.md), [ADR 0075](adr/0075-web-text-encoding.md) |
+| Text encoding | `TextEncoder.encode()` and `encodeInto()`, `TextDecoder.decode()` with streaming state, BOM handling and fatal mode, and `TextEncoderStream`/`TextDecoderStream` | [Encoding guide](ENCODING.md), [ADR 0075](adr/0075-web-text-encoding.md) |
 | URL | `URL`, `URL.canParse()`, `URL.parse()` and live `URLSearchParams`, including component setters on `URL` | Structured URL record and pinned Window tests. [URL guide](URL.md), [ADR 0076](adr/0076-window-url-and-search-params.md) |
-| Fetch and Blob | Buffered string, unshared fixed-length buffer, `URLSearchParams` and Blob bodies. Body readers include `text()`, `json()`, `arrayBuffer()`, `bytes()` and `blob()`. The `Blob` constructor, slicing, repeatable buffered reads and `Response.json()` are exposed | Headers and bodies follow the supported Fetch policy and consumption rules. Stream bodies, `File` and `FormData` remain open. [NET-03 ledger](IMPLEMENTATION.md#net-03--fetch-headers-request-and-response) |
+| Streams and abort | `ReadableStream` (default and byte sources, BYOB readers with `min`, `tee()`, `from()`, async iteration), `WritableStream`, `TransformStream`, `pipeTo()`/`pipeThrough()`, both queuing strategies, `AbortController` and `AbortSignal` (`abort()`, `timeout()`, `any()`) | Spec algorithms in `rustic-bindings/src/page/streams/` and `page/abort.rs`; 67 pinned WPT streams files. Transferable and owning streams wait for structured clone (TD-244); `AbortSignal.any()` retention is TD-242 |
+| Fetch and Blob | Buffered string, unshared fixed-length buffer, `URLSearchParams` and Blob bodies. Body readers include `text()`, `json()`, `arrayBuffer()`, `bytes()` and `blob()`. The `Blob` constructor, slicing, `Blob.stream()`, repeatable buffered reads and `Response.json()` are exposed. `Request.body` and `Response.body` are byte streams, and `new Response(readableStream)` is read when consumed | Headers and bodies follow the supported Fetch policy and consumption rules. Streaming request bodies (TD-243), `File` and `FormData` remain open. [NET-03 ledger](IMPLEMENTATION.md#net-03--fetch-headers-request-and-response) |
 | Wasm compilation | `validate`, `compile`, `Module` reflection, `instantiate` and the Fetch-response entry points | `compileStreaming` and `instantiateStreaming` decode completed sections as response bytes arrive after MIME, status and CSP checks. [Compilation evidence](IMPLEMENTATION.md#wasm-06--window-module-compilation-and-mimecsp) |
 | Wasm state and linking | Numeric and nullable reference-valued function and global imports/exports, shared identity for linked globals, and unshared 32-bit and 64-bit memories with fixed or resizable buffers. Standalone `WebAssembly.Table` supports `anyfunc` and `externref`. Module-defined nullable function and external-reference tables have live JS exports. Standalone and exported `funcref` and `externref` tables can be imported and re-exported in both address widths. Indirect calls carry scalar and nullable reference values across instances | Shared Wasm memories and reference/GC types beyond the nullable table and global profile remain open. [Runtime evidence](IMPLEMENTATION.md#wasm-0102--module-decoding-and-core-validation), [live table exports](IMPLEMENTATION.md#wasm-06--live-function-table-exports) |
 
@@ -568,21 +569,21 @@ static reference.
 
 The headless CLI runs upstream `testharness.js` at revision
 `cb97c571c3b1947e08b8615eeb4028a2794b23a4`. The checked-in Linux CI baseline
-contains **239 files and 7,615 subtests**, with **7,555 passing**
-and **60 expected failures** (the DOM range mutation tests, which use the
+contains **265 files and 7,879 subtests**, with **7,767 passing**
+and **112 expected failures** (the DOM range mutation tests, which use the
 Selection API for half of their cases, pass 2,820 of 2,822). It includes DOM
 nodes/events/collections, DOM traversal and ranges (the iframe-based range
 content pages need non-script helpers and are left out; six range pages
 exceed the one-million-step script turn budget, TD-215),
 HTML timers and animation frames, CSSOM and CSSOM View, text encoding, URL,
-Blob and Fetch, and Wasm constructors, reflection, globals, memories and tables.
+Blob and Fetch, Streams and the encoding streams, and Wasm constructors, reflection, globals, memories and tables.
 See the [manifest and digests](../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json)
 and [per-subtest expectations](../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json)
 for exact coverage and failure reasons.
 
 `tools/run_wpt_web_tests.py` wraps supported `.any.js` files as top-level
 Window pages, serves the pinned helper scripts under their expected paths,
-and reads results through `rustic automate`. The runner supplies a manual
+and reads results through `rustic automate`. `tools/import_wpt_web_tests.py --wpt <checkout> <cases>` adds upstream files and the helpers their `META: script` lines load, and rewrites the manifest; record expectations afterwards with `--record`. The runner supplies a manual
 clock for scripted turns. Use `--driver dump-dom` when diagnosing the legacy
 report path. When a behavior change alters results, review the diagnostic
 and update the expectation with the code that accounts for it.
@@ -598,7 +599,7 @@ The [technical debt ledger](TECH_DEBT.md#payoff-schedule) is the source of
 current targets for remaining DOM, HTML, CSSOM and Window work. Key items
 include realm lifetime (TD-118), cross-context scripting (TD-130 and TD-178),
 dynamic markup and modules (TD-133 and TD-135), error locations and handler
-attributes (TD-152 and TD-153), and Streams (TD-169). Off-thread scheduling and completion for Wasm compilation are tracked in TD-200.
+attributes (TD-152 and TD-153), Fetch bodies (TD-169 and TD-243) and Streams that need structured clone (TD-244). Off-thread scheduling and completion for Wasm compilation are tracked in TD-200.
 
 ## Adding an interface
 

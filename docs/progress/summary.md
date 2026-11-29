@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 58.30%** = 56.30% verified complete + 2.00% partial credit. 132/246 capabilities complete, 12 in progress.
+**Overall completion: 58.62%** = 56.30% verified complete + 2.32% partial credit. 132/246 capabilities complete, 13 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `ed7b82822d4eff8ca2f2cf305efb185b64e66d4d12f56fee9accd8bd1e0fd26a`.
+Catalog: `engine-v6`. Source fingerprint: `47e1d98186d4de1748db313542ded809e86931bdde484ef806df8b0dc118cf64`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `ed7b82822d4eff8ca2f2cf305efb185b64e66
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 18/58 | 43.73% | 38.91% | 23.38% |
+| M9 Compatibility expansion | 18/58 | 45.09% | 38.91% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -39,7 +39,7 @@ Catalog: `engine-v6`. Source fingerprint: `ed7b82822d4eff8ca2f2cf305efb185b64e66
 | Paint & raster | 7/7 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | JavaScript & GC | 13/15 | 1 | 91.78% | 89.04% | 10% | 9.17 |
 | WebAssembly | 0/8 | 7 | 24.26% | 0.00% | 3% | 0.72 |
-| Bindings & web APIs | 10/13 | 0 | 73.46% | 73.46% | 5% | 3.67 |
+| Bindings & web APIs | 10/13 | 1 | 79.84% | 73.46% | 5% | 3.99 |
 | Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
 | Graphics web APIs | 0/6 | 0 | 0.00% | 0.00% | 4% | 0.00 |
 | Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
@@ -217,7 +217,15 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `web.observers` — Timers, animation frames and observer APIs · size 3 · M5 · 0.30% of engine ([source](../../crates/rustic-bindings/src/page/window.rs), [source](../../crates/rustic-engine/src/scripting.rs), [test](../../crates/rustic-engine/tests/timers.rs), [test](../../crates/rustic-engine/tests/timers.rs), [test](../../crates/rustic-engine/tests/timers.rs), [test](../../crates/rustic-engine/tests/frames.rs), [test](../../crates/rustic-engine/tests/frames.rs), [test](../../crates/rustic-engine/src/window_tasks.rs), [source](../../crates/rustic-bindings/src/page/resize_observer.rs), [source](../../crates/rustic-engine/src/scripting.rs), [test](../../crates/rustic-engine/tests/resize_observers.rs), [test](../../crates/rustic-engine/tests/resize_observers.rs))
 - **complete** `web.encoding` — Window TextEncoder and TextDecoder · size 2 · M9 · 0.20% of engine ([source](../../crates/rustic-bindings/src/page/encoding.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json))
 - **complete** `web.blob_data` — Window Blob construction, slicing and buffered reads · size 2 · M9 · 0.20% of engine ([source](../../crates/rustic-bindings/src/page/blob.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json))
-- **planned** `web.streams` — Streams, messaging and structured clone · size 5 · M9 · 0.51% of engine
+- **in progress 62.50%** `web.streams` — Streams, messaging and structured clone · size 5 · M9 · 0.51% of engine
+  - [x] ReadableStream, WritableStream, TransformStream, pipes, tee, from() and async iteration ([source](../../crates/rustic-bindings/src/page/streams/readable.rs), [test](../../crates/rustic-bindings/tests/streams.rs))
+  - [x] Readable byte streams, BYOB readers and requests with min ([source](../../crates/rustic-bindings/src/page/streams/byte.rs), [test](../../crates/rustic-bindings/tests/streams.rs))
+  - [x] AbortController and AbortSignal (abort, timeout, any) ([source](../../crates/rustic-bindings/src/page/abort.rs), [test](../../crates/rustic-bindings/tests/streams.rs))
+  - [x] Fetch body streams, Blob.stream(), TextEncoderStream and TextDecoderStream ([source](../../crates/rustic-bindings/src/page/streams/text.rs), [test](../../crates/rustic-bindings/tests/streams.rs))
+  - [x] Pinned WPT streams and encoding-streams files in the Window baseline ([source](../../tools/import_wpt_web_tests.py), [test](../../tools/tests/test_import_wpt_web_tests.py))
+  - [ ] structuredClone with transfer
+  - [ ] MessageChannel, MessagePort, BroadcastChannel and window.postMessage
+  - [ ] Transferable streams and cloned Response.clone() chunks (TD-244)
 - **complete** `web.conformance` — Exposed web API conformance and reentry gate · size 3 · M5 · 0.30% of engine ([source](../../tools/run_wpt_web_tests.py), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [test](../../crates/rustic-engine/tests/m5_gate.rs), [test](../../crates/rustic-engine/tests/m5_gate.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [source](../../docs/reviews/2026-11-19-m5-completion.md))
 - **planned** `web.platform` — Remaining HTML/DOM APIs: Navigation API, drag and drop, selection, pointer events, fullscreen and file APIs · size 5 · M9 · 0.51% of engine
 - **complete** `web.editing` — Selection API, contenteditable and designMode editing, execCommand, undo and IME in editing hosts · size 5 · M9 · 0.51% of engine ([source](../../crates/rustic-bindings/src/page/selection.rs), [source](../../crates/rustic-bindings/src/page/editing.rs), [source](../../crates/rustic-bindings/src/page/editing/commands.rs), [source](../../crates/rustic-bindings/src/page/editing/undo.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs))

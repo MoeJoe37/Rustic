@@ -6107,8 +6107,105 @@
           "label": "Streams, messaging and structured clone",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "ReadableStream, WritableStream, TransformStream, pipes, tee, from() and async iteration",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/streams/readable.rs",
+                  "marker": "pub(super) fn create_readable"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn readable_writable_and_transform_streams_pipe_chunks_in_order"
+                }
+              ]
+            },
+            {
+              "label": "Readable byte streams, BYOB readers and requests with min",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/streams/byte.rs",
+                  "marker": "pub(super) fn create_byte_stream"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn byte_streams_fill_byob_views_and_respect_min"
+                }
+              ]
+            },
+            {
+              "label": "AbortController and AbortSignal (abort, timeout, any)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/abort.rs",
+                  "marker": "pub(super) fn signal_abort"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn abort_signals_abort_pipes_and_combine"
+                }
+              ]
+            },
+            {
+              "label": "Fetch body streams, Blob.stream(), TextEncoderStream and TextDecoderStream",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/streams/text.rs",
+                  "marker": "fn decode_and_enqueue"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/streams.rs",
+                  "marker": "fn bodies_blobs_and_text_streams_share_the_stream_machinery"
+                }
+              ]
+            },
+            {
+              "label": "Pinned WPT streams and encoding-streams files in the Window baseline",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "tools/import_wpt_web_tests.py",
+                  "marker": "def helper_scripts"
+                },
+                {
+                  "kind": "test",
+                  "path": "tools/tests/test_import_wpt_web_tests.py",
+                  "marker": "def test_meta_scripts_resolve_against_the_root_and_the_case_directory"
+                }
+              ]
+            },
+            {
+              "label": "structuredClone with transfer",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "MessageChannel, MessagePort, BroadcastChannel and window.postMessage",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Transferable streams and cloned Response.clone() chunks (TD-244)",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "web.conformance",

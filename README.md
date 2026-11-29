@@ -85,6 +85,12 @@ CSS Grid layout is implemented for horizontal writing modes: grid
 containers place, size and align their items with the full track sizing
 algorithm, baseline alignment, grid-area containing blocks for positioned
 children and subgrids ([LAYOUT.md](docs/LAYOUT.md#grid-layoutgrid-m9)).
+Rustic-native Manifest V2 extensions run with signed packages, isolated
+content-script worlds and blocking request hooks in the network broker, and
+Rustic Block, an original Rust implementation of the uBlock Origin
+filtering model, filters every fetch with static and dynamic rules,
+cosmetic and procedural filters and authenticated filter lists
+([extensions](docs/EXTENSIONS.md), [ADR 0102](docs/adr/0102-extensions-and-content-filtering.md)).
 **Android and iOS are deferred to the last milestone (M14)**, not dropped:
 they stay release platforms, every Android and iOS target is still
 compile-checked in CI and the Android isolated renderer service runs on an
@@ -99,7 +105,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 [![Rustic engine progress map](docs/progress/engine.svg)](docs/progress/summary.md)
 
-**Overall engine completion: 58.62%** (56.30% verified complete + 2.32% partial credit) — 132/246 capabilities complete and 13 in progress across 26 subsystems. Current milestone: **M9 Compatibility expansion**, 45.09% done.
+**Overall engine completion: 62.56%** (59.70% verified complete + 2.86% partial credit) — 144/246 capabilities complete and 17 in progress across 26 subsystems. Current milestone: **M9 Compatibility expansion**, 61.97% done.
 
 100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).
 

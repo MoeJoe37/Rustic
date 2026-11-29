@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "15254079c9a01621c5b76f8234352b40deb73b02261cca7fe52c733b5e773566",
-  "percent": "58.62",
-  "verified_percent": "56.30",
-  "partial_percent": "2.32",
-  "completed": 132,
-  "in_progress": 13,
+  "source_fingerprint": "00f0f0fd61cabc3e28cf280e0b4ee79e5363f3a9a48e836bf616fbca8ca6bd2a",
+  "percent": "62.56",
+  "verified_percent": "59.70",
+  "partial_percent": "2.86",
+  "completed": 144,
+  "in_progress": 17,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 18,
+      "completed": 30,
       "total": 58,
-      "percent": "45.09",
-      "verified_percent": "38.91",
-      "partial_percent": "6.18"
+      "percent": "61.97",
+      "verified_percent": "53.45",
+      "partial_percent": "8.52"
     },
     {
       "id": "M10",
@@ -9414,9 +9414,20 @@
           "label": "Rustic-native Manifest V2 schema and API version contract",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/manifest.rs",
+              "marker": "pub struct Manifest"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn manifests_validate_fields_versions_and_policies"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -9424,9 +9435,20 @@
           "label": "Package identity, signatures and hostile archive validation",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/package.rs",
+              "marker": "pub struct Package"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn packages_reject_hostile_archives_and_bad_signatures"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -9434,9 +9456,20 @@
           "label": "Isolated content-script worlds and extension principals",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/worlds.rs",
+              "marker": "pub fn create_isolated_world"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/host.rs",
+              "marker": "fn content_scripts_run_isolated_and_message_the_background"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.46"
         },
         {
@@ -9444,9 +9477,20 @@
           "label": "MV2 background pages and mobile lifecycle",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/background.rs",
+              "marker": "pub struct Lifecycle"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn background_pages_suspend_queue_restart_and_fail"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -9454,9 +9498,30 @@
           "label": "Attributed bounded messaging and storage APIs",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/messaging.rs",
+              "marker": "pub struct MessageRouter"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/storage.rs",
+              "marker": "pub struct StorageArea"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn messages_are_attributed_bounded_and_refuse_stale_or_foreign_targets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn storage_is_atomic_quota_bounded_and_ephemeral_in_private"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -9464,9 +9529,25 @@
           "label": "Actions, options, permissions and developer diagnostics",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/ui.rs",
+              "marker": "pub struct PermissionPrompt"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn actions_keep_per_tab_state_and_diagnostics_redact"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/host.rs",
+              "marker": "fn storage_and_actions_reach_the_system"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -9474,9 +9555,30 @@
           "label": "Blocking webRequest and reviewed response filtering",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/web_request.rs",
+              "marker": "pub struct WebRequestHub"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/response_filter.rs",
+              "marker": "pub struct StreamFilter"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn blocking_listeners_merge_deterministically"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/host.rs",
+              "marker": "fn the_broker_interceptor_blocks_fetches_on_another_thread"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.46"
         },
         {
@@ -9484,9 +9586,20 @@
           "label": "Signed updates, revocation and rollback protection",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/updates.rs",
+              "marker": "pub fn check_update"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn updates_need_the_same_key_a_newer_version_and_approval_for_more"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -9514,20 +9627,43 @@
           "label": "Supported-API parity and hostile-extension security gate",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Hostile package, manifest, update and messaging corpus",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-extensions/src/package.rs",
+                  "marker": "pub fn open"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-extensions/tests/platform.rs",
+                  "marker": "fn packages_reject_hostile_archives_and_bad_signatures"
+                }
+              ]
+            },
+            {
+              "label": "Supported-API parity corpus against the MV2 reference",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "50.00",
           "engine_share": "0.28"
         }
       ],
       "points": 32,
-      "completed": 0,
-      "in_progress": 0,
+      "completed": 8,
+      "in_progress": 1,
       "total": 11,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
-      "partial_percent": "0.00"
+      "contribution": "2.57",
+      "percent": "85.93",
+      "verified_percent": "81.25",
+      "partial_percent": "4.68"
     },
     {
       "id": "filtering",
@@ -9539,9 +9675,20 @@
           "label": "Pinned uBlock Origin port feature/license inventory",
           "size": 1,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/matrix.rs",
+              "marker": "pub const UPSTREAM"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn the_feature_matrix_is_pinned_and_gaps_cite_debt"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.07"
         },
         {
@@ -9549,9 +9696,30 @@
           "label": "Reference static/dynamic network rules and exceptions",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/network.rs",
+              "marker": "pub fn decide"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/dynamic.rs",
+              "marker": "pub struct DynamicRules"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/network.rs",
+              "marker": "fn exceptions_important_badfilter_and_document_options"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn dynamic_rules_switches_and_trusted_sites_override_static_filters"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         },
         {
@@ -9559,9 +9727,30 @@
           "label": "Cosmetic/procedural filters, packaged scriptlets and resources",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/procedural.rs",
+              "marker": "pub struct ProceduralSelector"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/resources.rs",
+              "marker": "pub const SCRIPTLETS"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/content.rs",
+              "marker": "fn cosmetic_filters_hide_and_remove_in_an_isolated_world"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/content.rs",
+              "marker": "fn scriptlets_run_in_the_page_world_with_json_arguments"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         },
         {
@@ -9569,9 +9758,32 @@
           "label": "Redirect/cache/worker/WebSocket and request-policy integration",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Every fetch hop and redirect through the blocker; chain with extensions, cancel wins",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/intercept.rs",
+                  "marker": "pub struct InterceptorChain"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-block/tests/broker.rs",
+                  "marker": "fn in_a_chain_cancel_wins_and_the_blocker_decides_first"
+                }
+              ]
+            },
+            {
+              "label": "Cache, service-worker, worker and WebSocket requests (TD-236)",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "50.00",
           "engine_share": "0.22"
         },
         {
@@ -9579,9 +9791,32 @@
           "label": "Rustic uBO port dashboard, logger, picker and advanced controls",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Popup, dashboard, my filters/rules, trusted sites, backup/restore, logger, picker and zapper models",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-block/src/dashboard.rs",
+                  "marker": "pub struct PopupModel"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-block/tests/lists.rs",
+                  "marker": "fn backup_restore_popup_picker_and_dashboard"
+                }
+              ]
+            },
+            {
+              "label": "Native shell panels and picker hit testing (TD-241)",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "50.00",
           "engine_share": "0.37"
         },
         {
@@ -9589,9 +9824,20 @@
           "label": "Bounded transactional filter-list updates and rollback",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/lists.rs",
+              "marker": "pub struct ListManager"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn updates_are_authenticated_transactional_and_roll_back"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.14"
         },
         {
@@ -9599,9 +9845,32 @@
           "label": "Rust acceleration/reference parity and measured budgets",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Token-indexed matcher with reference parity on generated corpora",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-block/src/network.rs",
+                  "marker": "pub struct IndexedMatcher"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-block/tests/network.rs",
+                  "marker": "fn indexed_matcher_agrees_with_the_reference_on_a_generated_corpus"
+                }
+              ]
+            },
+            {
+              "label": "Measured memory, latency and energy budgets on real lists",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "50.00",
           "engine_share": "0.22"
         },
         {
@@ -9616,13 +9885,13 @@
         }
       ],
       "points": 27,
-      "completed": 0,
-      "in_progress": 0,
+      "completed": 4,
+      "in_progress": 3,
       "total": 8,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
-      "partial_percent": "0.00"
+      "contribution": "1.37",
+      "percent": "68.51",
+      "verified_percent": "48.14",
+      "partial_percent": "20.37"
     },
     {
       "id": "perf",

@@ -16,6 +16,39 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 extensions — Rustic MV2 platform and Rustic Block (EXT-01–08, BLK-01–07)
+
+[ADR 0102](adr/0102-extensions-and-content-filtering.md). `rustic-extensions`
+implements the Rustic MV2 platform: manifests with the `rustic` section and a
+tighten-only CSP, signed `RPKG` packages with key-derived IDs and hostile
+archive checks, grants (host withholding, `activeTab`, private mode),
+attributed bounded messaging and ports, quota-bounded atomic storage
+(ephemeral in private profiles), the background lifecycle (idle suspension,
+event queue, bounded restarts), blocking `webRequest` with deterministic
+multi-extension precedence and protected headers, a bounded response filter,
+signed updates with revocation, trusted permission prompts, actions and
+redacted diagnostics. Content scripts run in isolated worlds
+(`ScriptedDocument::create_isolated_world`): another agent over the same
+tree with per-agent GC roots. The fetcher consults a `RequestInterceptor` on
+every hop and response head (`rustic_net::intercept`); `InterceptorChain`
+lets every member observe each hop and makes any cancel win.
+
+`rustic-block` is an original implementation of the uBlock Origin filter
+model pinned to 1.77.4 (`matrix.rs` lists every capability as ported,
+partial or not ported with its debt entry): the full static network syntax
+and options, a reference matcher and a token-indexed matcher with tested
+parity, redirect resources, `removeparam`, `csp`, `header=`, document
+options, cosmetic and procedural filters evaluated in an isolated world,
+thirteen packaged scriptlets run in the page world with JSON arguments,
+dynamic host/URL rules, switches and trusted sites, authenticated
+transactional lists with rollback, a bounded redacted logger, and models for
+the popup, dashboard, backup/restore and the element picker. `BlockEngine`
+is the broker interceptor. Evidence: `rustic-extensions/tests/{platform,host}.rs`
+and `rustic-block/tests/{network,content,lists,broker}.rs`. Open: desktop
+acceptance (EXT-09), the supported-API corpus (EXT-10), cache/worker/WebSocket
+coverage, native panels, measured budgets and the debt in TD-236–241,
+TD-245–248 and TD-250.
+
 ## M9 network — WebSocket protocol (`network.protocols`, step 2 part 1)
 
 `rustic_net::websocket` implements the RFC 6455 client over the transport's

@@ -1,7 +1,10 @@
 # Rustic extensions and the uBlock Origin port
 
 Rustic-native extensions, Manifest V2 APIs and the Rustic uBlock Origin port
-are planned. The [M9 desktop workstreams](ROADMAP.md#12-m9--compatibility-expansion-program)
+(Rustic Block) are implemented in `rustic-extensions` and `rustic-block`
+([ADR 0102](adr/0102-extensions-and-content-filtering.md)); desktop
+acceptance, the supported-API corpus and the items in TD-236–241, TD-245–248
+and TD-250 remain. The [M9 desktop workstreams](ROADMAP.md#12-m9--compatibility-expansion-program)
 track their implementation. Android and iOS/iPadOS acceptance is part of
 [M14](ROADMAP.md#17-m14--mobile-devices-and-five-platform-10).
 

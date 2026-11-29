@@ -9,6 +9,7 @@ use crate::error::{FontError, Tag};
 use crate::glyf::{self, Loca, Outline};
 use crate::metrics::FontMetrics;
 use crate::reader::{Reader, size};
+use crate::variation::{Coords, VariationAxis, Variations};
 
 /// Bounds applied while loading a font and extracting outlines.
 ///
@@ -79,6 +80,8 @@ pub struct Face {
     limits: FontLimits,
     /// `@font-face` descriptors replacing the face's own, if any.
     web: Option<Arc<WebFace>>,
+    /// Variation axes (`fvar`); empty for a static face.
+    axes: Arc<[VariationAxis]>,
 }
 
 /// What an `@font-face` rule says about a face (CSS Fonts 4 §4): the
@@ -503,7 +506,9 @@ impl Face {
             }
         };
 
+        let axes = crate::variation::axes(&data);
         let mut face = Self {
+            axes,
             data: Arc::new(data),
             shaping: Arc::new(OnceLock::new()),
             tables,
@@ -586,7 +591,10 @@ impl Face {
     pub fn weight_toward(&self, desired: f64) -> f64 {
         match &self.web {
             Some(web) => desired.clamp(web.weight.0, web.weight.1),
-            None => self.weight,
+            None => match self.axis(b"wght") {
+                Some(a) => desired.clamp(f64::from(a.min), f64::from(a.max)),
+                None => self.weight,
+            },
         }
     }
 
@@ -594,7 +602,10 @@ impl Face {
     pub fn stretch_toward(&self, desired: f64) -> f64 {
         match &self.web {
             Some(web) => desired.clamp(web.stretch.0, web.stretch.1),
-            None => self.stretch,
+            None => match self.axis(b"wdth") {
+                Some(a) => desired.clamp(f64::from(a.min), f64::from(a.max)),
+                None => self.stretch,
+            },
         }
     }
 
@@ -662,7 +673,7 @@ impl Face {
             return Err(FontError::GlyphOutOfRange(u32::from(glyph.0)));
         }
         if self.tables.cff {
-            return crate::cff::outline(&self.data, glyph, &self.limits);
+            return crate::cff::outline(&self.data, glyph, &self.limits, &[]);
         }
         glyf::outline(
             &self.loca.ok_or(FontError::MissingTable(Tag::LOCA))?,
@@ -670,6 +681,59 @@ impl Face {
             &self.data[self.tables.glyf.clone()],
             glyph.0,
             &self.limits,
+        )
+    }
+
+    /// The variation axes (`fvar`); empty for a static face.
+    pub fn axes(&self) -> &[VariationAxis] {
+        &self.axes
+    }
+
+    fn axis(&self, tag: &[u8; 4]) -> Option<&VariationAxis> {
+        self.axes.iter().find(|a| &a.tag == tag)
+    }
+
+    /// The instance `request` selects (CSS Fonts 4 §7.2): automatic axes
+    /// from the style, clamped to a web face's descriptor ranges, then the
+    /// explicit settings. A static face has only the default instance.
+    pub fn coords(&self, request: &Variations<'_>) -> Coords {
+        if self.axes.is_empty() {
+            return Coords::DEFAULT;
+        }
+        let settings = crate::variation::settings(
+            &self.axes,
+            request,
+            self.web.as_ref().map(|w| w.weight),
+            self.web.as_ref().map(|w| w.stretch),
+        );
+        if settings.is_empty() {
+            return Coords::DEFAULT;
+        }
+        crate::variation::coords(&self.data, &settings)
+    }
+
+    /// The outline of `glyph` at the instance `coords`, in font units
+    /// (`gvar` or `CFF2` deltas applied).
+    pub fn outline_at(&self, glyph: GlyphId, coords: &Coords) -> Result<Outline, FontError> {
+        if coords.is_default() {
+            return self.outline(glyph);
+        }
+        if glyph.0 >= self.glyph_count {
+            return Err(FontError::GlyphOutOfRange(u32::from(glyph.0)));
+        }
+        crate::cff::outline(&self.data, glyph, &self.limits, &coords.normalized())
+    }
+
+    /// The shaping font at the instance `coords`.
+    pub(crate) fn shaping_instance(&self, coords: &Coords) -> Option<harfrust::Font> {
+        let font = self.shaping_font()?;
+        if coords.is_default() {
+            return Some(font.clone());
+        }
+        Some(
+            font.instance_builder()
+                .normalized_coords(coords.normalized())
+                .build(),
         )
     }
 

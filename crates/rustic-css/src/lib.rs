@@ -36,6 +36,7 @@ mod easing;
 mod effects;
 mod error;
 mod flex;
+mod font_settings;
 mod grid;
 mod length;
 mod logical;
@@ -82,6 +83,10 @@ pub use effects::{BlendMode, FilterFunction, Isolation, Shadow};
 pub use error::{CssError, Diagnostic, DiagnosticKind};
 pub use flex::{
     AlignKeyword, Alignment, FlexBasis, FlexDirection, FlexWrap, Gap, OverflowPosition, Size,
+};
+pub use font_settings::{
+    FeatureSetting, FontOpticalSizing, FontPalette, FontTag, MixPercentage, PaletteMix,
+    VariationSetting,
 };
 pub use grid::{
     AutoFlow, GridAreas, GridLine, GridTemplate, GridValue, MAX_REPEAT, NamedArea, RepeatCount,

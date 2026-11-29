@@ -1,0 +1,11 @@
+{
+  "generator": "tools/generate_color_fonts.py",
+  "fonttools": "4.69.1",
+  "license": "CC0-1.0",
+  "outputs": [
+    {
+      "path": "RusticVariableTest.ttf",
+      "sha256": "65d86a2275c85edef6ce893bbd1a72a533ba46e227a21750d52bf2bcb95bcbf8"
+    }
+  ]
+}

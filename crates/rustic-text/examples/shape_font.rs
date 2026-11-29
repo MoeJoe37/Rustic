@@ -20,6 +20,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut db = FontDatabase::new();
     db.load(bytes, &limits)?;
     let options = ShapeOptions {
+        variations: Default::default(),
+        features: &[],
         size: f64::from(db.face(0).ok_or("font")?.units_per_em()),
         rtl: args[1] == "rtl",
         letter_spacing: 0.0,

@@ -1026,6 +1026,14 @@ pub enum PropertyValue {
     Contain(crate::Containment),
     /// `content-visibility`.
     ContentVisibility(crate::ContentVisibility),
+    /// `font-variation-settings`; empty for `normal`.
+    FontVariationSettings(Vec<crate::VariationSetting>),
+    /// `font-feature-settings`; empty for `normal`.
+    FontFeatureSettings(Vec<crate::FeatureSetting>),
+    /// `font-optical-sizing`.
+    FontOpticalSizing(crate::FontOpticalSizing),
+    /// `font-palette`.
+    FontPalette(crate::FontPalette),
     /// `container-name`: case-sensitive names; empty for `none`.
     ContainerName(Vec<String>),
     /// `flex-direction`.
@@ -1125,6 +1133,10 @@ property_ids! {
     LineHeight => "line-height", true;
     FontVariantCaps => "font-variant-caps", true;
     FontStretch => "font-stretch", true;
+    FontVariationSettings => "font-variation-settings", true;
+    FontFeatureSettings => "font-feature-settings", true;
+    FontOpticalSizing => "font-optical-sizing", true;
+    FontPalette => "font-palette", true;
     Position => "position", false;
     Top => "top", false;
     Right => "right", false;
@@ -1476,6 +1488,12 @@ impl PropertyId {
             P::BackgroundClip => PropertyValue::BackgroundBox(vec![VisualBox::BorderBox]),
             P::ContainerType => PropertyValue::ContainerType(ContainerType::Normal),
             P::Contain => PropertyValue::Contain(crate::Containment::default()),
+            P::FontVariationSettings => PropertyValue::FontVariationSettings(Vec::new()),
+            P::FontFeatureSettings => PropertyValue::FontFeatureSettings(Vec::new()),
+            P::FontOpticalSizing => {
+                PropertyValue::FontOpticalSizing(crate::FontOpticalSizing::Auto)
+            }
+            P::FontPalette => PropertyValue::FontPalette(crate::FontPalette::Normal),
             P::ContentVisibility => {
                 PropertyValue::ContentVisibility(crate::ContentVisibility::Visible)
             }
@@ -2537,6 +2555,9 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
             return decoration_line(parts).map(PropertyValue::TextDecorationLine);
         }
         P::Contain => return crate::contain::contain(parts),
+        P::FontVariationSettings => return crate::font_settings::variation_settings(parts),
+        P::FontFeatureSettings => return crate::font_settings::feature_settings(parts),
+        P::FontPalette => return crate::font_settings::palette(parts),
         P::ContainIntrinsicWidth | P::ContainIntrinsicHeight => {
             return crate::contain::intrinsic(parts);
         }
@@ -2666,6 +2687,9 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::TextTransform
         | P::TextDecorationLine
         | P::Contain
+        | P::FontVariationSettings
+        | P::FontFeatureSettings
+        | P::FontPalette
         | P::ContainIntrinsicWidth
         | P::ContainIntrinsicHeight
         | P::BackgroundImage
@@ -2730,6 +2754,9 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::Order => PropertyValue::Integer(integer(value)?),
         P::RowGap | P::ColumnGap => PropertyValue::Gap(flex::gap(value)?),
         P::ContainerType => PropertyValue::ContainerType(ContainerType::from_name(name()?)?),
+        P::FontOpticalSizing => {
+            PropertyValue::FontOpticalSizing(crate::FontOpticalSizing::from_name(name()?)?)
+        }
         P::ContentVisibility => {
             PropertyValue::ContentVisibility(crate::ContentVisibility::from_name(name()?)?)
         }
@@ -3226,6 +3253,10 @@ impl fmt::Display for PropertyValue {
             Self::ContainerType(v) => write!(f, "{v}"),
             Self::Contain(v) => write!(f, "{v}"),
             Self::ContentVisibility(v) => write!(f, "{v}"),
+            Self::FontVariationSettings(v) => crate::font_settings::write_variations(f, v),
+            Self::FontFeatureSettings(v) => crate::font_settings::write_features(f, v),
+            Self::FontOpticalSizing(v) => write!(f, "{v}"),
+            Self::FontPalette(v) => write!(f, "{v}"),
             Self::ContainerName(names) => {
                 if names.is_empty() {
                     return f.write_str("none");

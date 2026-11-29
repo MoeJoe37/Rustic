@@ -13,6 +13,7 @@ use crate::error::FontError;
 use crate::face::{Face, GlyphId};
 use crate::segment::grapheme_boundaries;
 use crate::unicode::mirrored;
+use crate::variation::{Coords, FeatureSetting, Variations};
 use rustic_base::CancellationToken;
 
 /// One glyph of a cluster, with its advance in CSS pixels.
@@ -42,13 +43,15 @@ pub struct ShapedCluster {
     pub face: usize,
     /// Glyphs in visual order within the cluster; invisible characters have none.
     pub glyphs: Vec<ShapedGlyph>,
+    /// The instance of the face the glyphs come from (variable fonts).
+    pub coords: Coords,
     /// Total advance in CSS pixels, spacing included.
     pub advance: f64,
 }
 
 /// How to shape one run.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ShapeOptions {
+pub struct ShapeOptions<'a> {
     /// Font size in CSS pixels.
     pub size: f64,
     /// The run is at an odd bidi level, so mirrored characters use their
@@ -62,6 +65,11 @@ pub struct ShapeOptions {
     /// (`vmtx`, else the ascent plus descent) and the `vert`/`vrt2`
     /// alternates. `rtl` is ignored.
     pub vertical: bool,
+    /// The variable-font instance the style asks for; each face of the
+    /// chain resolves it against its own axes.
+    pub variations: Variations<'a>,
+    /// `font-feature-settings`, applied after every other feature.
+    pub features: &'a [FeatureSetting],
 }
 
 /// Default-ignorable and control characters that draw nothing.
@@ -332,6 +340,7 @@ pub fn shape_with_context(
                     range: s..e,
                     face: index,
                     glyphs: Vec::new(),
+                    coords: Coords::DEFAULT,
                     advance: 0.0,
                 });
             }
@@ -339,8 +348,9 @@ pub fn shape_with_context(
             continue;
         }
         let face = database.face(index).ok_or(ShapeError::NoFont)?;
-        let font = face.shaping_font().ok_or(ShapeError::OpenType)?;
-        let shaper = harfrust::ShaperFont::new(font);
+        let coords = face.coords(&options.variations);
+        let font = face.shaping_instance(&coords).ok_or(ShapeError::OpenType)?;
+        let shaper = harfrust::ShaperFont::new(&font);
         let mut buffer = harfrust::Buffer::new();
         for (i, &c) in text[start..end].iter().enumerate() {
             // C0/C1 and paragraph separators have no glyph in the public
@@ -383,7 +393,7 @@ pub fn shape_with_context(
                 .map(|&c| u32::from(c))
                 .collect::<Vec<_>>(),
         );
-        let features: Vec<_> = if options.letter_spacing != 0.0 {
+        let mut features: Vec<_> = if options.letter_spacing != 0.0 {
             [b"liga", b"clig", b"dlig", b"hlig"]
                 .iter()
                 .map(|t| harfrust::Feature::new(harfrust::Tag::new(t), 0, ..))
@@ -391,6 +401,13 @@ pub fn shape_with_context(
         } else {
             Vec::new()
         };
+        features.extend(
+            options
+                .features
+                .iter()
+                .take(256)
+                .map(|f| harfrust::Feature::new(harfrust::Tag::new(&f.tag), f.value, ..)),
+        );
         harfrust::shape(
             &shaper,
             &mut buffer,
@@ -462,6 +479,7 @@ pub fn shape_with_context(
                 range: source..end,
                 face: index,
                 glyphs: glyphs.clone(),
+                coords: coords.clone(),
                 advance,
             });
         }

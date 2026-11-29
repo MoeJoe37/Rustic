@@ -38,9 +38,11 @@ mod scopes;
 pub mod segment;
 pub mod shape;
 pub mod unicode;
+mod variation;
 
 pub use database::{FaceQuery, FamilyRef, FontDatabase, best_face};
 pub use error::{FontError, Tag};
 pub use face::{Face, FaceDescriptors, FaceStyle, FontLimits, GlyphId};
 pub use glyf::{Bounds, Outline, OutlinePoint};
 pub use metrics::{EmRatios, FontMetrics};
+pub use variation::{AxisSetting, Coords, FeatureSetting, VariationAxis, Variations};

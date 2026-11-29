@@ -135,6 +135,31 @@ preserves joining across source-node boundaries using eight neighboring scalars.
 Cross-source optional ligatures, reshaping at selected breaks and carets remain
 TD-86. Backend temporary/cache memory remains TD-85.
 
+## Variable fonts and feature settings (`text.color`, M9)
+
+`Face::axes` lists a face's `fvar` axes. A style's request is a
+`Variations` value (CSS Fonts 4 §7.2): `font-weight` sets `wght`,
+`font-stretch` sets `wdth`, `font-style: italic` sets `ital` to 1 and
+`oblique` sets `slnt` to -14, `font-optical-sizing: auto` sets `opsz` to the
+font size in CSS pixels, and `font-variation-settings` comes last and wins.
+Automatic `wght` and `wdth` are clamped to a web face's descriptor ranges;
+every value is clamped to its axis and normalized through `avar`
+(`Face::coords`). The default instance has `Coords::DEFAULT`, so static
+fonts and default locations take the old paths unchanged.
+
+Shaping uses a HarfRust instance at those coordinates, so `HVAR` (or
+`gvar` phantom points) varies advances and feature variations apply; each
+`ShapedCluster` records its `coords`. Layout keeps them on `TextFragment`
+(`coords()`), lines never join text of different instances, and paint
+draws `Face::outline_at`, which applies `gvar` or `CFF2` deltas through
+skrifa under the same point budget. An installed variable face matches any
+weight or width inside its axis range. `font-feature-settings` features are
+appended after the letter-spacing ligature switches, at most 256 per run.
+
+Fixtures come from `tools/generate_color_fonts.py` (FontTools, run from a
+scratch virtual environment) into `crates/rustic-text/tests/fonts/color/`.
+What is left out is TD-251.
+
 ## CLI and evidence
 
 `--font FILE` grants a local TTF/OTF/WOFF/WOFF2 file to rendering and computed

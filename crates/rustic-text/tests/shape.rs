@@ -9,8 +9,10 @@ const BOLD: usize = 1;
 const ITALIC: usize = 2;
 const CONDENSED: usize = 3;
 
-fn options() -> ShapeOptions {
+fn options() -> ShapeOptions<'static> {
     ShapeOptions {
+        variations: Default::default(),
+        features: &[],
         size: 10.0,
         rtl: false,
         letter_spacing: 0.0,
@@ -124,6 +126,8 @@ fn letter_and_word_spacing_follow_css_text() {
     let x = advance(&db, REGULAR, 'x');
     let space = advance(&db, REGULAR, ' ');
     let spaced = ShapeOptions {
+        variations: Default::default(),
+        features: &[],
         letter_spacing: 1.0,
         word_spacing: 2.0,
         vertical: false,
@@ -143,6 +147,8 @@ fn letter_and_word_spacing_follow_css_text() {
 fn right_to_left_runs_try_mirrored_glyphs_first() {
     let db = test_database();
     let rtl = ShapeOptions {
+        variations: Default::default(),
+        features: &[],
         rtl: true,
         ..options()
     };
@@ -185,6 +191,8 @@ fn vertical_runs_advance_down_from_the_vertical_origin() {
         &[REGULAR],
         &chars("xx"),
         &ShapeOptions {
+            variations: Default::default(),
+            features: &[],
             vertical: true,
             ..options()
         },

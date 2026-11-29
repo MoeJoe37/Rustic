@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "95a00689cad355c462dcfd2609714bbc5ba43a08bc9c0bd8e3c9d25f9e91a48a",
-  "percent": "62.65",
+  "source_fingerprint": "1de2d4a2826fac0c4b13f1deaa1bb0eacc09feca86e0b9052cc5f7b6763efad6",
+  "percent": "62.72",
   "verified_percent": "59.70",
-  "partial_percent": "2.95",
+  "partial_percent": "3.02",
   "completed": 144,
-  "in_progress": 17,
+  "in_progress": 18,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 30,
       "total": 58,
-      "percent": "62.35",
+      "percent": "62.66",
       "verified_percent": "53.45",
-      "partial_percent": "8.90"
+      "partial_percent": "9.21"
     },
     {
       "id": "M10",
@@ -2798,20 +2798,73 @@
           "label": "Variable and color fonts (COLRv1, SVG-in-OpenType), palettes and the Font Loading API",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Variable fonts: font-variation-settings, font-optical-sizing and automatic wght/wdth/ital/slnt/opsz axes in shaping, outlines and paint; font-feature-settings",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-text/src/variation.rs",
+                  "marker": "pub struct Variations"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-css/src/font_settings.rs",
+                  "marker": "pub(crate) fn variation_settings"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-text/tests/variations.rs",
+                  "marker": "fn font_weight_varies_outlines_and_advances"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-layout/tests/variations.rs",
+                  "marker": "fn variation_settings_win_over_font_weight"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn variable_glyphs_paint_at_their_instance"
+                }
+              ]
+            },
+            {
+              "label": "COLRv0/COLRv1 color glyphs with CPAL palettes in paint",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "font-palette, palette-mix() and @font-palette-values (base-palette, override-colors)",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "SVG-in-OpenType glyphs",
+              "status": "planned",
+              "evidence": []
+            },
+            {
+              "label": "Font Loading API faces reach layout (TD-213)",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "20.00",
           "engine_share": "0.36"
         }
       ],
       "points": 25,
       "completed": 5,
-      "in_progress": 0,
+      "in_progress": 1,
       "total": 7,
-      "contribution": "2.28",
-      "percent": "76.00",
+      "contribution": "2.35",
+      "percent": "78.40",
       "verified_percent": "76.00",
-      "partial_percent": "0.00"
+      "partial_percent": "2.40"
     },
     {
       "id": "layout",

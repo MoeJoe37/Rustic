@@ -1257,6 +1257,8 @@ fn shape_text(
     );
     let chars: Vec<char> = text.chars().collect();
     let options = rustic_text::shape::ShapeOptions {
+        variations: Default::default(),
+        features: &[],
         size: font.size,
         rtl: false,
         letter_spacing: 0.0,

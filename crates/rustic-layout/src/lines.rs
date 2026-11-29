@@ -44,6 +44,7 @@ pub(crate) struct RawText {
     pub baseline: f64,
     pub level: u8,
     pub face: usize,
+    pub coords: rustic_text::Coords,
     pub size: f64,
     pub glyphs: Vec<(GlyphId, f64, f64)>,
     /// Upright glyphs on a vertical line (see [`Piece::Cluster`]).
@@ -701,6 +702,7 @@ fn place(
                 chars,
                 text,
                 face,
+                coords,
                 glyphs,
                 upright,
                 ..
@@ -740,6 +742,7 @@ fn place(
                     t.text == *text
                         && t.upright == *upright
                         && t.face == *face
+                        && t.coords == *coords
                         && t.level == level.number()
                         && (t.x + t.width - (x + dx)).abs() < EPSILON
                 });
@@ -761,6 +764,7 @@ fn place(
                         baseline: alphabetic,
                         level: level.number(),
                         face: *face,
+                        coords: coords.clone(),
                         size: item.font.size,
                         glyphs: placed,
                         upright: *upright,
@@ -807,6 +811,7 @@ fn place(
                     baseline: alphabetic,
                     level: level.number(),
                     face: h.face,
+                    coords: h.coords.clone(),
                     size: item.font.size,
                     glyphs,
                     upright: false,

@@ -21,6 +21,7 @@ use rustic_text::{
 pub(crate) struct Discretionary {
     pub text: usize,
     pub face: usize,
+    pub coords: rustic_text::Coords,
     pub glyphs: Vec<ShapedGlyph>,
     pub width: f64,
     pub at: usize,
@@ -252,6 +253,8 @@ pub(crate) fn apply(
                 '-'
             };
             let options = ShapeOptions {
+                variations: item.controls.variations(),
+                features: &item.controls.features,
                 size: item.font.size,
                 rtl: ifc.bidi.levels()[end - 1].is_rtl(),
                 letter_spacing: 0.0,
@@ -267,6 +270,7 @@ pub(crate) fn apply(
             ifc.hyphens[k] = Some(Discretionary {
                 text: source.text,
                 face: c.face,
+                coords: c.coords,
                 glyphs: c.glyphs,
                 width: c.advance,
                 at: end - 1,

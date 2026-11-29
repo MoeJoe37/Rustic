@@ -20,7 +20,9 @@ use rustic_text::shape::{
     ShapeContext, ShapeLimits, ShapeOptions, ShapedGlyph, is_word_separator, shape,
     shape_with_context,
 };
-use rustic_text::{FaceQuery, FaceStyle, FamilyRef, FontDatabase};
+use rustic_text::{
+    AxisSetting, Coords, FaceQuery, FaceStyle, FamilyRef, FeatureSetting, FontDatabase, Variations,
+};
 
 use crate::flow::{FlowError, UnsupportedFlow, Work};
 use crate::intrinsic::Intrinsic;
@@ -125,6 +127,79 @@ pub(crate) struct TextItem<'a> {
     pub chain: Vec<usize>,
     pub font: FontBox,
     pub language: Option<String>,
+    pub controls: FontControls,
+}
+
+/// A style's variable-font request and feature settings (CSS Fonts 4 §7).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FontControls {
+    base: Variations<'static>,
+    axes: Vec<AxisSetting>,
+    pub features: Vec<FeatureSetting>,
+}
+
+impl FontControls {
+    /// The request, explicit axis settings included.
+    pub(crate) fn variations(&self) -> Variations<'_> {
+        Variations {
+            settings: &self.axes,
+            ..self.base
+        }
+    }
+}
+
+/// The automatic axes (`font-weight`, `font-stretch`, `font-style`,
+/// `font-optical-sizing`), `font-variation-settings` and
+/// `font-feature-settings` of `style` at font size `size`.
+pub(crate) fn font_controls(style: &ComputedStyle, size: f64) -> FontControls {
+    let weight = match style.get(P::FontWeight) {
+        V::FontWeight(rustic_css::FontWeight::Number(n)) => *n,
+        V::FontWeight(rustic_css::FontWeight::Bold) => 700.0,
+        _ => 400.0,
+    };
+    let stretch = match style.get(P::FontStretch) {
+        V::FontStretch(rustic_css::FontStretch::Percentage(p)) => *p,
+        V::FontStretch(rustic_css::FontStretch::Keyword(k)) => k.percentage(),
+        _ => 100.0,
+    };
+    let slope = style.get(P::FontStyle);
+    let optical = matches!(
+        style.get(P::FontOpticalSizing),
+        V::FontOpticalSizing(rustic_css::FontOpticalSizing::Auto)
+    );
+    let axes = match style.get(P::FontVariationSettings) {
+        V::FontVariationSettings(v) => v
+            .iter()
+            .map(|s| AxisSetting {
+                tag: s.tag.0,
+                value: s.value as f32,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let features = match style.get(P::FontFeatureSettings) {
+        V::FontFeatureSettings(v) => v
+            .iter()
+            .map(|s| FeatureSetting {
+                tag: s.tag.0,
+                value: s.value,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    FontControls {
+        base: Variations {
+            weight: Some(weight),
+            stretch: Some(stretch),
+            italic: matches!(slope, V::FontStyle(FontStyle::Italic)),
+            // `oblique` without an angle is 14 degrees (CSS Fonts 4 §3.3).
+            oblique: matches!(slope, V::FontStyle(FontStyle::Oblique)).then_some(14.0),
+            optical_size: optical.then_some(size),
+            settings: &[],
+        },
+        axes,
+        features,
+    }
 }
 
 /// How a cluster behaves at a line edge (CSS Text 3 §4.1.2–4.1.3).
@@ -151,6 +226,8 @@ pub(crate) enum Piece {
         chars: Range<usize>,
         text: usize,
         face: usize,
+        /// The face instance the glyphs come from (variable fonts).
+        coords: Coords,
         glyphs: Vec<ShapedGlyph>,
         width: f64,
         space: Space,
@@ -606,6 +683,7 @@ impl<'a> Collector<'a, '_, '_> {
             style,
             parent,
             chain,
+            controls: font_controls(style, font.size),
             font,
         });
         Ok(self.ifc.texts.len() - 1)
@@ -890,7 +968,10 @@ fn shape_events(
                         end += 1;
                     }
                     work.charge(end - start)?;
+                    let controls = &ifc.texts[item].controls;
                     let options = ShapeOptions {
+                        variations: controls.variations(),
+                        features: &controls.features,
                         size,
                         rtl: levels[start].is_rtl(),
                         letter_spacing: letter,
@@ -943,6 +1024,7 @@ fn shape_events(
                             chars: range,
                             text: item,
                             face: cluster.face,
+                            coords: cluster.coords,
                             glyphs,
                             width,
                             space,
@@ -996,6 +1078,8 @@ fn combined(
     work.charge(chars.len())?;
     let font = text.font;
     let options = ShapeOptions {
+        variations: text.controls.variations(),
+        features: &text.controls.features,
         size: font.size,
         rtl: false,
         letter_spacing: letter,
@@ -1009,7 +1093,7 @@ fn combined(
                 reason: UnsupportedFlow::TextLayout,
             }
         })?;
-    let Some(face) = clusters.first().map(|c| c.face) else {
+    let Some((face, coords)) = clusters.first().map(|c| (c.face, c.coords.clone())) else {
         return Ok(None);
     };
     if clusters.iter().any(|c| c.face != face) {
@@ -1042,6 +1126,7 @@ fn combined(
         chars,
         text: item,
         face,
+        coords,
         glyphs,
         width: font.size,
         space: Space::None,

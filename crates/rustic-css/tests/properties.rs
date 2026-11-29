@@ -192,6 +192,10 @@ fn every_longhand_has_an_initial_value_that_reparses() {
             "line-height",
             "font-variant-caps",
             "font-stretch",
+            "font-variation-settings",
+            "font-feature-settings",
+            "font-optical-sizing",
+            "font-palette",
             "visibility",
             "border-collapse",
             "border-spacing",
@@ -308,5 +312,48 @@ fn fragmentation_properties_and_legacy_page_breaks() {
         "break-inside: page",
     ] {
         assert!(parse(input).is_err(), "{input}");
+    }
+}
+
+#[test]
+fn font_low_level_controls_parse_and_serialize() {
+    for (source, expected) in [
+        (
+            "font-variation-settings: 'wght' 700",
+            "font-variation-settings: \"wght\" 700",
+        ),
+        (
+            "font-variation-settings: \"wght\" 100, 'opsz' 12.5, 'wght' 300",
+            "font-variation-settings: \"wght\" 100, \"opsz\" 12.5, \"wght\" 300",
+        ),
+        (
+            "font-variation-settings: normal",
+            "font-variation-settings: normal",
+        ),
+        (
+            "font-feature-settings: 'liga' on",
+            "font-feature-settings: \"liga\"",
+        ),
+        (
+            "font-feature-settings: 'liga' off, 'ss01', 'cv01' 3",
+            "font-feature-settings: \"liga\" 0, \"ss01\", \"cv01\" 3",
+        ),
+        ("font-optical-sizing: none", "font-optical-sizing: none"),
+        ("font-palette: dark", "font-palette: dark"),
+        ("font-palette: --brand", "font-palette: --brand"),
+    ] {
+        assert_eq!(parse(source), Ok(expected.to_owned()), "{source}");
+    }
+    for invalid in [
+        "font-variation-settings: 'wgh' 700",
+        "font-variation-settings: 'wght'",
+        "font-variation-settings: wght 700",
+        "font-feature-settings: 'liga' -1",
+        "font-feature-settings: 'liga' 1.5",
+        "font-feature-settings: 'ligatures'",
+        "font-optical-sizing: on",
+        "font-palette: brand",
+    ] {
+        assert!(parse(invalid).is_err(), "{invalid}");
     }
 }

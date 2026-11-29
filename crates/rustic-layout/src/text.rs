@@ -64,6 +64,7 @@ pub struct TextFragment {
     pub(crate) baseline: CssPx,
     pub(crate) level: u8,
     pub(crate) face: usize,
+    pub(crate) coords: rustic_text::Coords,
     pub(crate) font_size: f64,
     pub(crate) glyphs: Vec<PositionedGlyph>,
     pub(crate) parent: Option<usize>,
@@ -120,6 +121,10 @@ impl TextFragment {
     /// Face index in the [`rustic_text::FontDatabase`] used for layout.
     pub const fn face(&self) -> usize {
         self.face
+    }
+    /// The instance of the face the glyphs come from (variable fonts).
+    pub fn coords(&self) -> &rustic_text::Coords {
+        &self.coords
     }
     /// Font size in CSS pixels.
     pub const fn font_size(&self) -> f64 {
@@ -288,6 +293,7 @@ pub(crate) fn convert(
             baseline: CssPx::new(t.baseline + oy)?,
             level: t.level,
             face: t.face,
+            coords: t.coords,
             font_size: t.size,
             glyphs,
             parent: item.parent.and_then(|p| index.get(&(t.line, p)).copied()),

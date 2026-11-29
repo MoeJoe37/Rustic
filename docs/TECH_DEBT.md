@@ -60,7 +60,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, DOM and HTML | TD-222 | Shadow DOM and custom element conformance |
 | M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-249 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
-| M9, text and codecs | TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
+| M9, text and codecs | TD-251, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
 | M9, language and web APIs | TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
 | M9, extensions and content filtering | TD-236, TD-237, TD-238, TD-239, TD-240, TD-241, TD-245, TD-246, TD-247, TD-248, TD-250 | Host APIs the Rustic MV2 platform and Rustic Block need beyond their first release (ADR 0102): broker destinations and attribution, streaming filters, world styles and the shell's panels |
 | M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
@@ -282,6 +282,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-247 | Deliberate | Extensions | Isolated worlds have no timers, content-script CSS is a DOM `<style>`, and page `MutationObserver`s are not told of world mutations as one batch | Open, M9 extensions and content filtering |
 | TD-248 | Deliberate | Extensions | `rustic.responseFilter` (StreamFilter) transforms whole bodies through `filter_body`; the fetcher does not stream bodies through it | Open, M9 extensions and content filtering |
 | TD-250 | Deliberate | Content filtering | Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts | Open, M9 extensions and content filtering |
+| TD-251 | Deliberate | Text | Variable fonts vary glyphs and advances only: font-wide metrics (`MVAR`: ascent, x-height, underline) and vertical `VVAR` metrics stay at the default instance, `font-variation-settings` and `font-weight` animate discretely, the `@font-face` `font-variation-settings` and `font-feature-settings` descriptors are not read, and `palette-mix()` parses but paints with its first palette | Open, `text.color` (M9) |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
@@ -4033,3 +4034,21 @@ APIs work. `ReadableStreamTee` copies only byte-stream chunks today.
 **Pay:** structured serialize/transfer, then the transfer-receiving and
 cloning steps.
 **Trigger:** `structuredClone` and `MessageChannel` landing.
+
+### TD-251 — Variable fonts beyond glyph outlines and advances
+
+`Face::coords` applies to shaping (advances, `HVAR`, feature variations)
+and to glyph outlines in paint. Line metrics come from the default
+instance's `hhea`/`OS/2`, so a font whose `MVAR` moves its ascent or
+x-height lays out lines as the default instance would; vertical text keeps
+default `vmtx`/`VORG`. Animations of `font-weight` or
+`font-variation-settings` step at 50% instead of interpolating axis values.
+`@font-face` rules cannot set their own variation or feature settings.
+`palette-mix()` is a valid `font-palette` value but paints with its first
+palette until color glyphs and palettes land in the next `text.color` step.
+
+**Pay:** varied `MVAR` metrics in `font_of`, per-axis interpolation in the
+animation engine, the two descriptors in `@font-face` parsing, and palette
+mixing in paint.
+**Trigger:** the COLR and palette steps of `text.color`, or a site that
+depends on varied metrics.

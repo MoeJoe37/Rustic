@@ -1,4 +1,5 @@
-//! Unhinted CFF/CFF2 adapter; cubic conversion is iterative and bounded.
+//! Unhinted skrifa outline adapter for CFF/CFF2 faces and variable
+//! instances of any face; cubic conversion is iterative and bounded.
 use crate::{FontError, FontLimits, GlyphId, Outline, OutlinePoint, Tag};
 use skrifa::{
     FontRef, MetadataProvider,
@@ -93,10 +94,11 @@ pub(crate) fn outline(
     bytes: &[u8],
     glyph: GlyphId,
     limits: &FontLimits,
+    coords: &[skrifa::instance::NormalizedCoord],
 ) -> Result<Outline, FontError> {
     let bad = || FontError::Invalid {
         table: Tag(*b"CFF "),
-        reason: "invalid CFF outline",
+        reason: "invalid outline",
     };
     let font = FontRef::new(bytes).map_err(|_| bad())?;
     let outlines = font.outline_glyphs();
@@ -111,12 +113,12 @@ pub(crate) fn outline(
         current: (0.0, 0.0),
     };
     g.draw(
-        DrawSettings::unhinted(Size::unscaled(), LocationRef::default()),
+        DrawSettings::unhinted(Size::unscaled(), LocationRef::new(coords)),
         &mut pen,
     )
     .map_err(|_| bad())?;
     if pen.failed {
-        return Err(FontError::LimitExceeded("CFF outline points"));
+        return Err(FontError::LimitExceeded("outline points"));
     }
     Ok(pen.out)
 }

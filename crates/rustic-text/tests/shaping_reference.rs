@@ -25,6 +25,8 @@ fn native_harfbuzz_glyphs_advances_and_offsets_match() {
             .map(|c| char::from_u32(u32::from_str_radix(c, 16).unwrap()).unwrap())
             .collect();
         let options = ShapeOptions {
+            variations: Default::default(),
+            features: &[],
             size: f64::from(db.face(0).unwrap().units_per_em()),
             rtl: parts[1] == "rtl",
             letter_spacing: 0.0,

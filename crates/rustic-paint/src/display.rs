@@ -836,7 +836,7 @@ struct Builder<'a> {
     paths: Vec<Path>,
     path_points: usize,
     /// Outlines by (face, glyph), each read once.
-    outlines: HashMap<(usize, u16), rustic_text::Outline>,
+    outlines: HashMap<(usize, u16, rustic_text::Coords), rustic_text::Outline>,
     images: Vec<Arc<Image>>,
     clips: Vec<ClipNode>,
     rounded: Vec<RoundedRect>,
@@ -1642,12 +1642,13 @@ impl Builder<'_> {
             self.cancellation
                 .check()
                 .map_err(|_| PaintError::Cancelled)?;
-            let key = (text.face(), glyph.glyph.0);
+            let key = (text.face(), glyph.glyph.0, text.coords().clone());
             let outline = match self.outlines.entry(key) {
                 Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => {
-                    entry.insert(face.outline(glyph.glyph).map_err(|_| PaintError::Font)?)
-                }
+                Entry::Vacant(entry) => entry.insert(
+                    face.outline_at(glyph.glyph, text.coords())
+                        .map_err(|_| PaintError::Font)?,
+                ),
             };
             for contour in outline.contours() {
                 self.path_points = self

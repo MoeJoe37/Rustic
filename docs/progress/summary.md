@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 64.22%** = 61.45% verified complete + 2.77% partial credit. 149/246 capabilities complete, 17 in progress.
+**Overall completion: 64.25%** = 61.45% verified complete + 2.80% partial credit. 149/246 capabilities complete, 17 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `336fd924ffb3b818b649c75509a7da8faa63c072041b4fb7bc10ba9ac58b178d`.
+Catalog: `engine-v6`. Source fingerprint: `2e82c08d4aeae399e28bf413ace18bccf8a607aeac2d3a05aec45d4addf29890`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `336fd924ffb3b818b649c75509a7da8faa63c
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 35/58 | 69.04% | 60.91% | 23.38% |
+| M9 Compatibility expansion | 35/58 | 69.17% | 60.91% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -50,7 +50,7 @@ Catalog: `engine-v6`. Source fingerprint: `336fd924ffb3b818b649c75509a7da8faa63c
 | Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
 | Accessibility | 4/6 | 1 | 79.41% | 70.58% | 2% | 1.58 |
 | DevTools | 4/4 | 0 | 100.00% | 100.00% | 1% | 1.00 |
-| Extensions (MV2) | 9/11 | 1 | 93.75% | 90.62% | 3% | 2.81 |
+| Extensions (MV2) | 9/11 | 1 | 94.79% | 90.62% | 3% | 2.84 |
 | uBO port & filtering | 4/8 | 3 | 72.22% | 48.14% | 2% | 1.44 |
 | Performance leadership | 1/14 | 0 | 4.68% | 4.68% | 8% | 0.37 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
@@ -362,9 +362,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `extensions.ui` — Actions, options, permissions and developer diagnostics · size 3 · M9 · 0.28% of engine ([source](../../crates/rustic-extensions/src/ui.rs), [test](../../crates/rustic-extensions/tests/platform.rs), [test](../../crates/rustic-extensions/tests/host.rs))
 - **complete** `extensions.requests` — Blocking webRequest and reviewed response filtering · size 5 · M9 · 0.46% of engine ([source](../../crates/rustic-extensions/src/web_request.rs), [source](../../crates/rustic-extensions/src/response_filter.rs), [test](../../crates/rustic-extensions/tests/platform.rs), [test](../../crates/rustic-extensions/tests/host.rs))
 - **complete** `extensions.updates` — Signed updates, revocation and rollback protection · size 2 · M9 · 0.18% of engine ([source](../../crates/rustic-extensions/src/updates.rs), [test](../../crates/rustic-extensions/tests/platform.rs))
-- **in progress 50.00%** `extensions.platforms` — Native desktop extension acceptance · size 2 · M9 · 0.18% of engine
+- **in progress 66.66%** `extensions.platforms` — Native desktop extension acceptance · size 2 · M9 · 0.18% of engine
   - [x] Rustic Block filter lists in the desktop broker fetcher and renderer ([source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/block.rs))
-  - [ ] Installed extensions in the desktop shell (toolbar, popups, content scripts)
+  - [x] Installed extensions' background pages and request hooks in the desktop broker ([source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/block.rs))
+  - [ ] Content scripts, toolbar actions and popups in shell pages (TD-241)
 - **planned** `extensions.mobile` — Rustic MV2 extensions and the uBO port on Android and iOS devices · size 1 · M14 · 0.09% of engine
 - **complete** `extensions.conformance` — Supported-API parity and hostile-extension security gate · size 3 · M9 · 0.28% of engine ([source](../../crates/rustic-extensions/src/api_surface.rs), [test](../../crates/rustic-extensions/tests/api_corpus.rs), [source](../../crates/rustic-extensions/src/package.rs), [test](../../crates/rustic-extensions/tests/platform.rs), [source](../../crates/rustic-extensions/src/api_surface.rs), [test](../../crates/rustic-extensions/tests/api_corpus.rs))
 

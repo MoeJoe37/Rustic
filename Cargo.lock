@@ -2111,6 +2111,7 @@ dependencies = [
  "rustic-dom",
  "rustic-encoding",
  "rustic-engine",
+ "rustic-extensions",
  "rustic-gpu",
  "rustic-html",
  "rustic-ipc",

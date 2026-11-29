@@ -9114,7 +9114,23 @@
               ]
             },
             {
-              "label": "Installed extensions in the desktop shell (toolbar, popups, content scripts)",
+              "label": "Installed extensions' background pages and request hooks in the desktop broker",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-cli/src/network.rs",
+                  "marker": "fn start_extension_host"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/block.rs",
+                  "marker": "fn installed_extensions_and_filter_lists_both_decide_requests"
+                }
+              ]
+            },
+            {
+              "label": "Content scripts, toolbar actions and popups in shell pages (TD-241)",
               "status": "planned",
               "evidence": []
             }

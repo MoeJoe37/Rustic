@@ -119,3 +119,77 @@ fn bad_filter_options_fail_before_anything_is_sent() {
     let output = rustic(&["dump-dom", "--filter-list"]);
     assert_eq!(output.status.code(), Some(2));
 }
+
+/// A signed package whose background page cancels `/app.js`.
+fn extension_package(dir: &std::path::Path) -> std::path::PathBuf {
+    use rustic_extensions::package::pack;
+    use rustic_net::crypto::SigningKey;
+    let manifest = r#"{"manifest_version": 2, "name": "Canceller", "version": "1.0",
+        "rustic": {"api_version": 1, "min_host_version": "0.9"},
+        "permissions": ["webRequest", "webRequestBlocking", "<all_urls>"],
+        "background": {"scripts": ["background.js"]}}"#;
+    let background = "rustic.webRequest.onBeforeRequest.addListener(function (details) {
+        return { cancel: details.url.indexOf('/app.js') >= 0 };
+    }, { urls: ['<all_urls>'] }, ['blocking']);";
+    let key = SigningKey::from_seed(&[3; 32]).unwrap();
+    let bytes = pack(
+        &[
+            ("manifest.json", manifest.as_bytes()),
+            ("background.js", background.as_bytes()),
+        ],
+        &key,
+    )
+    .unwrap();
+    let path = dir.join("canceller.rpkg");
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[test]
+fn installed_extensions_and_filter_lists_both_decide_requests() {
+    let server = server();
+    let dir = std::env::temp_dir().join(format!("rustic-block-ext-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("list.txt");
+    std::fs::write(&list, LIST).unwrap();
+    let package = extension_package(&dir);
+    let address = server.address();
+    let site = format!("http://site.test={address}");
+    let ads = format!("http://ads.test={address}");
+    let output = rustic(&[
+        "dump-dom",
+        "--run-scripts",
+        "--allow-origin",
+        &site,
+        "--allow-origin",
+        &ads,
+        "--filter-list",
+        list.to_str().unwrap(),
+        "--extension",
+        package.to_str().unwrap(),
+        "http://site.test/",
+    ]);
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{log}");
+    assert!(log.contains("Canceller"), "{log}");
+    let dom = String::from_utf8_lossy(&output.stdout).into_owned();
+    // The filter list blocked the ad script, the extension the site's.
+    let requests = server.requests();
+    assert!(!requests.iter().any(|r| r.target == "/ad.js"));
+    assert!(!requests.iter().any(|r| r.target == "/app.js"));
+    assert!(!dom.contains("local=\"data-app\""), "{dom}");
+    assert!(dom.contains("data-rustic-block"), "{dom}");
+}
+
+#[test]
+fn a_bad_extension_package_fails_before_anything_is_sent() {
+    let dir = std::env::temp_dir().join(format!("rustic-block-badext-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("bad.rpkg");
+    std::fs::write(&path, b"not a package").unwrap();
+    let output = rustic(&["dump-dom", "--extension", path.to_str().unwrap(), "x.html"]);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--extension"));
+}

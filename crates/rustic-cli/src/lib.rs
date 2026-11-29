@@ -213,6 +213,11 @@ refused) and --filter-rules FILE adds dynamic rules and switches. Every fetch
 of the run then passes the blocker (block, redirect to a packaged resource,
 removeparam, csp and header filters); pages run with --run-scripts also get
 the cosmetic filters, procedural selectors and packaged scriptlets.
+--extension FILE installs a signed Rustic extension package (.rpkg; repeat up
+to 16) for the run: naming it is consent to the permission prompt, which is
+printed. Its background page runs on its own thread and its webRequest
+listeners decide every fetch after the blocker; any cancel wins. Content
+scripts and toolbar actions in the shell are not wired yet (TD-241).
 
 Limits for all dump commands (positive integers; exceeding any limit except
 --max-diagnostics fails the load):

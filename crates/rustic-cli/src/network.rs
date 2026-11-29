@@ -76,6 +76,60 @@ struct NetworkConfig {
     blocker: Option<std::sync::Arc<rustic_block::engine::BlockEngine>>,
     /// A renderer's cosmetic plan from the broker (`--block-cosmetics`).
     cosmetics: Option<String>,
+    /// Installed extensions' request hooks (`--extension`), served by the
+    /// extension host's own thread.
+    extensions: Option<std::sync::Arc<rustic_extensions::broker::ExtensionInterceptor>>,
+}
+
+/// Most `--extension` packages per run.
+const MAX_EXTENSIONS: usize = 16;
+/// Largest `--extension` package.
+const MAX_EXTENSION_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Start the extension host on its own thread (its agents are not `Send`)
+/// with `packages` installed. Naming a package on the command line is the
+/// user's consent to its permission prompt, which is printed. Returns the
+/// fetcher-side interceptor once every package is installed and running.
+fn start_extension_host(
+    packages: Vec<Vec<u8>>,
+) -> Result<rustic_extensions::broker::ExtensionInterceptor, String> {
+    let (interceptor, calls) = rustic_extensions::broker::channel_pair();
+    let (ready, installed) = std::sync::mpsc::channel::<Result<(), String>>();
+    std::thread::Builder::new()
+        .name("rustic-extensions".into())
+        .spawn(move || {
+            let mut host = rustic_extensions::host::ExtensionHost::new();
+            for bytes in &packages {
+                let outcome = host
+                    .request_install(bytes)
+                    .and_then(|prompt| {
+                        eprintln!("rustic: installing extension: {}", prompt.render());
+                        let id = prompt.extension.clone();
+                        host.approve_install(&id)
+                    })
+                    .map_err(|e| format!("--extension: {e}"));
+                if let Err(error) = outcome {
+                    let _ = ready.send(Err(error));
+                    return;
+                }
+            }
+            let _ = ready.send(Ok(()));
+            let started = std::time::Instant::now();
+            let mut pages: std::collections::BTreeMap<(u64, u64), rustic_engine::ScriptedDocument> =
+                std::collections::BTreeMap::new();
+            // Serve request hooks until the run ends (the thread is
+            // detached; the process exit stops it).
+            loop {
+                host.serve_broker(&calls, Duration::from_millis(50));
+                host.set_time(started.elapsed());
+                host.tick(&mut pages);
+            }
+        })
+        .map_err(|e| format!("--extension: {e}"))?;
+    installed
+        .recv()
+        .map_err(|_| "--extension: the extension host stopped".to_owned())??;
+    Ok(interceptor)
 }
 
 /// Most `--filter-list` files per run.
@@ -135,6 +189,7 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
     let mut config = NetworkConfig::default();
     let mut lists: Vec<String> = Vec::new();
     let mut rules: Option<String> = None;
+    let mut packages: Vec<Vec<u8>> = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--" {
@@ -197,6 +252,18 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
                 &path,
                 MAX_FILTER_RULES_BYTES,
             )?);
+        } else if arg == "--extension" {
+            let path = args
+                .next()
+                .ok_or("--extension requires an extension package")?;
+            if packages.len() >= MAX_EXTENSIONS {
+                return Err("at most 16 --extension packages are accepted".into());
+            }
+            let metadata = std::fs::metadata(&path).map_err(|e| format!("--extension: {e}"))?;
+            if !metadata.is_file() || metadata.len() > MAX_EXTENSION_BYTES {
+                return Err("--extension must be a regular file of at most 64 MiB".into());
+            }
+            packages.push(std::fs::read(&path).map_err(|e| format!("--extension: {e}"))?);
         } else if arg == "--block-cosmetics" {
             let plan = args
                 .next()
@@ -213,6 +280,9 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
             &lists,
             rules.as_deref(),
         )?));
+    }
+    if !packages.is_empty() {
+        config.extensions = Some(std::sync::Arc::new(start_extension_host(packages)?));
     }
     if CONFIG.set(config).is_err() {
         return Err("network options configured twice".into());
@@ -772,12 +842,25 @@ fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, Ne
     Ok(fetcher)
 }
 
-/// Every hop of every fetch passes Rustic Block, when it is on.
+/// Every hop of every fetch passes Rustic Block and the installed
+/// extensions' request hooks, when there are any: the blocker decides
+/// first and any cancel wins (`InterceptorChain`).
 fn install_blocker(config: &NetworkConfig, fetcher: &mut Fetcher) {
+    use rustic_net::intercept::{InterceptorChain, RequestInterceptor};
+    let mut members: Vec<std::sync::Arc<dyn RequestInterceptor>> = Vec::new();
     if let Some(blocker) = &config.blocker {
-        let interceptor: std::sync::Arc<dyn rustic_net::intercept::RequestInterceptor> =
-            blocker.clone();
-        fetcher.set_interceptor(Some(interceptor));
+        members.push(blocker.clone());
+    }
+    if let Some(extensions) = &config.extensions {
+        members.push(extensions.clone());
+    }
+    let interceptor: Option<std::sync::Arc<dyn RequestInterceptor>> = match members.len() {
+        0 => None,
+        1 => members.pop(),
+        _ => Some(std::sync::Arc::new(InterceptorChain::new(members))),
+    };
+    if interceptor.is_some() {
+        fetcher.set_interceptor(interceptor);
     }
 }
 

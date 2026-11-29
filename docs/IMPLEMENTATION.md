@@ -51,6 +51,9 @@ FILE` build the engine that every fetch of the run passes (the broker's
 fetcher in a split run); the broker hands the top-level document's cosmetic
 plan to its renderer (`--block-cosmetics`), which applies the scriptlets and
 the isolated-world evaluator after the parse (`rustic-cli/tests/block.rs`).
+`--extension FILE.rpkg` installs a signed
+package for the run on its own extension-host thread; its blocking
+`webRequest` listeners follow the blocker in the fetcher's interceptor chain.
 HTTP cache hits and WebSocket handshakes (`Destination::WebSocket`) pass the
 interceptor too. The supported-API corpus (EXT-10) checks the installed
 `rustic.*` surface in background and content worlds against

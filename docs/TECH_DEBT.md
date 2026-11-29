@@ -277,7 +277,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-238 | Deliberate | Content filtering | Procedural `:xpath()` and `:shadow()` are not ported, and hiding is visible to pages: the isolated world inserts a `<style data-rustic-block>` element and writes `style`/`data-rustic-block` attributes | Open, M9 extensions and content filtering |
 | TD-239 | Deliberate | Content filtering / shell | A strictly blocked navigation (`||site^$document`) is cancelled; there is no trusted warning page with a proceed-once button | Open, M9 extensions and content filtering |
 | TD-240 | Deliberate | Content filtering | Thirteen scriptlets and seven redirect resources are packaged; the rest of upstream's scriptlets (`abort-current-script`, `trusted-*` and others) and its media and script surrogates are not, so filters naming them are skipped (scriptlets) or block instead of redirecting (resources) | Open, M9 extensions and content filtering |
-| TD-241 | Deliberate | Content filtering / shell | The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing | Open, M9 extensions and content filtering |
+| TD-241 | Deliberate | Content filtering / shell | The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing, and installed extensions get no content scripts, toolbar actions or popups in pages | Open, M9 extensions and content filtering |
 | TD-245 | Deliberate | Content filtering | `##^` HTML filters run in the isolated world when the document is handed to the blocker, not on the response stream, so a removed inline script may already have run | Open, M9 extensions and content filtering |
 | TD-246 | Deliberate | Network / extensions | Interceptors see the initiator's origin, not the requesting document's URL, tab, frame or profile: the blocker uses `origin/` as the document URL, and private-profile state comes from one engine per profile | Open, M9 extensions and content filtering |
 | TD-247 | Deliberate | Extensions | Isolated worlds have no timers, content-script CSS is a DOM `<style>`, and page `MutationObserver`s are not told of world mutations as one batch | Open, M9 extensions and content filtering |
@@ -3973,11 +3973,11 @@ Thirteen scriptlets and seven redirect resources are packaged; the rest of upstr
 
 **Pay:** Author and review the remaining scriptlets and surrogates against the feature matrix.
 
-### TD-241 — Native panels for the blocker's UI
+### TD-241 — Native panels for the blocker's UI and extensions in pages
 
-The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing.
+The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing. Extensions installed with `--extension` run their background pages and request hooks in the broker, but their content scripts are not injected into renderer pages and their toolbar actions and popups are not shown.
 
-**Pay:** Wire the models into the shell's toolbar, panels and hit testing.
+**Pay:** Wire the models into the shell's toolbar, panels and hit testing; inject content scripts in the renderer through the broker (as the cosmetic plan is) with messaging back to the extension host.
 
 ### TD-245 — HTML filters on the response stream
 

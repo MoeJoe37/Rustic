@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "336fd924ffb3b818b649c75509a7da8faa63c072041b4fb7bc10ba9ac58b178d",
-  "percent": "64.22",
+  "source_fingerprint": "2e82c08d4aeae399e28bf413ace18bccf8a607aeac2d3a05aec45d4addf29890",
+  "percent": "64.25",
   "verified_percent": "61.45",
-  "partial_percent": "2.77",
+  "partial_percent": "2.80",
   "completed": 149,
   "in_progress": 17,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 35,
       "total": 58,
-      "percent": "69.04",
+      "percent": "69.17",
       "verified_percent": "60.91",
-      "partial_percent": "8.13"
+      "partial_percent": "8.26"
     },
     {
       "id": "M10",
@@ -9768,12 +9768,28 @@
               ]
             },
             {
-              "label": "Installed extensions in the desktop shell (toolbar, popups, content scripts)",
+              "label": "Installed extensions' background pages and request hooks in the desktop broker",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-cli/src/network.rs",
+                  "marker": "fn start_extension_host"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/block.rs",
+                  "marker": "fn installed_extensions_and_filter_lists_both_decide_requests"
+                }
+              ]
+            },
+            {
+              "label": "Content scripts, toolbar actions and popups in shell pages (TD-241)",
               "status": "planned",
               "evidence": []
             }
           ],
-          "credit": "50.00",
+          "credit": "66.66",
           "engine_share": "0.18"
         },
         {
@@ -9832,10 +9848,10 @@
       "completed": 9,
       "in_progress": 1,
       "total": 11,
-      "contribution": "2.81",
-      "percent": "93.75",
+      "contribution": "2.84",
+      "percent": "94.79",
       "verified_percent": "90.62",
-      "partial_percent": "3.13"
+      "partial_percent": "4.17"
     },
     {
       "id": "filtering",

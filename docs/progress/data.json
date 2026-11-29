@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "cb2b9ffc4fbd30a2417f3bdf96d6bd2ca6bd43ad5cb11bddeb49ad3bf1e4e8e5",
-  "percent": "63.22",
-  "verified_percent": "60.41",
-  "partial_percent": "2.81",
-  "completed": 145,
-  "in_progress": 17,
+  "source_fingerprint": "fd98abef39af1fbcf80e19798e0978bf5537174a585c2708d19637ee41b6f3d8",
+  "percent": "63.29",
+  "verified_percent": "60.77",
+  "partial_percent": "2.52",
+  "completed": 146,
+  "in_progress": 16,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 31,
+      "completed": 32,
       "total": 58,
-      "percent": "64.77",
-      "verified_percent": "56.47",
-      "partial_percent": "8.30"
+      "percent": "65.07",
+      "verified_percent": "58.01",
+      "partial_percent": "7.06"
     },
     {
       "id": "M10",
@@ -2798,146 +2798,131 @@
           "label": "Variable and color fonts (COLRv1, SVG-in-OpenType), palettes and the Font Loading API",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Variable fonts: font-variation-settings, font-optical-sizing and automatic wght/wdth/ital/slnt/opsz axes in shaping, outlines and paint; font-feature-settings",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-text/src/variation.rs",
-                  "marker": "pub struct Variations"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-css/src/font_settings.rs",
-                  "marker": "pub(crate) fn variation_settings"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-text/tests/variations.rs",
-                  "marker": "fn font_weight_varies_outlines_and_advances"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-layout/tests/variations.rs",
-                  "marker": "fn variation_settings_win_over_font_weight"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/color_fonts.rs",
-                  "marker": "fn variable_glyphs_paint_at_their_instance"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-text/src/variation.rs",
+              "marker": "pub struct Variations"
             },
             {
-              "label": "COLRv0/COLRv1 color glyphs with CPAL palettes in paint",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-text/src/color.rs",
-                  "marker": "pub fn color_glyph"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-paint/src/colr.rs",
-                  "marker": "pub(crate) fn ops"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-text/tests/color.rs",
-                  "marker": "fn colr_v1_gradients_keep_their_geometry_and_color_lines"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/color_fonts.rs",
-                  "marker": "fn colr_v1_radial_gradients_grow_from_the_center"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/color_fonts.rs",
-                  "marker": "fn font_palette_selects_light_and_dark_palettes"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-css/src/font_settings.rs",
+              "marker": "pub(crate) fn variation_settings"
             },
             {
-              "label": "font-palette, palette-mix() and @font-palette-values (base-palette, override-colors)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-style/src/font_palette.rs",
-                  "marker": "pub(crate) fn font_palette_values_rule"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-paint/src/display.rs",
-                  "marker": "fn palette_colors"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-style/tests/font_face.rs",
-                  "marker": "fn font_palette_values_rules_parse_their_descriptors"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/color_fonts.rs",
-                  "marker": "fn named_palettes_start_from_their_base_and_override_entries"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/color_fonts.rs",
-                  "marker": "fn palette_mix_blends_the_palettes_entry_by_entry"
-                }
-              ]
+              "kind": "test",
+              "path": "crates/rustic-text/tests/variations.rs",
+              "marker": "fn font_weight_varies_outlines_and_advances"
             },
             {
-              "label": "SVG-in-OpenType glyphs",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-text/src/svg_glyphs.rs",
-                  "marker": "pub fn svg_document"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-paint/src/svg.rs",
-                  "marker": "pub(crate) fn paint_glyph"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-text/tests/color.rs",
-                  "marker": "fn svg_glyph_documents_are_found_by_glyph_and_gzip_decoded"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/color_fonts.rs",
-                  "marker": "fn svg_glyphs_paint_their_documents_with_context_fill"
-                }
-              ]
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/variations.rs",
+              "marker": "fn variation_settings_win_over_font_weight"
             },
             {
-              "label": "Font Loading API faces reach layout (TD-213)",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn variable_glyphs_paint_at_their_instance"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/color.rs",
+              "marker": "pub fn color_glyph"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/colr.rs",
+              "marker": "pub(crate) fn ops"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/color.rs",
+              "marker": "fn colr_v1_gradients_keep_their_geometry_and_color_lines"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn colr_v1_radial_gradients_grow_from_the_center"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn font_palette_selects_light_and_dark_palettes"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/font_palette.rs",
+              "marker": "pub(crate) fn font_palette_values_rule"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/display.rs",
+              "marker": "fn palette_colors"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/font_face.rs",
+              "marker": "fn font_palette_values_rules_parse_their_descriptors"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn named_palettes_start_from_their_base_and_override_entries"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn palette_mix_blends_the_palettes_entry_by_entry"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/svg_glyphs.rs",
+              "marker": "pub fn svg_document"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/svg.rs",
+              "marker": "pub(crate) fn paint_glyph"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/color.rs",
+              "marker": "fn svg_glyph_documents_are_found_by_glyph_and_gzip_decoded"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn svg_glyphs_paint_their_documents_with_context_fill"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/fonts.rs",
+              "marker": "pub(super) fn script_fonts"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "fn script_font_rules"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/script_fonts.rs",
+              "marker": "fn script_font_faces_reach_layout_and_paint"
             }
           ],
-          "credit": "80.00",
+          "credit": "100.00",
           "engine_share": "0.36"
         }
       ],
       "points": 25,
-      "completed": 5,
-      "in_progress": 1,
+      "completed": 6,
+      "in_progress": 0,
       "total": 7,
-      "contribution": "2.56",
-      "percent": "85.60",
-      "verified_percent": "76.00",
-      "partial_percent": "9.60"
+      "contribution": "2.64",
+      "percent": "88.00",
+      "verified_percent": "88.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "layout",

@@ -80,6 +80,7 @@ pub use events::{
 pub use fetch::{
     FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse, read_script_body,
 };
+pub use fonts::ScriptFontFace;
 pub use popups::{POPUP_CAPACITY, PopupRequest};
 pub use web_storage::{QuotaExceeded, StorageHost, StorageKind};
 pub use websocket::{ScriptWebSocket, WebSocketHost};
@@ -1036,6 +1037,13 @@ pub fn take_form_submissions(agent: &Agent) -> FormSubmissions {
         .and_then(|host| host.as_any().downcast_ref::<Page>())
         .map(|page| page.events.forms.take_submissions())
         .unwrap_or_default()
+}
+
+/// The loaded binary `FontFace`s script added to `document.fonts`, for
+/// layout (CSS Font Loading 3 §2.2; TD-213). A page whose state cannot be
+/// read reports none.
+pub fn script_fonts(agent: &mut Agent) -> Vec<ScriptFontFace> {
+    fonts::script_fonts(agent).unwrap_or_default()
 }
 
 /// Focus and live form-control state for the accessibility tree.

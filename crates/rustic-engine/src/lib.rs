@@ -29,8 +29,8 @@ pub use rustic_bindings::page::{
     AssistiveAction, BoxSizes, Composition, ComputedStyleRecord, ComputedStyleSnapshot,
     ConsoleLevel, ConsoleLog, ConsoleMessage, FetchHost, FormSubmission, FormSubmissions,
     ImageState, InputEvent, KeyInput, LayoutReadError, Modifiers, NetworkFailure, POPUP_CAPACITY,
-    PopupRequest, QuotaExceeded, ScriptBodyReader, ScriptRequest, ScriptResponse, ScriptWebSocket,
-    StorageHost, StorageKind, WebSocketHost, read_script_body,
+    PopupRequest, QuotaExceeded, ScriptBodyReader, ScriptFontFace, ScriptRequest, ScriptResponse,
+    ScriptWebSocket, StorageHost, StorageKind, WebSocketHost, read_script_body,
 };
 pub use scripting::{
     DocumentTurn, NodeLayout, ScriptFailure, ScriptQueueError, ScriptStop, ScriptTurn,

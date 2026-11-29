@@ -63,7 +63,9 @@ same name, offers the point of its weight and width ranges nearest the
 request, and maps only the code points of its `unicode-range`, so a family
 split into subsets acts as one composite face. Web faces never join the
 fallback chain of other families. `FontFace` and `document.fonts`
-(CSS Font Loading 3) are in `rustic-bindings` (`page/fonts.rs`). Limits are
+(CSS Font Loading 3) are in `rustic-bindings` (`page/fonts.rs`); loaded binary
+faces script adds to `document.fonts` join the document's font database
+after its `@font-face` rules (CLI loader, `script_font_rules`). Limits are
 TD-213.
 
 ## Segmentation and CSS wrapping

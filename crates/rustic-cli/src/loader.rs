@@ -307,6 +307,8 @@ pub struct LoadedDocument {
     live: rustic_a11y::LiveState,
     /// The same control state, for painting.
     controls: ControlStates,
+    /// The binary `FontFace`s the page's scripts added (TD-213).
+    script_fonts: Vec<rustic_engine::ScriptFontFace>,
 }
 
 /// How one `--frames` frame was painted.
@@ -341,6 +343,7 @@ impl LoadedDocument {
         LayoutInput {
             scroll: Some(&self.scroll),
             controls: Some(&self.controls),
+            script_fonts: &self.script_fonts,
             ..LayoutInput::new(
                 &self.document,
                 path,
@@ -398,6 +401,7 @@ pub fn load_document(
         scroll: rustic_engine::ScrollState::default(),
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
+        script_fonts: Vec::new(),
         frames: Vec::new(),
     })
 }
@@ -542,6 +546,7 @@ fn load_unscripted_network_document(
         scroll: rustic_engine::ScrollState::default(),
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
+        script_fonts: Vec::new(),
         frames: Vec::new(),
     };
     Ok((document, selected))
@@ -992,11 +997,13 @@ fn run_scripted_load(
             let state = document.scroll_state();
             let animations = document.animations();
             let controls = control_states(&document.accessibility_state());
+            let script_fonts = document.script_fonts();
             let engine_document = document.document();
             let input = LayoutInput {
                 scroll: Some(&state),
                 animations: Some(&*animations),
                 controls: Some(&controls),
+                script_fonts: &script_fonts,
                 relayout: Some(&frame_layout),
                 ..LayoutInput::new(
                     &engine_document,
@@ -1043,6 +1050,7 @@ fn run_scripted_load(
     print_console(&document);
     let scroll = document.scroll_state();
     let live = document.accessibility_state();
+    let script_fonts = document.script_fonts();
     Ok(LoadedDocument {
         document: document.into_document(),
         applied_files: Some(applied_files),
@@ -1051,6 +1059,7 @@ fn run_scripted_load(
         frames,
         controls: control_states(&live),
         live,
+        script_fonts,
     })
 }
 
@@ -1322,11 +1331,13 @@ fn live_page(
                     let animations = document.animations();
                     let live = document.accessibility_state();
                     let controls = control_states(&live);
+                    let script_fonts = document.script_fonts();
                     let engine_document = document.document();
                     let input = LayoutInput {
                         scroll: Some(&state),
                         animations: Some(&*animations),
                         controls: Some(&controls),
+                        script_fonts: &script_fonts,
                         relayout: Some(&frame_layout),
                         ..LayoutInput::new(
                             &engine_document,
@@ -2172,6 +2183,75 @@ type Styles = (
 struct FontRules {
     faces: Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
     palettes: Vec<rustic_text::PaletteValues>,
+    /// The bytes of script-added faces, by the index in their
+    /// `rustic-script-font:<index>` source URL.
+    script_data: Vec<Vec<u8>>,
+}
+
+/// The URL scheme script-added faces' bytes are read under.
+const SCRIPT_FONT_SCHEME: &str = "rustic-script-font";
+
+/// `@font-face` rules for the binary `FontFace`s script added, with their
+/// descriptors parsed as `@font-face` descriptors; a face whose family or
+/// descriptors do not parse is left out (TD-213).
+fn script_font_rules(faces: &[rustic_engine::ScriptFontFace], rules: &mut FontRules) {
+    let parser = rustic_css::CssParser::default();
+    for face in faces {
+        let family: String = face
+            .family
+            .chars()
+            .map(|c| match c {
+                '"' | '\\' | '\n' | '\r' | '\u{c}' => format!("\\{:x} ", u32::from(c)),
+                c => c.to_string(),
+            })
+            .collect();
+        let descriptors = [
+            ("font-style", &face.style),
+            ("font-weight", &face.weight),
+            ("font-stretch", &face.stretch),
+            ("unicode-range", &face.unicode_range),
+        ];
+        if descriptors
+            .iter()
+            .any(|(_, v)| v.contains([';', '{', '}', '"', '\'', '\\']))
+        {
+            continue;
+        }
+        // Each descriptor is written after one of two different valid
+        // values: an invalid one is ignored, so the two parses differ.
+        let parse = |second: bool| {
+            let mut css = format!("@font-face {{ font-family: \"{family}\"; src: local(x);");
+            for (name, value) in descriptors {
+                let (a, b) = match name {
+                    "font-style" => ("normal", "italic"),
+                    "font-weight" => ("1", "2"),
+                    "font-stretch" => ("50%", "200%"),
+                    _ => ("U+0", "U+1"),
+                };
+                let first = if second { b } else { a };
+                css.push_str(&format!(" {name}: {first}; {name}: {value};"));
+            }
+            css.push_str(" }");
+            let (sheet, _) =
+                rustic_style::StyleSheet::parse(&parser, &css, rustic_style::Origin::Author)
+                    .ok()?;
+            sheet.font_faces.first().map(|rule| (**rule).clone())
+        };
+        let (Some(mut rule), Some(other)) = (parse(false), parse(true)) else {
+            continue;
+        };
+        if rule != other {
+            continue;
+        }
+        let index = rules.script_data.len();
+        let href = format!("{SCRIPT_FONT_SCHEME}:{index}");
+        rule.sources = vec![rustic_style::FontFaceSource::Url {
+            url: rustic_url::Url::parse(&href, None).ok(),
+            href: href.into(),
+        }];
+        rules.faces.push(std::sync::Arc::new(rule));
+        rules.script_data.push(face.data.clone());
+    }
 }
 
 /// `@font-palette-values` rules as the font database keeps them, with
@@ -2298,10 +2378,12 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     }
     .map_err(node_error)?;
     check_cancelled(cancellation)?;
-    let font_faces = FontRules {
+    let mut font_faces = FontRules {
         faces: cascade.font_faces().into_iter().cloned().collect(),
         palettes: palette_values(&cascade.font_palette_values()),
+        script_data: Vec::new(),
     };
+    script_font_rules(input.script_fonts, &mut font_faces);
     Ok((styles, sheets, font_faces))
 }
 
@@ -2512,7 +2594,7 @@ fn document_fonts(
     cancellation: &CancellationToken,
     applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
 ) -> DocumentFonts {
-    let mut db = document_face_fonts(&font_rules.faces, path, limits, cancellation, applied);
+    let mut db = document_face_fonts(font_rules, path, limits, cancellation, applied);
     if !font_rules.palettes.is_empty() {
         db.to_mut().set_palette_values(font_rules.palettes.clone());
     }
@@ -2520,13 +2602,14 @@ fn document_fonts(
 }
 
 fn document_face_fonts(
-    rules: &[std::sync::Arc<rustic_style::FontFaceRule>],
+    font_rules: &FontRules,
     path: &Path,
     limits: LoaderLimits,
     cancellation: &CancellationToken,
     applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
 ) -> DocumentFonts {
     use std::borrow::Cow;
+    let rules = &font_rules.faces;
     if rules.is_empty() {
         return Cow::Borrowed(fonts());
     }
@@ -2544,6 +2627,14 @@ fn document_face_fonts(
         |url, max| {
             if cancellation.check().is_err() {
                 return None;
+            }
+            if url.scheme() == SCRIPT_FONT_SCHEME {
+                let serialized = url.serialize();
+                let index = serialized
+                    .strip_prefix(SCRIPT_FONT_SCHEME)?
+                    .strip_prefix(':')?;
+                let data = font_rules.script_data.get(index.parse::<usize>().ok()?)?;
+                return (data.len() <= max).then(|| data.clone());
             }
             match applied {
                 Some((applied, network)) => applied
@@ -2579,6 +2670,8 @@ struct LayoutInput<'a> {
     animations: Option<&'a RefCell<rustic_style::AnimationController>>,
     /// Form controls' live values and checkedness, for a scripted page.
     controls: Option<&'a ControlStates>,
+    /// Binary `FontFace`s the page's scripts added to `document.fonts`.
+    script_fonts: &'a [rustic_engine::ScriptFontFace],
     /// The previous layout of this document, updated incrementally.
     relayout: Option<&'a RelayoutCache>,
 }
@@ -2693,6 +2786,7 @@ impl<'a> LayoutInput<'a> {
             scroll: None,
             animations: None,
             controls: None,
+            script_fonts: &[],
             relayout: None,
         }
     }
@@ -2847,6 +2941,8 @@ impl LocalLayout {
             scroll: None,
             animations,
             controls: None,
+            // Layout reads from script see `@font-face` faces only (TD-213).
+            script_fonts: &[],
         })
         .map_err(|_| LayoutReadError::Unavailable)?;
         // Public block fragments omit anonymous wrappers and include atomic

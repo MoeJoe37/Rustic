@@ -292,7 +292,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-210 | Deliberate | Layout | css-grid WPT comparison: 65 of 168 static pages fail, every one reviewed (masonry, baselines across writing modes and subgrids, Ahem text) | Open, `layout.grid` (M9) |
 | TD-211 | Deliberate | Layout | Table subset: collapsed borders place cells by whole rather than half borders; column boxes get no geometry and table parts are not relatively positioned; css-tables WPT 20 of 35 static pages pass, the rest reviewed | Open, `layout.tables` (M9) |
 | TD-212 | Deliberate | Layout | Vertical writing modes lay out by transposition; no opposite-direction parallel children, cross-mode baselines, compressed `text-combine-upright` or orthogonal relayout after stretching | Open, `text.writing` (M9) |
-| TD-213 | Deliberate | Text | Web fonts load before the first layout (no `font-display` periods or relayout on arrival); `local()` matches family names; script-created `FontFace`s cannot fetch and do not reach layout | Open, `text.writing` (M9) |
+| TD-213 | Deliberate | Text | Web fonts load before the first layout (no `font-display` periods or relayout on arrival); `local()` matches family names; script-created `FontFace`s cannot fetch a `src` string, binary ones reach painted layout but not script layout reads (`offsetWidth`), and invalid descriptors drop the face from layout instead of rejecting in script | Open, `text.writing` (M9) |
 | TD-214 | Deliberate | CSSOM | `element.style` keeps declarations as written in the `style` attribute: shorthands are not expanded into longhands, values are not normalized, and only longhands have IDL attributes | Open, CSSOM (M9) |
 | TD-216 | Deliberate | HTML | Dialogs and popovers without `::backdrop` or real top-layer painting (a maximal `z-index`); Escape is the only close request (no close-watcher grouping or history-gesture protection); details content hidden by a UA rule, not a slot; `toggle`/`close` are microtasks | Partly paid 2026-11-28 (focus steps, inertness, light dismiss, Escape, attribute change steps); rest with CSS generated content (M9) |
 | TD-217 | Deliberate | HTML | Image source selection at layout only: no reselection on resize without a new layout, `sizes` lengths limited to `px`, `em`, `rem`, `vw`, `vh` (no `calc()` or `auto`), and `h` descriptors ignored | Partly paid 2026-11-28 (`currentSrc`); open, M9 CSS/layout |
@@ -3703,11 +3703,18 @@ name, collections use their first face, and oblique angles, `font-feature-settin
 descriptors are not applied. Font-relative units (`ex`, `ch`, `cap`, `ic`)
 still use the installed fonts. In script, a `FontFace` with binary data is
 judged by its signature rather than decoded, a `FontFace` with a `src`
-string rejects `load()` with a `NetworkError`, `document.fonts` has no
-`loading` events or iterators, and faces added to it do not reach layout.
+string rejects `load()` with a `NetworkError`, and `document.fonts` has no
+`loading` events or iterators. Loaded binary faces added to
+`document.fonts` reach the document's font database after its
+`@font-face` rules (the CLI loader turns each into an `@font-face` rule
+whose descriptors are parsed as written; a face with an invalid
+descriptor is left out, while script still sees it `loaded`), but layout
+reads from script (`offsetWidth`, `getBoundingClientRect`) use the
+`@font-face` faces only.
 **Pay:** load fonts through the renderer's resource scheduler with
 `font-display` periods and relayout, decode script fonts with
-`rustic-text`, and feed `document.fonts` into the document font database.
+`rustic-text` (rejecting invalid descriptors with a `SyntaxError`), and
+give script layout reads the page's `document.fonts`.
 
 ### TD-214 — Inline style declarations subset
 `element.style` (SCRIPTING.md, Inline style) parses the `style` attribute on

@@ -1082,6 +1082,15 @@ impl<C: Clock> ScriptedDocument<C> {
         live
     }
 
+    /// The loaded binary `FontFace`s script added to `document.fonts`, in
+    /// set order, for the document's font database (TD-213). A stopped
+    /// page reports none.
+    pub fn script_fonts(&mut self) -> Vec<page::ScriptFontFace> {
+        self.agent
+            .as_mut()
+            .map_or_else(|_| Vec::new(), page::script_fonts)
+    }
+
     /// The document's scroll positions, as script left them (ADR 0064).
     pub fn scroll_state(&self) -> ScrollState {
         self.document.scroll.borrow().clone()

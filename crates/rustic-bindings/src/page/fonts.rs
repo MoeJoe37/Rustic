@@ -5,10 +5,11 @@
 //! an OpenType, TrueType, WOFF, WOFF2 or collection signature, else
 //! `error` (its `loaded` promise rejects with a `SyntaxError`). Faces with
 //! a CSS `src` string cannot be fetched from script yet: `load()` rejects
-//! with a `NetworkError`. The set's faces do not reach layout, which uses the
-//! document's `@font-face` rules; the set is always `loaded` and `ready`
-//! is already fulfilled, because those rules load before the first layout
-//! (TD-212).
+//! with a `NetworkError`. Loaded binary faces in `document.fonts` reach
+//! layout through [`script_fonts`], after the document's `@font-face`
+//! rules; the embedder decodes them (a face that does not decode is left
+//! out). The set is always `loaded` and `ready` is already fulfilled,
+//! because the rules load before the first layout (TD-213).
 
 use rustic_js::runtime::{Abrupt, Agent, JsResult, ObjectId, PropertyKey, Value};
 
@@ -37,6 +38,27 @@ const S_FAMILY: u32 = 10;
 const S_STATUS: u32 = 11;
 const S_LOADED: u32 = 12;
 const S_BINARY: u32 = 13;
+/// A copy of a loaded binary face's bytes (an `ArrayBuffer`).
+const S_DATA: u32 = 14;
+
+/// A loaded binary `FontFace` in `document.fonts`, for layout: its
+/// descriptors as given (the embedder parses them like `@font-face`
+/// descriptors) and its font bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptFontFace {
+    /// `family`.
+    pub family: String,
+    /// `style`, `weight`, `stretch` and `unicodeRange` as given.
+    pub style: String,
+    /// `weight`.
+    pub weight: String,
+    /// `stretch`.
+    pub stretch: String,
+    /// `unicodeRange`.
+    pub unicode_range: String,
+    /// The font file.
+    pub data: Vec<u8>,
+}
 
 /// Page-lifetime font loading state.
 #[derive(Debug)]
@@ -159,9 +181,15 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     };
     let family = string(agent, args.first().copied().unwrap_or(Value::UNDEFINED))?;
     let source = args.get(1).copied().unwrap_or(Value::UNDEFINED);
+    let mut data = None;
     let binary = if agent.is_web_buffer_source(source) {
         let buffer = agent.web_unshared_buffer_source(source)?;
-        Some(font_signature(&agent.web_buffer_bytes(buffer)))
+        let bytes = agent.web_buffer_bytes(buffer);
+        let font = font_signature(&bytes);
+        if font {
+            data = Some(bytes.to_vec());
+        }
+        Some(font)
     } else {
         string(agent, source)?;
         None
@@ -197,7 +225,15 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
         values.push(text(agent, status)?);
         values.push(Value::object(loaded));
         values.push(Value::boolean(binary.is_some()));
-        let slots = PrivateArray::new(agent, &values)?;
+        let copy = match &data {
+            Some(bytes) => {
+                let owner = face.as_object().expect("object");
+                agent.new_web_array_buffer(owner, bytes)?
+            }
+            None => Value::UNDEFINED,
+        };
+        values.push(copy);
+        let slots = with_root(agent, copy, |agent| PrivateArray::new(agent, &values))?;
         with_page(agent, |agent, page| {
             agent.weak_map_set(page.fonts.faces, face, slots.value())
         })?;
@@ -384,4 +420,33 @@ fn set_load(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     let promise = agent.new_host_promise()?;
     agent.resolve_host_promise(promise, Value::object(array))?;
     Ok(Value::object(promise))
+}
+
+/// The loaded binary faces in `document.fonts`, in set order.
+pub(super) fn script_fonts(agent: &mut Agent) -> JsResult<Vec<ScriptFontFace>> {
+    let members = with_page(agent, |_, page| Ok(page.fonts.members))?;
+    let members = PrivateArray::from_value(Value::object(members)).expect("object");
+    let mut out = Vec::new();
+    for face in list(agent, members)? {
+        let slots = slots_of(agent, face)?;
+        let Some(buffer) = slots.get(agent, S_DATA)?.as_object() else {
+            continue;
+        };
+        let Some(data) = agent.array_buffer_bytes(buffer).map(|b| b.to_vec()) else {
+            continue;
+        };
+        let field = |agent: &mut Agent, slot: u32| -> JsResult<String> {
+            let value = slots.get(agent, slot)?;
+            string(agent, value)
+        };
+        out.push(ScriptFontFace {
+            family: field(agent, S_FAMILY)?,
+            style: field(agent, 0)?,
+            weight: field(agent, 1)?,
+            stretch: field(agent, 2)?,
+            unicode_range: field(agent, 3)?,
+            data,
+        });
+    }
+    Ok(out)
 }

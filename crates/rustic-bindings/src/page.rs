@@ -55,6 +55,7 @@ mod selectors;
 mod shadow;
 mod slots;
 mod streams;
+mod structured_clone;
 mod token_list;
 mod traversal;
 mod url;
@@ -739,6 +740,7 @@ fn install_page(
     web_storage::install(agent)?;
     encoding::install(agent)?;
     blob::install(agent)?;
+    structured_clone::install(agent)?;
     abort::install(agent)?;
     streams::install(agent)?;
     wasm::install(agent)?;

@@ -45,6 +45,9 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
                 p
             }
         };
+        if name == "EvalError" {
+            agent.intrinsics.clone_prototypes[crate::runtime::agent::CLONE_EVAL_ERROR] = prototype;
+        }
         let f = install_constructor(agent, name, behavior, 1, prototype)?;
         agent.set_prototype_of(f, Some(error))?;
     }

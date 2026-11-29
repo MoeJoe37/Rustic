@@ -494,7 +494,7 @@ fn regexp_initialize(
 }
 
 /// `RegExpCreate(P, F)` (§22.2.3.1).
-fn regexp_create(agent: &mut Agent, pattern: Value, flags: Value) -> JsResult<Value> {
+pub(crate) fn regexp_create(agent: &mut Agent, pattern: Value, flags: Value) -> JsResult<Value> {
     let prototype = agent.intrinsics.regexp_prototype;
     let o = regexp_alloc(agent, prototype)?;
     regexp_initialize(agent, o, pattern, flags, true)

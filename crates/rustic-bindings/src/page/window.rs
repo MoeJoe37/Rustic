@@ -78,6 +78,7 @@ pub(super) fn install(agent: &mut Agent, scheduler: bool) -> JsResult<Value> {
         ("length", length, Some(replace_length)),
         ("frameElement", frame_element, None),
         ("closed", closed, None),
+        ("crossOriginIsolated", cross_origin_isolated, None),
     ] {
         let get = Value::object(agent.new_native_function(get, &format!("get {name}"), 0)?);
         let set = match set {
@@ -246,6 +247,12 @@ fn length(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
 fn frame_element(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     receiver(agent, this)?;
     Ok(Value::NULL)
+}
+
+/// `crossOriginIsolated`: pages are never cross-origin isolated yet
+/// (no COOP/COEP), so SharedArrayBuffer does not cross agents.
+fn cross_origin_isolated(_: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    Ok(Value::FALSE)
 }
 
 fn closed(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {

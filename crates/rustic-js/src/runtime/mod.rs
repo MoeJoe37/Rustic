@@ -42,6 +42,10 @@ pub(crate) use builtins::promise::{
     await_value, new_intrinsic_promise, reject_promise, resolve_promise, watch_import, watch_module,
 };
 pub(crate) use builtins::regexp::regexp_create_literal;
+pub use builtins::structured::{
+    CloneError, CloneHost, ErrorName, HostRecord, MAX_CLONE_DEPTH, Serialized, SerializedObject,
+    SerializedWithTransfer, Transferred,
+};
 pub use builtins::web_host::{WebView, WebViewKind};
 pub use completion::Completion;
 pub use convert::{Numeric, PreferredType, string_to_bigint};

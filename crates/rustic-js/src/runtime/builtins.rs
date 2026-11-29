@@ -25,6 +25,7 @@ pub(crate) mod proxy;
 mod reflect;
 pub(crate) mod regexp;
 mod string_object;
+pub(crate) mod structured;
 pub(crate) mod typed_array;
 mod uri;
 pub(crate) mod web_host;

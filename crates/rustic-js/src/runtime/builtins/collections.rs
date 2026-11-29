@@ -70,6 +70,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
         .expect("%ArrayIteratorPrototype% inherits from %IteratorPrototype%");
 
     let map_prototype = agent.new_object_with(Some(object_prototype))?;
+    agent.intrinsics.clone_prototypes[crate::runtime::agent::CLONE_MAP] = map_prototype;
     let map = install_constructor(agent, "Map", map_constructor, 0, map_prototype)?;
     install_methods(agent, map_prototype, MAP_METHODS)?;
     install_methods(agent, map, &[method("groupBy", map_group_by, 2)])?;
@@ -84,6 +85,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     species_getter(agent, map)?;
 
     let set_prototype = agent.new_object_with(Some(object_prototype))?;
+    agent.intrinsics.clone_prototypes[crate::runtime::agent::CLONE_SET] = set_prototype;
     let set = install_constructor(agent, "Set", set_constructor, 0, set_prototype)?;
     install_methods(agent, set_prototype, SET_METHODS)?;
     size_getter(agent, set_prototype, set_size)?;

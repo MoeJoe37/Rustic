@@ -98,6 +98,9 @@ pub enum Destination {
     Image,
     /// A web font.
     Font,
+    /// A WebSocket handshake (consulted by interceptors only; the
+    /// handshake itself is not a fetch).
+    WebSocket,
 }
 
 impl Destination {
@@ -111,6 +114,7 @@ impl Destination {
             Self::Script => "script",
             Self::Image => "image",
             Self::Font => "font",
+            Self::WebSocket => "websocket",
         }
     }
 }
@@ -575,6 +579,29 @@ impl Fetcher {
         top_level_site: Option<Site>,
     ) -> Result<crate::websocket::WebSocket, crate::TransportError> {
         let http_url = request.http_url();
+        if let Some(interceptor) = self.interceptor.clone() {
+            // A content blocker or extension sees the handshake like any
+            // hop; only `Continue` (or header changes, which a handshake
+            // does not take) lets it through: a socket cannot be redirected
+            // or answered with a packaged body.
+            let headers = Headers::new();
+            let verdict = interceptor.before_request(&InterceptRequest {
+                url: request.url(),
+                method: "GET",
+                destination: Destination::WebSocket,
+                navigation: false,
+                initiator: origin,
+                third_party: !self.suffixes().is_same_site(origin, &http_url.origin()),
+                redirect_count: 0,
+                headers: &headers,
+            });
+            if !matches!(
+                verdict,
+                BeforeRequest::Continue | BeforeRequest::SetHeaders(_)
+            ) {
+                return Err(crate::TransportError::Blocked);
+            }
+        }
         let facts = self.websocket_cookies(&http_url, site_for_cookies, top_level_site);
         let now = (self.clock)();
         request

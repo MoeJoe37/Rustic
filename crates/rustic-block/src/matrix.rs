@@ -120,9 +120,10 @@ pub const FEATURES: &[Feature] = &[
     ),
     row(
         "static network",
-        "`media` and `websocket` types",
-        Partial("the broker has no media or WebSocket destinations yet (TD-236)"),
+        "`media` and `ping` types",
+        Partial("the broker has no media or ping destinations yet (TD-236)"),
     ),
+    row("static network", "`websocket` type", Ported),
     row(
         "static network",
         "`cname` uncloaking, `ipaddress=`",

@@ -117,6 +117,7 @@ impl ResourceType {
             Destination::Image => Self::Image,
             Destination::Font => Self::Font,
             Destination::Empty => Self::XmlHttpRequest,
+            Destination::WebSocket => Self::WebSocket,
         }
     }
 }

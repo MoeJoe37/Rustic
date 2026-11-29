@@ -98,6 +98,7 @@ fn kind_of(destination: Destination, navigation: bool) -> TypeMask {
         Destination::Image => types::IMAGE,
         Destination::Font => types::FONT,
         Destination::Empty => types::XHR,
+        Destination::WebSocket => types::WEBSOCKET,
     }
 }
 

@@ -272,7 +272,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-234 | Deliberate | WebAssembly | `exnref` stays in the invocation that caught it (no table, global or host crossing), legacy try/catch/delegate are unsupported and `traceStack` records an empty stack | Open, M9 language and web APIs |
 | TD-254 | Deliberate | WebAssembly | GC objects live in an uncollected per-instance arena capped by `gc_slots`, stay out of JavaScript, and casts of foreign function references to concrete types fail | Open, M9 language and web APIs |
 | TD-235 | Deliberate | Network | WebSockets offer no `permessage-deflate` extension, never run over HTTP/2 (RFC 8441) or proxies | Open, M12 |
-| TD-236 | Deliberate | Network / content filtering | The broker has no media, WebSocket or ping destinations, so `$media`, `$websocket` and `$ping` filters and `no-large-media` only apply where a response's own type shows media | Open, M9 extensions and content filtering |
+| TD-236 | Deliberate | Network / content filtering | WebSocket handshakes reach filters; the broker has no media or ping destinations, so `$media` and `$ping` filters and `no-large-media` only apply where a response's own type shows media | Open, M9 extensions and content filtering |
 | TD-237 | Deliberate | Content filtering | Rustic Block refuses filters with the upstream options `cname`, `ipaddress=`, `permissions=`, `replace=`, `urlskip=` and `uritransform=`: lines that need them are skipped and counted, never applied without them | Open, M9 extensions and content filtering |
 | TD-238 | Deliberate | Content filtering | Procedural `:xpath()` and `:shadow()` are not ported, and hiding is visible to pages: the isolated world inserts a `<style data-rustic-block>` element and writes `style`/`data-rustic-block` attributes | Open, M9 extensions and content filtering |
 | TD-239 | Deliberate | Content filtering / shell | A strictly blocked navigation (`||site^$document`) is cancelled; there is no trusted warning page with a proceed-once button | Open, M9 extensions and content filtering |
@@ -3939,11 +3939,11 @@ metered by its own work, so it can succeed where a full layout would hit
 several boundaries per update, and incremental runs of the writing-mode
 and multi-column passes.
 
-### TD-236 — Media, WebSocket and ping destinations for filters
+### TD-236 — Media and ping destinations for filters
 
-The broker has no media, WebSocket or ping destinations, so `$media`, `$websocket` and `$ping` filters and `no-large-media` only apply where a response's own type shows media.
+WebSocket handshakes reach the interceptor with `Destination::WebSocket` (paid 2026-11-29), so `$websocket` filters apply. The broker still has no media or ping destinations, so `$media` and `$ping` filters and `no-large-media` only apply where a response's own type shows media.
 
-**Pay:** Media elements, WebSockets and beacons get their own `Destination` and reach the interceptor with it.
+**Pay:** Media elements and beacons get their own `Destination` and reach the interceptor with it.
 
 ### TD-237 — Unported network filter options
 

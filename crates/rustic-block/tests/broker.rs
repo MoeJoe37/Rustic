@@ -236,3 +236,22 @@ fn trusted_sites_and_the_power_switch_turn_the_blocker_off() {
     engine.set_settings(settings);
     assert!(get(&mut fetcher, &format!("{ADS}/ad.js"), Destination::Script).is_ok());
 }
+
+#[test]
+fn websocket_handshakes_pass_the_blocker_before_anything_is_sent() {
+    use rustic_net::websocket::WebSocketRequest;
+    let server = server();
+    let engine = blocker(&["||ads.test^$websocket"], "");
+    let mut fetcher = fetcher(&server, engine.clone());
+    let origin = url(SITE).origin();
+    let request = WebSocketRequest::new(url("ws://ads.test:8080/socket"), &[]).unwrap();
+    assert!(matches!(
+        fetcher.open_websocket(request, &origin, Some(&origin), None),
+        Err(rustic_net::TransportError::Blocked)
+    ));
+    assert!(server.requests().is_empty());
+    assert_eq!(engine.blocked_on("site.test"), 1);
+    // A `$websocket` filter does not touch other request types.
+    let (body, _, _) = get(&mut fetcher, &format!("{ADS}/page"), Destination::Empty).unwrap();
+    assert!(body.is_empty() || body == b"page");
+}

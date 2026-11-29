@@ -207,6 +207,10 @@ fn key_default(
     down: bool,
     released: Option<NodeId>,
 ) -> JsResult<()> {
+    // Editing hosts (contenteditable, design mode) take editing keys.
+    if down && crate::page::editing::key(agent, id, key)? {
+        return Ok(());
+    }
     if down
         && (key.modifiers.control || key.modifiers.meta)
         && !key.modifiers.alt
@@ -261,7 +265,11 @@ fn key_default(
     Ok(())
 }
 
-pub(super) fn fire_trusted(agent: &mut Agent, target: Value, event: Value) -> JsResult<bool> {
+pub(in crate::page) fn fire_trusted(
+    agent: &mut Agent,
+    target: Value,
+    event: Value,
+) -> JsResult<bool> {
     with_root(agent, event, |agent| {
         let state = Event::receiver(agent, event)?;
         fire(

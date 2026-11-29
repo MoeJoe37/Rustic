@@ -58,6 +58,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | --- | --- | --- |
 | With hosted CI | TD-07, TD-12, TD-14, TD-22, TD-145 | Process and platform-evidence debt that cannot be paid from a sandbox. TD-12's desktop half is done; its Android and iOS device runs moved to M14 (ADR 0067) |
 | M9, DOM and HTML | TD-222 | Shadow DOM and custom element conformance |
+| M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
 | M9, text and codecs | TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
 | M9, language and web APIs | TD-203, TD-200, TD-223, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
@@ -281,7 +282,11 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-220 | Deliberate | SVG | Inline and image SVG without patterns (their fallback paints), filters, luminance masks (a mask clips to its shapes), `textPath`, per-glyph `x`/`y` lists, vertical or bidi SVG text, gradient `spreadMethod` repeat/reflect and focal points (gradients are 96 bands), SVG DOM interfaces or SVG in CSS `background-image`; SVG files parse with the HTML parser's foreign-content rules (no XML well-formedness errors); author CSS reaches SVG properties only where the computed value differs from the parent's | Open, `paint.formats` (M9) |
 | TD-219 | Deliberate | HTML, CSS | Form controls and lists by approximation: text fields and checkable inputs paint their live value and checkedness (since 2026-11-28), but there is no selectedness (no `HTMLSelectElement`/`HTMLOptionElement`), no caret and no text scrolling in fields, `select` shows one option even with `multiple`/`size`, `textarea` and `button` lay out their children as ordinary content; markers are text runs with no `::marker` styling, `list-style-image`, `@counter-style` or CSS counters; `groove`/`ridge` paint as `inset`/`outset` and `double`/`dashed`/`dotted` as `solid`; every first-child `legend` is rendered | Open, `html.elements` (M9) |
 | TD-218 | Deliberate | HTML | Embedded content subset: lazy images and iframes load once per render, near a fixed 1250px margin, with no intersection observer resuming them as the page scrolls in a live view; images without a box are not requested; `decode()` settles at once (rejecting unrequested images); no `iframe.contentWindow`/`contentDocument`, URL decomposition on `a`/`area`, or token lists besides `classList`, `sandbox` and `relList` | Partly paid 2026-11-28 (image request state, rendered size, CORS settings, `a`/`area`/`link` with `relList`); open, M9 |
-| TD-215 | Deliberate | DOM | Ranges without `Selection`, `getElementsByName` or `Range` geometry; live-range nodes stay roots one collection after their object dies; six heavy range WPT pages exceed the script turn budget | Open, `dom.ranges` (M9) |
+| TD-215 | Deliberate | DOM | Partly paid 2026-11-29 (`Selection` added): ranges without `getElementsByName` or `Range` geometry; live-range nodes stay roots one collection after their object dies; six heavy range WPT pages exceed the script turn budget | Open, `dom.ranges` (M9) |
+| TD-230 | Deliberate | Editing | Editing hosts decide blocks from element names, not computed `display`; without line geometry the caret moves by paragraph for ArrowUp/ArrowDown and `modify("…", "line")`, and a click puts no caret at the pointer (the caret goes to the host start on focus) | Open, M9 usability |
+| TD-231 | Deliberate | Editing | Undo restores a host from a flat snapshot, so node identity inside the host does not survive undo; the history keeps 100 entries and 4 Mi nodes and code units | Open, M9 usability |
+| TD-232 | Deliberate | Editing | `execCommand` formatting reads and writes elements only (`styleWithCSS` and computed font weights are ignored), a collapsed selection has no pending style, `beforeinput` has no `getTargetRanges()`, and there is no clipboard (copy, cut and paste commands and events) | Open, M9 usability |
+| TD-233 | Deliberate | DOM parsing | XML documents serialize and parse as HTML, `DOMParser` has no XML parser (XML types return a `parsererror` document), `setHTMLUnsafe`/`parseHTMLUnsafe` do not attach declarative shadow roots, and `getHTML()` ignores the `shadowRoots` list | Open, M9 usability |
 | TD-222 | Deliberate | DOM | Shadow DOM and custom element integration | Partly paid, web parity |
 
 ### TD-01 — Diagnostic count limits made error-heavy pages fail (Paid)
@@ -3358,6 +3363,53 @@ The promise reaction still performs pulls and compilation on the agent.
 settle the promise from the networking task source. Keep cancellation,
 MIME/CSP policy and result ownership checked at that boundary.
 
+### TD-230 — Editing caret model without layout
+
+Editing hosts (`crates/rustic-bindings/src/page/editing/ops.rs`) treat an
+element as a block from its name (`div`, `p`, `li`, headings, table parts
+and so on), not from its computed `display`, so `display: block` spans or
+inline `div`s edit by name. The caret model has no line boxes: ArrowUp and
+ArrowDown move to the edge of the paragraph and then into the neighboring
+one, `Selection.modify()` with line granularities uses the paragraph, and a
+click focuses the host and puts the caret at its start rather than at the
+pointer. **Pay:** take caret positions and line boundaries from layout (a
+`PageTree` hit test from point to boundary point and line boxes per block),
+and decide blocks from computed `display`.
+
+### TD-231 — Snapshot undo
+
+Undo records each host as a flat preorder snapshot before an edit
+(`editing/undo.rs`) and rebuilds the host's children from it, so nodes
+inside the host are new after undo or redo, and script references to them
+go stale (the host element survives). The history keeps 100 entries and
+4 Mi nodes plus code units, dropping the oldest. **Pay:** record DOM
+transactions (inverse operations on the same nodes), as the UndoManager
+proposal and the engines do.
+
+### TD-232 — execCommand formatting and clipboard
+
+Formatting commands wrap and unwrap elements (`b`, `i`, `u`, `s`, `sub`,
+`sup`, `a`, `font`, `span style`) and decide state from ancestor elements:
+`styleWithCSS`, computed `font-weight`/`font-style` and CSS-only formatting
+are not considered. A collapsed selection has no pending style, so Ctrl+B
+before typing does nothing. `beforeinput` events lack `getTargetRanges()`
+and `dataTransfer`. There is no clipboard: `copy`, `cut` and `paste`
+return false and no clipboard events fire. **Pay:** compute state from
+styles, keep a pending style for the caret, add target ranges, and route a
+host clipboard through the broker with user activation.
+
+### TD-233 — DOM parsing scope
+
+`innerHTML`, `outerHTML`, `insertAdjacentHTML()`, `getHTML()` and
+`createContextualFragment()` use the HTML fragment parser and serializer
+even in XML documents. `DOMParser` parses `text/html`; XML MIME types
+return a document holding a `parsererror` element because Rustic has no
+XML parser. `setHTMLUnsafe()` and `Document.parseHTMLUnsafe()` do not
+attach declarative shadow roots, and `getHTML()` ignores its `shadowRoots`
+option. **Pay:** an original XML parser and the XML serialization
+algorithm, declarative shadow roots in fragment parsing, and the
+`shadowRoots` option.
+
 ### TD-223 — Agent-local shared WebAssembly memory
 
 The interpreter decodes shared memory types and executes every threads
@@ -3590,8 +3642,9 @@ the collection after its script object dies. Six range WPT pages
 budget and are left out of the pinned selection, as are the five
 iframe-based content pages. Cross-document `replaceChild` queues two
 records (TD-153), and two NodeIterator removal-during-filtering cases fail.
-**Pay:** add `Selection` with the range it owns, `getElementsByName`, range
-geometry, and trace live ranges as host edges of their objects.
+**Pay:** add `getElementsByName`, range geometry, and trace live ranges as
+host edges of their objects. `Selection` (with the range it owns) was added
+on 2026-11-29 (SCRIPTING.md, Selection and editing).
 
 ### TD-216 — Interactive elements subset
 `details`, `dialog` and popovers (SCRIPTING.md, Interactive elements) follow

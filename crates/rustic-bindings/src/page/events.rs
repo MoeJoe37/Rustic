@@ -27,10 +27,13 @@ pub(in crate::page) use animation::{
     ANIMATION_EVENT, TRANSITION_EVENT, fire_css, fire_playback, register_target,
 };
 pub use editing::Composition;
+pub(in crate::page) use editing::Composition as CompositionStep;
+pub(in crate::page) use editing::composition_event;
 pub use errors::{
     CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES, ConsoleLevel, ConsoleLog, ConsoleMessage,
 };
 pub(in crate::page) use errors::{report_exception, report_rejections};
+pub(in crate::page) use forms::input_event;
 pub(super) use forms::install as install_forms;
 pub use forms::{
     AccessibleControls, ControlSnapshot, FormSubmission, FormSubmissions, SUBMISSION_CAPACITY,
@@ -45,6 +48,7 @@ pub use handlers::HandlerPolicy;
 pub(in crate::page) use handlers::attribute_changed as handler_attribute_changed;
 pub(super) use handlers::install as install_handlers;
 pub(in crate::page) use handlers::install_animation as install_animation_handlers;
+pub(in crate::page) use input::fire_trusted;
 pub use input::{AssistiveAction, InputEvent, KeyInput, Modifiers};
 pub(super) use input::{connected, deliver, install_controls, reaches_root};
 

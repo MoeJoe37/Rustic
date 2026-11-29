@@ -363,7 +363,11 @@ pub(super) fn select_range(
 
 // ---- composition -------------------------------------------------------------
 
-fn composition_event(agent: &mut Agent, kind: &str, data: &[u16]) -> JsResult<Value> {
+pub(in crate::page) fn composition_event(
+    agent: &mut Agent,
+    kind: &str,
+    data: &[u16],
+) -> JsResult<Value> {
     let data = crate::webidl::from_dom_units(agent, data)?;
     with_root(agent, data, |agent| {
         let cancelable = if kind == "compositionstart" {
@@ -454,6 +458,9 @@ pub(super) fn compose(
     target: Value,
     step: &Composition,
 ) -> JsResult<()> {
+    if crate::page::editing::is_host_target(agent, id)? {
+        return crate::page::editing::compose(agent, id, step);
+    }
     let active = composing(agent)?.is_some_and(|state| state.0 == id);
     match step {
         Composition::Start => {

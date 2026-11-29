@@ -26,6 +26,7 @@ mod dump;
 mod error;
 mod name;
 mod node;
+mod serialize;
 mod storage;
 mod string;
 mod traversal;
@@ -44,5 +45,6 @@ pub use node::{
     ShadowRootOptions, SlotAssignment,
 };
 pub use rustic_base::{DocumentId, NodeId};
+pub use serialize::SerializeOptions;
 pub use string::DomString;
 pub use traversal::Walk;

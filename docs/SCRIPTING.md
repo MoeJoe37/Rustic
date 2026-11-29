@@ -253,6 +253,41 @@ their own closed shadow root through `ElementInternals.shadowRoot`.
 [TD-222](TECH_DEBT.md#td-222--shadow-dom-and-custom-element-integration)
 tracks the remaining lifecycle and registry work.
 
+## Selection, editing and DOM parsing
+
+M9 usability work (2026-11-29). Code: `crates/rustic-bindings/src/page/selection.rs`,
+`page/editing.rs` with `editing/ops.rs`, `editing/commands.rs` and
+`editing/undo.rs`, and `page/dom_parsing.rs`; serializer in
+`crates/rustic-dom/src/serialize.rs`. Tests: `crates/rustic-engine/tests/content_editable.rs`.
+
+- **Selection API** (W3C Selection API): `window.getSelection()`,
+  `document.getSelection()` (null in documents without a browsing context)
+  and every `Selection` member except `getComposedRanges()`. The selection
+  owns an ordinary live `Range`, so `getRangeAt(0)` keeps its identity and
+  range methods change the selection. Each change queues one
+  `selectionchange` task at the document; `onselectionchange`,
+  `onselectstart` and `onbeforeinput` handlers exist.
+- **Editing hosts** (HTML §6.8): `contentEditable`, `isContentEditable` and
+  `document.designMode`. Hosts are focusable and get the caret on focus.
+  Keys edit them with cancelable `beforeinput` then `input`: text insertion,
+  Backspace/Delete by code point (Ctrl by word) with block joins, Enter
+  splits the paragraph (a bare run is wrapped in the
+  `defaultParagraphSeparator`), Shift+Enter inserts `<br>` with an end-of-line
+  placeholder, arrows/Home/End move or extend the caret, Ctrl+A/Z/Y/B/I/U.
+  `plaintext-only` hosts insert text and line feeds only. Input methods
+  compose into hosts with the same event order as text controls.
+- **execCommand**: the formatting, block, list, link, insertion, history and
+  `defaultParagraphSeparator` commands with `queryCommandState`, `Value`,
+  `Enabled`, `Indeterm` and `Supported`; `input` fires with the command's
+  `inputType`. Clipboard commands return false.
+- **DOM parsing**: `innerHTML`, `outerHTML`, `insertAdjacentHTML()`,
+  `getHTML()`, `setHTMLUnsafe()`, `Document.parseHTMLUnsafe()`, `DOMParser`
+  for `text/html`, `Range.createContextualFragment()` and
+  `HTMLTemplateElement.content`. Parsed scripts do not run.
+
+Limits: TD-230 (caret without layout lines), TD-231 (snapshot undo), TD-232
+(formatting and clipboard), TD-233 (XML parsing and serialization).
+
 ## Window encoding, URL, Fetch and WebAssembly
 
 | Area | Implemented Window surface | Scope and evidence |

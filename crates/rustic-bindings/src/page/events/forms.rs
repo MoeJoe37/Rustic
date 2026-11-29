@@ -1201,7 +1201,7 @@ fn focus_event(agent: &mut Agent, kind: &str, related: Value) -> JsResult<Value>
     )
 }
 
-pub(super) fn input_event(
+pub(in crate::page) fn input_event(
     agent: &mut Agent,
     kind: &str,
     input_type: &str,
@@ -1350,7 +1350,8 @@ fn tab_index(
         "button" | "select" | "textarea" => true,
         "input" => input_type(element) != "hidden",
         "summary" => true,
-        _ => false,
+        // Editing hosts are focusable areas (HTML §6.6.3).
+        _ => crate::page::editing::is_editing_host(document, id),
     };
     if kind(node).is_some() && disabled(agent, document, id, node)? {
         return Ok(None);
@@ -1462,6 +1463,8 @@ fn move_focus(agent: &mut Agent, next: Option<(NodeId, Value)>) -> JsResult<()> 
             let now = crate::webidl::from_dom_units(agent, &now)?;
             ensure_record(agent, value)?.set(agent, FOCUS_VALUE, now)?;
         }
+        // A focused editing host gets the caret.
+        crate::page::editing::focused(agent, id)?;
         let related = old.unwrap_or(Value::NULL);
         for kind in ["focus", "focusin"] {
             let event = focus_event(agent, kind, related)?;

@@ -463,7 +463,7 @@ fn append_element(document: &mut Document, parent: NodeId, name: &str) -> Result
     Ok(node)
 }
 
-fn register(
+pub(super) fn register(
     agent: &mut Agent,
     mut document: Document,
     custom_prototype: Option<ObjectId>,

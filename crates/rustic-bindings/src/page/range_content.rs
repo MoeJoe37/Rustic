@@ -259,43 +259,52 @@ pub(super) fn clone_contents(agent: &mut Agent, this: Value, _: &[Value]) -> JsR
 
 pub(super) fn delete_contents(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let point = with_range(agent, this, |agent, document, start, end| {
-        let fail = |agent: &mut Agent, error| dom_exception::from_dom_error(agent, error);
-        if start == end {
-            return Ok(None);
-        }
-        if start.node == end.node && is_data(document, start.node) {
-            cut(document, start.node, start.offset, end.offset).map_err(|e| fail(agent, e))?;
-            return Ok(None);
-        }
-        // Contained nodes whose parent is not contained, in tree order.
-        let root = super::ranges::root_of(document, start.node);
-        let mut remove = Vec::new();
-        if let Ok(walk) = document.walk(root) {
-            for (id, _) in walk {
-                if contained(document, id, start, end)
-                    && !parent(document, id).is_some_and(|p| contained(document, p, start, end))
-                {
-                    remove.push(id);
-                }
-            }
-        }
-        let point = collapse_point(document, start, end);
-        if is_data(document, start.node) {
-            let len = length(document, start.node);
-            cut(document, start.node, start.offset, len).map_err(|e| fail(agent, e))?;
-        }
-        for node in remove {
-            document.detach(node).map_err(|e| fail(agent, e))?;
-        }
-        if is_data(document, end.node) {
-            cut(document, end.node, 0, end.offset).map_err(|e| fail(agent, e))?;
-        }
-        Ok(Some(point))
+        delete_points(document, start, end).map_err(|e| dom_exception::from_dom_error(agent, e))
     })?;
     if let Some(point) = point {
         store(agent, this, point, point)?;
     }
     Ok(Value::UNDEFINED)
+}
+
+/// DOM "delete the contents" of `start..end` in one document; the point
+/// the range collapses to when it is not the start.
+pub(super) fn delete_points(
+    document: &mut Document,
+    start: BoundaryPoint,
+    end: BoundaryPoint,
+) -> Result<Option<BoundaryPoint>, DomError> {
+    if start == end {
+        return Ok(None);
+    }
+    if start.node == end.node && is_data(document, start.node) {
+        cut(document, start.node, start.offset, end.offset)?;
+        return Ok(None);
+    }
+    // Contained nodes whose parent is not contained, in tree order.
+    let root = super::ranges::root_of(document, start.node);
+    let mut remove = Vec::new();
+    if let Ok(walk) = document.walk(root) {
+        for (id, _) in walk {
+            if contained(document, id, start, end)
+                && !parent(document, id).is_some_and(|p| contained(document, p, start, end))
+            {
+                remove.push(id);
+            }
+        }
+    }
+    let point = collapse_point(document, start, end);
+    if is_data(document, start.node) {
+        let len = length(document, start.node);
+        cut(document, start.node, start.offset, len)?;
+    }
+    for node in remove {
+        document.detach(node)?;
+    }
+    if is_data(document, end.node) {
+        cut(document, end.node, 0, end.offset)?;
+    }
+    Ok(Some(point))
 }
 
 /// DOM "insert" a node into a range; returns whether the range was collapsed

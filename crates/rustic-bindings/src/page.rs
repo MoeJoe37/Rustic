@@ -28,7 +28,9 @@ mod creation;
 mod cssom;
 mod custom_elements;
 mod documents;
+mod dom_parsing;
 mod dom_rect;
+mod editing;
 mod elements;
 mod embedded;
 mod encoding;
@@ -45,6 +47,7 @@ mod range_content;
 mod ranges;
 mod resize_observer;
 mod scrolling;
+mod selection;
 mod selectors;
 mod shadow;
 mod slots;
@@ -356,6 +359,10 @@ struct Page {
     elements: elements::Elements,
     /// Each element's `DOMTokenList`s.
     token_lists: token_list::TokenLists,
+    /// The document's selection.
+    selection: selection::SelectionState,
+    /// Editing hosts, design mode and the undo history.
+    editing: editing::Editing,
 }
 
 impl ExecutionHost for Page {
@@ -752,6 +759,9 @@ fn install_page(
     let elements = elements::Elements::new(agent)?;
     embedded::install(agent)?;
     token_list::install(agent)?;
+    selection::install(agent)?;
+    editing::install(agent)?;
+    dom_parsing::install(agent)?;
     let token_lists = token_list::TokenLists::new(agent)?;
     let traversers = agent.new_weak_map()?;
     agent.root(Value::object(traversers))?;
@@ -819,6 +829,8 @@ fn install_page(
         tracked: ranges::Tracked::default(),
         elements,
         token_lists,
+        selection: selection::SelectionState::default(),
+        editing: editing::Editing::default(),
     }))?;
     animations::register_document_timeline(agent, document_timeline)
 }

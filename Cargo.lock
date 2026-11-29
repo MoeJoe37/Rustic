@@ -1992,6 +1992,7 @@ dependencies = [
  "rustic-css",
  "rustic-dom",
  "rustic-encoding",
+ "rustic-html",
  "rustic-js",
  "rustic-net",
  "rustic-style",

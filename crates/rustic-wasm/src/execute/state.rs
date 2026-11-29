@@ -1,4 +1,8 @@
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    ops::Range,
+    rc::Rc,
+};
 
 use super::memory::MemoryPool;
 use super::table::{ActiveElements, Tables};
@@ -13,6 +17,10 @@ pub(super) struct State<'bytes> {
     pub(super) has_host_references: Cell<bool>,
     pub(super) function_owner: Option<NonZeroU32>,
     pub(super) memories: Vec<LinearMemory>,
+    /// Tag identities in the tag index space: imports, then local tags.
+    pub(super) tags: Vec<ExceptionTag>,
+    /// An uncaught exception for the host, or one the host raised.
+    pub(super) pending: RefCell<Option<ThrownException>>,
     data: Vec<Cow<'bytes, [u8]>>,
 }
 
@@ -191,6 +199,7 @@ impl<'bytes> State<'bytes> {
             memories: mut imported_memories,
             tables,
             function_owner,
+            tags: mut imported_tags,
         } = imports;
         if !globals.is_empty() && !shared_globals.is_empty() {
             return Err(error(0, Fault::ImportTypeMismatch));
@@ -255,6 +264,33 @@ impl<'bytes> State<'bytes> {
         }
         if !imported_memories.is_empty() {
             return Err(error(0, Fault::ImportTypeMismatch));
+        }
+        for entry in &declarations.imports {
+            let ImportType::Tag(ty) = entry.value.ty else {
+                continue;
+            };
+            let signature = &declarations.types[ty as usize].value;
+            budget.spend(entry.offset, 1 + signature.params.len())?;
+            let Some((tag, remaining)) = imported_tags.split_first() else {
+                return Err(error(entry.offset, Fault::MissingImport));
+            };
+            if tag.params() != signature.params.as_slice() || !signature.results.is_empty() {
+                return Err(error(entry.offset, Fault::ImportTypeMismatch));
+            }
+            append(&mut state.tags, tag.clone(), entry.offset)?;
+            imported_tags = remaining;
+        }
+        if !imported_tags.is_empty() {
+            return Err(error(0, Fault::ImportTypeMismatch));
+        }
+        for entry in &declarations.tags {
+            let signature = &declarations.types[entry.value as usize].value;
+            budget.spend(entry.offset, 1 + signature.params.len())?;
+            append(
+                &mut state.tags,
+                ExceptionTag::new(&signature.params),
+                entry.offset,
+            )?;
         }
         let pool = MemoryPool::new(limits.memory_bytes);
         for entry in &declarations.memories {

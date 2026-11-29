@@ -152,13 +152,17 @@ fn start(
                 with_root(agent, memories.value(), |agent| {
                     let tables = PrivateArray::new(agent, &[])?;
                     with_root(agent, tables.value(), |agent| {
-                        let bindings = host::Bindings {
-                            functions,
-                            globals,
-                            memories,
-                            tables,
-                        };
-                        instantiate_module(agent, module, resolved, bindings, proto)
+                        let tags = PrivateArray::new(agent, &[])?;
+                        with_root(agent, tags.value(), |agent| {
+                            let bindings = host::Bindings {
+                                functions,
+                                globals,
+                                memories,
+                                tables,
+                                tags,
+                            };
+                            instantiate_module(agent, module, resolved, bindings, proto)
+                        })
                     })
                 })
             })
@@ -206,7 +210,7 @@ fn instantiate_module(
                         None => true,
                     }
                 }
-                ExportIndex::Memory(_) => true,
+                ExportIndex::Memory(_) | ExportIndex::Tag(_) => true,
                 ExportIndex::Table(index) => {
                     match (index as usize).checked_sub(state.tables.len()) {
                         Some(local) => declarations.tables.get(local).is_some_and(|table| {
@@ -221,7 +225,6 @@ fn instantiate_module(
                         None => true,
                     }
                 }
-                _ => false,
             };
             if !supported {
                 return Err(wasm_error(
@@ -269,6 +272,7 @@ fn instantiate_module(
                     memories: &state.memories,
                     tables: &state.tables,
                     function_owner: Some(function_owner(object).ok_or(OutOfMemory)?),
+                    tags: &state.tags,
                     ..InstanceImports::default()
                 },
             )
@@ -290,6 +294,7 @@ fn instantiate_module(
                 bindings.globals.value(),
                 bindings.memories.value(),
                 bindings.tables.value(),
+                bindings.tags.value(),
             ],
         )?;
         with_page(agent, |agent, page| {
@@ -299,7 +304,7 @@ fn instantiate_module(
             .initialize(&token)
             .map_err(|error| execution_error(agent, error, true))?;
         let runtime = find(agent, object).expect("new WebAssembly instance");
-        host::with_dispatch(agent, bindings.functions, true, |dispatch| {
+        host::with_dispatch(agent, bindings.functions, &runtime, true, |dispatch| {
             runtime.run_start_with_reference_roots(&token, dispatch)
         })?;
         let exports = Value::object(agent.new_object_with(None)?);
@@ -364,7 +369,15 @@ fn populate_exports(
                             table::export(agent, instance, index, ty)?
                         }
                     }
-                    _ => unreachable!("admitted exports checked before instantiation"),
+                    ExportIndex::Tag(index) => {
+                        let imported = bindings.tags.get(agent, index)?;
+                        if imported != Value::UNDEFINED {
+                            imported
+                        } else {
+                            let tag = runtime.tag(index).expect("exported tag");
+                            exception::export(agent, instance, tag)?
+                        }
+                    }
                 };
                 entries.insert(item.target, value);
                 value

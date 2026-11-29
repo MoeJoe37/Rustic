@@ -5385,8 +5385,24 @@
             },
             {
               "label": "Window WebAssembly.Tag and WebAssembly.Exception, tag imports and exceptions across host calls",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm/exception.rs",
+                  "marker": "pub(super) fn from_js("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/exceptions.rs",
+                  "marker": "fn exceptions_cross_the_host_boundary_with_tag_identity_and_origin"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/page.rs",
+                  "marker": "fn wasm_exceptions_cross_javascript_with_tags_identity_and_js_tag"
+                }
+              ]
             },
             {
               "label": "Extended constant expressions",

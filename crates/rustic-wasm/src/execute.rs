@@ -16,6 +16,7 @@ use crate::{
 };
 
 mod atomic;
+mod exception;
 mod imports;
 mod machine;
 mod memory;
@@ -24,6 +25,7 @@ mod simd;
 mod state;
 mod table;
 
+pub use exception::{ExceptionTag, ThrownException};
 use imports::{BoundFunction, Dispatch};
 pub use imports::{FunctionImport, HostCall, HostDispatch, HostTrap, TracingHostDispatch};
 pub use memory::{LinearMemory, MEMORY_PAGE_BYTES, MEMORY32_MAX_PAGES};
@@ -458,6 +460,8 @@ pub struct InstanceImports<'a> {
     pub tables: &'a [ReferenceTable],
     /// Host identity of this instance. Required when linking function tables.
     pub function_owner: Option<NonZeroU32>,
+    /// Exception tag bindings in import order.
+    pub tags: &'a [ExceptionTag],
 }
 
 /// An executable instance with globals, linear memories and tables.
@@ -593,6 +597,25 @@ impl<'module, 'bytes> Instance<'module, 'bytes> {
     /// Retain a handle to a memory in this instance's memory index space.
     pub fn memory(&self, index: u32) -> Option<LinearMemory> {
         self.state.borrow().memories.get(index as usize).cloned()
+    }
+
+    /// The tag identity at a tag index, imported or local.
+    pub fn tag(&self, index: u32) -> Option<ExceptionTag> {
+        self.state.borrow().tags.get(index as usize).cloned()
+    }
+
+    /// Take the exception that made the last invocation fail with
+    /// [`ExecutionErrorKind::UncaughtException`].
+    pub fn take_exception(&self) -> Option<ThrownException> {
+        self.state.borrow().pending.borrow_mut().take()
+    }
+
+    /// Raise an exception in the invocation that is calling the host: when
+    /// the current host call then returns [`HostTrap`], the interpreter
+    /// throws this exception at the call site instead of trapping. Its
+    /// payload must match its tag, or the call fails with a result type error.
+    pub fn raise(&self, exception: ThrownException) {
+        *self.state.borrow().pending.borrow_mut() = Some(exception);
     }
 
     /// Invoke a numeric function export with fresh budgets and persistent state.
@@ -1025,6 +1048,12 @@ fn tag_types(
     budget: &mut Budget<'_>,
 ) -> Result<Vec<u32>, ExecutionError> {
     let mut tags = Vec::new();
+    for entry in &declarations.imports {
+        if let crate::ImportType::Tag(ty) = entry.value.ty {
+            budget.spend(entry.offset, 1)?;
+            append(&mut tags, ty, entry.offset)?;
+        }
+    }
     for entry in &declarations.tags {
         budget.spend(entry.offset, 1)?;
         append(&mut tags, entry.value, entry.offset)?;

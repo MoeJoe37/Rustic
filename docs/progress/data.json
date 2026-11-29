@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "00f0f0fd61cabc3e28cf280e0b4ee79e5363f3a9a48e836bf616fbca8ca6bd2a",
-  "percent": "62.56",
+  "source_fingerprint": "8731b92f46402777afaf5bbd45b7592a492c9d7f0a68745e0fd5808ed502bda0",
+  "percent": "62.65",
   "verified_percent": "59.70",
-  "partial_percent": "2.86",
+  "partial_percent": "2.95",
   "completed": 144,
   "in_progress": 17,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 30,
       "total": 58,
-      "percent": "61.97",
+      "percent": "62.35",
       "verified_percent": "53.45",
-      "partial_percent": "8.52"
+      "partial_percent": "8.90"
     },
     {
       "id": "M10",
@@ -5743,8 +5743,24 @@
             },
             {
               "label": "Window WebAssembly.Tag and WebAssembly.Exception, tag imports and exceptions across host calls",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/wasm/exception.rs",
+                  "marker": "pub(super) fn from_js("
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/exceptions.rs",
+                  "marker": "fn exceptions_cross_the_host_boundary_with_tag_identity_and_origin"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/page.rs",
+                  "marker": "fn wasm_exceptions_cross_javascript_with_tags_identity_and_js_tag"
+                }
+              ]
             },
             {
               "label": "Extended constant expressions",
@@ -5768,7 +5784,7 @@
               "evidence": []
             }
           ],
-          "credit": "75.00",
+          "credit": "87.50",
           "engine_share": "0.70"
         },
         {
@@ -5832,10 +5848,10 @@
       "completed": 0,
       "in_progress": 7,
       "total": 8,
-      "contribution": "0.72",
-      "percent": "24.26",
+      "contribution": "0.81",
+      "percent": "27.20",
       "verified_percent": "0.00",
-      "partial_percent": "24.26"
+      "partial_percent": "27.20"
     },
     {
       "id": "web",

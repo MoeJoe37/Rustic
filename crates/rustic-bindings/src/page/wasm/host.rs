@@ -1,3 +1,4 @@
+use rustic_wasm::ExceptionTag;
 use rustic_wasm::{
     ExecutionError, ExecutionErrorKind, ExternalReference, FunctionAddress, HostCall, HostTrap,
     HostValue, LinearMemory, Reference, ReferenceRoot, ReferenceTable, SharedGlobal, TableEntry,
@@ -21,6 +22,7 @@ pub(super) struct Bindings {
     pub globals: PrivateArray,
     pub memories: PrivateArray,
     pub tables: PrivateArray,
+    pub tags: PrivateArray,
 }
 
 #[derive(Default)]
@@ -28,6 +30,7 @@ pub(super) struct LinkedState {
     pub globals: Vec<SharedGlobal>,
     pub memories: Vec<LinearMemory>,
     pub tables: Vec<ReferenceTable>,
+    pub tags: Vec<ExceptionTag>,
 }
 
 pub(super) fn read_imports(
@@ -55,7 +58,7 @@ pub(super) fn read_imports(
                 ImportType::Global(ty) => global::accepts_import(agent, value, ty)?,
                 ImportType::Memory(_) => memory::find(agent, value).is_some(),
                 ImportType::Table(ty) => table::accepts_import(agent, value, ty),
-                _ => false,
+                ImportType::Tag(_) => exception::find(agent, value).is_some(),
             };
             if !accepted {
                 return Err(wasm_error(agent, LINK_ERROR, "invalid WebAssembly import"));
@@ -144,7 +147,14 @@ pub(super) fn link(
                 bindings.tables.set(agent, index, value)?;
                 tables.push(table::link(agent, value, ty)?);
             }
-            _ => unreachable!("only admitted Wasm bindings reach linking"),
+            ImportType::Tag(_) => {
+                let tag = exception::find(agent, value).expect("resolved Tag");
+                let tags = &mut linked.tags;
+                tags.try_reserve(1).map_err(|_| OutOfMemory)?;
+                let index = u32::try_from(tags.len()).map_err(|_| OutOfMemory)?;
+                bindings.tags.set(agent, index, value)?;
+                tags.push((*tag).clone());
+            }
         }
     }
     Ok(linked)
@@ -180,9 +190,13 @@ pub(super) fn instance_record(agent: &mut Agent, instance: Value) -> JsResult<Pr
     })
 }
 
+/// Run Wasm with host dispatch. A JavaScript throw from a host call is
+/// raised as an exception in `runtime`, and an exception that leaves the
+/// invocation is thrown to JavaScript.
 pub(super) fn with_dispatch<T>(
     agent: &mut Agent,
     bindings: PrivateArray,
+    runtime: &Runtime,
     linking: bool,
     execute: impl FnOnce(&mut TracingHostDispatch<'_>) -> Result<T, ExecutionError>,
 ) -> JsResult<T> {
@@ -192,13 +206,22 @@ pub(super) fn with_dispatch<T>(
             dispatch(agent, bindings, target, arguments, results)
         })
         .map_err(|error| {
-            failure = Some(error);
+            match error {
+                Abrupt::Throw(value) => runtime.raise(exception::from_js(agent, value)),
+                error => failure = Some(error),
+            }
             HostTrap
         })
     });
     match (result, failure) {
         (Err(error), _) if error.kind == ExecutionErrorKind::Cancelled => Err(Abrupt::Cancelled),
         (_, Some(failure)) => Err(failure),
+        (Err(error), None) if error.kind == ExecutionErrorKind::UncaughtException => {
+            match runtime.take_exception() {
+                Some(thrown) => Err(Abrupt::Throw(exception::to_js(agent, thrown)?)),
+                None => Err(execution_error(agent, error, linking)),
+            }
+        }
         (result, None) => result.map_err(|error| execution_error(agent, error, linking)),
     }
 }
@@ -213,7 +236,7 @@ pub(super) fn invoke(
     let record = instance_record(agent, instance)?;
     let bindings = PrivateArray::from_value(record.get(agent, 0)?).expect("function bindings");
     let token = agent.cancellation().unwrap_or_default();
-    with_dispatch(agent, bindings, false, |dispatch| {
+    with_dispatch(agent, bindings, runtime, false, |dispatch| {
         runtime.invoke_function_with_reference_roots(function, arguments, &token, dispatch)
     })
 }

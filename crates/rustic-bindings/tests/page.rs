@@ -2037,6 +2037,90 @@ fn wasm_shared_memory_exposes_shared_array_buffers_that_never_detach() {
 }
 
 #[test]
+fn wasm_exceptions_cross_javascript_with_tags_identity_and_js_tag() {
+    let document = Document::new(DocumentLimits::default()).unwrap();
+    let mut agent = Agent::new().unwrap();
+    page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
+    agent.heap.set_gc_stress(true);
+    let outcome = agent.evaluate(r#"
+        function assert(ok, message) { if (!ok) throw message; }
+        function thrown(call) {
+            try { call(); } catch (error) { return error; }
+            throw "nothing thrown";
+        }
+        const rejects = (type, call) => thrown(call) instanceof type;
+        const section = (id, bytes) => [id, bytes.length, ...bytes];
+        const body = (code) => [code.length + 1, 0, ...code];
+        const name = (text) => [text.length, ...[...text].map(c => c.charCodeAt(0))];
+        const exported = [["local",4,1], ["imported",4,0], ["throw_local",0,1], ["throw_imported",0,2],
+            ["catch_call",0,3], ["catch_all",0,4], ["throw_const",0,5]];
+        const module = new WebAssembly.Module(Uint8Array.from([0,97,115,109,1,0,0,0,
+            ...section(1, [3, 0x60,1,0x7f,0, 0x60,0,1,0x7f, 0x60,1,0x7f,1,0x7f]),
+            ...section(2, [2, ...name("m"), ...name("call"), 0,1, ...name("m"), ...name("tag"), 4,0,0]),
+            ...section(3, [5, 2,2,1,1,1]),
+            ...section(13, [1, 0,0]),
+            ...section(7, [exported.length, ...exported.flatMap(([n, kind, index]) => [...name(n), kind, index])]),
+            ...section(10, [5,
+                ...body([0x20,0, 0x08,1, 0x0b]),
+                ...body([0x20,0, 0x08,0, 0x0b]),
+                ...body([0x02,0x7f, 0x1f,0x40,1,0,0,0, 0x10,0, 0x0f, 0x0b, 0x41,0x7f, 0x0f, 0x0b, 0x0b]),
+                ...body([0x02,0x40, 0x1f,0x40,1,2,0, 0x10,0, 0x0f, 0x0b, 0x0b, 0x41,0x7e, 0x0b]),
+                ...body([0x41,9, 0x08,0, 0x0b])])]));
+        assert(WebAssembly.Module.exports(module)[0].kind === "tag", 'tag export kind');
+
+        const tag = new WebAssembly.Tag({parameters: ["i32"]});
+        assert(tag instanceof WebAssembly.Tag && WebAssembly.JSTag instanceof WebAssembly.Tag, 'Tag objects');
+        assert(rejects(TypeError, () => WebAssembly.Tag({parameters: []})), 'Tag requires new');
+        assert(rejects(TypeError, () => new WebAssembly.Tag({parameters: ["i8"]})), 'Tag value types');
+        let behavior = () => 3;
+        const e = new WebAssembly.Instance(module, {m: {tag, call: () => behavior()}}).exports;
+        assert(e.imported === tag && e.local instanceof WebAssembly.Tag && e.local !== tag, 'tag exports');
+        assert(e.catch_call() === 3, 'no exception');
+
+        const fromWasm = thrown(() => e.throw_local(5));
+        assert(fromWasm instanceof WebAssembly.Exception && !(fromWasm instanceof Error), 'Exception object');
+        assert(fromWasm.is(e.local) && !fromWasm.is(tag) && fromWasm.getArg(e.local, 0) === 5, 'payload');
+        assert(rejects(TypeError, () => fromWasm.getArg(tag, 0)), 'getArg checks the tag');
+        assert(rejects(RangeError, () => fromWasm.getArg(e.local, 1)), 'getArg checks the index');
+        assert(thrown(() => e.throw_imported(6)).getArg(tag, 0) === 6, 'imported tag payload');
+
+        behavior = () => { throw new WebAssembly.Exception(tag, [42]); };
+        assert(e.catch_call() === 42, 'JS exception caught by tag');
+        const other = new WebAssembly.Exception(e.local, [1]);
+        behavior = () => { throw other; };
+        assert(thrown(() => e.catch_call()) === other, 'uncaught JS exception keeps identity');
+        assert(e.catch_all() === -2, 'catch_all accepts any tag');
+        const error = new RangeError("r");
+        behavior = () => { throw error; };
+        assert(thrown(() => e.catch_call()) === error && e.catch_all() === -2, 'JS values travel under JSTag');
+        behavior = () => { throw 7; };
+        assert(thrown(() => e.catch_call()) === 7, 'primitive JS throw');
+
+        const nested = new WebAssembly.Instance(module, {m: {tag, call: e.throw_const}}).exports;
+        assert(nested.catch_call() === 9, 'exception crosses two instances');
+        const unrelated = new WebAssembly.Tag({parameters: ["i32"]});
+        const apart = new WebAssembly.Instance(module, {m: {tag: unrelated, call: e.throw_const}}).exports;
+        const escaped = thrown(() => apart.catch_call());
+        assert(escaped.is(tag) && escaped.getArg(tag, 0) === 9, 'same-typed tags stay distinct');
+
+        assert(rejects(WebAssembly.LinkError, () => new WebAssembly.Instance(module,
+            {m: {tag: new WebAssembly.Tag({parameters: ["i64"]}), call() {}}})), 'tag type mismatch');
+        assert(rejects(WebAssembly.LinkError, () => new WebAssembly.Instance(module,
+            {m: {tag: {}, call() {}}})), 'tag import must be a Tag');
+        assert(rejects(TypeError, () => new WebAssembly.Exception(tag, [1, 2])), 'payload length');
+        assert(rejects(TypeError, () => new WebAssembly.Exception(WebAssembly.JSTag, [1])), 'JSTag construction');
+        assert(rejects(TypeError, () => WebAssembly.Exception(tag, [1])), 'Exception requires new');
+        assert(typeof new WebAssembly.Exception(tag, [1], {traceStack: true}).stack === "string", 'traceStack');
+        assert(!("stack" in new WebAssembly.Exception(tag, [1])), 'no stack by default');
+        true
+    "#);
+    if let Err(rustic_js::EvalError::Throw(value)) = outcome {
+        panic!("{}", agent.describe_value(value));
+    }
+    assert_eq!(outcome.unwrap(), Value::TRUE);
+}
+
+#[test]
 fn wasm_window_executes_indirect_calls_with_local_table64_indices() {
     let document = Document::new(DocumentLimits::default()).unwrap();
     let mut agent = Agent::new().unwrap();

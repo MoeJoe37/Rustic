@@ -1,6 +1,7 @@
 //! Window WebAssembly byte compilation and module metadata.
 
 mod background;
+mod exception;
 mod global;
 mod host;
 mod instance;
@@ -104,6 +105,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     memory::install(agent, namespace)?;
     table::install(agent, namespace)?;
     instance::install(agent, namespace)?;
+    exception::install(agent, namespace)?;
 
     let module = agent.new_object_with(Some(agent.intrinsics.object_prototype))?;
     tag(agent, module, MODULE)?;

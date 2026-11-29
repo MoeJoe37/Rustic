@@ -31,29 +31,7 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let mutable = agent.to_boolean(mutable);
     let value = agent.heap.key("value")?;
     let value = agent.get(descriptor, value)?;
-    let value = agent.to_string(value)?;
-    let name = agent.heap.string(value);
-    let value_type = match name.len() {
-        3 => match name.to_text().as_str() {
-            "i32" => Some(ValueType::I32),
-            "i64" => Some(ValueType::I64),
-            "f32" => Some(ValueType::F32),
-            "f64" => Some(ValueType::F64),
-            _ => None,
-        },
-        7 if name.to_text() == "anyfunc" => Some(ValueType::Ref {
-            nullable: true,
-            heap_type: -16,
-        }),
-        9 if name.to_text() == "externref" => Some(ValueType::Ref {
-            nullable: true,
-            heap_type: -17,
-        }),
-        _ => None,
-    };
-    let Some(value_type) = value_type else {
-        return agent.type_error("unsupported WebAssembly.Global type");
-    };
+    let value_type = value_type(agent, value)?;
     let initial = match (value_type, args.get(1).copied()) {
         (ValueType::Ref { heap_type: -16, .. }, None) => HostValue::Ref(Reference::NullFunction),
         (ValueType::I32, None | Some(Value::UNDEFINED)) => HostValue::Number(WasmValue::I32(0)),
@@ -71,6 +49,35 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
         SharedGlobal::storage_bytes(),
         Some(trace_global),
     )?))
+}
+
+/// Convert a WebAssembly JS API `ValueType` string.
+pub(super) fn value_type(agent: &mut Agent, value: Value) -> JsResult<ValueType> {
+    let value = agent.to_string(value)?;
+    let name = agent.heap.string(value);
+    let value_type = match name.len() {
+        3 | 4 => match name.to_text().as_str() {
+            "i32" => Some(ValueType::I32),
+            "i64" => Some(ValueType::I64),
+            "f32" => Some(ValueType::F32),
+            "f64" => Some(ValueType::F64),
+            "v128" => Some(ValueType::V128),
+            _ => None,
+        },
+        7 if matches!(name.to_text().as_str(), "anyfunc" | "funcref") => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -16,
+        }),
+        9 if name.to_text() == "externref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -17,
+        }),
+        _ => None,
+    };
+    match value_type {
+        Some(value_type) => Ok(value_type),
+        None => agent.type_error("unsupported WebAssembly value type"),
+    }
 }
 
 pub(super) fn export(agent: &mut Agent, instance: Value, state: SharedGlobal) -> JsResult<Value> {

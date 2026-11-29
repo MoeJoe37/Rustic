@@ -182,10 +182,11 @@ struct Machine<'instance, 'module, 'bytes, 'state, 'token, 'dispatch, 'host> {
     exceptions: Vec<Exception>,
 }
 
-/// A thrown exception: its local tag index and payload.
+/// A thrown exception in this invocation's arena.
 struct Exception {
-    tag: u32,
+    tag: ExceptionTag,
     values: Vec<Slot>,
+    origin: Option<ExternalReference>,
 }
 
 impl Machine<'_, '_, '_, '_, '_, '_, '_> {
@@ -210,11 +211,12 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                     .try_reserve_exact(count)
                     .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
                 values.extend(self.operands.drain(start..));
-                if self.exceptions.len() >= self.instance.limits.values {
-                    return Err(error(self.offset, Fault::LimitExceeded));
-                }
-                let handle = self.exceptions.len() as u32;
-                append(&mut self.exceptions, Exception { tag, values }, self.offset)?;
+                let tag = self.state.borrow().tags[tag as usize].clone();
+                let handle = self.allocate_exception(Exception {
+                    tag,
+                    values,
+                    origin: None,
+                })?;
                 return self.throw(handle);
             }
             (Opcode::Core(0x0a), _) => match self.pop().reference() {
@@ -482,10 +484,44 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         Ok(())
     }
 
+    fn allocate_exception(&mut self, exception: Exception) -> Result<u32, ExecutionError> {
+        if self.exceptions.len() >= self.instance.limits.values {
+            return Err(error(self.offset, Fault::LimitExceeded));
+        }
+        let handle = self.exceptions.len() as u32;
+        append(&mut self.exceptions, exception, self.offset)?;
+        Ok(handle)
+    }
+
+    /// Throw an exception the host raised before reporting a trap from an
+    /// import call. Its payload must match its tag.
+    fn raise(&mut self, thrown: ThrownException) -> Result<(), ExecutionError> {
+        // An exception reference names a slot in the invocation that caught
+        // it, so it cannot come back from the host.
+        let stale = thrown
+            .values
+            .iter()
+            .any(|value| matches!(value, Slot::Ref(Reference::Exception(_))));
+        if stale || !thrown.is_well_typed() {
+            return Err(error(self.offset, Fault::HostResultType));
+        }
+        self.budget.spend(self.offset, thrown.values.len())?;
+        if thrown.origin.is_some() || thrown.values.iter().any(|v| v.host_root().is_some()) {
+            self.state.borrow().has_host_references.set(true);
+        }
+        let handle = self.allocate_exception(Exception {
+            tag: thrown.tag,
+            values: thrown.values,
+            origin: thrown.origin,
+        })?;
+        self.throw(handle)
+    }
+
     /// Unwind to the innermost handler that accepts the exception, across
-    /// calls in this invocation, and branch to its label.
+    /// calls in this invocation, and branch to its label. An exception that
+    /// no handler accepts is left for the host in the instance state.
     fn throw(&mut self, handle: u32) -> Result<(), ExecutionError> {
-        let tag = self.exceptions[handle as usize].tag;
+        let tag = self.exceptions[handle as usize].tag.clone();
         let mut call = self.calls.len();
         for index in (0..self.controls.len()).rev() {
             self.budget.spend(self.offset, 1)?;
@@ -501,13 +537,20 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
             else {
                 unreachable!("handlers name a try_table");
             };
-            let Some(catch) = catches
-                .iter()
-                .find(|catch| catch.tag.is_none_or(|caught| caught == tag))
-            else {
+            let found = {
+                let state = self.state.borrow();
+                catches
+                    .iter()
+                    .find(|catch| {
+                        catch
+                            .tag
+                            .is_none_or(|caught| state.tags[caught as usize].same(&tag))
+                    })
+                    .copied()
+            };
+            let Some(catch) = found else {
                 continue;
             };
-            let catch = *catch;
             while self.calls.len() > call {
                 self.pop_call();
             }
@@ -527,6 +570,18 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
             }
             return self.branch(catch.label);
         }
+        let exception = &self.exceptions[handle as usize];
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(exception.values.len())
+            .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
+        values.extend_from_slice(&exception.values);
+        let thrown = ThrownException {
+            tag,
+            values,
+            origin: exception.origin,
+        };
+        *self.state.borrow().pending.borrow_mut() = Some(thrown);
         Err(error(self.offset, Fault::UncaughtException))
     }
 
@@ -724,14 +779,31 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 }
                 Some(Dispatch::Tracing(dispatch)) => {
                     let trace = self.state.borrow().has_host_references.get();
-                    let mut roots = if trace {
+                    let caught = self
+                        .exceptions
+                        .iter()
+                        .map(|e| e.values.len())
+                        .sum::<usize>();
+                    let count = if trace {
                         self.budget
-                            .spend(offset, self.locals.len() + self.operands.len())?;
-                        self.locals.iter().chain(&self.operands)
+                            .spend(offset, self.locals.len() + self.operands.len() + caught)?;
+                        usize::MAX
                     } else {
-                        [].iter().chain(&[])
-                    }
-                    .filter_map(Slot::host_root);
+                        0
+                    };
+                    let origins = self
+                        .exceptions
+                        .iter()
+                        .filter_map(|exception| exception.origin)
+                        .map(ReferenceRoot::External);
+                    let mut roots = self
+                        .locals
+                        .iter()
+                        .chain(&self.operands)
+                        .chain(self.exceptions.iter().flat_map(|e| &e.values))
+                        .take(count)
+                        .filter_map(Slot::host_root)
+                        .chain(origins.take(count));
                     let results = exchange::<HostValue>(
                         &self.operands[start..],
                         signature,
@@ -750,7 +822,16 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
             }
         };
         self.budget.spend(offset, 0)?;
-        outcome
+        match outcome {
+            Err(failure) if failure.kind == Fault::HostTrap => {
+                let raised = self.state.borrow().pending.borrow_mut().take();
+                match raised {
+                    Some(thrown) => self.raise(thrown),
+                    None => Err(failure),
+                }
+            }
+            outcome => outcome,
+        }
     }
 
     fn pop_call(&mut self) {

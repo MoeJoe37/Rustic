@@ -3938,9 +3938,15 @@ checks tag signatures and keeps `exnref` out of tables and globals.
 Throwing unwinds blocks and calls to the first matching handler and
 branches to its label with the payload and, for the reference forms, an
 `exnref`. Rethrowing a caught reference keeps its payload. An exception
-with no handler ends the invocation with `UncaughtException`. Tags are
-local to their module: imported tags, Window tag exports and `exnref` at
-the host boundary remain open (TD-234).
+with no handler ends the invocation with `UncaughtException` and leaves
+its tag and payload for the host. Tags have identity per instance and can
+be imported and exported. A host raises an exception into the invocation
+that called it, and the interpreter throws it at the call site. Window
+provides `WebAssembly.Tag`, `WebAssembly.Exception` and `WebAssembly.JSTag`:
+JavaScript throws from imports are catchable in Wasm, and an exception keeps
+its JavaScript identity when it leaves again. `exnref` stays in the
+invocation that caught it (TD-234).
+[ADR 0103](adr/0103-wasm-exceptions-at-the-host-boundary.md)
 `crates/rustic-wasm/tests/exceptions.rs` covers handlers, unwinding,
 rethrow, null references and validation.
 [ADR 0099](adr/0099-wasm-exceptions-in-one-invocation.md)

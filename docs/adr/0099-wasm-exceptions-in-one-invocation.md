@@ -1,7 +1,7 @@
 # ADR 0099 — WebAssembly exceptions within one invocation
 
 Date: 2026-11-29
-Status: Accepted for M9
+Status: Accepted for M9; tags and the host boundary extended by [ADR 0103](0103-wasm-exceptions-at-the-host-boundary.md)
 
 ## Context
 

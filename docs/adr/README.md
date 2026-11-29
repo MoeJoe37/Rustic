@@ -112,6 +112,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0100](0100-websockets.md) | WebSockets as Rustic code over the transport's policy, TLS (HTTP/1.1 ALPN) and limits, with backpressure | Accepted for M9 |
 | [0101](0101-wasm-helper-thread-compilation.md) | WebAssembly byte compilation on a bounded helper thread, settled by a Window task | Accepted for M9 |
 | [0102](0102-extensions-and-content-filtering.md) | Signed Rustic MV2 packages, isolated worlds, broker request interceptors (cancel wins) and the Rustic Block filter engine with authenticated, transactional lists | Accepted for M9 |
+| [0103](0103-wasm-exceptions-at-the-host-boundary.md) | WebAssembly tag identity and exceptions across import calls; Window Tag, Exception and JSTag | Accepted for M9 |
 
 ## Records by area
 
@@ -134,7 +135,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Compositor and desktop host (M8) | 0064, 0065, 0068, 0069, 0071, 0074, 0078 |
 | Developer tools and automation (M8) | 0072 |
 | Accessibility and editing (M8) | 0073 |
-| WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099, 0101 |
+| WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099, 0101, 0103 |
 | Network protocols (M9) | 0098, 0100 |
 | Extensions and content filtering (M9) | 0102 |
 

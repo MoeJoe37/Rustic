@@ -269,7 +269,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-199 | Deliberate | Dependencies / accessibility | The AT-SPI graph of AccessKit 0.25 carries quick-xml 0.38 (RUSTSEC-2026-0194/0195, reached only by atspi-common's own tests) and the unmaintained zvariant, zvariant_derive and zbus_names (RUSTSEC-2026-0370..0372); `deny.toml` ignores them with reasons | Open, M10 |
 | TD-200 | Deliberate | WebAssembly | The progressive decoder pulls response chunks and compiles in an agent promise reaction | Partly paid by ADR 0094, M9 |
 | TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window SharedArrayBuffer views cannot be posted to workers | Open, M9 language and web APIs |
-| TD-234 | Deliberate | WebAssembly | Exceptions stay inside one invocation: no tag imports, no Window `Tag`/`Exception`, no `exnref` in tables, globals or host calls, and no legacy `try`/`catch` | Open, M9 language and web APIs |
+| TD-234 | Deliberate | WebAssembly | `exnref` stays in the invocation that caught it (no table, global or host crossing), legacy try/catch/delegate are unsupported and `traceStack` records an empty stack | Open, M9 language and web APIs |
 | TD-235 | Deliberate | Network | WebSockets offer no `permessage-deflate` extension, never run over HTTP/2 (RFC 8441) or proxies | Open, M12 |
 | TD-236 | Deliberate | Network / content filtering | The broker has no media, WebSocket or ping destinations, so `$media`, `$websocket` and `$ping` filters and `no-large-media` only apply where a response's own type shows media | Open, M9 extensions and content filtering |
 | TD-237 | Deliberate | Content filtering | Rustic Block refuses filters with the upstream options `cname`, `ipaddress=`, `permissions=`, `replace=`, `urlskip=` and `uritransform=`: lines that need them are skipped and counted, never applied without them | Open, M9 extensions and content filtering |
@@ -3480,17 +3480,20 @@ to a worker.
 park waiters per address, and let `postMessage` share the memory and its
 views with workers.
 
-### TD-234 — Module-local WebAssembly exceptions
+### TD-234 — WebAssembly exception references stay in one invocation
 
-ADR 0099 keeps thrown exceptions in an arena of the invocation that threw
-them. Tags cannot be imported, Window does not expose `WebAssembly.Tag` or
-`WebAssembly.Exception`, an exception does not cross a host call in either
-direction, and `exnref` cannot be stored in tables or globals. The legacy
-`try`, `catch`, `rethrow` and `delegate` instructions are unsupported.
+[ADR 0103](adr/0103-wasm-exceptions-at-the-host-boundary.md) gives tags
+identity, adds the Window `Tag`, `Exception` and `JSTag` interfaces and
+translates exceptions at import calls. An `exnref` value still names a
+slot in the invocation that caught it: it cannot be stored in tables or
+globals or passed to or from the host, and a raised payload cannot
+contain one. The legacy `try`, `catch`, `rethrow` and `delegate`
+instructions are unsupported, and `traceStack` records an empty `stack`.
 
-**Pay:** give exceptions host-traced identity, add the Window interfaces,
-translate exceptions at import calls and export returns, and allow `exnref`
-storage.
+**Pay:** give exceptions a traced heap identity (with the GC proposal's
+references), allow `exnref` storage and crossing, decode the legacy
+instructions if real content needs them, and capture Wasm and JS frames
+for `stack`.
 
 ### TD-201 — Transform interpolation edge cases
 

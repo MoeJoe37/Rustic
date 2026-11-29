@@ -72,7 +72,11 @@ pub(super) fn size_of(agent: &mut Agent, size: Value, chunk: Value) -> JsResult<
 
 pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     for (interface, size, length) in [
-        (BYTE_LENGTH, byte_length_size as rustic_js::runtime::NativeFn, 1),
+        (
+            BYTE_LENGTH,
+            byte_length_size as rustic_js::runtime::NativeFn,
+            1,
+        ),
         (COUNT, count_size, 0),
     ] {
         let constructor = if interface == COUNT {

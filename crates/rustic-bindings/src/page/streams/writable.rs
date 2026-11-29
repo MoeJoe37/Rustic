@@ -267,7 +267,10 @@ fn new_controller(agent: &mut Agent, stream: Value) -> JsResult<Value> {
     })
 }
 
-#[allow(clippy::too_many_arguments, reason = "the Streams abstract operation's parameters")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Streams abstract operation's parameters"
+)]
 fn set_up_controller(
     agent: &mut Agent,
     stream: Value,
@@ -322,7 +325,10 @@ fn start_rejected(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value
 }
 
 /// `CreateWritableStream` for internal sinks.
-#[allow(clippy::too_many_arguments, reason = "the Streams abstract operation's parameters")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Streams abstract operation's parameters"
+)]
 pub(super) fn create_writable(
     agent: &mut Agent,
     start: Algorithm,
@@ -505,7 +511,11 @@ fn finish_in_flight_close(agent: &mut Agent, stream: Value) -> JsResult<()> {
     Ok(())
 }
 
-fn finish_in_flight_close_with_error(agent: &mut Agent, stream: Value, error: Value) -> JsResult<()> {
+fn finish_in_flight_close_with_error(
+    agent: &mut Agent,
+    stream: Value,
+    error: Value,
+) -> JsResult<()> {
     let state = stream_of(agent, stream);
     let in_flight = std::mem::replace(&mut state.borrow_mut().in_flight_close, Value::UNDEFINED);
     reject(agent, in_flight, error);
@@ -522,7 +532,11 @@ fn finish_in_flight_write(agent: &mut Agent, stream: Value) -> JsResult<()> {
     resolve(agent, in_flight, Value::UNDEFINED)
 }
 
-fn finish_in_flight_write_with_error(agent: &mut Agent, stream: Value, error: Value) -> JsResult<()> {
+fn finish_in_flight_write_with_error(
+    agent: &mut Agent,
+    stream: Value,
+    error: Value,
+) -> JsResult<()> {
     let state = stream_of(agent, stream);
     let in_flight = std::mem::replace(&mut state.borrow_mut().in_flight_write, Value::UNDEFINED);
     reject(agent, in_flight, error);
@@ -724,11 +738,16 @@ pub(super) fn writer_release(agent: &mut Agent, writer: Value) -> JsResult<()> {
 }
 
 /// `WritableStreamDefaultWriterWrite(writer, chunk)`.
-pub(super) fn writer_write_steps(agent: &mut Agent, writer: Value, chunk: Value) -> JsResult<Value> {
+pub(super) fn writer_write_steps(
+    agent: &mut Agent,
+    writer: Value,
+    chunk: Value,
+) -> JsResult<Value> {
     let stream = writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().stream);
     let controller = stream_of(agent, stream).borrow().controller;
     let size = get_chunk_size(agent, controller, chunk)?;
-    let current_stream = writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().stream);
+    let current_stream =
+        writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().stream);
     if current_stream != stream {
         let error = type_error_value(agent, "the writer's lock was released")?;
         return rejected(agent, error);
@@ -762,7 +781,10 @@ pub(super) fn writer_write_steps(agent: &mut Agent, writer: Value, chunk: Value)
 }
 
 /// `WritableStreamDefaultWriterCloseWithErrorPropagation(writer)`.
-pub(super) fn writer_close_with_error_propagation(agent: &mut Agent, writer: Value) -> JsResult<Value> {
+pub(super) fn writer_close_with_error_propagation(
+    agent: &mut Agent,
+    writer: Value,
+) -> JsResult<Value> {
     let stream = writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().stream);
     let state = stream_of(agent, stream);
     let (current, stored_error) = {
@@ -891,7 +913,9 @@ fn get_writer(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value
 // ---- controller ------------------------------------------------------------------------
 
 fn controller_signal(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {
-    Ok(this::<Controller>(agent, receiver, CONTROLLER)?.borrow().signal)
+    Ok(this::<Controller>(agent, receiver, CONTROLLER)?
+        .borrow()
+        .signal)
 }
 
 fn controller_error_method(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<Value> {

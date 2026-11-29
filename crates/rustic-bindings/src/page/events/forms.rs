@@ -221,6 +221,18 @@ pub(in crate::page) fn accessible_controls(agent: &mut Agent) -> JsResult<Access
             selection,
         });
     }
+    // The editing host holding the selection: its text and selection.
+    if let Some((node, value, selection)) = crate::page::editing::accessible_host(agent)? {
+        controls.try_reserve(1).map_err(|_| OutOfMemory)?;
+        controls.push(ControlSnapshot {
+            node,
+            value: Some(value),
+            checked: None,
+            indeterminate: false,
+            invalid: false,
+            selection: Some(selection),
+        });
+    }
     Ok(AccessibleControls { focused, controls })
 }
 

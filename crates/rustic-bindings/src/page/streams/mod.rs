@@ -52,8 +52,13 @@ pub(super) fn new_object<T: Trace>(
     prototype: ObjectId,
     state: T,
 ) -> JsResult<Value> {
-    let object =
-        agent.new_traced_host_state(brand, prototype, RefCell::new(state), 0, Some(trace_cell::<T>))?;
+    let object = agent.new_traced_host_state(
+        brand,
+        prototype,
+        RefCell::new(state),
+        0,
+        Some(trace_cell::<T>),
+    )?;
     Ok(Value::object(object))
 }
 
@@ -157,11 +162,7 @@ pub(super) fn dictionary(agent: &mut Agent, value: Value, what: &str) -> JsResul
 
 /// Read a callback member: `undefined` or a callable, otherwise a
 /// `TypeError`.
-pub(super) fn callback_member(
-    agent: &mut Agent,
-    dictionary: Value,
-    name: &str,
-) -> JsResult<Value> {
+pub(super) fn callback_member(agent: &mut Agent, dictionary: Value, name: &str) -> JsResult<Value> {
     let value = member(agent, dictionary, name)?;
     if value == Value::UNDEFINED || agent.is_callable(value) {
         Ok(value)
@@ -330,12 +331,20 @@ pub(super) fn install_plain(
     attributes: &[(&str, &str, NativeFn)],
     methods: &[(&str, NativeFn, u32)],
 ) -> JsResult<()> {
-    install_interface(agent, interface, None, constructor, length, attributes, |agent, proto| {
-        for &(name, behavior, length) in methods {
-            define_method(agent, proto, name, behavior, length)?;
-        }
-        Ok(())
-    })
+    install_interface(
+        agent,
+        interface,
+        None,
+        constructor,
+        length,
+        attributes,
+        |agent, proto| {
+            for &(name, behavior, length) in methods {
+                define_method(agent, proto, name, behavior, length)?;
+            }
+            Ok(())
+        },
+    )
 }
 
 /// Keep `value` rooted while `operation` runs.

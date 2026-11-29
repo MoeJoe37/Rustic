@@ -157,7 +157,12 @@ pub(super) fn pipe_through(agent: &mut Agent, receiver: Value, args: &[Value]) -
     Ok(readable_side)
 }
 
-fn start(agent: &mut Agent, source: Value, destination: Value, options: Options) -> JsResult<Value> {
+fn start(
+    agent: &mut Agent,
+    source: Value,
+    destination: Value,
+    options: Options,
+) -> JsResult<Value> {
     let reader = readable::acquire_default_reader(agent, source)?;
     let writer = writable::acquire_writer(agent, destination)?;
     if let Some(state) = readable::stream_state(agent, source) {
@@ -208,7 +213,8 @@ fn start(agent: &mut Agent, source: Value, destination: Value, options: Options)
             let state = source_state.borrow();
             (state.state, state.stored_error)
         };
-        let reader_closed = readable::reader_state(agent, reader).map_or(Value::UNDEFINED, |r| r.borrow().closed);
+        let reader_closed =
+            readable::reader_state(agent, reader).map_or(Value::UNDEFINED, |r| r.borrow().closed);
         if source_status == ReadableState::Errored {
             source_errored_steps(agent, pipe, source_error)?;
         } else {
@@ -219,11 +225,18 @@ fn start(agent: &mut Agent, source: Value, destination: Value, options: Options)
             let state = destination_state.borrow();
             (state.state, state.stored_error)
         };
-        let writer_closed = writable::writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().closed);
+        let writer_closed =
+            writable::writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().closed);
         if destination_status == WritableState::Errored {
             destination_errored_steps(agent, pipe, destination_error)?;
         } else {
-            upon(agent, writer_closed, None, Some(destination_errored), &[pipe])?;
+            upon(
+                agent,
+                writer_closed,
+                None,
+                Some(destination_errored),
+                &[pipe],
+            )?;
         }
         let source_status = source_state.borrow().state;
         if source_status == ReadableState::Closed {
@@ -257,7 +270,8 @@ fn pipe_step(agent: &mut Agent, pipe: Value) -> JsResult<()> {
     if shutting_down {
         return Ok(());
     }
-    let ready = writable::writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().ready);
+    let ready =
+        writable::writer_state(agent, writer).map_or(Value::UNDEFINED, |w| w.borrow().ready);
     let step = transform(agent, ready, Some(read_next), None, &[pipe])?;
     upon(agent, step, Some(step_done), Some(step_failed), &[pipe])
 }
@@ -457,7 +471,13 @@ fn run_action(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
             all(agent, &promises)?
         }
     };
-    upon(agent, promise, Some(action_fulfilled), Some(action_rejected), &[pipe])?;
+    upon(
+        agent,
+        promise,
+        Some(action_fulfilled),
+        Some(action_rejected),
+        &[pipe],
+    )?;
     Ok(Value::UNDEFINED)
 }
 
@@ -557,7 +577,13 @@ fn finalize(agent: &mut Agent, pipe: Value, error: Option<Value>) -> JsResult<()
     let (reader, writer, signal, algorithm, promise) = {
         let state = pipe_state(agent, pipe);
         let state = state.borrow();
-        (state.reader, state.writer, state.signal, state.algorithm, state.promise)
+        (
+            state.reader,
+            state.writer,
+            state.signal,
+            state.algorithm,
+            state.promise,
+        )
     };
     writable::writer_release(agent, writer)?;
     readable::default_reader_release(agent, reader)?;

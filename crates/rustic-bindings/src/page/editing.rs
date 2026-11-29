@@ -130,6 +130,116 @@ fn inherits_editable(document: &Document, node: NodeId) -> bool {
     false
 }
 
+/// An assistive technology's "set value" on an editing host: replace the
+/// host's content with `text` as a user edit (`insertReplacementText`).
+/// Returns `false` when `target` is not in an editing host.
+pub(in crate::page) fn assistive_set_value(
+    agent: &mut Agent,
+    target: NodeId,
+    text: &[u16],
+) -> JsResult<bool> {
+    let Some((host, _)) = host(agent, target)? else {
+        return Ok(false);
+    };
+    let (start, end) = read_doc(agent, host, |d| {
+        (ops::start_of(d, host), ops::end_of(d, host))
+    })?;
+    selection::select(agent, start, end, Direction::Forwards)?;
+    insert(agent, host, text, "insertReplacementText")?;
+    Ok(true)
+}
+
+/// An assistive technology's "set selection" on an editing host, as
+/// UTF-16 offsets into the host's text (see [`accessible_host`]).
+/// Returns `false` when `target` is not in an editing host.
+pub(in crate::page) fn assistive_select(
+    agent: &mut Agent,
+    target: NodeId,
+    anchor: u32,
+    focus: u32,
+) -> JsResult<bool> {
+    let Some((host, _)) = host(agent, target)? else {
+        return Ok(false);
+    };
+    let points = read_doc(agent, host, |document| {
+        let point = |offset: u32| {
+            let mut before = 0usize;
+            if let Ok(walk) = document.walk(host) {
+                for (id, _) in walk {
+                    if let Ok(NodeKind::Text(text)) = document.node(id).map(|n| n.kind()) {
+                        let len = text.as_units().len();
+                        if before + len >= offset as usize {
+                            let at = u32::try_from(offset as usize - before).unwrap_or(0);
+                            return BoundaryPoint {
+                                node: id,
+                                offset: at,
+                            };
+                        }
+                        before += len;
+                    }
+                }
+            }
+            ops::end_of(document, host)
+        };
+        (point(anchor), point(focus))
+    })?;
+    let (a, f) = points;
+    selection::collapse_at(agent, a)?;
+    selection::extend_focus(agent, f)?;
+    Ok(true)
+}
+
+/// The editing host holding the selection's focus, its text (the text
+/// of its text descendants in tree order) and the selection as (anchor,
+/// focus) UTF-16 offsets into that text, for the accessibility tree.
+pub(in crate::page) fn accessible_host(
+    agent: &mut Agent,
+) -> JsResult<Option<(NodeId, String, (u32, u32))>> {
+    let Some((anchor, focus)) = super::selection::anchor_and_focus(agent)? else {
+        return Ok(None);
+    };
+    read_doc(agent, focus.node, |document| {
+        let (host, _) = host_of(document, focus.node)?;
+        if host_of(document, anchor.node).map(|(h, _)| h) != Some(host) {
+            return None;
+        }
+        let mut text: Vec<u16> = Vec::new();
+        let mut at = [None, None];
+        for (id, _) in document.walk(host).ok()? {
+            let Ok(NodeKind::Text(value)) = document.node(id).map(|n| n.kind()) else {
+                continue;
+            };
+            for (k, point) in [anchor, focus].into_iter().enumerate() {
+                if at[k].is_none() {
+                    if point.node == id {
+                        at[k] = Some(text.len() + point.offset as usize);
+                    } else if super::ranges::position(
+                        document,
+                        point,
+                        BoundaryPoint {
+                            node: id,
+                            offset: 0,
+                        },
+                    )
+                    .is_le()
+                    {
+                        at[k] = Some(text.len());
+                    }
+                }
+            }
+            text.extend_from_slice(value.as_units());
+        }
+        let end = text.len();
+        let offset =
+            |v: Option<usize>| u32::try_from(v.unwrap_or(end).min(end)).unwrap_or(u32::MAX);
+        Some((
+            host,
+            String::from_utf16_lossy(&text),
+            (offset(at[0]), offset(at[1])),
+        ))
+    })
+}
+
 /// Whether `node` is an editing host by attribute (for focusability).
 pub(super) fn is_editing_host(document: &Document, node: NodeId) -> bool {
     host_of(document, node).is_some_and(|(host, _)| host == node)

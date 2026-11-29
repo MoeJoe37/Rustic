@@ -167,7 +167,10 @@ fn new_controller(agent: &mut Agent, stream: Value) -> JsResult<Value> {
     )
 }
 
-#[allow(clippy::too_many_arguments, reason = "the Streams abstract operation's parameters")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Streams abstract operation's parameters"
+)]
 fn set_up(
     agent: &mut Agent,
     stream: Value,
@@ -193,7 +196,13 @@ fn set_up(
     }
     let start_result = readable::call_start(agent, start, controller)?;
     let start_promise = resolved(agent, start_result)?;
-    upon(agent, start_promise, Some(started), Some(start_failed), &[controller])
+    upon(
+        agent,
+        start_promise,
+        Some(started),
+        Some(start_failed),
+        &[controller],
+    )
 }
 
 fn started(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
@@ -246,7 +255,16 @@ pub(super) fn create_byte_stream(
     let stream = readable::allocate_stream(agent, None)?;
     super::rooted(agent, stream, |agent| {
         let controller = new_controller(agent, stream)?;
-        set_up(agent, stream, controller, Algorithm::Noop, pull, cancel, 0.0, None)?;
+        set_up(
+            agent,
+            stream,
+            controller,
+            Algorithm::Noop,
+            pull,
+            cancel,
+            0.0,
+            None,
+        )?;
         Ok(stream)
     })
 }
@@ -472,22 +490,41 @@ pub(super) fn controller_enqueue_steps(
     if has_default_reader(agent, stream) {
         process_read_requests_using_queue(agent, controller)?;
         if num_read_requests(agent, stream) == 0 {
-            enqueue_chunk(agent, controller, transferred, view.byte_offset, view.byte_length)?;
+            enqueue_chunk(
+                agent,
+                controller,
+                transferred,
+                view.byte_offset,
+                view.byte_length,
+            )?;
         } else {
             if !state.borrow().pending.is_empty() {
                 shift_pending(agent, controller);
             }
-            let chunk = agent.new_web_view(UINT8, transferred, view.byte_offset, view.byte_length)?;
+            let chunk =
+                agent.new_web_view(UINT8, transferred, view.byte_offset, view.byte_length)?;
             fulfill_read_request(agent, stream, Value::object(chunk), false)?;
         }
     } else if has_byob_reader(agent, stream) {
-        enqueue_chunk(agent, controller, transferred, view.byte_offset, view.byte_length)?;
+        enqueue_chunk(
+            agent,
+            controller,
+            transferred,
+            view.byte_offset,
+            view.byte_length,
+        )?;
         let filled = process_pull_intos_using_queue(agent, controller)?;
         for descriptor in filled {
             commit_pull_into(agent, stream, descriptor)?;
         }
     } else {
-        enqueue_chunk(agent, controller, transferred, view.byte_offset, view.byte_length)?;
+        enqueue_chunk(
+            agent,
+            controller,
+            transferred,
+            view.byte_offset,
+            view.byte_length,
+        )?;
     }
     call_pull_if_needed(agent, controller)
 }
@@ -606,7 +643,11 @@ fn fill_head_from_queue(agent: &mut Agent, controller: Value) -> JsResult<bool> 
         let head = *state.borrow().queue.front().expect("queued bytes");
         let to_copy = remaining.min(head.byte_length);
         let filled = state.borrow().pending.front().map_or(0, |d| d.bytes_filled);
-        let target = state.borrow().pending.front().map_or(descriptor.buffer, |d| d.buffer);
+        let target = state
+            .borrow()
+            .pending
+            .front()
+            .map_or(descriptor.buffer, |d| d.buffer);
         agent.copy_web_buffer_bytes(
             target,
             descriptor.byte_offset + filled,
@@ -639,7 +680,11 @@ fn fill_from_queue_detached(
     let state = require(agent, controller);
     state.borrow_mut().pending.push_front(*descriptor);
     let ready = fill_head_from_queue(agent, controller);
-    let filled = state.borrow_mut().pending.pop_front().expect("pushed above");
+    let filled = state
+        .borrow_mut()
+        .pending
+        .pop_front()
+        .expect("pushed above");
     *descriptor = filled;
     ready
 }
@@ -777,7 +822,12 @@ fn pull_into(
         return add_read_request(agent, stream, request);
     }
     if stream_status(agent, stream) == State::Closed {
-        let empty = agent.new_web_view(descriptor.kind, descriptor.buffer, descriptor.byte_offset, 0)?;
+        let empty = agent.new_web_view(
+            descriptor.kind,
+            descriptor.buffer,
+            descriptor.byte_offset,
+            0,
+        )?;
         return request.close(agent, Value::object(empty));
     }
     if state.borrow().queue_total > 0 {
@@ -868,7 +918,13 @@ fn respond_in_readable_state(
     let remainder = descriptor.bytes_filled % descriptor.element_size;
     if remainder > 0 {
         let end = descriptor.byte_offset + descriptor.bytes_filled;
-        enqueue_cloned_chunk(agent, controller, descriptor.buffer, end - remainder, remainder)?;
+        enqueue_cloned_chunk(
+            agent,
+            controller,
+            descriptor.buffer,
+            end - remainder,
+            remainder,
+        )?;
     }
     descriptor.bytes_filled -= remainder;
     let filled = process_pull_intos_using_queue(agent, controller)?;
@@ -1048,7 +1104,9 @@ fn error_method(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<
 // ---- BYOB request -------------------------------------------------------------------
 
 fn request_view(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {
-    Ok(this::<ByobRequest>(agent, receiver, BYOB_REQUEST)?.borrow().view)
+    Ok(this::<ByobRequest>(agent, receiver, BYOB_REQUEST)?
+        .borrow()
+        .view)
 }
 
 fn request_respond(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<Value> {
@@ -1191,7 +1249,13 @@ fn reader_read(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<V
         return rejected_type_error(agent, "the reader has no stream");
     }
     let promise = new_promise(agent)?;
-    byob_reader_read(agent, receiver, view, min as usize, Request::Promise(promise))?;
+    byob_reader_read(
+        agent,
+        receiver,
+        view,
+        min as usize,
+        Request::Promise(promise),
+    )?;
     Ok(promise)
 }
 
@@ -1319,7 +1383,13 @@ pub(super) fn tee(agent: &mut Agent, stream: Value) -> JsResult<[Value; 2]> {
 
 fn forward_reader_error(agent: &mut Agent, tee: Value, reader: Value) -> JsResult<()> {
     let closed = reader_state(agent, reader).map_or(Value::UNDEFINED, |r| r.borrow().closed);
-    upon(agent, closed, None, Some(tee_reader_errored), &[tee, reader])
+    upon(
+        agent,
+        closed,
+        None,
+        Some(tee_reader_errored),
+        &[tee, reader],
+    )
 }
 
 fn tee_reader_errored(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
@@ -1328,7 +1398,12 @@ fn tee_reader_errored(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<V
     let state = tee_state(agent, tee);
     let (current, branches, canceled, cancel_promise) = {
         let state = state.borrow();
-        (state.reader, state.branches, state.canceled, state.cancel_promise)
+        (
+            state.reader,
+            state.branches,
+            state.canceled,
+            state.cancel_promise,
+        )
     };
     if current != reader {
         return Ok(Value::UNDEFINED);
@@ -1418,7 +1493,12 @@ fn default_tee_chunk_task(agent: &mut Agent, _: Value, args: &[Value]) -> JsResu
     let (canceled, branches, stream, cancel_promise) = {
         let mut state = state.borrow_mut();
         state.read_again = [false, false];
-        (state.canceled, state.branches, state.stream, state.cancel_promise)
+        (
+            state.canceled,
+            state.branches,
+            state.stream,
+            state.cancel_promise,
+        )
     };
     let mut second = chunk;
     if !canceled[0] && !canceled[1] {
@@ -1489,7 +1569,12 @@ fn tee_read_error(agent: &mut Agent, data: Value, _: &[Value]) -> JsResult<Value
     Ok(Value::UNDEFINED)
 }
 
-fn pull_with_byob_reader(agent: &mut Agent, tee: Value, view: Value, for_second: bool) -> JsResult<()> {
+fn pull_with_byob_reader(
+    agent: &mut Agent,
+    tee: Value,
+    view: Value,
+    for_second: bool,
+) -> JsResult<()> {
     let state = tee_state(agent, tee);
     let (reader, stream) = {
         let state = state.borrow();
@@ -1507,7 +1592,8 @@ fn pull_with_byob_reader(agent: &mut Agent, tee: Value, view: Value, for_second:
     let Some(view_slots) = agent.web_view(view) else {
         return agent.type_error("expected a BYOB request view");
     };
-    let (chunk, close): (rustic_js::runtime::NativeFn, rustic_js::runtime::NativeFn) = if for_second {
+    let (chunk, close): (rustic_js::runtime::NativeFn, rustic_js::runtime::NativeFn) = if for_second
+    {
         (byob_tee_chunk::<1>, byob_tee_close::<1>)
     } else {
         (byob_tee_chunk::<0>, byob_tee_close::<0>)
@@ -1526,7 +1612,11 @@ fn pull_with_byob_reader(agent: &mut Agent, tee: Value, view: Value, for_second:
     )
 }
 
-fn byob_tee_chunk<const BRANCH: usize>(agent: &mut Agent, data: Value, args: &[Value]) -> JsResult<Value> {
+fn byob_tee_chunk<const BRANCH: usize>(
+    agent: &mut Agent,
+    data: Value,
+    args: &[Value],
+) -> JsResult<Value> {
     let callback = agent.new_host_closure(byob_tee_chunk_task::<BRANCH>, "", 1, &[data])?;
     agent.enqueue_microtask(Value::object(callback), arg(args, 0))?;
     Ok(Value::UNDEFINED)
@@ -1543,7 +1633,12 @@ fn byob_tee_chunk_task<const BRANCH: usize>(
     let (canceled, branches, stream, cancel_promise) = {
         let mut state = state.borrow_mut();
         state.read_again = [false, false];
-        (state.canceled, state.branches, state.stream, state.cancel_promise)
+        (
+            state.canceled,
+            state.branches,
+            state.stream,
+            state.cancel_promise,
+        )
     };
     let byob_canceled = canceled[BRANCH];
     let other_canceled = canceled[1 - BRANCH];
@@ -1614,7 +1709,11 @@ fn byob_tee_close<const BRANCH: usize>(
     Ok(Value::UNDEFINED)
 }
 
-fn tee_cancel<const BRANCH: usize>(agent: &mut Agent, data: Value, args: &[Value]) -> JsResult<Value> {
+fn tee_cancel<const BRANCH: usize>(
+    agent: &mut Agent,
+    data: Value,
+    args: &[Value],
+) -> JsResult<Value> {
     let state = tee_state(agent, data);
     let (both, reasons, stream, cancel_promise) = {
         let mut state = state.borrow_mut();

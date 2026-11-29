@@ -481,3 +481,78 @@ fn print_fires_beforeprint_then_afterprint() {
          if (seen.join() !== 'beforeprinttruefalse,afterprint') throw 'order ' + seen.join();",
     );
 }
+
+#[test]
+fn accessibility_state_reports_the_editing_host_selection() {
+    let mut engine = Engine::new(1);
+    let mut page = page(
+        &mut engine,
+        "<!doctype html><div id=h contenteditable><b>ab</b>cd</div><p id=o>x</p>",
+    );
+    let host = id(&page, "h");
+    run(
+        &mut page,
+        "const h = document.getElementById('h');
+         getSelection().setBaseAndExtent(h.lastChild, 1, h.firstChild.firstChild, 1);",
+    );
+    let live = page.accessibility_state();
+    let state = live.controls.get(&host).expect("host state");
+    assert_eq!(state.value.as_deref(), Some("abcd"));
+    // Anchor after "abc", focus after "a" (a backward selection).
+    assert_eq!(state.selection, Some((3, 1)));
+    // An element boundary counts the text before it.
+    run(
+        &mut page,
+        "getSelection().collapse(document.getElementById('h'), 1);",
+    );
+    let live = page.accessibility_state();
+    assert_eq!(live.controls.get(&host).unwrap().selection, Some((2, 2)));
+    // A selection outside any host reports no host.
+    run(
+        &mut page,
+        "getSelection().collapse(document.getElementById('o'), 0);",
+    );
+    assert!(!page.accessibility_state().controls.contains_key(&host));
+}
+
+#[test]
+fn assistive_actions_edit_and_select_in_editing_hosts() {
+    use rustic_bindings::page::AssistiveAction;
+    let mut engine = Engine::new(1);
+    let mut page = page(
+        &mut engine,
+        "<!doctype html><div id=h contenteditable><b>ab</b>cd</div>",
+    );
+    let host = id(&page, "h");
+    run(
+        &mut page,
+        "globalThis.seen = [];
+         const h = document.getElementById('h');
+         h.addEventListener('beforeinput', e => seen.push(e.inputType));
+         h.addEventListener('input', e => seen.push('input'));",
+    );
+    deliver(
+        &mut page,
+        host,
+        InputEvent::Assistive(AssistiveAction::SetSelection {
+            anchor: 1,
+            focus: 3,
+        }),
+    );
+    run(
+        &mut page,
+        "const s = getSelection();
+         if (s.toString() !== 'bc' || s.anchorNode.data !== 'ab' || s.anchorOffset !== 1
+             || s.focusNode.data !== 'cd' || s.focusOffset !== 1) throw 'select ' + s.toString();",
+    );
+    deliver(
+        &mut page,
+        host,
+        InputEvent::Assistive(AssistiveAction::SetValue("new".into())),
+    );
+    run(
+        &mut page,
+        "if (document.getElementById('h').textContent !== 'new') throw 'value';
+         if (seen.join() !== 'insertReplacementText,input') throw 'events ' + seen.join();",
+    );
+}

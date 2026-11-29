@@ -5,13 +5,13 @@
 use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, Value};
 
 use super::readable::{self, State as ReadableState};
+use super::strategy;
 use super::writable::{self, State as WritableState};
 use super::{
     Algorithm, Trace, arg, callback_member, find, member, method_algorithm, new_branded,
     new_object, new_promise, reject, rejected, resolve, resolved, this, transform,
     type_error_value, upon,
 };
-use super::strategy;
 
 pub(super) const STREAM: &str = "TransformStream";
 const CONTROLLER: &str = "TransformStreamDefaultController";
@@ -160,7 +160,15 @@ pub(super) fn create_native_transform(
     data: Value,
 ) -> JsResult<Value> {
     let start_promise = resolved(agent, Value::UNDEFINED)?;
-    let stream = initialize(agent, None, start_promise, 1.0, Value::UNDEFINED, 0.0, Value::UNDEFINED)?;
+    let stream = initialize(
+        agent,
+        None,
+        start_promise,
+        1.0,
+        Value::UNDEFINED,
+        0.0,
+        Value::UNDEFINED,
+    )?;
     super::rooted(agent, stream, |agent| {
         set_up_controller(
             agent,
@@ -302,7 +310,11 @@ fn unblock_write(agent: &mut Agent, stream: Value) -> JsResult<()> {
     Ok(())
 }
 
-fn error_writable_and_unblock_write(agent: &mut Agent, stream: Value, error: Value) -> JsResult<()> {
+fn error_writable_and_unblock_write(
+    agent: &mut Agent,
+    stream: Value,
+    error: Value,
+) -> JsResult<()> {
     let (controller, writable) = {
         let state = stream_of(agent, stream);
         let state = state.borrow();
@@ -322,7 +334,11 @@ fn stream_error(agent: &mut Agent, stream: Value, error: Value) -> JsResult<()> 
 }
 
 /// `TransformStreamDefaultControllerEnqueue`.
-pub(super) fn controller_enqueue(agent: &mut Agent, controller: Value, chunk: Value) -> JsResult<()> {
+pub(super) fn controller_enqueue(
+    agent: &mut Agent,
+    controller: Value,
+    chunk: Value,
+) -> JsResult<()> {
     let stream = controller_of(agent, controller).borrow().stream;
     let readable = stream_of(agent, stream).borrow().readable;
     let readable_controller = readable::controller_of(agent, readable);
@@ -386,10 +402,20 @@ fn sink_write(agent: &mut Agent, stream: Value, args: &[Value]) -> JsResult<Valu
     let (controller, backpressure, change) = {
         let state = stream_of(agent, stream);
         let state = state.borrow();
-        (state.controller, state.backpressure, state.backpressure_change)
+        (
+            state.controller,
+            state.backpressure,
+            state.backpressure_change,
+        )
     };
     if backpressure == Some(true) {
-        return transform(agent, change, Some(write_after_backpressure), None, &[stream, chunk]);
+        return transform(
+            agent,
+            change,
+            Some(write_after_backpressure),
+            None,
+            &[stream, chunk],
+        );
     }
     perform_transform(agent, controller, chunk)
 }
@@ -566,13 +592,11 @@ fn cancel_fulfilled(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value>
     let writable = agent.host_capture(1);
     let finish = agent.host_capture(2);
     let reason = agent.host_capture(3);
-    let (errored, stored) = writable::stream_state(agent, writable).map_or(
-        (false, Value::UNDEFINED),
-        |state| {
+    let (errored, stored) =
+        writable::stream_state(agent, writable).map_or((false, Value::UNDEFINED), |state| {
             let state = state.borrow();
             (state.state == WritableState::Errored, state.stored_error)
-        },
-    );
+        });
     if errored {
         reject(agent, finish, stored);
     } else {

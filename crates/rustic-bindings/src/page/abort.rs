@@ -67,7 +67,10 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
         Some(super::events::TARGET),
         illegal_constructor,
         0,
-        &[("aborted", "get aborted", aborted), ("reason", "get reason", reason)],
+        &[
+            ("aborted", "get aborted", aborted),
+            ("reason", "get reason", reason),
+        ],
         |agent, proto| {
             define_method(agent, proto, "throwIfAborted", throw_if_aborted, 0)?;
             install_named_handlers(agent, proto, &["abort"])
@@ -140,7 +143,11 @@ pub(super) fn status(agent: &Agent, signal: Value) -> Option<(bool, Value)> {
 
 /// Add an abort algorithm; returns a handle for [`remove_algorithm`]. An
 /// aborted signal ignores the addition.
-pub(super) fn add_algorithm(agent: &mut Agent, signal: Value, algorithm: Algorithm) -> JsResult<u32> {
+pub(super) fn add_algorithm(
+    agent: &mut Agent,
+    signal: Value,
+    algorithm: Algorithm,
+) -> JsResult<u32> {
     let state = state(agent, signal)?;
     let mut state = state.borrow_mut();
     if state.aborted {
@@ -159,7 +166,10 @@ pub(super) fn add_algorithm(agent: &mut Agent, signal: Value, algorithm: Algorit
 /// Remove an abort algorithm added by [`add_algorithm`].
 pub(super) fn remove_algorithm(agent: &Agent, signal: Value, id: u32) {
     if let Some(state) = find(agent, signal) {
-        state.borrow_mut().algorithms.retain(|(entry, _)| *entry != id);
+        state
+            .borrow_mut()
+            .algorithms
+            .retain(|(entry, _)| *entry != id);
     }
 }
 
@@ -290,7 +300,9 @@ fn static_any(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
         Ok(true)
     })?;
     let holder = super::events::PrivateArray::new(agent, &signals)?;
-    with_root(agent, holder.value(), |agent| create_dependent(agent, &signals))
+    with_root(agent, holder.value(), |agent| {
+        create_dependent(agent, &signals)
+    })
 }
 
 /// DOM "create a dependent abort signal".

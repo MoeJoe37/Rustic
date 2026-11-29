@@ -4,7 +4,9 @@
 
 use std::collections::VecDeque;
 
-use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, PropertyDescriptor, PropertyKey, Value};
+use rustic_js::runtime::{
+    Abrupt, Agent, JsResult, NativeFn, PropertyDescriptor, PropertyKey, Value,
+};
 
 use super::byte;
 use super::strategy;
@@ -317,7 +319,16 @@ fn set_up_default_from_source(
     let start = method_algorithm(source, dictionary.start);
     let pull = method_algorithm(source, dictionary.pull);
     let cancel = method_algorithm(source, dictionary.cancel);
-    set_up_default_controller(agent, stream, controller, start, pull, cancel, high_water_mark, size)
+    set_up_default_controller(
+        agent,
+        stream,
+        controller,
+        start,
+        pull,
+        cancel,
+        high_water_mark,
+        size,
+    )
 }
 
 fn new_default_controller(agent: &mut Agent, stream: Value) -> JsResult<Value> {
@@ -341,7 +352,11 @@ fn new_default_controller(agent: &mut Agent, stream: Value) -> JsResult<Value> {
 }
 
 /// Run a start algorithm: the method's result, not yet a promise.
-pub(super) fn call_start(agent: &mut Agent, start: Algorithm, controller: Value) -> JsResult<Value> {
+pub(super) fn call_start(
+    agent: &mut Agent,
+    start: Algorithm,
+    controller: Value,
+) -> JsResult<Value> {
     match start {
         Algorithm::Noop => Ok(Value::UNDEFINED),
         Algorithm::Method { target, method } => agent.call(method, target, &[controller]),
@@ -349,7 +364,10 @@ pub(super) fn call_start(agent: &mut Agent, start: Algorithm, controller: Value)
     }
 }
 
-#[allow(clippy::too_many_arguments, reason = "the Streams abstract operation's parameters")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Streams abstract operation's parameters"
+)]
 fn set_up_default_controller(
     agent: &mut Agent,
     stream: Value,
@@ -407,7 +425,16 @@ pub(super) fn create_readable(
     let stream = allocate_stream(agent, None)?;
     super::rooted(agent, stream, |agent| {
         let controller = new_default_controller(agent, stream)?;
-        set_up_default_controller(agent, stream, controller, start, pull, cancel, high_water_mark, size)?;
+        set_up_default_controller(
+            agent,
+            stream,
+            controller,
+            start,
+            pull,
+            cancel,
+            high_water_mark,
+            size,
+        )?;
         Ok(stream)
     })
 }
@@ -693,13 +720,22 @@ fn construct_default_reader(agent: &mut Agent, _: Value, args: &[Value]) -> JsRe
 }
 
 /// `ReadableStreamDefaultReaderRead(reader, readRequest)`.
-pub(super) fn default_reader_read(agent: &mut Agent, reader: Value, request: Request) -> JsResult<()> {
+pub(super) fn default_reader_read(
+    agent: &mut Agent,
+    reader: Value,
+    request: Request,
+) -> JsResult<()> {
     let stream = reader_state(agent, reader).map_or(Value::UNDEFINED, |r| r.borrow().stream);
     let state = stream_of(agent, stream)?;
     let (current, stored_error, controller, byte) = {
         let mut state = state.borrow_mut();
         state.disturbed = true;
-        (state.state, state.stored_error, state.controller, state.byte)
+        (
+            state.state,
+            state.stored_error,
+            state.controller,
+            state.byte,
+        )
     };
     match current {
         State::Closed => request.close(agent, Value::UNDEFINED),
@@ -727,7 +763,10 @@ fn error_read_requests(agent: &mut Agent, reader: Value, error: Value) -> JsResu
     Ok(())
 }
 
-fn reader_this(agent: &mut Agent, reader: Value) -> JsResult<std::rc::Rc<std::cell::RefCell<Reader>>> {
+fn reader_this(
+    agent: &mut Agent,
+    reader: Value,
+) -> JsResult<std::rc::Rc<std::cell::RefCell<Reader>>> {
     this(agent, reader, DEFAULT_READER)
 }
 
@@ -1273,7 +1312,11 @@ fn tee_error(agent: &mut Agent, data: Value, _: &[Value]) -> JsResult<Value> {
     Ok(Value::UNDEFINED)
 }
 
-fn tee_cancel<const BRANCH: usize>(agent: &mut Agent, data: Value, args: &[Value]) -> JsResult<Value> {
+fn tee_cancel<const BRANCH: usize>(
+    agent: &mut Agent,
+    data: Value,
+    args: &[Value],
+) -> JsResult<Value> {
     let state = tee_state(agent, data);
     let (both, reasons, stream, cancel_promise) = {
         let mut state = state.borrow_mut();
@@ -1452,9 +1495,13 @@ impl Trace for Iteration {
 fn install_iteration(agent: &mut Agent) -> JsResult<()> {
     let async_iterator = agent.async_iterator_prototype()?;
     let prototype = agent.new_object_with(Some(async_iterator))?;
-    for (name, behavior) in [("next", iterator_next as NativeFn), ("return", iterator_return)] {
+    for (name, behavior) in [
+        ("next", iterator_next as NativeFn),
+        ("return", iterator_return),
+    ] {
         let key = agent.heap.key(name)?;
-        let function = agent.new_native_function(behavior, name, if name == "next" { 0 } else { 1 })?;
+        let function =
+            agent.new_native_function(behavior, name, if name == "next" { 0 } else { 1 })?;
         agent.define_property_or_throw(
             prototype,
             key,
@@ -1485,7 +1532,10 @@ fn install_iteration(agent: &mut Agent) -> JsResult<()> {
 
 fn values(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<Value> {
     stream_of(agent, receiver)?;
-    let prototype = agent.host_capture(0).as_object().expect("iterator prototype");
+    let prototype = agent
+        .host_capture(0)
+        .as_object()
+        .expect("iterator prototype");
     let options = super::dictionary(agent, arg(args, 0), "the iterator options")?;
     let prevent_cancel = member(agent, options, "preventCancel")?;
     let prevent_cancel = agent.to_boolean(prevent_cancel);
@@ -1682,7 +1732,8 @@ fn return_steps(agent: &mut Agent, iterator: Value, value: Value) -> JsResult<Va
     if finished {
         return resolved(agent, Value::UNDEFINED);
     }
-    let has_stream = reader_state(agent, reader).is_some_and(|r| r.borrow().stream != Value::UNDEFINED);
+    let has_stream =
+        reader_state(agent, reader).is_some_and(|r| r.borrow().stream != Value::UNDEFINED);
     if !has_stream {
         return resolved(agent, Value::UNDEFINED);
     }
@@ -1769,4 +1820,3 @@ fn native_pull(agent: &mut Agent, data: Value, _: &[Value]) -> JsResult<Value> {
     }
     resolved(agent, Value::UNDEFINED)
 }
-

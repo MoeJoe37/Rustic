@@ -181,9 +181,15 @@ pub(in crate::page) fn deliver(agent: &mut Agent, id: NodeId, input: &InputEvent
                 Ok(())
             }
             AssistiveAction::SetValue(text) => {
+                if crate::page::editing::assistive_set_value(agent, id, text.as_units())? {
+                    return Ok(());
+                }
                 super::editing::replace_value(agent, target, text.as_units()).map(drop)
             }
             AssistiveAction::SetSelection { anchor, focus } => {
+                if crate::page::editing::assistive_select(agent, id, *anchor, *focus)? {
+                    return Ok(());
+                }
                 super::editing::select_range(agent, target, *anchor, *focus).map(drop)
             }
         },

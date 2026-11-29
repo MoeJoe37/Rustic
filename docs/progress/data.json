@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "682390653e892648f0da35bc256de95818088b6e105ba157876d24a84a87ee66",
-  "percent": "62.86",
+  "source_fingerprint": "aaf717a21d02c47bcc62ae00ce07f5f4a8e0450e63a6bea1ddec3bd5d475b056",
+  "percent": "62.93",
   "verified_percent": "59.70",
-  "partial_percent": "3.16",
+  "partial_percent": "3.23",
   "completed": 144,
   "in_progress": 18,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 30,
       "total": 58,
-      "percent": "63.23",
+      "percent": "63.54",
       "verified_percent": "53.45",
-      "partial_percent": "9.78"
+      "partial_percent": "10.09"
     },
     {
       "id": "M10",
@@ -2834,8 +2834,34 @@
             },
             {
               "label": "COLRv0/COLRv1 color glyphs with CPAL palettes in paint",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-text/src/color.rs",
+                  "marker": "pub fn color_glyph"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-paint/src/colr.rs",
+                  "marker": "pub(crate) fn ops"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-text/tests/color.rs",
+                  "marker": "fn colr_v1_gradients_keep_their_geometry_and_color_lines"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn colr_v1_radial_gradients_grow_from_the_center"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/color_fonts.rs",
+                  "marker": "fn font_palette_selects_light_and_dark_palettes"
+                }
+              ]
             },
             {
               "label": "font-palette, palette-mix() and @font-palette-values (base-palette, override-colors)",
@@ -2853,7 +2879,7 @@
               "evidence": []
             }
           ],
-          "credit": "20.00",
+          "credit": "40.00",
           "engine_share": "0.36"
         }
       ],
@@ -2861,10 +2887,10 @@
       "completed": 5,
       "in_progress": 1,
       "total": 7,
-      "contribution": "2.35",
-      "percent": "78.40",
+      "contribution": "2.42",
+      "percent": "80.80",
       "verified_percent": "76.00",
-      "partial_percent": "2.40"
+      "partial_percent": "4.80"
     },
     {
       "id": "layout",
@@ -5837,7 +5863,7 @@
               "evidence": [
                 {
                   "kind": "source",
-                  "path": "crates/rustic-wasm/src/validate.rs",
+                  "path": "crates/rustic-wasm/src/types.rs",
                   "marker": "fn heap_matches("
                 },
                 {

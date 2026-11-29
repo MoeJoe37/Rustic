@@ -108,7 +108,11 @@ fn malformed_and_unsupported_instructions_have_distinct_errors() {
         ),
         (&[0xd0, 0x68, 0x0b], BinaryErrorKind::InvalidType),
         (&[0xff, 0x0b], BinaryErrorKind::InvalidInstruction),
-        (&[0xfd, 0x0b], BinaryErrorKind::UnsupportedInstruction),
+        (&[0xfb, 0x0b], BinaryErrorKind::UnsupportedInstruction),
+        (
+            &[0xfd, 0x9a, 0x01, 0x0b],
+            BinaryErrorKind::InvalidInstruction,
+        ),
     ] {
         assert_eq!(decode(bytes).unwrap_err().kind, error, "{bytes:?}");
     }

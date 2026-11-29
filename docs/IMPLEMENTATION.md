@@ -3433,7 +3433,7 @@ The integration suites in `crates/rustic-wasm/tests/sections.rs` and
 `validation.rs` cover positive and malformed modules, unreachable stack
 polymorphism, initializer visibility, and cancellation and resource limits.
 The `wasm-binary` fuzz target exercises both passes. GC and concrete reference
-types, SIMD and exception instructions
+types and exception instructions
 remain outside the supported profile.
 [ADR 0077](adr/0077-wasm-decoding-and-execution-boundaries.md)
 
@@ -3835,3 +3835,20 @@ can expose SharedArrayBuffer views (TD-223).
 [ADR 0096](adr/0096-wasm-threads-in-one-agent.md)
 `crates/rustic-wasm/tests/atomics.rs` covers each instruction group,
 masking, trap order, waits, validation and import matching.
+
+### WASM-08 — Fixed-width and relaxed SIMD
+
+`v128` values cross the operand stack, locals, globals, select and the
+Rust embedding as little-endian 128-bit integers. The decoder reads every
+`0xFD` instruction and rejects the reserved codes. Validation checks lane
+and shuffle indices and the natural alignment of vector loads and stores,
+and admits `v128.const` in constant expressions.
+
+The interpreter implements the integer, float, conversion, lane, shuffle,
+swizzle and memory instructions, including extending, splatting,
+zero-padding and lane loads and lane stores. Float lanes use the scalar
+rules for NaN, signed zero and rounding. Relaxed SIMD uses the
+deterministic profile, so results match on every host. JavaScript values
+cannot carry `v128`: such calls and global accesses throw TypeError.
+`crates/rustic-wasm/tests/simd.rs` covers each instruction family, trap
+bounds and validation. [ADR 0097](adr/0097-wasm-simd-interpreter.md)

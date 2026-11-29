@@ -379,6 +379,37 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                     self.offset,
                 )?;
             }
+            (
+                Opcode::Simd(code @ (0x00..=0x0b | 0x54..=0x5d)),
+                Immediate::Memory { memory, offset, .. }
+                | Immediate::MemoryLane { memory, offset, .. },
+            ) => {
+                let lane = match instruction.immediate {
+                    Immediate::MemoryLane { lane, .. } => lane,
+                    _ => 0,
+                };
+                let vector =
+                    matches!(code, 0x0b | 0x54..=0x5b).then(|| match self.pop().number() {
+                        Value::V128(bits) => bits,
+                        _ => unreachable!("validated vector operand"),
+                    });
+                let address = self
+                    .pop()
+                    .address()
+                    .checked_add(*offset)
+                    .ok_or_else(|| error(self.offset, Fault::MemoryOutOfBounds))?;
+                let result = self.state.borrow_mut().simd_access(
+                    code,
+                    *memory,
+                    address,
+                    vector,
+                    lane,
+                    self.offset,
+                )?;
+                if let Some(result) = result {
+                    self.push(Slot::Number(result))?;
+                }
+            }
             (Opcode::Atomic(0x03), _) => {}
             (Opcode::Atomic(code), Immediate::Memory { memory, offset, .. }) => {
                 use crate::validate::numeric::{AtomicKind, atomic_access};

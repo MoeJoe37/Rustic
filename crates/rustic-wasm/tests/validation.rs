@@ -144,7 +144,7 @@ fn validation_rejects_incompatible_declarations_and_memory_immediates() {
             0x70,
         ),
         (
-            module(&[(1, &[1, 0x60, 1, 0x7b, 0])]),
+            module(&[(1, &[1, 0x60, 1, 0x63, 0, 0])]),
             Fault::UnsupportedType,
             0x60,
         ),

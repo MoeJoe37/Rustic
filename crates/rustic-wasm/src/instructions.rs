@@ -33,6 +33,8 @@ pub enum Opcode {
     Misc(u32),
     /// A threads opcode following prefix `0xFE`.
     Atomic(u32),
+    /// A vector opcode following prefix `0xFD`, including relaxed SIMD.
+    Simd(u32),
 }
 
 /// The type immediate of a block, loop, or conditional.
@@ -85,6 +87,23 @@ pub enum Immediate {
     F64(u64),
     /// Abstract heap type code or type index of `ref.null`.
     HeapType(i64),
+    /// A 128-bit vector constant, little-endian.
+    V128(u128),
+    /// Lane indices of `i8x16.shuffle`, each below 32 when valid.
+    Shuffle([u8; 16]),
+    /// A lane index of an extract or replace instruction.
+    Lane(u8),
+    /// Addressing and lane of a vector lane load or store.
+    MemoryLane {
+        /// Index of the memory, defaulting to zero when omitted.
+        memory: u32,
+        /// Alignment as a power-of-two exponent.
+        alignment: u8,
+        /// Unsigned static offset.
+        offset: u64,
+        /// Lane index.
+        lane: u8,
+    },
 }
 
 /// An instruction and its source byte offset. A decoder preserves the
@@ -109,7 +128,7 @@ enum Control {
 /// Decode the function's instruction bytes and check structural control
 /// delimiters. Covers core numeric, control, reference and memory operators,
 /// plus saturating conversions, bulk memory/table operations and the threads
-/// operators. GC, SIMD and exception operators are rejected by this decoder. A syntax
+/// and vector operators. GC and exception operators are rejected by this decoder. A syntax
 /// result still needs index, stack and feature validation before execution.
 pub fn decode_instructions(
     body: &FunctionBody<'_>,
@@ -259,7 +278,44 @@ pub(crate) fn expression(
                     }
                 }
             }
-            0x06..=0x0a | 0x18 | 0x19 | 0x1f | 0xfb | 0xfd => {
+            0xfd => {
+                let subcode = source.u32()?;
+                opcode = Opcode::Simd(subcode);
+                match subcode {
+                    0x00..=0x0b | 0x5c | 0x5d => memory_arg(source)?,
+                    0x0c => Immediate::V128(u128::from_le_bytes(
+                        source.take(16)?.try_into().expect("sixteen bytes"),
+                    )),
+                    0x0d => Immediate::Shuffle(source.take(16)?.try_into().expect("sixteen bytes")),
+                    0x15..=0x22 => Immediate::Lane(source.byte()?),
+                    0x54..=0x5b => {
+                        let Immediate::Memory {
+                            memory,
+                            alignment,
+                            offset,
+                        } = memory_arg(source)?
+                        else {
+                            unreachable!("memory argument");
+                        };
+                        Immediate::MemoryLane {
+                            memory,
+                            alignment,
+                            offset,
+                            lane: source.byte()?,
+                        }
+                    }
+                    code if crate::validate::numeric::simd_effect(code).is_some() => {
+                        Immediate::None
+                    }
+                    _ => {
+                        return Err(BinaryError {
+                            offset,
+                            kind: Fault::InvalidInstruction,
+                        });
+                    }
+                }
+            }
+            0x06..=0x0a | 0x18 | 0x19 | 0x1f | 0xfb => {
                 return Err(BinaryError {
                     offset,
                     kind: Fault::UnsupportedInstruction,

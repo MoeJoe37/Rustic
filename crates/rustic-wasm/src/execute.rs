@@ -20,6 +20,7 @@ mod imports;
 mod machine;
 mod memory;
 mod numeric;
+mod simd;
 mod state;
 mod table;
 
@@ -41,6 +42,8 @@ pub enum Value {
     F32(u32),
     /// A double-precision float stored as its original bits.
     F64(u64),
+    /// A 128-bit vector, little-endian.
+    V128(u128),
 }
 
 impl Value {
@@ -51,6 +54,7 @@ impl Value {
             Self::I64(_) => ValueType::I64,
             Self::F32(_) => ValueType::F32,
             Self::F64(_) => ValueType::F64,
+            Self::V128(_) => ValueType::V128,
         }
     }
 }
@@ -110,7 +114,7 @@ impl HostValue {
             ValueType::F32 => Self::Number(Value::F32(0)),
             ValueType::F64 => Self::Number(Value::F64(0)),
             ValueType::Ref { heap_type, .. } => Self::Ref(Reference::null(heap_type)),
-            ValueType::V128 => unreachable!("validated scalar locals"),
+            ValueType::V128 => Self::Number(Value::V128(0)),
         }
     }
 
@@ -1029,7 +1033,7 @@ fn prepare_exports<'input, 'output>(
 fn is_numeric(ty: ValueType) -> bool {
     matches!(
         ty,
-        ValueType::I32 | ValueType::I64 | ValueType::F32 | ValueType::F64
+        ValueType::I32 | ValueType::I64 | ValueType::F32 | ValueType::F64 | ValueType::V128
     )
 }
 
@@ -1085,7 +1089,8 @@ impl<'a> PreparedFunction<'a> {
                     0x00 | 0x01 | 0x0c..=0x10 | 0x12 | 0x1a..=0x1c | 0x20..=0x24 | 0x28..=0x40,
                 )
                 | Opcode::Misc(8..=11)
-                | Opcode::Atomic(0x00..=0x03 | 0x10..=0x4e) => {}
+                | Opcode::Atomic(0x00..=0x03 | 0x10..=0x4e)
+                | Opcode::Simd(0x00..=0x0b | 0x54..=0x5d) => {}
                 Opcode::Core(0x11 | 0x13 | 0x25..=0x26 | 0xd0..=0xd2 | 0xd4)
                 | Opcode::Misc(12..=17)
                     if profile == Profile::LocalState => {}

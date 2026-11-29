@@ -375,6 +375,7 @@ impl<'bytes> State<'bytes> {
                 Value::I64(value) => value as u64,
                 Value::F32(bits) => u64::from(bits),
                 Value::F64(bits) => bits,
+                Value::V128(_) => unreachable!("scalar store"),
             };
             memory.write(|bytes| bytes[range].copy_from_slice(&bits.to_le_bytes()[..len]));
             return Ok(None);

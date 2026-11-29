@@ -56,6 +56,8 @@ pub enum ValidationErrorKind {
     SharedMemoryWithoutMaximum,
     /// An atomic access declares an alignment other than its natural alignment.
     AtomicAlignment,
+    /// A vector lane index is outside the lane count of its shape.
+    InvalidLane,
     /// An initializer contains an instruction that is not a constant expression.
     NonConstant,
     /// An instruction would write to an immutable global.
@@ -193,7 +195,7 @@ impl Budget<'_> {
 
 fn declared_type(ty: Ty, offset: usize) -> Result<(), ValidationError> {
     match ty {
-        Ty::I32 | Ty::I64 | Ty::F32 | Ty::F64 | FUNCREF | EXTERNREF => Ok(()),
+        Ty::I32 | Ty::I64 | Ty::F32 | Ty::F64 | Ty::V128 | FUNCREF | EXTERNREF => Ok(()),
         _ => Err(error(offset, Fault::UnsupportedType)),
     }
 }

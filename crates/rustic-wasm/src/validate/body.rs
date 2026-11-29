@@ -56,7 +56,11 @@ pub(super) fn constant(
                     return Err(error(instruction.offset, Fault::NonConstant));
                 }
             }
-            (Opcode::Core(0x0b | 0x41..=0x44 | 0x6a..=0x6c | 0x7c..=0x7e | 0xd0 | 0xd2), _) => {}
+            (
+                Opcode::Core(0x0b | 0x41..=0x44 | 0x6a..=0x6c | 0x7c..=0x7e | 0xd0 | 0xd2)
+                | Opcode::Simd(0x0c),
+                _,
+            ) => {}
             _ => return Err(error(instruction.offset, Fault::NonConstant)),
         }
         validator.check(instruction)?;
@@ -347,6 +351,60 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
                 }))?;
             }
             (Opcode::Misc(8..=17), immediate) => self.bulk(op, immediate)?,
+            (
+                Opcode::Simd(code),
+                Immediate::Memory {
+                    memory,
+                    alignment,
+                    offset,
+                },
+            )
+            | (
+                Opcode::Simd(code),
+                Immediate::MemoryLane {
+                    memory,
+                    alignment,
+                    offset,
+                    ..
+                },
+            ) => {
+                let address = self.context.memory(*memory, self.offset)?;
+                let Some((kind, natural, lanes)) = numeric::simd_memory(code) else {
+                    return Err(self.error(Fault::UnsupportedInstruction));
+                };
+                if *alignment > natural || (address == Ty::I32 && *offset > u64::from(u32::MAX)) {
+                    return Err(self.error(Fault::InvalidLimits));
+                }
+                let lane = match instruction.immediate {
+                    Immediate::MemoryLane { lane, .. } => lane,
+                    _ => 0,
+                };
+                if lane >= lanes.max(1) {
+                    return Err(self.error(Fault::InvalidLane));
+                }
+                match kind {
+                    numeric::SimdMemory::Load => self.effect(&[address], &[Ty::V128])?,
+                    numeric::SimdMemory::Store | numeric::SimdMemory::StoreLane => {
+                        self.pop_types(&[address, Ty::V128])?;
+                    }
+                    numeric::SimdMemory::LoadLane => {
+                        self.effect(&[address, Ty::V128], &[Ty::V128])?;
+                    }
+                }
+            }
+            (Opcode::Simd(code), Immediate::Lane(lane)) => {
+                if *lane >= numeric::simd_lanes(code) {
+                    return Err(self.error(Fault::InvalidLane));
+                }
+                let (params, result) = numeric::simd_effect(code).expect("lane instruction");
+                self.effect(params, &[result])?;
+            }
+            (Opcode::Simd(0x0d), Immediate::Shuffle(lanes)) => {
+                if lanes.iter().any(|&lane| lane >= 32) {
+                    return Err(self.error(Fault::InvalidLane));
+                }
+                self.effect(&[Ty::V128, Ty::V128], &[Ty::V128])?;
+            }
             (Opcode::Atomic(0x03), Immediate::None) => {}
             (
                 Opcode::Atomic(code),

@@ -167,7 +167,7 @@ fn branches_preserve_multi_value_arguments_and_choose_unsigned_table_indexes() {
 
 #[test]
 fn numeric_evaluation_preserves_bits_and_traps_at_wasm_boundaries() {
-    use Value::{F32, F64, I32, I64};
+    use Value::{F32, F64, I32, I64, V128};
     type NumericCase<'a> = (u8, &'a [u8], &'a [Value], Result<Value, Fault>);
     #[rustfmt::skip]
     let cases: &[NumericCase<'_>] = &[
@@ -198,6 +198,7 @@ fn numeric_evaluation_preserves_bits_and_traps_at_wasm_boundaries() {
                 I64(_) => 0x7e,
                 F32(_) => 0x7d,
                 F64(_) => 0x7c,
+                V128(_) => 0x7b,
             });
             code.extend([0x20, index.try_into().unwrap()]);
         }

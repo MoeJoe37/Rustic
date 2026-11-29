@@ -4945,13 +4945,35 @@
             },
             {
               "label": "Fixed-width SIMD (v128) decoding, validation and execution",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/simd.rs",
+                  "marker": "pub(super) fn evaluate(op: u32"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/simd.rs",
+                  "marker": "fn integer_lanes_wrap_saturate_and_widen_per_shape"
+                }
+              ]
             },
             {
               "label": "Relaxed SIMD with deterministic results",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-wasm/src/execute/simd.rs",
+                  "marker": "0x105 | 0x106 =>"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/simd.rs",
+                  "marker": "fn relaxed_operators_use_the_deterministic_profile"
+                }
+              ]
             },
             {
               "label": "Exception handling: tags, throw, try_table, exnref and Window Tag/Exception",

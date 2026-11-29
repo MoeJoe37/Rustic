@@ -228,6 +228,8 @@ fn to_wasm(agent: &mut Agent, value: Value, ty: ValueType) -> JsResult<WasmValue
         ValueType::I64 => WasmValue::I64(agent.to_bigint64(value)?),
         ValueType::F32 => WasmValue::F32((agent.to_number(value)? as f32).to_bits()),
         ValueType::F64 => WasmValue::F64(agent.to_number(value)?.to_bits()),
+        // ToWebAssemblyValue has no conversion for vectors.
+        ValueType::V128 => return agent.type_error("v128 values cannot cross into WebAssembly"),
         _ => unreachable!("numeric Wasm host value"),
     })
 }
@@ -238,6 +240,7 @@ fn to_js(agent: &mut Agent, value: WasmValue) -> JsResult<Value> {
         WasmValue::I64(value) => agent.bigint_value(BigInt::from_i64(value)),
         WasmValue::F32(value) => Ok(Value::number(f64::from(f32::from_bits(value)))),
         WasmValue::F64(value) => Ok(Value::number(f64::from_bits(value))),
+        WasmValue::V128(_) => agent.type_error("v128 values cannot cross into JavaScript"),
     }
 }
 

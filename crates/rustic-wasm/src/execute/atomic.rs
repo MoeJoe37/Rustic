@@ -114,5 +114,6 @@ fn bits(value: Value) -> u64 {
         Value::I64(value) => value as u64,
         Value::F32(bits) => u64::from(bits),
         Value::F64(bits) => bits,
+        Value::V128(_) => unreachable!("validated atomic operand"),
     }
 }

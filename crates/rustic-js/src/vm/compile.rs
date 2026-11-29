@@ -2507,6 +2507,22 @@ impl<'a, 't> Gen<'a, 't> {
         }
         let mark = self.mark();
         let labels = std::mem::take(&mut self.labels);
+        if matches!(
+            s.kind,
+            StatementKind::If { .. }
+                | StatementKind::For { .. }
+                | StatementKind::ForIn { .. }
+                | StatementKind::ForOf { .. }
+                | StatementKind::While { .. }
+                | StatementKind::DoWhile { .. }
+                | StatementKind::With { .. }
+                | StatementKind::Switch { .. }
+                | StatementKind::Try { .. }
+        ) {
+            // These statements complete with UpdateEmpty(result,
+            // undefined): the value before them never shows through.
+            self.reset_completion();
+        }
         match &s.kind {
             StatementKind::Expression { expression, .. } => match self.completion {
                 Some(c) => self.expr(expression, c)?,
@@ -3205,6 +3221,13 @@ impl<'a, 't> Gen<'a, 't> {
         Ok(())
     }
 
+    /// Set the script completion value to `undefined`, if tracked.
+    fn reset_completion(&mut self) {
+        if let Some(c) = self.completion {
+            self.emit(Op::Undefined { dst: c });
+        }
+    }
+
     fn try_statement(
         &mut self,
         s: &Statement,
@@ -3269,6 +3292,7 @@ impl<'a, 't> Gen<'a, 't> {
                 if let Some(p) = &h.param {
                     g.bind_pattern(p, exception, true)?;
                 }
+                g.reset_completion();
                 let body_scope = g
                     .tree
                     .scope_of_role(h, ROLE_BODY)
@@ -3319,9 +3343,23 @@ impl<'a, 't> Gen<'a, 't> {
                         .tree
                         .scope_of_role(s, ROLE_FINALLY)
                         .expect("finally is analyzed");
+                    // A finally that completes normally keeps the
+                    // completion value of try or catch.
+                    let saved = match g.completion {
+                        Some(c) => {
+                            let saved = g.temp()?;
+                            g.emit(Op::Move { dst: saved, src: c });
+                            g.emit(Op::Undefined { dst: c });
+                            Some((saved, c))
+                        }
+                        None => None,
+                    };
                     g.enter_block(fin_scope, fin)?;
                     g.statements(fin)?;
                     g.leave_block(fin_scope);
+                    if let Some((saved, c)) = saved {
+                        g.emit(Op::Move { dst: c, src: saved });
+                    }
                     // Dispatch on how the protected code finished.
                     let normal = g.emit(Op::JumpIfInt {
                         a: kind,

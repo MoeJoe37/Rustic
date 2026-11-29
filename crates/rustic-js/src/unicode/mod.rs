@@ -1,6 +1,8 @@
 //! Unicode properties ECMAScript source text needs (ECMA-262 §12), generated
 //! from the Unicode Character Database by `tools/generate_js_data.py`.
 
+// Generated: the generator's digest in the manifest pins its exact bytes.
+#[rustfmt::skip]
 mod properties;
 mod tables;
 
@@ -37,6 +39,10 @@ pub fn is_whitespace(cp: u32) -> bool {
     matches!(cp, 0x09 | 0x0B | 0x0C | 0xFEFF) || in_ranges(&tables::SPACE_SEPARATOR, cp)
 }
 
+/// One part of a property of strings: its single code points, then its
+/// longer sequences, each preceded by its length.
+pub(crate) type StringsPart = (&'static [(u32, u32)], &'static [u32]);
+
 /// What a RegExp Unicode property escape names.
 pub(crate) enum Property {
     /// A property of code points: sorted, disjoint, inclusive ranges.
@@ -44,7 +50,7 @@ pub(crate) enum Property {
     /// A property of strings (only with the `v` flag): for each part, its
     /// single code points and its longer sequences, each sequence preceded
     /// by its length.
-    Strings(Vec<(&'static [(u32, u32)], &'static [u32])>),
+    Strings(Vec<StringsPart>),
 }
 
 /// `UnicodeMatchProperty` and `UnicodeMatchPropertyValue` (ECMA-262

@@ -1,7 +1,7 @@
 {
   "license": "Unicode License v3 (crates/rustic-js/UNICODE-LICENSE.md)",
   "outputs": {
-    "crates/rustic-js/src/unicode/properties.rs": "d2bab6fe14b0fbed9e91088ec3af8702f236360360b4a1f8ed945fb4bed00704",
+    "crates/rustic-js/src/unicode/properties.rs": "8ed950da5ed4b185e5f3154c755e5b0cb3b32295e43422dd1b3333a15754ba88",
     "crates/rustic-js/src/unicode/tables.rs": "f9b4bd95b16e21d845d388988537493f3e93712b36c48adc61c16f35fc34cc82"
   },
   "sources": {

@@ -383,6 +383,9 @@ pub struct Agent {
     /// Recently compiled patterns, most recent last, so a pattern built
     /// in a loop is parsed and compiled once.
     pub(crate) regexp_cache: Vec<RegExpCacheEntry>,
+    /// The legacy RegExp static properties (`RegExp.$1` and the rest) of
+    /// each realm, by realm index.
+    pub(crate) regexp_legacy: Vec<crate::runtime::builtins::regexp::LegacyStatics>,
     /// The attached debugger (ADR 0072).
     pub(crate) debug: Option<Box<crate::debug::DebugState>>,
 }
@@ -465,6 +468,7 @@ impl Agent {
             realms: Vec::new(),
             vm: VmState::default(),
             regexp_cache: Vec::new(),
+            regexp_legacy: Vec::new(),
             debug: None,
         };
         agent.realms.push(RealmRecord {

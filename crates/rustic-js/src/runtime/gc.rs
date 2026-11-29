@@ -729,6 +729,10 @@ impl Agent {
             marker.code(code);
         }
         marker.env(self.global_env);
+        for statics in &self.regexp_legacy {
+            marker.value(statics.input);
+            marker.value(statics.subject);
+        }
         self.vm.trace(&mut marker);
         host.roots(&mut |value| marker.value(value));
         marker.drain(host);

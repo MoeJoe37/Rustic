@@ -203,7 +203,16 @@ def render_properties(text):
         "// merged, inclusive code point ranges, with every name a pattern may",
         "// use for them.",
         "",
-        "#![allow(clippy::unreadable_literal)]",
+        "/// Every name of a property value, then its code points.",
+        "pub(crate) type Named = (&'static [&'static str], &'static [(u32, u32)]);",
+        "/// Every name of a script, then its Script and Script_Extensions code points.",
+        "pub(crate) type Script = (",
+        "    &'static [&'static str],",
+        "    &'static [(u32, u32)],",
+        "    &'static [(u32, u32)],",
+        ");",
+        "/// A property of strings: its name, single code points and sequences.",
+        "pub(crate) type Strings = (&'static str, &'static [(u32, u32)], &'static [u32]);",
     ]
     gc_entries = []
     for names in value_aliases(pva, "gc"):
@@ -283,26 +292,26 @@ def render_properties(text):
 
     lines.append("")
     lines.append("/// General_Category values and groups: every name, then the ranges.")
-    lines.append("pub(crate) static GENERAL_CATEGORY: &[(&[&str], &[(u32, u32)])] = &[")
+    lines.append("pub(crate) static GENERAL_CATEGORY: &[Named] = &[")
     for names, ident in gc_entries:
         lines.append(f"    ({names_list(names)}, &{ident}),")
     lines.append("];")
     lines.append("")
     lines.append("/// Script values: every name, then Script and Script_Extensions ranges.")
-    lines.append("pub(crate) static SCRIPTS: &[(&[&str], &[(u32, u32)], &[(u32, u32)])] = &[")
+    lines.append("pub(crate) static SCRIPTS: &[Script] = &[")
     for names, ident in script_entries:
         lines.append(f"    ({names_list(names)}, &{ident}, &{ident}_X),")
     lines.append("];")
     lines.append("")
     lines.append("/// The binary properties of table 68: every name, then the ranges.")
-    lines.append("pub(crate) static BINARY: &[(&[&str], &[(u32, u32)])] = &[")
+    lines.append("pub(crate) static BINARY: &[Named] = &[")
     for names, ident in binary_entries:
         lines.append(f"    ({names_list(names)}, &{ident}),")
     lines.append("];")
     lines.append("")
     lines.append("/// The properties of strings of table 69 but RGI_Emoji: the name, single")
     lines.append("/// code points, then sequences, each preceded by its length.")
-    lines.append("pub(crate) static STRINGS: &[(&str, &[(u32, u32)], &[u32])] = &[")
+    lines.append("pub(crate) static STRINGS: &[Strings] = &[")
     for name, ident in string_entries:
         lines.append(f'    ("{name}", &{ident}, &{ident}_SEQ),')
     lines.append("];")

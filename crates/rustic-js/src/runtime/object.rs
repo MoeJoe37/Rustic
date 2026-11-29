@@ -393,6 +393,9 @@ pub(crate) enum Internal {
         matcher: std::rc::Rc<crate::regexp::Regex>,
         source: Value,
         flags: Value,
+        /// `[[LegacyFeaturesEnabled]]` (legacy RegExp features, Annex B):
+        /// made by `%RegExp%` itself rather than a subclass.
+        legacy: bool,
     },
     /// A `%RegExpStringIteratorPrototype%` object (§22.2.9).
     RegExpStringIterator {

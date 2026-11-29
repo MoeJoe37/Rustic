@@ -21,12 +21,13 @@ It then starts a thread named `rustic-wasm-compile`. The thread owns the
 bytes, options and the page's cancellation token, decodes and validates the
 module, and returns the bytes with plain metadata or a failure.
 
-A zero-delay Window timer task collects the result. When the helper is
-still running, the task queues itself again, so script and other tasks run
-in between. After 256 such turns, the next turn waits for the helper. The
-task builds the `WebAssembly.Module` wrapper and settles the promise from
-the event loop, never inside the microtask checkpoint that started the
-compile.
+A zero-delay Window timer task collects the result. The helper has been
+working since the compile call, while the rest of the script and its
+microtasks ran; the task waits for whatever remains, builds the
+`WebAssembly.Module` wrapper and settles the promise from the event loop,
+never inside the microtask checkpoint that started the compile. Each
+compile uses exactly one task turn, so pages stay within the loader's
+timer-turn limit.
 
 At most four helpers run at once in a process. A request beyond that, a
 Window without an event loop, or a failed thread start keeps the ADR 0080
@@ -39,9 +40,11 @@ slot. Streaming compilation still pulls and decodes on the agent (ADR 0094).
 A worker pool shared by all pages would reuse threads, but it needs a
 scheduler and fairness policy that the renderer does not have yet. A
 helper per request is bounded by the slot count and is simple to cancel.
-Waking the event loop from the thread would avoid polling, but the
-document task queue has no cross-thread wake source; zero-delay tasks
-reuse the existing timer queue and its nesting clamp.
+Waking the event loop from the thread would avoid waiting in the task,
+but the document task queue has no cross-thread wake source. Re-queueing
+the task until the helper finished let more tasks run in between, but it
+spent one timer turn per poll and exhausted the loader's 256-turn limit on
+pages with many compiles.
 
 ## Consequences and revisit trigger
 

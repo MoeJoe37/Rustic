@@ -3391,12 +3391,12 @@ adds cancellable, incremental response decoding in both renderer modes.
 [ADR 0101](adr/0101-wasm-helper-thread-compilation.md) moves byte
 compilation (`compile()` and `instantiate()` from bytes) to a bounded helper
 thread that a Window task collects. Streaming compilation still pulls and
-decodes in a promise reaction on the agent, and the collecting task polls
-the helper through zero-delay timers.
+decodes in a promise reaction on the agent, and the collecting task waits
+for a helper that is still running.
 
 **Pay the rest:** read and decode streamed responses off the agent too, and
 give the event loop a cross-thread completion source on the networking task
-source instead of polling. Keep cancellation, MIME/CSP policy and result
+source instead of waiting in the task. Keep cancellation, MIME/CSP policy and result
 ownership checked at that boundary.
 
 ### TD-230 — Editing caret model without layout

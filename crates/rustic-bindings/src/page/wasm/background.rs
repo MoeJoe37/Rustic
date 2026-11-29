@@ -2,12 +2,12 @@
 //!
 //! `WebAssembly.compile()` and `instantiate()` from bytes snapshot their
 //! input on the agent, then decode and validate it on a bounded helper
-//! thread while script keeps running. A Window task collects the result,
-//! builds the module wrapper and settles the promise, so the agent never
-//! decodes these bytes itself. Without an event loop, or when no helper
+//! thread while script keeps running. One Window task waits for the helper
+//! if it is still running, builds the module wrapper and settles the
+//! promise, so the agent never decodes these bytes itself. Without an event loop, or when no helper
 //! slot or thread is available, compilation stays in a promise job.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::JoinHandle;
@@ -19,11 +19,6 @@ const COMPILE_TASK: &str = "WebAssembly compile task";
 /// Helper threads compiling at once in this process. A further request
 /// compiles in a promise job on its agent.
 const MAX_HELPERS: usize = 4;
-
-/// Task turns that find the helper still running before the next turn waits
-/// for it. Each turn is a zero-delay Window timer, so script and other tasks
-/// run in between.
-const MAX_POLLS: u32 = 256;
 
 static HELPERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -57,7 +52,6 @@ type Outcome = (Vec<u8>, Result<Metadata, Failure>);
 
 struct Task {
     helper: RefCell<Option<JoinHandle<Outcome>>>,
-    polls: Cell<u32>,
 }
 
 fn run(bytes: Vec<u8>, options: &Options, token: &CancellationToken) -> Outcome {
@@ -94,7 +88,6 @@ pub(super) fn start(
     with_root(agent, Value::object(promise), |agent| {
         let task = Task {
             helper: RefCell::new(None),
-            polls: Cell::new(0),
         };
         let context = agent.new_host_state(
             COMPILE_TASK,
@@ -138,16 +131,6 @@ fn collect(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
     let task: Rc<Task> = agent
         .host_state(context.as_object().expect("task object"), COMPILE_TASK)
         .expect("compile task");
-    let running = task
-        .helper
-        .borrow()
-        .as_ref()
-        .is_some_and(|helper| !helper.is_finished());
-    if running && task.polls.get() < MAX_POLLS {
-        task.polls.set(task.polls.get() + 1);
-        schedule(agent, context, promise)?;
-        return Ok(Value::UNDEFINED);
-    }
     let Some(helper) = task.helper.borrow_mut().take() else {
         return Ok(Value::UNDEFINED);
     };

@@ -267,6 +267,8 @@ pub enum Op {
     PrivateBrand { object: Reg, brand: Reg },
     /// Throw a TypeError with the message `constants[message]`.
     TypeError { message: u32 },
+    /// Throw a ReferenceError with the message `constants[message]`.
+    ReferenceError { message: u32 },
     /// `dst = scope slot` without the TDZ check.
     GetSlotRaw { dst: Reg, hops: u16, slot: u16 },
     /// Throw a ReferenceError if `src` is initialized: `super()` ran

@@ -2912,6 +2912,19 @@ impl<'a, 't> Gen<'a, 't> {
             return Err(CompileError::Unsupported("top-level for await", s.span));
         }
         let scope = self.tree.scope_of(s).expect("for-in/of is analyzed");
+        // §B.3.5: `for (var x = init in o)` in sloppy code assigns `init`
+        // before the object is evaluated.
+        if let ForHead::Variable(d) = left {
+            if let (VariableKind::Var, Some(decl)) = (d.kind, d.declarations.first()) {
+                if let (Some(init), PatternKind::Identifier(id)) = (&decl.init, &decl.target.kind) {
+                    let mark = self.mark();
+                    let v = self.temp()?;
+                    self.expr_named(init, v, Some(&id.name))?;
+                    self.store_binding(&id.name, v, false)?;
+                    self.release(mark);
+                }
+            }
+        }
         // The right side sees the loop's lexical names in their TDZ; this
         // engine evaluates it outside the loop scope (TDZ violations there
         // read the outer binding instead of throwing).
@@ -3478,7 +3491,24 @@ impl<'a, 't> Gen<'a, 't> {
     }
 
     /// `target = value` where target is a member expression.
+    /// A call as an assignment target in sloppy code ("Runtime Errors for
+    /// Function Call Assignment Targets", Annex B): the call runs, then a
+    /// ReferenceError is thrown before anything else is evaluated.
+    fn call_assignment_target(&mut self, target: &Expression) -> CResult<bool> {
+        if !matches!(target.kind, ExpressionKind::Call { .. }) {
+            return Ok(false);
+        }
+        let r = self.temp()?;
+        self.expr(target, r)?;
+        let message = self.atom("invalid assignment target")?;
+        self.emit(Op::ReferenceError { message });
+        Ok(true)
+    }
+
     fn assign_member(&mut self, target: &Expression, value: Reg) -> CResult<()> {
+        if self.call_assignment_target(target)? {
+            return Ok(());
+        }
         match &target.kind {
             ExpressionKind::Member {
                 object, property, ..
@@ -4854,6 +4884,9 @@ impl<'a, 't> Gen<'a, 't> {
         compute: impl FnOnce(&mut Self, Reg, Reg) -> CResult<()>,
         read_old: bool,
     ) -> CResult<()> {
+        if self.call_assignment_target(m)? {
+            return Ok(());
+        }
         let mut m = m;
         while let ExpressionKind::Parenthesized(inner) = &m.kind {
             m = inner;

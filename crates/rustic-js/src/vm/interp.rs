@@ -1648,6 +1648,11 @@ impl Agent {
                     let text = self.heap.string(message).to_text();
                     t!(self.type_error::<()>(&text));
                 }
+                Op::ReferenceError { message } => {
+                    let message = self.name_of(code, message);
+                    let text = self.heap.string(message).to_text();
+                    t!(Err(self.throw(ErrorKind::ReferenceError, &text)));
+                }
                 Op::GetSlotRaw { dst, hops, slot } => {
                     let scope = self.env_outer_n(env, hops);
                     reg!(dst) = self.env_slot(scope, slot);

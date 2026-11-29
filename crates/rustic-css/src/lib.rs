@@ -28,6 +28,7 @@ mod background;
 mod calc;
 mod color;
 mod color_space;
+mod contain;
 mod container;
 mod custom;
 mod decode;
@@ -66,6 +67,7 @@ pub use background::{
 };
 pub use calc::{Calc, CalcKind, CalcNode, MAX_CALC_DEPTH, MAX_CALC_NODES};
 pub use color::{Color, LabSpace, PredefinedSpace};
+pub use contain::{Containment, ContentVisibility};
 pub use container::{
     ContainerAxes, ContainerCondition, ContainerFacts, ContainerQueryList, StyleQuery,
     parse_container_query_list,

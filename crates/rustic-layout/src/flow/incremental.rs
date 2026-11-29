@@ -10,17 +10,18 @@
 //! - or falls back to a full layout.
 //!
 //! A layout boundary is a box whose subtree cannot move or resize anything
-//! outside it (CSS Containment 2 §3.1's guarantees, derived from ordinary
-//! properties): an in-flow `block`, `flow-root` or `list-item` element
-//! with a fixed `px` width and height, clipping overflow on both axes
-//! (`hidden`, `scroll` or `auto`, so it is a formatting root and its
-//! content adds nothing to its ancestors' scrollable overflow), every
-//! ancestor of which is a block container in normal flow (no flex, grid,
-//! table or inline-block ancestor, whose sizes or baselines could read the
-//! subtree). Its subtree, before and after the change, holds no fixed box,
-//! no absolutely positioned box whose containing block is outside it, no
+//! outside it (CSS Containment 2 §3): an in-flow `block`, `flow-root` or
+//! `list-item` element whose size cannot depend on its content (size
+//! containment, or a fixed `px` width and height), whose content can
+//! neither escape its clip nor reach its ancestors' scrollable overflow
+//! (paint containment, or clipping overflow on both axes, which also makes
+//! it a formatting root), every ancestor of which is a block container in
+//! normal flow (no flex, grid, table or inline-block ancestor, whose sizes
+//! or baselines could read the subtree). Its subtree, before and after the
+//! change, holds no fixed or absolutely positioned box whose containing
+//! block is outside it (layout and paint containment contain both), no
 //! anchor names, no HTML `html`/`body` element and no multi-column or
-//! vertical writing-mode box.
+//! vertical writing-mode box. Limits are TD-226.
 //!
 //! The subtree is laid out alone under a synthetic root that puts the
 //! boundary's border box at the same coordinates as before: the root's
@@ -545,12 +546,16 @@ fn is_boundary(boxes: &[BoxSnapshot], b: usize) -> bool {
     let Some(style) = bx.style() else {
         return false;
     };
+    let contain = super::containment(style);
+    // Its size cannot depend on its content, and its content can neither
+    // escape its clip nor share a formatting context with the outside.
+    let sized = contain.size || (px_length(style.get(P::Width)) && px_length(style.get(P::Height)));
+    let clipped =
+        contain.paint || (clips(style.get(P::OverflowX)) && clips(style.get(P::OverflowY)));
     if !block_container(bx)
         || bx.html_tag() != HtmlTag::Other
-        || !px_length(style.get(P::Width))
-        || !px_length(style.get(P::Height))
-        || !clips(style.get(P::OverflowX))
-        || !clips(style.get(P::OverflowY))
+        || !sized
+        || !clipped
         || !matches!(style.get(P::Float), V::Float(Float::None))
         || !matches!(
             style.get(P::Position),
@@ -584,13 +589,33 @@ fn is_boundary(boxes: &[BoxSnapshot], b: usize) -> bool {
 /// fixed boxes, absolutely positioned boxes without a positioned ancestor
 /// inside the subtree, anchor names and `html`/`body` elements.
 fn clean_subtree(boxes: &[BoxSnapshot], b: usize, end: usize) -> bool {
-    let positioned = |i: usize| {
-        boxes[i]
-            .style()
-            .is_some_and(|s| !matches!(s.get(P::Position), V::Position(Position::Static)))
+    let contains = |i: usize| {
+        boxes[i].style().is_some_and(|s| {
+            let c = super::containment(s);
+            c.layout || c.paint
+        })
     };
-    for i in b + 1..end {
-        let bx = &boxes[i];
+    let positioned = |i: usize| {
+        contains(i)
+            || boxes[i]
+                .style()
+                .is_some_and(|s| !matches!(s.get(P::Position), V::Position(Position::Static)))
+    };
+    // Whether a box on `i`'s ancestor chain inside the subtree satisfies `f`.
+    let inside = |i: usize, f: &dyn Fn(usize) -> bool| {
+        let mut p = boxes[i].parent();
+        while let Some(a) = p {
+            if a < b {
+                return false;
+            }
+            if f(a) {
+                return true;
+            }
+            p = boxes[a].parent();
+        }
+        false
+    };
+    for (i, bx) in boxes.iter().enumerate().take(end).skip(b + 1) {
         if bx.html_tag() == HtmlTag::DocumentElement || bx.html_tag() == HtmlTag::Body {
             return false;
         }
@@ -604,24 +629,8 @@ fn clean_subtree(boxes: &[BoxSnapshot], b: usize, end: usize) -> bool {
             return false;
         }
         match style.get(P::Position) {
-            V::Position(Position::Fixed) => return false,
-            V::Position(Position::Absolute) => {
-                let mut p = bx.parent();
-                let mut inside = false;
-                while let Some(a) = p {
-                    if a < b {
-                        break;
-                    }
-                    if positioned(a) {
-                        inside = true;
-                        break;
-                    }
-                    p = boxes[a].parent();
-                }
-                if !inside {
-                    return false;
-                }
-            }
+            V::Position(Position::Fixed) if !inside(i, &contains) => return false,
+            V::Position(Position::Absolute) if !inside(i, &positioned) => return false,
             _ => {}
         }
     }
@@ -661,6 +670,24 @@ fn subtree(
     for side in [P::MarginTop, P::MarginRight, P::MarginBottom, P::MarginLeft] {
         boundary.set(side, zero.clone());
     }
+    // Its old content size (which its content cannot change): an `auto`
+    // width would otherwise fill the margins zeroed above.
+    let size = |v: f64| {
+        V::Size(Size::LengthPercentage(LengthPercentage::Length(
+            rustic_css::Length::px(v),
+        )))
+    };
+    let content = before.content.size();
+    boundary.set(
+        P::BoxSizing,
+        V::BoxSizing(rustic_css::BoxSizing::ContentBox),
+    );
+    boundary.set(P::Width, size(content.width().get()));
+    boundary.set(P::Height, size(content.height().get()));
+    boundary.set(P::MinWidth, V::Size(Size::Auto));
+    boundary.set(P::MinHeight, V::Size(Size::Auto));
+    boundary.set(P::MaxWidth, V::MaxSize(rustic_css::MaxSize::None));
+    boundary.set(P::MaxHeight, V::MaxSize(rustic_css::MaxSize::None));
     let mut out = Vec::with_capacity(end - b + 1);
     out.push(bx.derived(
         None,

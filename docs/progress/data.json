@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v5",
-  "source_fingerprint": "1c684db225248558744ffccc5e528edc8088b7bd5faca264468e3e6099de7a9b",
-  "percent": "56.52",
+  "source_fingerprint": "741a0fc56d74cdfa7915c8abdd183a4f05578a975dc58a5d3cd82715c5e272a8",
+  "percent": "56.64",
   "verified_percent": "54.68",
-  "partial_percent": "1.84",
+  "partial_percent": "1.96",
   "completed": 126,
   "in_progress": 13,
   "total": 242,
@@ -97,9 +97,9 @@
       "share": "22.35",
       "completed": 12,
       "total": 54,
-      "percent": "34.48",
+      "percent": "35.01",
       "verified_percent": "30.29",
-      "partial_percent": "4.19"
+      "partial_percent": "4.72"
     },
     {
       "id": "M10",
@@ -3442,8 +3442,29 @@
             },
             {
               "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-css/src/contain.rs",
+                  "marker": "pub struct Containment"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-layout/src/flow.rs",
+                  "marker": "pub fn containment"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-layout/tests/contain.rs",
+                  "marker": "fn layout_containment_contains_positioned_boxes_and_margins"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-layout/tests/incremental.rs",
+                  "marker": "fn containment_makes_auto_sized_boxes_layout_boundaries"
+                }
+              ]
             },
             {
               "label": "Document pipeline relays out incrementally: script layout reads and rendered frames",
@@ -3456,7 +3477,7 @@
               "evidence": []
             }
           ],
-          "credit": "40.00",
+          "credit": "60.00",
           "engine_share": "0.58"
         },
         {
@@ -3515,10 +3536,10 @@
       "completed": 9,
       "in_progress": 1,
       "total": 11,
-      "contribution": "5.05",
-      "percent": "84.31",
+      "contribution": "5.17",
+      "percent": "86.27",
       "verified_percent": "80.39",
-      "partial_percent": "3.92"
+      "partial_percent": "5.88"
     },
     {
       "id": "paint",

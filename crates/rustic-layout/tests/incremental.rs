@@ -279,3 +279,24 @@ fn a_viewport_change_relays_out_everything() {
     page.viewport = CssSize::new(300.0, 200.0).unwrap();
     assert_eq!(page.update(&mut layout), Relayout::Full);
 }
+
+#[test]
+fn containment_makes_auto_sized_boxes_layout_boundaries() {
+    let html = "<body><p>before</p><div id=card><p id=t>card text</p><div id=pin>pin</div></div>\
+        <p>after</p></body>";
+    let css = "#card { contain: strict; contain-intrinsic-height: 40.5px; margin: 3.3px 11.7px; }\
+        #pin { position: fixed; top: 2px; left: 3px; }";
+    let mut page = Page::new(html, css);
+    let mut layout = page.start();
+    page.set_text(
+        "t",
+        "card text that is now long enough to wrap onto more lines",
+    );
+    let how = page.update(&mut layout);
+    assert!(matches!(how, Relayout::Subtree { .. }), "{how:?}");
+    // Without paint containment the content may overflow the box.
+    let mut page = Page::new(html, &css.replace("strict", "size layout"));
+    let mut layout = page.start();
+    page.set_text("t", "changed");
+    assert_eq!(page.update(&mut layout), Relayout::Full);
+}

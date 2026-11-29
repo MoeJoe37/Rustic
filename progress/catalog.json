@@ -3055,8 +3055,29 @@
             },
             {
               "label": "CSS containment (contain, content-visibility) and containment-based layout boundaries",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-css/src/contain.rs",
+                  "marker": "pub struct Containment"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-layout/src/flow.rs",
+                  "marker": "pub fn containment"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-layout/tests/contain.rs",
+                  "marker": "fn layout_containment_contains_positioned_boxes_and_margins"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-layout/tests/incremental.rs",
+                  "marker": "fn containment_makes_auto_sized_boxes_layout_boundaries"
+                }
+              ]
             },
             {
               "label": "Document pipeline relays out incrementally: script layout reads and rendered frames",

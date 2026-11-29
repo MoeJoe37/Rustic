@@ -63,6 +63,13 @@ const VALUES: &[&str] = &[
     "columns: 2",
     "writing-mode: vertical-rl",
     "width: 50%",
+    "contain: strict",
+    "contain: paint",
+    "contain: size layout",
+    "contain: layout; position: static",
+    "content-visibility: hidden",
+    "content-visibility: auto",
+    "contain-intrinsic-size: 15.5px 9.25px",
 ];
 const TAGS: &[&str] = &["div", "p", "span", "b", "li", "img", "br"];
 const TEXTS: &[&str] = &[

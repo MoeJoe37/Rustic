@@ -974,6 +974,10 @@ pub enum PropertyValue {
     BackgroundBox(Vec<VisualBox>),
     /// `container-type`.
     ContainerType(ContainerType),
+    /// `contain`.
+    Contain(crate::Containment),
+    /// `content-visibility`.
+    ContentVisibility(crate::ContentVisibility),
     /// `container-name`: case-sensitive names; empty for `none`.
     ContainerName(Vec<String>),
     /// `flex-direction`.
@@ -1127,6 +1131,10 @@ property_ids! {
     BackgroundOrigin => "background-origin", false;
     BackgroundClip => "background-clip", false;
     ContainerType => "container-type", false;
+    Contain => "contain", false;
+    ContentVisibility => "content-visibility", false;
+    ContainIntrinsicWidth => "contain-intrinsic-width", false;
+    ContainIntrinsicHeight => "contain-intrinsic-height", false;
     ContainerName => "container-name", false;
     FlexDirection => "flex-direction", false;
     FlexWrap => "flex-wrap", false;
@@ -1411,6 +1419,13 @@ impl PropertyId {
             P::BackgroundOrigin => PropertyValue::BackgroundBox(vec![VisualBox::PaddingBox]),
             P::BackgroundClip => PropertyValue::BackgroundBox(vec![VisualBox::BorderBox]),
             P::ContainerType => PropertyValue::ContainerType(ContainerType::Normal),
+            P::Contain => PropertyValue::Contain(crate::Containment::default()),
+            P::ContentVisibility => {
+                PropertyValue::ContentVisibility(crate::ContentVisibility::Visible)
+            }
+            P::ContainIntrinsicWidth | P::ContainIntrinsicHeight => {
+                PropertyValue::LengthPercentageOrAuto(LengthPercentageOrAuto::Auto)
+            }
             P::ContainerName => PropertyValue::ContainerName(Vec::new()),
             P::FlexDirection => PropertyValue::FlexDirection(FlexDirection::Row),
             P::FlexWrap => PropertyValue::FlexWrap(FlexWrap::Nowrap),
@@ -1723,6 +1738,7 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
     const INSET: &[P] = &[P::Top, P::Right, P::Bottom, P::Left];
     const OVERFLOW: &[P] = &[P::OverflowX, P::OverflowY];
     const CONTAINER: &[P] = &[P::ContainerName, P::ContainerType];
+    const CONTAIN_INTRINSIC_SIZE: &[P] = &[P::ContainIntrinsicWidth, P::ContainIntrinsicHeight];
     const FLEX: &[P] = &[P::FlexGrow, P::FlexShrink, P::FlexBasis];
     const FLEX_FLOW: &[P] = &[P::FlexDirection, P::FlexWrap];
     const GAP: &[P] = &[P::RowGap, P::ColumnGap];
@@ -1793,6 +1809,7 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
         "inset" => INSET,
         "overflow" => OVERFLOW,
         "container" => CONTAINER,
+        "contain-intrinsic-size" => CONTAIN_INTRINSIC_SIZE,
         "flex" => FLEX,
         "flex-flow" => FLEX_FLOW,
         "gap" | "grid-gap" => GAP,
@@ -1892,7 +1909,7 @@ pub(crate) fn ident(value: &Value) -> Option<&str> {
     }
 }
 
-fn keyword(value: &Value, expected: &str) -> bool {
+pub(crate) fn keyword(value: &Value, expected: &str) -> bool {
     ident(value).is_some_and(|i| i.eq_ignore_ascii_case(expected))
 }
 
@@ -2458,6 +2475,10 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::TextDecorationLine => {
             return decoration_line(parts).map(PropertyValue::TextDecorationLine);
         }
+        P::Contain => return crate::contain::contain(parts),
+        P::ContainIntrinsicWidth | P::ContainIntrinsicHeight => {
+            return crate::contain::intrinsic(parts);
+        }
         P::BackgroundImage => {
             return background::list(parts, |p| background::image(single(p)?))
                 .map(PropertyValue::BackgroundImage);
@@ -2583,6 +2604,9 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::FontFamily
         | P::TextTransform
         | P::TextDecorationLine
+        | P::Contain
+        | P::ContainIntrinsicWidth
+        | P::ContainIntrinsicHeight
         | P::BackgroundImage
         | P::BackgroundPosition
         | P::BackgroundSize
@@ -2645,6 +2669,9 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::Order => PropertyValue::Integer(integer(value)?),
         P::RowGap | P::ColumnGap => PropertyValue::Gap(flex::gap(value)?),
         P::ContainerType => PropertyValue::ContainerType(ContainerType::from_name(name()?)?),
+        P::ContentVisibility => {
+            PropertyValue::ContentVisibility(crate::ContentVisibility::from_name(name()?)?)
+        }
         P::FontVariantCaps => PropertyValue::FontVariantCaps(FontVariantCaps::from_name(name()?)?),
         P::FontStretch => PropertyValue::FontStretch(font_stretch(value)?),
         P::Position => PropertyValue::Position(Position::from_name(name()?)?),
@@ -3001,6 +3028,7 @@ pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValu
                 PropertyValue::ContainerType(kind),
             ])
         }
+        "contain-intrinsic-size" => crate::contain::intrinsic_size(parts),
         "font" => font(parts),
         "flex" => flex(parts),
         "flex-flow" => flex_flow(parts),
@@ -3104,6 +3132,8 @@ impl fmt::Display for PropertyValue {
             Self::ZIndex(ZIndex::Integer(n)) => write!(f, "{n}"),
             Self::Float(v) => write!(f, "{v}"),
             Self::ContainerType(v) => write!(f, "{v}"),
+            Self::Contain(v) => write!(f, "{v}"),
+            Self::ContentVisibility(v) => write!(f, "{v}"),
             Self::ContainerName(names) => {
                 if names.is_empty() {
                     return f.write_str("none");

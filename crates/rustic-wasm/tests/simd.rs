@@ -420,7 +420,11 @@ fn relaxed_operators_use_the_deterministic_profile() {
         v([0; 16])
     );
     assert_eq!(
-        run(&[f32s([-0.0, 1.0, 0.0, 0.0]), f32s([0.0, f32::NAN, 0.0, 0.0])], V, &simd(0x10d)),
+        run(
+            &[f32s([-0.0, 1.0, 0.0, 0.0]), f32s([0.0, f32::NAN, 0.0, 0.0])],
+            V,
+            &simd(0x10d)
+        ),
         u32_bits([0x8000_0000, 0x7fc0_0000, 0, 0])
     );
 }

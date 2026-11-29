@@ -643,6 +643,17 @@ impl BoxTree {
                 outside_marker: false,
                 column_wrapper: false,
             });
+            if matches!(kind, BoxKind::Element(_))
+                && matches!(
+                    style.get(PropertyId::ContentVisibility),
+                    PropertyValue::ContentVisibility(rustic_css::ContentVisibility::Hidden)
+                )
+            {
+                // `content-visibility: hidden` skips the element's contents
+                // (CSS Containment 2 §4.1): no boxes, so no layout or paint.
+                hidden = Some(depth);
+                continue;
+            }
             if matches!(node.kind(), NodeKind::Element(e)
                 if e.name().namespace() == Some(rustic_dom::HTML_NAMESPACE) && e.name().local() == "ruby")
                 && kind == BoxKind::Element(Display::Inline)

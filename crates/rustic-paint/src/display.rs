@@ -2066,7 +2066,11 @@ impl DisplayList {
                 || !matches!(style.get(P::Filter), V::Filter(f) if f.is_empty())
                 || !matches!(style.get(P::MixBlendMode), V::BlendMode(BlendMode::Normal))
                 || matches!(style.get(P::Isolation), V::Isolation(Isolation::Isolate))
-            {
+                || {
+                    // Layout and paint containment (CSS Containment 2 §3.2).
+                    let c = rustic_layout::containment(style);
+                    c.layout || c.paint
+                } {
                 // z-index applies only to positioned boxes here.
                 Role::Context(if positioned { z.unwrap_or(0) } else { 0 })
             } else if positioned {

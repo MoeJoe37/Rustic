@@ -342,9 +342,16 @@ struct Node<'a> {
     inline: Option<usize>,
     /// An atomic inline: (inline formatting context, atomic index).
     atomic: Option<(usize, usize)>,
+    /// Effective containment (`contain` and `content-visibility`).
+    contain: rustic_css::Containment,
 }
 
 impl Node<'_> {
+    /// Layout or paint containment: an independent formatting context
+    /// and the containing block of absolute and fixed descendants.
+    fn contains_positioned(&self) -> bool {
+        self.contain.layout || self.contain.paint
+    }
     fn edge(&self) -> (f64, f64) {
         let m = &self.measure;
         (
@@ -426,6 +433,36 @@ fn direction(style: &ComputedStyle) -> Result<Direction, FlowError> {
     match style.get(P::Direction) {
         V::Direction(value) => Ok(*value),
         _ => Err(FlowError::InvalidSnapshot),
+    }
+}
+
+/// The effective containment of `style`: `contain` plus what
+/// `content-visibility` adds (`hidden`: size, layout, style and paint;
+/// `auto`: layout, style and paint; off-screen skipping is TD-225).
+pub fn containment(style: &ComputedStyle) -> rustic_css::Containment {
+    let own = match style.get(P::Contain) {
+        V::Contain(c) => *c,
+        _ => rustic_css::Containment::default(),
+    };
+    match style.get(P::ContentVisibility) {
+        V::ContentVisibility(rustic_css::ContentVisibility::Hidden) => {
+            own.union(rustic_css::Containment::STRICT)
+        }
+        V::ContentVisibility(rustic_css::ContentVisibility::Auto) => {
+            own.union(rustic_css::Containment::CONTENT)
+        }
+        _ => own,
+    }
+}
+
+/// A size-contained box's `contain-intrinsic-width` or `-height` in px
+/// (0 for `none`).
+fn contain_intrinsic(style: &ComputedStyle, property: P) -> f64 {
+    match style.get(property) {
+        V::LengthPercentageOrAuto(rustic_css::LengthPercentageOrAuto::LengthPercentage(
+            rustic_css::LengthPercentage::Length(l),
+        )) => l.to_px().unwrap_or(0.0).max(0.0),
+        _ => 0.0,
     }
 }
 
@@ -695,6 +732,22 @@ fn new_node<'a>(
         _ => return Err(FlowError::InvalidSnapshot),
     };
     let sticky = matches!(style.get(P::Position), V::Position(Position::Sticky));
+    // A fixed box inside layout or paint containment is positioned against
+    // the containing box, like an absolute one (CSS Containment 2 §3.2).
+    let contained_by = {
+        let mut c = parent;
+        while let Some(p) = c {
+            if nodes[p].contains_positioned() {
+                break;
+            }
+            c = nodes[p].parent;
+        }
+        c
+    };
+    let scheme = match scheme {
+        Scheme::Fixed if contained_by.is_some() => Scheme::Absolute,
+        other => other,
+    };
     let flex_item = parent_flex && scheme == Scheme::Flow;
     let grid_item = parent_grid && scheme == Scheme::Flow;
     // The nearest positioned ancestor; `None` is the initial containing block.
@@ -705,6 +758,7 @@ fn new_node<'a>(
             while let Some(p) = c {
                 if nodes[p].relative
                     || nodes[p].sticky
+                    || nodes[p].contains_positioned()
                     || matches!(nodes[p].scheme, Scheme::Absolute | Scheme::Fixed)
                 {
                     break;
@@ -715,6 +769,19 @@ fn new_node<'a>(
         }
         _ => parent,
     };
+    let contain = match b.kind() {
+        BoxKind::Element(d) if table::TablePart::of(d).is_none() => containment(style),
+        _ => rustic_css::Containment::default(),
+    };
+    let mut overflow = overflow_pair(style)?;
+    if contain.paint {
+        // Paint containment clips to the padding box (§3.3).
+        for axis in [&mut overflow.0, &mut overflow.1] {
+            if *axis == Overflow::Visible {
+                *axis = Overflow::Clip;
+            }
+        }
+    }
     Ok(Node {
         source,
         parent,
@@ -726,7 +793,7 @@ fn new_node<'a>(
         relative,
         sticky,
         bfc_root: false,
-        overflow: overflow_pair(style)?,
+        overflow,
         containing,
         intrinsic: Intrinsic::default(),
         direction: direction(style)?,
@@ -767,6 +834,7 @@ fn new_node<'a>(
         anonymous: false,
         inline: None,
         atomic: None,
+        contain,
     })
 }
 
@@ -1391,10 +1459,17 @@ impl<'a, 'c> Engine<'a, 'c> {
                 || node.grid_container
                 || node.grid_item
                 || node.table.is_some()
+                || node.contains_positioned()
                 || node.atomic.is_some();
         }
         // Block-only intrinsic sizes, bottom up (CSS Sizing 3 §5).
         for i in (0..n).rev() {
+            if self.nodes[i].contain.size || self.nodes[i].contain.inline_size {
+                // Sized as if empty (CSS Containment 2 §3.1).
+                let w = contain_intrinsic(self.nodes[i].style, P::ContainIntrinsicWidth);
+                self.nodes[i].intrinsic = Intrinsic { min: w, max: w };
+                continue;
+            }
             if let Some(natural) = self.nodes[i].natural {
                 // Percentages are cyclic here and behave as `auto`.
                 let (w, _) = replaced::used_size(self.nodes[i].style, natural, None, None)?;
@@ -1648,6 +1723,11 @@ impl<'a, 'c> Engine<'a, 'c> {
 
     fn set_height(&mut self, i: usize, natural: f64) -> Result<(), FlowError> {
         let n = &mut self.nodes[i];
+        let natural = if n.contain.size {
+            contain_intrinsic(n.style, P::ContainIntrinsicHeight)
+        } else {
+            natural
+        };
         let h = n.constraint()?.used(CssPx::new(natural.max(0.0))?);
         n.content_height = h;
         n.border_height = h.checked_add(n.vertical_extras()?)?;
@@ -2501,6 +2581,11 @@ impl<'a, 'c> Engine<'a, 'c> {
         });
         let frame = self.root_frame(i)?;
         let natural = self.walk(frame)?;
+        let natural = if self.nodes[i].contain.size {
+            contain_intrinsic(self.nodes[i].style, P::ContainIntrinsicHeight)
+        } else {
+            natural
+        };
         // A table's height is at least its content (CSS 2.2 §17.5.3).
         let solved = match self.nodes[i].table {
             Some(table::TablePart::Table) => vertical.solve_at_least(natural, natural)?,

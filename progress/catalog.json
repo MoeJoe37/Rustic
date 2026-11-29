@@ -6212,8 +6212,19 @@
             },
             {
               "label": "MessageChannel, MessagePort, BroadcastChannel and window.postMessage",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/messaging.rs",
+                  "marker": "fn port_post_message"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/messaging.rs",
+                  "marker": "fn ports_deliver_after_start_and_transfer_ports"
+                }
+              ]
             },
             {
               "label": "Transferable streams and cloned Response.clone() chunks (TD-244)",

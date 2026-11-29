@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1412" viewBox="0 0 1000 1412" role="img" aria-labelledby="title desc">
-<title id="title">Rustic engine completion: 63.29%</title>
-<desc id="desc">Weighted engine completion is 63.29%: 60.77% from capabilities verified complete and 2.52% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic engine completion: 63.35%</title>
+<desc id="desc">Weighted engine completion is 63.35%: 60.77% from capabilities verified complete and 2.58% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="1412" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · engine progress</text>
 <text x="24.00" y="60" fill="#8b949e" font-size="12">146/246 capabilities complete · 16 in progress · 26 subsystems · engine-v6</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">63.29%</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">63.35%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted engine completion</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
-<rect x="24.00" y="76" width="602.52" height="14" rx="4" fill="#388bfd"/>
+<rect x="24.00" y="76" width="603.09" height="14" rx="4" fill="#388bfd"/>
 <rect x="24.00" y="76" width="578.53" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
 <text x="40.00" y="113" fill="#c9d1d9" font-size="12">60.77% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
-<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+2.52% partial credit (verified steps)</text>
+<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+2.58% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">36.71% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">36.65% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of engine · fill = subsystem progress</text>
 <g><title>Foundation: 100.00% of 1% engine weight (1.00 engine points)</title>
@@ -80,9 +80,9 @@
 <rect x="428.10" y="184" width="1" height="16" fill="#30363d"/>
 <text x="428.60" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Wasm</text>
 </g>
-<g><title>Bindings &amp; web APIs: 81.12% of 5% engine weight (4.05 engine points)</title>
+<g><title>Bindings &amp; web APIs: 82.39% of 5% engine weight (4.11 engine points)</title>
 <rect x="443.88" y="150" width="45.60" height="32" rx="3" fill="#21262d"/>
-<rect x="443.88" y="150" width="36.99" height="32" rx="3" fill="#388bfd"/>
+<rect x="443.88" y="150" width="37.57" height="32" rx="3" fill="#388bfd"/>
 <rect x="443.88" y="150" width="33.50" height="32" rx="3" fill="#2ea043"/>
 <rect x="466.18" y="184" width="1" height="4" fill="#30363d"/>
 <text x="466.68" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Web</text>
@@ -246,13 +246,13 @@
 <text x="922.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="976.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">6.15%</text>
 </g>
-<g><title>M9 Compatibility expansion: 65.07% (32/58 capabilities, 23.38% of engine)</title>
+<g><title>M9 Compatibility expansion: 65.35% (32/58 capabilities, 23.38% of engine)</title>
 <text x="512.00" y="308" fill="#8b949e" font-size="12" font-weight="600">M9</text>
 <text x="548.00" y="308" fill="#c9d1d9" font-size="12">Compatibility expansion</text>
 <rect x="712.00" y="299" width="150.00" height="10" rx="3" fill="#21262d"/>
-<rect x="712.00" y="299" width="97.61" height="10" rx="3" fill="#388bfd"/>
+<rect x="712.00" y="299" width="98.03" height="10" rx="3" fill="#388bfd"/>
 <rect x="712.00" y="299" width="87.02" height="10" rx="3" fill="#2ea043"/>
-<text x="922.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">65.07%</text>
+<text x="922.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">65.35%</text>
 <text x="976.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">23.38%</text>
 </g>
 <g><title>M10 Embedding &amp; beta release: 20.56% (0/9 capabilities, 3.10% of engine)</title>
@@ -698,13 +698,13 @@
 </g>
 <text x="976.00" y="827" fill="#c9d1d9" font-size="12" text-anchor="end">0.90</text>
 </g>
-<g><title>Bindings &amp; web APIs: 10/13 capabilities complete, 81.12% done, 4.05 of 5 engine points</title>
+<g><title>Bindings &amp; web APIs: 10/13 capabilities complete, 82.39% done, 4.11 of 5 engine points</title>
 <text x="32.00" y="857" fill="#f0f6fc" font-size="12">Bindings &amp; web APIs</text>
 <text x="236.00" y="857" fill="#8b949e" font-size="12" text-anchor="end">5%</text>
 <rect x="252.00" y="848" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="848" width="162.24" height="10" rx="3" fill="#388bfd"/>
+<rect x="252.00" y="848" width="164.78" height="10" rx="3" fill="#388bfd"/>
 <rect x="252.00" y="848" width="146.92" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="857" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">81.12%</text>
+<text x="504.00" y="857" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">82.39%</text>
 <g><title>Web IDL tooling, conversions and rooted wrappers: complete, size 5, M5</title>
 <rect x="520.00" y="846" width="36.78" height="14" rx="2" fill="#2ea043"/>
 </g>
@@ -729,9 +729,9 @@
 <g><title>Window Blob construction, slicing and buffered reads: complete, size 2, M9</title>
 <rect x="721.63" y="846" width="13.51" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Streams, messaging and structured clone: in progress, size 5, M9, 75.00% verified</title>
+<g><title>Streams, messaging and structured clone: in progress, size 5, M9, 87.50% verified</title>
 <rect x="737.14" y="846" width="36.78" height="14" rx="2" fill="#30363d"/>
-<rect x="737.14" y="846" width="27.58" height="14" rx="2" fill="#388bfd"/>
+<rect x="737.14" y="846" width="32.18" height="14" rx="2" fill="#388bfd"/>
 <rect x="737.64" y="846.5" width="35.78" height="13" rx="2" fill="none" stroke="#388bfd"/>
 </g>
 <g><title>Exposed web API conformance and reentry gate: complete, size 3, M5</title>
@@ -746,7 +746,7 @@
 <g><title>Performance timeline, Navigation/Resource Timing and Reporting APIs: planned, size 3, M11</title>
 <rect x="876.73" y="846" width="21.27" height="14" rx="2" fill="#30363d"/>
 </g>
-<text x="976.00" y="857" fill="#c9d1d9" font-size="12" text-anchor="end">4.05</text>
+<text x="976.00" y="857" fill="#c9d1d9" font-size="12" text-anchor="end">4.11</text>
 </g>
 <g><title>Media &amp; real-time: 0/9 capabilities complete, 0.00% done, 0.00 of 5 engine points</title>
 <rect x="24" y="868" width="952" height="30" fill="#161b22"/>
@@ -1303,6 +1303,6 @@
 <rect x="640" y="1336" width="12" height="12" rx="2" fill="#30363d"/>
 <text x="660.00" y="1347" fill="#c9d1d9" font-size="12">Planned / remaining</text>
 <text x="24.00" y="1374" fill="#c9d1d9" font-size="11">Points: a subsystem's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and final acceptance on all five platforms.</text>
-<text x="24.00" y="1394" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage · source snapshot fd98abef39af</text>
+<text x="24.00" y="1394" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage · source snapshot 4631740ffb31</text>
 </g>
 </svg>

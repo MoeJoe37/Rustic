@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "fd98abef39af1fbcf80e19798e0978bf5537174a585c2708d19637ee41b6f3d8",
-  "percent": "63.29",
+  "source_fingerprint": "4631740ffb312d8aae3d24923f66cbc938b3e5c815e65e5a084c1df8e5375b03",
+  "percent": "63.35",
   "verified_percent": "60.77",
-  "partial_percent": "2.52",
+  "partial_percent": "2.58",
   "completed": 146,
   "in_progress": 16,
   "total": 246,
@@ -97,9 +97,9 @@
       "share": "23.38",
       "completed": 32,
       "total": 58,
-      "percent": "65.07",
+      "percent": "65.35",
       "verified_percent": "58.01",
-      "partial_percent": "7.06"
+      "partial_percent": "7.34"
     },
     {
       "id": "M10",
@@ -6600,8 +6600,19 @@
             },
             {
               "label": "MessageChannel, MessagePort, BroadcastChannel and window.postMessage",
-              "status": "planned",
-              "evidence": []
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-bindings/src/page/messaging.rs",
+                  "marker": "fn port_post_message"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-bindings/tests/messaging.rs",
+                  "marker": "fn ports_deliver_after_start_and_transfer_ports"
+                }
+              ]
             },
             {
               "label": "Transferable streams and cloned Response.clone() chunks (TD-244)",
@@ -6609,7 +6620,7 @@
               "evidence": []
             }
           ],
-          "credit": "75.00",
+          "credit": "87.50",
           "engine_share": "0.51"
         },
         {
@@ -6729,10 +6740,10 @@
       "completed": 10,
       "in_progress": 1,
       "total": 13,
-      "contribution": "4.05",
-      "percent": "81.12",
+      "contribution": "4.11",
+      "percent": "82.39",
       "verified_percent": "73.46",
-      "partial_percent": "7.66"
+      "partial_percent": "8.93"
     },
     {
       "id": "media",

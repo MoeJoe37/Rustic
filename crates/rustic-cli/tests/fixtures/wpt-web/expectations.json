@@ -24663,8 +24663,7 @@
     },
     {
       "name": "non-callable \"message\" handler that is instance of Function",
-      "status": "FAIL",
-      "message": "value is not a function"
+      "status": "PASS"
     }
   ],
   "html/webappapis/scripting/events/event-handler-processing-algorithm.html": [
@@ -25409,8 +25408,7 @@
     },
     {
       "name": "MessagePort",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: MessageChannel is not defined\""
+      "status": "PASS"
     },
     {
       "name": "ImageBitmap",
@@ -25428,8 +25426,7 @@
     },
     {
       "name": "A detached platform object cannot be transferred",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: MessageChannel is not defined\""
+      "status": "PASS"
     },
     {
       "name": "Transferring a non-transferable platform object fails",
@@ -25437,8 +25434,7 @@
     },
     {
       "name": "An object whose interface is deleted from the global object must still be received",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: MessageChannel is not defined\""
+      "status": "PASS"
     },
     {
       "name": "A subclass instance will be received as its closest transferable superclass",
@@ -32801,6 +32797,281 @@
     },
     {
       "name": "@@toStringTag exists on the prototype with the appropriate descriptor",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_Blob.any.js": [
+    {
+      "name": "Test Description: Messages can contain Blobs.",
+      "status": "FAIL",
+      "message": "FileReader is not defined"
+    }
+  ],
+  "webmessaging/Channel_postMessage_DataCloneErr.any.js": [
+    {
+      "name": "Throw a DataCloneError when a host object (e.g. a DOM node) is used with postMessage.",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_clone_port.any.js": [
+    {
+      "name": "Test Description: Test Description: When the user agent is to clone a port original port, with the clone being owned by owner, it must return a new MessagePort object",
+      "status": "PASS"
+    },
+    {
+      "name": "Data sent through remote port is received by the new cloned port",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_clone_port_error.any.js": [
+    {
+      "name": "Test Description: Throw a DataCloneError if transfer array in postMessage contains source port.",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_event_properties.any.js": [
+    {
+      "name": "Test Description: The postMessage() method - Create an event that uses the MessageEvent interface, with the name message, which does not bubble and is not cancelable.",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_ports_readonly_array.any.js": [
+    {
+      "name": "Test Description: The postMessage() method - Make new ports into a read only array.",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_target_source.any.js": [
+    {
+      "name": "Test Description: The postMessage() method - Let target port be the port with which source port is entangled, if any.",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_with_transfer_entangled.any.js": [
+    {
+      "name": "An entangled port transferred to the same origin receives messages in order",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_with_transfer_incoming_messages.any.js": [
+    {
+      "name": "When transferring a non-enabled port mutiple times,\n    incoming messages sent at various transfer steps are received in order upon enablement.",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/Channel_postMessage_with_transfer_outgoing_messages.any.js": [
+    {
+      "name": "When transferring a port,\n    outgoing messages sent at each transfer step are received in order by the entangled port.",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/MessageEvent-trusted.any.js": [
+    {
+      "name": "With a MessageChannel and its MessagePorts",
+      "status": "PASS"
+    },
+    {
+      "name": "With a BroadcastChannel",
+      "status": "FAIL",
+      "message": "Worker is not defined"
+    }
+  ],
+  "webmessaging/MessageEvent.any.js": [
+    {
+      "name": "mozInitMessageEvent on the prototype",
+      "status": "PASS"
+    },
+    {
+      "name": "mozInitMessageEvent on the instance",
+      "status": "PASS"
+    },
+    {
+      "name": "msInitMessageEvent on the prototype",
+      "status": "PASS"
+    },
+    {
+      "name": "msInitMessageEvent on the instance",
+      "status": "PASS"
+    },
+    {
+      "name": "oInitMessageEvent on the prototype",
+      "status": "PASS"
+    },
+    {
+      "name": "oInitMessageEvent on the instance",
+      "status": "PASS"
+    },
+    {
+      "name": "webkitInitMessageEvent on the prototype",
+      "status": "PASS"
+    },
+    {
+      "name": "webkitInitMessageEvent on the instance",
+      "status": "PASS"
+    },
+    {
+      "name": "initMessageEvent with no arguments",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/MessagePort_initial_disabled.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/MessagePort_onmessage_start.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/broadcastchannel/basics.any.js": [
+    {
+      "name": "BroadcastChannel constructor called as normal function",
+      "status": "PASS"
+    },
+    {
+      "name": "postMessage results in correct event",
+      "status": "FAIL",
+      "message": "location is not defined"
+    },
+    {
+      "name": "messages are delivered in port creation order",
+      "status": "PASS"
+    },
+    {
+      "name": "messages aren't delivered to a closed port",
+      "status": "PASS"
+    },
+    {
+      "name": "messages aren't delivered to a port closed after calling postMessage.",
+      "status": "PASS"
+    },
+    {
+      "name": "closing and creating channels during message delivery works correctly",
+      "status": "PASS"
+    },
+    {
+      "name": "Closing a channel in onmessage prevents already queued tasks from firing onmessage events",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/broadcastchannel/interface.any.js": [
+    {
+      "name": "Should throw if no name is provided",
+      "status": "PASS"
+    },
+    {
+      "name": "Null name should not throw",
+      "status": "PASS"
+    },
+    {
+      "name": "Undefined name should not throw",
+      "status": "PASS"
+    },
+    {
+      "name": "Non-empty name should not throw",
+      "status": "PASS"
+    },
+    {
+      "name": "Non-string name should not throw",
+      "status": "PASS"
+    },
+    {
+      "name": "postMessage without parameters should throw",
+      "status": "PASS"
+    },
+    {
+      "name": "postMessage with null should not throw",
+      "status": "PASS"
+    },
+    {
+      "name": "close should not throw",
+      "status": "PASS"
+    },
+    {
+      "name": "close should not throw when called multiple times",
+      "status": "PASS"
+    },
+    {
+      "name": "postMessage after close should throw",
+      "status": "PASS"
+    },
+    {
+      "name": "BroadcastChannel should have an onmessage event",
+      "status": "PASS"
+    },
+    {
+      "name": "postMessage should throw with uncloneable data",
+      "status": "PASS"
+    },
+    {
+      "name": "postMessage should throw InvalidStateError after close, even with uncloneable data",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/message-channels/basics.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/message-channels/close.any.js": [
+    {
+      "name": "Message sent to closed port should not arrive.",
+      "status": "PASS"
+    },
+    {
+      "name": "Message sent from closed port should not arrive.",
+      "status": "PASS"
+    },
+    {
+      "name": "Message sent to closed port from transferred port should not arrive.",
+      "status": "PASS"
+    },
+    {
+      "name": "Inflight messages should be delivered even when sending port is closed afterwards.",
+      "status": "PASS"
+    },
+    {
+      "name": "Close in onmessage should not cancel inflight messages.",
+      "status": "PASS"
+    },
+    {
+      "name": "close() detaches a MessagePort (but not the one its entangled with)",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/message-channels/dictionary-transferrable.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/message-channels/historical.any.js": [
+    {
+      "name": "MessagePort should not have an onclose event handler IDL attribute",
+      "status": "PASS"
+    },
+    {
+      "name": "No close event should be fired when an entangled port is closed",
+      "status": "PASS"
+    },
+    {
+      "name": "No close event should be fired on a port when it is closed",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/message-channels/implied-start.any.js": [
+    {
+      "name": "Untitled",
+      "status": "PASS"
+    }
+  ],
+  "webmessaging/message-channels/no-start.any.js": [
+    {
+      "name": "Untitled",
       "status": "PASS"
     }
   ]

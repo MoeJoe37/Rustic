@@ -365,6 +365,10 @@ struct Gen<'a, 't> {
     annex_b_approved: Option<HashSet<String>>,
     /// Compiling the parameter list (defaults and patterns).
     in_parameters: bool,
+    /// Parameters of a non-simple list, uninitialized until bound in
+    /// order (FunctionDeclarationInstantiation step 21): reads while
+    /// binding the list check the TDZ.
+    tdz_params: HashSet<(ScopeId, usize)>,
 }
 
 impl<'a, 't> Gen<'a, 't> {
@@ -421,6 +425,7 @@ impl<'a, 't> Gen<'a, 't> {
             annex_b_flags: HashMap::new(),
             annex_b_approved: None,
             in_parameters: false,
+            tdz_params: HashSet::new(),
         }
     }
 
@@ -943,6 +948,11 @@ impl<'a, 't> Gen<'a, 't> {
         self.tree.scopes[scope].bindings[index].kind
     }
 
+    /// Whether reading or assigning the binding checks its TDZ.
+    fn binding_has_tdz(&self, scope: ScopeId, index: usize) -> bool {
+        self.binding_kind(scope, index).has_tdz() || self.tdz_params.contains(&(scope, index))
+    }
+
     /// Read a binding into `dst`.
     fn load_binding(&mut self, name: &str, dst: Reg) -> CResult<()> {
         match self.resolve(name) {
@@ -974,7 +984,7 @@ impl<'a, 't> Gen<'a, 't> {
             if r != dst {
                 self.emit(Op::Move { dst, src: r });
             }
-            if self.binding_kind(scope, index).has_tdz() {
+            if self.binding_has_tdz(scope, index) {
                 let name = self.atom(name)?;
                 self.emit(Op::CheckTdz { src: dst, name });
             }
@@ -1724,7 +1734,7 @@ impl<'a, 't> Gen<'a, 't> {
     /// needs no instruction (an uncaptured var or parameter).
     fn binding_register(&self, name: &str) -> Option<Reg> {
         match self.resolve(name) {
-            Resolution::Binding { scope, index } if !self.binding_kind(scope, index).has_tdz() => {
+            Resolution::Binding { scope, index } if !self.binding_has_tdz(scope, index) => {
                 self.locals.get(&(scope, index)).copied()
             }
             _ => None,
@@ -1785,7 +1795,7 @@ impl<'a, 't> Gen<'a, 't> {
                 let kind = self.binding_kind(scope, index);
                 if let Some(&r) = self.locals.get(&(scope, index)) {
                     if !init {
-                        if kind.has_tdz() {
+                        if self.binding_has_tdz(scope, index) {
                             let atom = self.atom(name)?;
                             self.emit(Op::CheckTdz { src: r, name: atom });
                         }
@@ -2070,7 +2080,14 @@ impl<'a, 't> Gen<'a, 't> {
         // Simple parameters that stay in registers are the incoming
         // registers themselves.
         let scope = self.function_scope;
+        let simple =
+            rest.is_none() && params.iter().all(|p| matches!(p.kind, PatternKind::Identifier(_)));
         for (i, p) in params.iter().enumerate() {
+            if !simple {
+                // Each parameter gets its own register, in the TDZ until
+                // its turn comes.
+                break;
+            }
             if let PatternKind::Identifier(id) = &p.kind {
                 if let Some(index) = self.tree.scopes[scope].find(&id.name) {
                     let b = &self.tree.scopes[scope].bindings[index];
@@ -2112,6 +2129,14 @@ impl<'a, 't> Gen<'a, 't> {
         let undefined = self.temp()?;
         self.emit(Op::Undefined { dst: undefined });
         for (i, b) in bindings.iter().enumerate() {
+            if !simple && b.kind == BindingKind::Param {
+                self.tdz_params.insert((scope, i));
+                if !b.captured {
+                    let r = self.locals[&(scope, i)];
+                    self.emit(Op::Uninit { dst: r });
+                }
+                continue;
+            }
             if b.captured && matches!(b.kind, BindingKind::Var | BindingKind::Param) {
                 let slot = self.slot_of(scope, i);
                 self.emit(Op::InitSlot {
@@ -2160,6 +2185,7 @@ impl<'a, 't> Gen<'a, 't> {
             });
             self.bind_pattern(rest, r, true)?;
         }
+        self.tdz_params.clear();
         Ok((count, length))
     }
 
@@ -3623,7 +3649,7 @@ impl<'a, 't> Gen<'a, 't> {
         match self.resolve(name) {
             Resolution::Binding { scope, index } => {
                 let kind = self.binding_kind(scope, index);
-                if kind.has_tdz() || kind == BindingKind::SelfName {
+                if self.binding_has_tdz(scope, index) || kind == BindingKind::SelfName {
                     return None;
                 }
                 self.locals.get(&(scope, index)).copied()

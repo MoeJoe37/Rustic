@@ -24,6 +24,7 @@
 
 #![warn(missing_docs)]
 
+pub mod api_surface;
 pub mod background;
 pub mod broker;
 pub mod host;

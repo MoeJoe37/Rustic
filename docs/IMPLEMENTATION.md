@@ -16,7 +16,7 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
-## M9 extensions — Rustic MV2 platform and Rustic Block (EXT-01–08, BLK-01–07)
+## M9 extensions — Rustic MV2 platform and Rustic Block (EXT-01–10, BLK-01–07)
 
 [ADR 0102](adr/0102-extensions-and-content-filtering.md). `rustic-extensions`
 implements the Rustic MV2 platform: manifests with the `rustic` section and a
@@ -44,10 +44,21 @@ dynamic host/URL rules, switches and trusted sites, authenticated
 transactional lists with rollback, a bounded redacted logger, and models for
 the popup, dashboard, backup/restore and the element picker. `BlockEngine`
 is the broker interceptor. Evidence: `rustic-extensions/tests/{platform,host}.rs`
-and `rustic-block/tests/{network,content,lists,broker}.rs`. Open: desktop
-acceptance (EXT-09), the supported-API corpus (EXT-10), cache/worker/WebSocket
-coverage, native panels, measured budgets and the debt in TD-236–241,
-TD-245–248 and TD-250.
+and `rustic-block/tests/{network,content,lists,broker}.rs`.
+
+On the command line and desktop, `--filter-list FILE` and `--filter-rules
+FILE` build the engine that every fetch of the run passes (the broker's
+fetcher in a split run); the broker hands the top-level document's cosmetic
+plan to its renderer (`--block-cosmetics`), which applies the scriptlets and
+the isolated-world evaluator after the parse (`rustic-cli/tests/block.rs`).
+HTTP cache hits and WebSocket handshakes (`Destination::WebSocket`) pass the
+interceptor too. The supported-API corpus (EXT-10) checks the installed
+`rustic.*` surface in background and content worlds against
+`api_surface::SUPPORTED`, the absence of everything in `NOT_PROVIDED`, and
+reference cases for each member's MV2 behavior
+(`rustic-extensions/tests/api_corpus.rs`). Open: installed extensions in the
+shell (EXT-09), worker, media and ping requests, native panels, measured
+budgets and the debt in TD-236–241, TD-245–248, TD-250 and TD-256.
 
 ## M9 network — the WebSocket interface (`network.protocols`, step 2 part 2)
 

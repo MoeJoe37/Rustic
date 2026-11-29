@@ -255,3 +255,37 @@ fn websocket_handshakes_pass_the_blocker_before_anything_is_sent() {
     let (body, _, _) = get(&mut fetcher, &format!("{ADS}/page"), Destination::Empty).unwrap();
     assert!(body.is_empty() || body == b"page");
 }
+
+#[test]
+fn a_fresh_cache_entry_does_not_bypass_the_blocker() {
+    let server = FixtureServer::start([(
+        "/cached.js",
+        Reply::response(
+            200,
+            &[
+                ("Content-Type", "text/javascript"),
+                ("Cache-Control", "max-age=600"),
+            ],
+            b"cached();",
+        ),
+    )])
+    .unwrap();
+    let engine = blocker(&[], "");
+    let mut fetcher = fetcher(&server, engine.clone());
+    let target = format!("{SITE}/cached.js");
+    let (body, _, _) = get(&mut fetcher, &target, Destination::Script).unwrap();
+    assert_eq!(body, b"cached();");
+    let (body, _, _) = get(&mut fetcher, &target, Destination::Script).unwrap();
+    assert_eq!(body, b"cached();");
+    // The second load came from the HTTP cache.
+    assert_eq!(server.requests().len(), 1);
+    engine.publish(
+        vec![parse_line("/cached.js$script").unwrap().unwrap()],
+        DynamicRules::default(),
+    );
+    assert!(matches!(
+        get(&mut fetcher, &target, Destination::Script),
+        Err(NetworkError::BlockedByClient)
+    ));
+    assert_eq!(server.requests().len(), 1);
+}

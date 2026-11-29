@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 63.42%** = 61.03% verified complete + 2.39% partial credit. 147/246 capabilities complete, 15 in progress.
+**Overall completion: 63.69%** = 61.31% verified complete + 2.38% partial credit. 148/246 capabilities complete, 15 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `0538cb39aa091b322809a0a830c2f0fbeaab5a204457daad17d2c3ef3db8161e`.
+Catalog: `engine-v6`. Source fingerprint: `eeb72cee84ce878bfe47af8b5614cafe146b85ea632f6e05574989ec53b72454`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `0538cb39aa091b322809a0a830c2f0fbeaab5
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 33/58 | 65.63% | 59.14% | 23.38% |
+| M9 Compatibility expansion | 34/58 | 66.79% | 60.34% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -50,8 +50,8 @@ Catalog: `engine-v6`. Source fingerprint: `0538cb39aa091b322809a0a830c2f0fbeaab5
 | Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
 | Accessibility | 4/6 | 1 | 79.41% | 70.58% | 2% | 1.58 |
 | DevTools | 4/4 | 0 | 100.00% | 100.00% | 1% | 1.00 |
-| Extensions (MV2) | 8/11 | 1 | 85.93% | 81.25% | 3% | 2.57 |
-| uBO port & filtering | 4/8 | 3 | 68.51% | 48.14% | 2% | 1.37 |
+| Extensions (MV2) | 9/11 | 1 | 93.75% | 90.62% | 3% | 2.81 |
+| uBO port & filtering | 4/8 | 3 | 70.37% | 48.14% | 2% | 1.40 |
 | Performance leadership | 1/14 | 0 | 4.68% | 4.68% | 8% | 0.37 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
 | Embedding & release | 1/10 | 0 | 8.33% | 8.33% | 2% | 0.16 |
@@ -350,20 +350,21 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `extensions.ui` — Actions, options, permissions and developer diagnostics · size 3 · M9 · 0.28% of engine ([source](../../crates/rustic-extensions/src/ui.rs), [test](../../crates/rustic-extensions/tests/platform.rs), [test](../../crates/rustic-extensions/tests/host.rs))
 - **complete** `extensions.requests` — Blocking webRequest and reviewed response filtering · size 5 · M9 · 0.46% of engine ([source](../../crates/rustic-extensions/src/web_request.rs), [source](../../crates/rustic-extensions/src/response_filter.rs), [test](../../crates/rustic-extensions/tests/platform.rs), [test](../../crates/rustic-extensions/tests/host.rs))
 - **complete** `extensions.updates` — Signed updates, revocation and rollback protection · size 2 · M9 · 0.18% of engine ([source](../../crates/rustic-extensions/src/updates.rs), [test](../../crates/rustic-extensions/tests/platform.rs))
-- **planned** `extensions.platforms` — Native desktop extension acceptance · size 2 · M9 · 0.18% of engine
+- **in progress 50.00%** `extensions.platforms` — Native desktop extension acceptance · size 2 · M9 · 0.18% of engine
+  - [x] Rustic Block filter lists in the desktop broker fetcher and renderer ([source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/block.rs))
+  - [ ] Installed extensions in the desktop shell (toolbar, popups, content scripts)
 - **planned** `extensions.mobile` — Rustic MV2 extensions and the uBO port on Android and iOS devices · size 1 · M14 · 0.09% of engine
-- **in progress 50.00%** `extensions.conformance` — Supported-API parity and hostile-extension security gate · size 3 · M9 · 0.28% of engine
-  - [x] Hostile package, manifest, update and messaging corpus ([source](../../crates/rustic-extensions/src/package.rs), [test](../../crates/rustic-extensions/tests/platform.rs))
-  - [ ] Supported-API parity corpus against the MV2 reference
+- **complete** `extensions.conformance` — Supported-API parity and hostile-extension security gate · size 3 · M9 · 0.28% of engine ([source](../../crates/rustic-extensions/src/api_surface.rs), [test](../../crates/rustic-extensions/tests/api_corpus.rs), [source](../../crates/rustic-extensions/src/package.rs), [test](../../crates/rustic-extensions/tests/platform.rs), [source](../../crates/rustic-extensions/src/api_surface.rs), [test](../../crates/rustic-extensions/tests/api_corpus.rs))
 
 ### uBO port & filtering
 
 - **complete** `filtering.inventory` — Pinned uBlock Origin port feature/license inventory · size 1 · M9 · 0.07% of engine ([source](../../crates/rustic-block/src/matrix.rs), [test](../../crates/rustic-block/tests/lists.rs))
 - **complete** `filtering.network` — Reference static/dynamic network rules and exceptions · size 5 · M9 · 0.37% of engine ([source](../../crates/rustic-block/src/network.rs), [source](../../crates/rustic-block/src/dynamic.rs), [test](../../crates/rustic-block/tests/network.rs), [test](../../crates/rustic-block/tests/lists.rs))
 - **complete** `filtering.cosmetic` — Cosmetic/procedural filters, packaged scriptlets and resources · size 5 · M9 · 0.37% of engine ([source](../../crates/rustic-block/src/procedural.rs), [source](../../crates/rustic-block/src/resources.rs), [test](../../crates/rustic-block/tests/content.rs), [test](../../crates/rustic-block/tests/content.rs))
-- **in progress 50.00%** `filtering.broker` — Redirect/cache/worker/WebSocket and request-policy integration · size 3 · M9 · 0.22% of engine
+- **in progress 66.66%** `filtering.broker` — Redirect/cache/worker/WebSocket and request-policy integration · size 3 · M9 · 0.22% of engine
   - [x] Every fetch hop and redirect through the blocker; chain with extensions, cancel wins ([source](../../crates/rustic-net/src/intercept.rs), [test](../../crates/rustic-block/tests/broker.rs))
-  - [ ] Cache, service-worker, worker and WebSocket requests (TD-236)
+  - [x] HTTP cache and WebSocket requests through the blocker ([source](../../crates/rustic-net/src/fetch.rs), [test](../../crates/rustic-block/tests/broker.rs), [test](../../crates/rustic-block/tests/broker.rs))
+  - [ ] Worker, service-worker, media and ping requests (TD-236)
 - **in progress 50.00%** `filtering.port` — Rustic uBO port dashboard, logger, picker and advanced controls · size 5 · M9 · 0.37% of engine
   - [x] Popup, dashboard, my filters/rules, trusted sites, backup/restore, logger, picker and zapper models ([source](../../crates/rustic-block/src/dashboard.rs), [test](../../crates/rustic-block/tests/lists.rs))
   - [ ] Native shell panels and picker hit testing (TD-241)

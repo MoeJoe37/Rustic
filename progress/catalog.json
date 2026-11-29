@@ -8945,8 +8945,31 @@
           "label": "Native desktop extension acceptance",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Rustic Block filter lists in the desktop broker fetcher and renderer",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-cli/src/network.rs",
+                  "marker": "fn build_blocker"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/block.rs",
+                  "marker": "fn filter_lists_block_requests_and_hide_elements_in_a_renderer"
+                }
+              ]
+            },
+            {
+              "label": "Installed extensions in the desktop shell (toolbar, popups, content scripts)",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "extensions.mobile",
@@ -8961,29 +8984,37 @@
           "label": "Supported-API parity and hostile-extension security gate",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Hostile package, manifest, update and messaging corpus",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-extensions/src/package.rs",
-                  "marker": "pub fn open"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-extensions/tests/platform.rs",
-                  "marker": "fn packages_reject_hostile_archives_and_bad_signatures"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/api_surface.rs",
+              "marker": "pub const NOT_PROVIDED"
             },
             {
-              "label": "Supported-API parity corpus against the MV2 reference",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/api_corpus.rs",
+              "marker": "fn the_installed_surface_matches_the_declared_one_in_every_world"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/package.rs",
+              "marker": "pub fn open"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn packages_reject_hostile_archives_and_bad_signatures"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/api_surface.rs",
+              "marker": "pub const SUPPORTED"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/api_corpus.rs",
+              "marker": "fn reference_cases_behave_as_their_mv2_members"
             }
           ]
         }
@@ -9096,7 +9127,28 @@
               ]
             },
             {
-              "label": "Cache, service-worker, worker and WebSocket requests (TD-236)",
+              "label": "HTTP cache and WebSocket requests through the blocker",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-net/src/fetch.rs",
+                  "marker": "destination: Destination::WebSocket"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-block/tests/broker.rs",
+                  "marker": "fn a_fresh_cache_entry_does_not_bypass_the_blocker"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-block/tests/broker.rs",
+                  "marker": "fn websocket_handshakes_pass_the_blocker_before_anything_is_sent"
+                }
+              ]
+            },
+            {
+              "label": "Worker, service-worker, media and ping requests (TD-236)",
               "status": "planned",
               "evidence": []
             }

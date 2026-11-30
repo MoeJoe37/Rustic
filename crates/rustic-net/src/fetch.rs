@@ -1111,11 +1111,22 @@ impl Fetcher {
         // revalidated from the partitioned cache.
         let cacheable = hop.method == "GET" && hop.body.is_empty();
         let partition = self.cache_partition(request, current);
+        let wire_headers = wire.headers().clone();
         let mut revalidating = false;
         if cacheable {
-            match self.cache.lookup(&partition, current, &hop.headers, now) {
+            match self.cache.lookup(&partition, current, &wire_headers, now) {
                 crate::http_cache::Lookup::Fresh(head, body) => {
                     return Ok(Prepared::CachedBody(head, body));
+                }
+                crate::http_cache::Lookup::GatewayTimeout => {
+                    let head = ResponseHead::from_parts(
+                        crate::HttpVersion::Http11,
+                        504,
+                        b"Gateway Timeout".to_vec(),
+                        Headers::new(),
+                    )
+                    .expect("504 head is valid");
+                    return Ok(Prepared::CachedBody(head, Vec::new()));
                 }
                 crate::http_cache::Lookup::Revalidate(conditional) => {
                     for (name, value) in conditional {
@@ -1136,6 +1147,7 @@ impl Fetcher {
                 now,
                 cacheable,
                 partition,
+                wire_headers,
                 revalidating,
             },
         ))
@@ -1163,28 +1175,44 @@ impl Fetcher {
             }
         }
         if sent.revalidating && head.status() == 304 {
-            if let Some((head, body)) = self.cache.freshen(partition, current, &head, now) {
+            if let Some((head, body)) =
+                self.cache
+                    .freshen(partition, current, &sent.wire_headers, &head, now)
+            {
                 return Ok(HeadOutcome::Ready(head, Exchange::from_body(body)));
             }
         }
         if !matches!(hop.method.as_str(), "GET" | "HEAD" | "OPTIONS" | "TRACE")
-            && head.status() < 400
+            && (200..400).contains(&head.status())
         {
             self.cache.invalidate(current);
+            // RFC 9111 §4.4: also invalidate same-origin Location and
+            // Content-Location targets.
+            for field in ["location", "content-location"] {
+                if let Some(raw) = head.headers().get(field) {
+                    if let Ok(text) = std::str::from_utf8(raw) {
+                        if let Ok(target) = Url::parse(text.trim(), Some(current)) {
+                            if target.origin().is_same_origin(&current.origin()) {
+                                self.cache.invalidate(&target);
+                            }
+                        }
+                    }
+                }
+            }
         }
         if sent.cacheable {
-            if let Some(max_bytes) = self.cache.may_store(&hop.headers, &head) {
+            if let Some(max_bytes) = self.cache.may_store(&sent.wire_headers, &head) {
                 // A redirect is read whole before it is followed; any
                 // other body streams to its consumer, and the cache keeps
                 // a copy once it has all been read.
                 if (300..400).contains(&head.status()) {
-                    return Ok(HeadOutcome::Fill(head, exchange));
+                    return Ok(HeadOutcome::Fill(head, exchange, max_bytes));
                 }
                 let fills = Arc::clone(&self.fills);
                 let fill = CompletedFill {
                     partition: sent.partition.clone(),
                     url: current.clone(),
-                    request: hop.headers.clone(),
+                    request: sent.wire_headers.clone(),
                     head: head.clone(),
                     body: Vec::new(),
                     now,
@@ -1429,6 +1457,7 @@ struct Sent {
     now: i64,
     cacheable: bool,
     partition: String,
+    wire_headers: Headers,
     revalidating: bool,
 }
 
@@ -1445,7 +1474,7 @@ enum HeadOutcome {
     /// The response, to check and deliver or redirect.
     Ready(ResponseHead, Exchange),
     /// A storable redirect: its body is read into the cache first.
-    Fill(ResponseHead, Exchange),
+    Fill(ResponseHead, Exchange, usize),
 }
 
 /// Where a running fetch is.
@@ -1474,6 +1503,9 @@ enum Stage {
         current: Url,
         origin: String,
         partition: String,
+        wire_headers: Headers,
+        max_bytes: usize,
+        overflowed: bool,
         now: i64,
         body: Vec<u8>,
         deadline: Instant,
@@ -1634,12 +1666,15 @@ impl PendingFetch<'_> {
                                 current,
                                 origin,
                             },
-                            HeadOutcome::Fill(head, exchange) => Stage::Fill {
+                            HeadOutcome::Fill(head, exchange, max_bytes) => Stage::Fill {
                                 head,
                                 exchange,
                                 current,
                                 origin,
                                 partition: sent.partition,
+                                wire_headers: sent.wire_headers,
+                                max_bytes,
+                                overflowed: false,
                                 now: sent.now,
                                 body: Vec::new(),
                                 deadline: Instant::now() + fetcher.head_timeout,
@@ -1668,6 +1703,9 @@ impl PendingFetch<'_> {
                     current,
                     origin,
                     partition,
+                    wire_headers,
+                    max_bytes,
+                    mut overflowed,
                     now,
                     mut body,
                     mut deadline,
@@ -1676,7 +1714,14 @@ impl PendingFetch<'_> {
                     while let Some(event) = exchange.next_event(Some(Duration::ZERO)) {
                         match event {
                             NetEvent::Body(bytes) => {
-                                body.extend_from_slice(&bytes);
+                                if !overflowed {
+                                    if bytes.len() > max_bytes.saturating_sub(body.len()) {
+                                        overflowed = true;
+                                        body.clear();
+                                    } else {
+                                        body.extend_from_slice(&bytes);
+                                    }
+                                }
                                 // As `read_all`: the timeout is per piece.
                                 deadline = Instant::now() + fetcher.head_timeout;
                             }
@@ -1691,15 +1736,16 @@ impl PendingFetch<'_> {
                         }
                     }
                     if finished {
-                        let hop = self.hop.as_ref().expect("a running fetch");
-                        fetcher.cache.store(
-                            &partition,
-                            &current,
-                            &hop.headers,
-                            head.clone(),
-                            body.clone(),
-                            now,
-                        );
+                        if !overflowed {
+                            fetcher.cache.store(
+                                &partition,
+                                &current,
+                                &wire_headers,
+                                head.clone(),
+                                body.clone(),
+                                now,
+                            );
+                        }
                         Stage::Ready {
                             head,
                             exchange: Exchange::from_body(body),
@@ -1715,6 +1761,9 @@ impl PendingFetch<'_> {
                             current,
                             origin,
                             partition,
+                            wire_headers,
+                            max_bytes,
+                            overflowed,
                             now,
                             body,
                             deadline,

@@ -114,6 +114,8 @@ impl RecordedRequest {
     }
 }
 
+type RouteHandler = Arc<dyn Fn(&RecordedRequest) -> Reply + Send + Sync>;
+
 pub(crate) struct Shared {
     tls: Option<Arc<rustls::ServerConfig>>,
     /// Serve HTTP/2 when the client negotiates it.
@@ -121,6 +123,7 @@ pub(crate) struct Shared {
     /// Serve every connection as a WebSocket.
     ws: Option<WsScript>,
     routes: HashMap<String, Reply>,
+    handler: Option<RouteHandler>,
     pub(crate) stop: AtomicBool,
     pub(crate) log: Mutex<Vec<RecordedRequest>>,
     connections: AtomicUsize,
@@ -135,21 +138,28 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    /// The reply for a request: a conditional route first, then the exact
-    /// target, then the path without its query, else 404.
+    /// The reply for a request: dynamic handler if present, else a
+    /// conditional route (`if-none-match` / `if-modified-since`), then the
+    /// exact target, then the path without its query, else 404.
     pub(crate) fn route(&self, request: &RecordedRequest) -> Reply {
-        let path = request.target.split('?').next().unwrap_or_default();
-        // A route named `<target> if-none-match=<value>` answers conditional
-        // requests carrying that validator (HTTP cache tests).
-        let conditional = request
-            .header("if-none-match")
-            .map(|value| format!("{} if-none-match={value}", request.target));
-        let reply = conditional
-            .and_then(|key| self.routes.get(&key))
-            .or_else(|| self.routes.get(&request.target))
-            .or_else(|| self.routes.get(path))
-            .cloned()
-            .unwrap_or_else(|| Reply::response(404, &[], b"not found"));
+        let reply = if let Some(handler) = &self.handler {
+            handler(request)
+        } else {
+            let path = request.target.split('?').next().unwrap_or_default();
+            let by_etag = request
+                .header("if-none-match")
+                .map(|value| format!("{} if-none-match={value}", request.target));
+            let by_modified = request
+                .header("if-modified-since")
+                .map(|value| format!("{} if-modified-since={value}", request.target));
+            by_etag
+                .and_then(|key| self.routes.get(&key))
+                .or_else(|| by_modified.and_then(|key| self.routes.get(&key)))
+                .or_else(|| self.routes.get(&request.target))
+                .or_else(|| self.routes.get(path))
+                .cloned()
+                .unwrap_or_else(|| Reply::response(404, &[], b"not found"))
+        };
         match &self.alt_svc {
             Some(value) => reply.with_header("alt-svc", value),
             None => reply,
@@ -169,10 +179,26 @@ pub struct FixtureServer {
 impl FixtureServer {
     /// Bind `127.0.0.1:0` and serve `routes`, keyed by request-target
     /// (an exact match first, then the path without its query). Unknown
-    /// targets get a 404. A route `"<target> if-none-match=<value>"` takes
-    /// precedence for requests with that `If-None-Match` value.
+    /// targets get a 404. Routes `"<target> if-none-match=<value>"` and
+    /// `"<target> if-modified-since=<value>"` take precedence for
+    /// conditional requests.
     pub fn start<'a>(routes: impl IntoIterator<Item = (&'a str, Reply)>) -> io::Result<Self> {
         Self::bind(routes, None, None, None)
+    }
+
+    /// Like [`Self::start`], answering every request via `handler` (for
+    /// sequential or header-dependent test scripts).
+    pub fn start_handler(
+        handler: impl Fn(&RecordedRequest) -> Reply + Send + Sync + 'static,
+    ) -> io::Result<Self> {
+        Self::bind_with(
+            std::iter::empty(),
+            Some(Arc::new(handler)),
+            None,
+            None,
+            None,
+            None,
+        )
     }
 
     /// A WebSocket server (`ws://127.0.0.1:<port>`): every connection is a
@@ -208,6 +234,23 @@ impl FixtureServer {
         Self::bind(routes, Some(Arc::new(config)), None, None)
     }
 
+    /// Like [`Self::start_tls`], answering every request via `handler`.
+    pub fn start_tls_handler(
+        handler: impl Fn(&RecordedRequest) -> Reply + Send + Sync + 'static,
+        certificate_pem: &[u8],
+        key_pem: &[u8],
+    ) -> io::Result<Self> {
+        let config = server_config(certificate_pem, key_pem, &[b"http/1.1"])?;
+        Self::bind_with(
+            std::iter::empty(),
+            Some(Arc::new(handler)),
+            Some(Arc::new(config)),
+            None,
+            None,
+            None,
+        )
+    }
+
     /// Like [`Self::start_tls`], but the server offers HTTP/2 by ALPN
     /// (and still answers HTTP/1.1 clients). Each HTTP/2 stream is
     /// answered from the same routes; `options` script protocol
@@ -222,11 +265,55 @@ impl FixtureServer {
         Self::bind(routes, Some(Arc::new(config)), Some(options), None)
     }
 
+    /// Like [`Self::start_h2`], answering every request via `handler`.
+    pub fn start_h2_handler(
+        handler: impl Fn(&RecordedRequest) -> Reply + Send + Sync + 'static,
+        certificate_pem: &[u8],
+        key_pem: &[u8],
+        options: H2Options,
+    ) -> io::Result<Self> {
+        let config = server_config(certificate_pem, key_pem, &[b"h2", b"http/1.1"])?;
+        Self::bind_with(
+            std::iter::empty(),
+            Some(Arc::new(handler)),
+            Some(Arc::new(config)),
+            Some(options),
+            None,
+            None,
+        )
+    }
+
     /// Like [`Self::start_h2`], plus HTTP/3 over QUIC on a UDP port of
     /// `127.0.0.1` ([`Self::h3_address`]). Every reply, over any version,
     /// advertises it with `Alt-Svc` unless `options` says otherwise.
     pub fn start_h3<'a>(
         routes: impl IntoIterator<Item = (&'a str, Reply)>,
+        certificate_pem: &[u8],
+        key_pem: &[u8],
+        options: H3Options,
+    ) -> io::Result<Self> {
+        Self::bind_h3(routes, None, certificate_pem, key_pem, options)
+    }
+
+    /// Like [`Self::start_h3`], answering every request via `handler`.
+    pub fn start_h3_handler(
+        handler: impl Fn(&RecordedRequest) -> Reply + Send + Sync + 'static,
+        certificate_pem: &[u8],
+        key_pem: &[u8],
+        options: H3Options,
+    ) -> io::Result<Self> {
+        Self::bind_h3(
+            std::iter::empty(),
+            Some(Arc::new(handler)),
+            certificate_pem,
+            key_pem,
+            options,
+        )
+    }
+
+    fn bind_h3<'a>(
+        routes: impl IntoIterator<Item = (&'a str, Reply)>,
+        handler: Option<RouteHandler>,
         certificate_pem: &[u8],
         key_pem: &[u8],
         options: H3Options,
@@ -245,6 +332,7 @@ impl FixtureServer {
         let advertise = options.advertise.then_some(alt_svc);
         let mut server = Self::bind_with(
             routes,
+            handler,
             Some(Arc::new(tcp)),
             Some(H2Options::default()),
             None,
@@ -274,11 +362,12 @@ impl FixtureServer {
         h2: Option<H2Options>,
         ws: Option<WsScript>,
     ) -> io::Result<Self> {
-        Self::bind_with(routes, tls, h2, ws, None)
+        Self::bind_with(routes, None, tls, h2, ws, None)
     }
 
     fn bind_with<'a>(
         routes: impl IntoIterator<Item = (&'a str, Reply)>,
+        handler: Option<RouteHandler>,
         tls: Option<Arc<rustls::ServerConfig>>,
         h2: Option<H2Options>,
         ws: Option<WsScript>,
@@ -294,6 +383,7 @@ impl FixtureServer {
                 .into_iter()
                 .map(|(target, reply)| (target.to_owned(), reply))
                 .collect(),
+            handler,
             stop: AtomicBool::new(false),
             log: Mutex::new(Vec::new()),
             connections: AtomicUsize::new(0),

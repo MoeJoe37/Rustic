@@ -322,7 +322,7 @@ pub struct WebSocket {
     commands: Commands,
     /// Bytes of messages given to [`Self::send`] and not yet written.
     unsent: Arc<AtomicUsize>,
-    closing: AtomicBool,
+    closing: Arc<AtomicBool>,
 }
 
 impl fmt::Debug for WebSocket {
@@ -570,7 +570,7 @@ pub fn remote_websocket(
             queue,
             commands: Commands::Remote(hooks),
             unsent,
-            closing: AtomicBool::new(false),
+            closing: Arc::new(AtomicBool::new(false)),
         },
     )
 }
@@ -599,6 +599,7 @@ impl Transport {
         });
         let (commands, receiver) = mpsc::channel();
         let unsent = Arc::new(AtomicUsize::new(0));
+        let closing = Arc::new(AtomicBool::new(false));
         let connection = Connection {
             request,
             http_url,
@@ -608,6 +609,7 @@ impl Transport {
             queue: Arc::clone(&queue),
             commands: receiver,
             unsent: Arc::clone(&unsent),
+            closing: Arc::clone(&closing),
         };
         std::thread::Builder::new()
             .name("rustic-net websocket".to_owned())
@@ -617,7 +619,7 @@ impl Transport {
             queue,
             commands: Commands::Local(commands),
             unsent,
-            closing: AtomicBool::new(false),
+            closing,
         })
     }
 }
@@ -746,6 +748,7 @@ struct Connection {
     queue: Arc<Queue>,
     commands: Receiver<Command>,
     unsent: Arc<AtomicUsize>,
+    closing: Arc<AtomicBool>,
 }
 
 /// How the connection loop ended.
@@ -858,7 +861,7 @@ impl Connection {
             if received.len() > self.limits.max_head_bytes {
                 return Err(WebSocketError::Handshake);
             }
-            if self.queue.gone() {
+            if self.queue.gone() || self.closing.load(Ordering::Acquire) {
                 return Err(transport(TransportError::Cancelled));
             }
             if Instant::now() >= deadline {

@@ -63,6 +63,10 @@ pub(crate) fn steps(reply: &Reply) -> VecDeque<Step> {
     }
     let mut steps = VecDeque::new();
     let Some(end) = bytes.windows(4).position(|window| window == b"\r\n\r\n") else {
+        if hold && bytes.is_empty() {
+            steps.push_back(Step::Hold);
+            return steps;
+        }
         // Not a response: the connection-level equivalent is a reset.
         return steps;
     };

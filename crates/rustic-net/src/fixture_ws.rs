@@ -26,6 +26,8 @@ pub struct WsScript {
     pub greeting: Vec<Vec<u8>>,
     /// Echo each message back in three fragments with a ping between.
     pub fragment_echo: bool,
+    /// Hold the connection open after reading the handshake without replying.
+    pub hold_handshake: bool,
 }
 
 /// An unmasked frame as a server sends it, for [`WsScript::greeting`].
@@ -87,6 +89,17 @@ pub(crate) fn serve(mut stream: impl Read + Write, shared: &Shared, script: &WsS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push(recorded);
+    if script.hold_handshake {
+        while !stopped() {
+            match stream.read(&mut buffer) {
+                Ok(0) => return,
+                Ok(_) => {}
+                Err(error) if waits(&error) => {}
+                Err(_) => return,
+            }
+        }
+        return;
+    }
     let mut response = match script.reject_status {
         Some(status) => format!("HTTP/1.1 {status} Rejected\r\nContent-Length: 0\r\n"),
         None => {

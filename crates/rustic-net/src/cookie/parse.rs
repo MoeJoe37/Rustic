@@ -120,7 +120,11 @@ fn apply_attribute(cookie: &mut ParsedCookie, name: &str, value: &str) {
             });
         }
     } else if is("domain") {
-        if !value.is_empty() {
+        if value.is_empty() {
+            cookie.domain = None;
+        } else if value == "." {
+            cookie.domain = Some(".".to_owned());
+        } else {
             let domain = value.strip_prefix('.').unwrap_or(value);
             cookie.domain = Some(domain.to_ascii_lowercase());
         }
@@ -284,7 +288,7 @@ mod tests {
     #[test]
     fn attributes_last_wins_and_invalid_ones_are_ignored() {
         let cookie = parse_set_cookie(
-            "a=b; Path=/x; path=relative; DOMAIN=.Example.COM; domain=; secure; HttpOnly=yes; \
+            "a=b; Path=/x; path=relative; DOMAIN=.Example.COM; secure; HttpOnly=yes; \
              SameSite=lax; samesite=bogus; Max-Age=10; max-age=1x; Partitioned; unknown=1",
         )
         .unwrap();
@@ -293,6 +297,16 @@ mod tests {
         assert!(cookie.secure && cookie.http_only && cookie.partitioned);
         assert_eq!(cookie.same_site, SameSite::Default);
         assert_eq!(cookie.max_age, Some(10));
+        assert_eq!(
+            parse_set_cookie("a=b; Domain=example.com; Domain=")
+                .unwrap()
+                .domain,
+            None
+        );
+        assert_eq!(
+            parse_set_cookie("a=b; Domain=.").unwrap().domain.as_deref(),
+            Some(".")
+        );
         let cookie = parse_set_cookie("a=b; Max-Age=-5; SameSite=None; path=/p").unwrap();
         assert_eq!(cookie.max_age, Some(-5));
         assert_eq!(cookie.same_site, SameSite::None);

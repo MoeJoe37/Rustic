@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 64.45%** = 61.65% verified complete + 2.80% partial credit. 150/246 capabilities complete, 17 in progress.
+**Overall completion: 65.81%** = 62.27% verified complete + 3.54% partial credit. 151/246 capabilities complete, 20 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `398f4813fef226d022815b9f53e97bcac52acbc2af55a3f5d5c4e91b9f31c5c7`.
+Catalog: `engine-v6`. Source fingerprint: `a113bd315101c33877dd51ce7f954e7d3ccfbd5ec07e5d7af5c28c0e0af41b67`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `398f4813fef226d022815b9f53e97bcac52ac
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 36/58 | 70.02% | 61.76% | 23.38% |
+| M9 Compatibility expansion | 37/58 | 75.85% | 64.44% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -41,10 +41,10 @@ Catalog: `engine-v6`. Source fingerprint: `398f4813fef226d022815b9f53e97bcac52ac
 | WebAssembly | 2/8 | 5 | 32.35% | 32.35% | 3% | 0.97 |
 | Bindings & web APIs | 10/13 | 2 | 85.79% | 73.46% | 5% | 4.28 |
 | Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
-| Graphics web APIs | 0/6 | 0 | 0.00% | 0.00% | 4% | 0.00 |
+| Graphics web APIs | 0/6 | 1 | 8.33% | 0.00% | 4% | 0.33 |
 | Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
-| Network & navigation | 6/8 | 1 | 84.37% | 75.00% | 4% | 3.37 |
-| Storage & workers | 3/8 | 0 | 24.00% | 24.00% | 3% | 0.72 |
+| Network & navigation | 7/8 | 0 | 90.62% | 90.62% | 4% | 3.62 |
+| Storage & workers | 3/8 | 3 | 50.00% | 24.00% | 3% | 1.50 |
 | Security & IPC | 7/11 | 1 | 67.44% | 62.79% | 5% | 3.37 |
 | Compositor & GPU | 3/5 | 1 | 76.92% | 61.53% | 3% | 2.30 |
 | Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
@@ -245,7 +245,9 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 
 ### Graphics web APIs
 
-- **planned** `graphics.canvas` — Canvas 2D, OffscreenCanvas and ImageBitmap · size 5 · M9 · 0.66% of engine
+- **in progress 50.00%** `graphics.canvas` — Canvas 2D, OffscreenCanvas and ImageBitmap · size 5 · M9 · 0.66% of engine
+  - [x] Engine-side CPU Canvas 2D software renderer and ImageBitmap pixel pipeline ([source](../../crates/rustic-raster/src/canvas/mod.rs), [source](../../crates/rustic-raster/src/canvas/path.rs), [source](../../crates/rustic-raster/src/canvas/paint.rs), [source](../../crates/rustic-raster/src/canvas/composite.rs), [source](../../crates/rustic-raster/src/canvas/image.rs), [source](../../crates/rustic-raster/src/canvas/text.rs), [test](../../crates/rustic-raster/tests/canvas.rs), [test](../../crates/rustic-raster/tests/canvas.rs), [test](../../crates/rustic-raster/tests/canvas.rs), [test](../../crates/rustic-raster/tests/canvas.rs), [test](../../crates/rustic-raster/tests/canvas.rs), [test](../../crates/rustic-raster/tests/canvas.rs))
+  - [ ] HTMLCanvasElement, CanvasRenderingContext2D, Path2D, OffscreenCanvas, ImageBitmap bindings and page paint compositing
 - **planned** `graphics.webgl` — WebGL 1 and 2 with shader translation and validation · size 8 · M11 · 1.06% of engine
 - **planned** `graphics.webgpu` — WebGPU and WGSL with validation in a sandboxed GPU process · size 8 · M11 · 1.06% of engine
 - **planned** `graphics.color` — Color management, wide gamut and HDR output · size 3 · M11 · 0.40% of engine
@@ -272,12 +274,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `network.fetch` — Fetch, CORS and response filtering · size 5 · M6 · 0.62% of engine ([source](../../crates/rustic-net/src/cors.rs), [source](../../crates/rustic-net/src/cors.rs), [test](../../crates/rustic-net/src/cors.rs), [test](../../crates/rustic-net/src/cors.rs), [source](../../crates/rustic-net/src/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [source](../../crates/rustic-net/src/fetch.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-net/tests/transport.rs), [source](../../crates/rustic-bindings/src/page/fetch.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs), [test](../../crates/rustic-cli/tests/network.rs))
 - **complete** `network.cookies` — Cookies and partitioned HTTP cache · size 3 · M6 · 0.37% of engine ([source](../../crates/rustic-net/src/cookie/mod.rs), [source](../../crates/rustic-net/src/cookie/parse.rs), [test](../../crates/rustic-net/src/cookie/tests.rs), [test](../../crates/rustic-net/tests/fetch.rs), [source](../../crates/rustic-net/src/site.rs), [test](../../crates/rustic-net/tests/public_suffix.rs), [source](../../crates/rustic-net/src/http_cache.rs), [test](../../crates/rustic-net/tests/http_cache.rs), [test](../../crates/rustic-net/tests/http_cache.rs))
 - **complete** `network.policy` — CSP, MIME, secure contexts and mixed-content policy · size 3 · M6 · 0.37% of engine ([source](../../crates/rustic-net/src/csp.rs), [test](../../crates/rustic-net/src/csp/tests.rs), [test](../../crates/rustic-net/src/csp/tests.rs), [source](../../crates/rustic-net/src/mixed_content.rs), [test](../../crates/rustic-net/src/mixed_content.rs), [test](../../crates/rustic-net/src/mixed_content.rs), [source](../../crates/rustic-style/src/loading.rs), [source](../../crates/rustic-engine/src/inline_scripts.rs), [test](../../crates/rustic-cli/tests/network.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs), [source](../../crates/rustic-net/src/fetch.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-cli/tests/network.rs))
-- **in progress 60.00%** `network.protocols` — Required HTTP versions, WebSockets and referrer rules · size 5 · M9 · 0.62% of engine
-  - [x] HTTP/2 and HPACK with pooled, partitioned, flow-controlled connections (ADR 0098) ([source](../../crates/rustic-net/src/h2/client.rs), [source](../../crates/rustic-net/src/h2/hpack.rs), [source](../../crates/rustic-net/src/h2/pool.rs), [test](../../crates/rustic-net/src/h2/hpack.rs), [test](../../crates/rustic-net/src/h2/client/tests.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs))
-  - [x] WebSockets: RFC 6455 client, fixture server and the WebSocket interface ([source](../../crates/rustic-bindings/src/page/websocket.rs), [test](../../crates/rustic-net/tests/websocket.rs), [test](../../crates/rustic-engine/tests/websockets.rs), [test](../../crates/rustic-cli/tests/network.rs))
-  - [x] HTTP/3 over reviewed quinn-proto with Rustic QPACK, discovered by Alt-Svc (ADR 0106) ([source](../../crates/rustic-net/src/h3/driver.rs), [source](../../crates/rustic-net/src/h3/qpack.rs), [source](../../crates/rustic-net/src/h3/alt_svc.rs), [test](../../crates/rustic-net/src/h3/qpack.rs), [test](../../crates/rustic-net/src/h3/frame.rs), [test](../../crates/rustic-net/tests/h3.rs), [test](../../crates/rustic-net/tests/h3.rs))
-  - [ ] Cookie and HTTP cache compatibility fixtures (pinned WPT cases)
-  - [ ] Protocol conformance gate: cancellation and cross-origin tests across HTTP versions
+- **complete** `network.protocols` — Required HTTP versions, WebSockets and referrer rules · size 5 · M9 · 0.62% of engine ([source](../../crates/rustic-net/src/h2/client.rs), [source](../../crates/rustic-net/src/h2/hpack.rs), [source](../../crates/rustic-net/src/h2/pool.rs), [test](../../crates/rustic-net/src/h2/hpack.rs), [test](../../crates/rustic-net/src/h2/client/tests.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs), [source](../../crates/rustic-bindings/src/page/websocket.rs), [test](../../crates/rustic-net/tests/websocket.rs), [test](../../crates/rustic-engine/tests/websockets.rs), [test](../../crates/rustic-cli/tests/network.rs), [source](../../crates/rustic-net/src/h3/driver.rs), [source](../../crates/rustic-net/src/h3/qpack.rs), [source](../../crates/rustic-net/src/h3/alt_svc.rs), [test](../../crates/rustic-net/src/h3/qpack.rs), [test](../../crates/rustic-net/src/h3/frame.rs), [test](../../crates/rustic-net/tests/h3.rs), [test](../../crates/rustic-net/tests/h3.rs), [source](../../tools/import_wpt_protocol_fixtures.py), [source](../../crates/rustic-net/src/http_cache.rs), [test](../../crates/rustic-net/tests/wpt_cookies.rs), [test](../../crates/rustic-net/tests/wpt_http_cache.rs), [test](../../tools/tests/test_import_wpt_protocol_fixtures.py), [source](../../crates/rustic-net/src/websocket/mod.rs), [source](../../crates/rustic-net/src/fixture.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs))
 - **complete** `network.conformance` — Network policy and navigation conformance gate · size 3 · M6 · 0.37% of engine ([source](../../tools/run_wpt_web_tests.py), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [test](../../crates/rustic-cli/tests/m6_gate.rs), [test](../../crates/rustic-cli/tests/m6_gate.rs), [test](../../crates/rustic-net/tests/wpt_mime.rs), [source](../../docs/reviews/2026-11-20-m6-completion.md))
 - **planned** `network.webtransport` — WebTransport, fetch priorities and Early Hints · size 3 · M11 · 0.37% of engine
 
@@ -286,10 +283,16 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `storage.profiles` — Ephemeral/persistent profiles and private mode · size 2 · M6 · 0.24% of engine ([source](../../crates/rustic-storage/src/profile.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-storage/tests/profile.rs), [test](../../crates/rustic-cli/tests/network.rs))
 - **complete** `storage.partition` — Storage keys, quotas and schema recovery · size 3 · M6 · 0.36% of engine ([source](../../crates/rustic-storage/src/key.rs), [source](../../crates/rustic-storage/src/file.rs), [test](../../crates/rustic-storage/tests/profile.rs), [test](../../crates/rustic-storage/tests/profile.rs))
 - **complete** `storage.webstorage` — Local/session storage · size 1 · M6 · 0.12% of engine ([source](../../crates/rustic-bindings/src/page/web_storage.rs), [source](../../crates/rustic-js/src/runtime/host_named.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs), [test](../../crates/rustic-js/tests/interp.rs))
-- **planned** `storage.indexeddb` — IndexedDB transactions and crash recovery · size 5 · M9 · 0.60% of engine
+- **in progress 50.00%** `storage.indexeddb` — IndexedDB transactions and crash recovery · size 5 · M9 · 0.60% of engine
+  - [x] IndexedDB 3.0 storage engine, key/keyPath/cursor/transaction scheduling and crash-safe WAL (ADR 0107) ([source](../../crates/rustic-storage/src/idb/tx.rs), [source](../../crates/rustic-storage/src/idb/wal.rs), [source](../../crates/rustic-storage/src/idb/keypath.rs), [test](../../crates/rustic-storage/tests/idb.rs), [test](../../crates/rustic-storage/tests/idb.rs), [test](../../crates/rustic-storage/tests/idb.rs))
+  - [ ] IndexedDB DOM/JS bindings, broker IPC and structured-clone value bridge
 - **planned** `storage.workers` — Worker agents, lifetimes and messaging · size 3 · M9 · 0.36% of engine
-- **planned** `storage.offline` — Service workers and Cache API · size 5 · M9 · 0.60% of engine
-- **planned** `storage.conformance` — Persistence/offline/worker isolation and conformance · size 3 · M9 · 0.36% of engine
+- **in progress 50.00%** `storage.offline` — Service workers and Cache API · size 5 · M9 · 0.60% of engine
+  - [x] Partitioned Cache API and Service Worker registration persistence engine (ADR 0107) ([source](../../crates/rustic-storage/src/cache.rs), [source](../../crates/rustic-storage/src/sw.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs))
+  - [ ] CacheStorage/ServiceWorker JS bindings, worker lifecycle execution and broker fetch interception
+- **in progress 50.00%** `storage.conformance` — Persistence/offline/worker isolation and conformance · size 3 · M9 · 0.36% of engine
+  - [x] Unified storage quota manager, persistence grants, LRU eviction and Clear-Site-Data (ADR 0107) ([source](../../crates/rustic-storage/src/quota.rs), [source](../../crates/rustic-storage/src/profile.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-storage/tests/idb.rs))
+  - [ ] End-to-end IndexedDB, Cache API, Worker and Service Worker isolation and WPT conformance gate
 - **planned** `storage.filesystem` — Origin-private file system, File System Access and storage buckets · size 3 · M11 · 0.36% of engine
 
 ### Security & IPC

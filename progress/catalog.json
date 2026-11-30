@@ -6517,8 +6517,81 @@
           "label": "Canvas 2D, OffscreenCanvas and ImageBitmap",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Engine-side CPU Canvas 2D software renderer and ImageBitmap pixel pipeline",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-raster/src/canvas/mod.rs",
+                  "marker": "pub struct Canvas2d"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-raster/src/canvas/path.rs",
+                  "marker": "pub struct CanvasPath"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-raster/src/canvas/paint.rs",
+                  "marker": "pub enum CanvasPaint"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-raster/src/canvas/composite.rs",
+                  "marker": "pub enum CompositeOp"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-raster/src/canvas/image.rs",
+                  "marker": "pub struct ImageBitmapData"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-raster/src/canvas/text.rs",
+                  "marker": "pub struct TextMetrics"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/canvas.rs",
+                  "marker": "fn allocation_zero_sized_clear_reset_and_atomic_resize"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/canvas.rs",
+                  "marker": "fn strokes_caps_joins_miter_and_dashes"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/canvas.rs",
+                  "marker": "fn css_colors_gradients_and_patterns"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/canvas.rs",
+                  "marker": "fn compositing_all_26_modes_and_global_alpha"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/canvas.rs",
+                  "marker": "fn image_data_round_trip_dirty_rect_and_png_export"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-raster/tests/canvas.rs",
+                  "marker": "fn text_font_parsing_metrics_fill_stroke_and_max_width"
+                }
+              ]
+            },
+            {
+              "label": "HTMLCanvasElement, CanvasRenderingContext2D, Path2D, OffscreenCanvas, ImageBitmap bindings and page paint compositing",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "graphics.webgl",
@@ -7074,131 +7147,157 @@
           "label": "Required HTTP versions, WebSockets and referrer rules",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "HTTP/2 and HPACK with pooled, partitioned, flow-controlled connections (ADR 0098)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/h2/client.rs",
-                  "marker": "pub(crate) struct ClientConnection"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/h2/hpack.rs",
-                  "marker": "pub(crate) struct Decoder"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/h2/pool.rs",
-                  "marker": "pub(crate) fn drive"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/src/h2/hpack.rs",
-                  "marker": "fn appendix_c6_responses_with_eviction"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/src/h2/client/tests.rs",
-                  "marker": "fn every_input_split_gives_the_same_events"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/tests/h2.rs",
-                  "marker": "fn alpn_selects_http2_and_exchanges_share_one_connection"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/tests/h2.rs",
-                  "marker": "fn a_slow_consumer_bounds_buffered_bytes_without_stalling_other_streams"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/tests/h2.rs",
-                  "marker": "fn connections_are_not_shared_across_partitions"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-net/src/h2/client.rs",
+              "marker": "pub(crate) struct ClientConnection"
             },
             {
-              "label": "WebSockets: RFC 6455 client, fixture server and the WebSocket interface",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/websocket.rs",
-                  "marker": "pub trait WebSocketHost"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/tests/websocket.rs",
-                  "marker": "fn protocol_violations_fail_the_connection"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-engine/tests/websockets.rs",
-                  "marker": "fn websockets_open_exchange_messages_and_close"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/network.rs",
-                  "marker": "fn page_websockets_echo_through_the_session"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-net/src/h2/hpack.rs",
+              "marker": "pub(crate) struct Decoder"
             },
             {
-              "label": "HTTP/3 over reviewed quinn-proto with Rustic QPACK, discovered by Alt-Svc (ADR 0106)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/h3/driver.rs",
-                  "marker": "pub(crate) fn start"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/h3/qpack.rs",
-                  "marker": "pub(crate) fn decode"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/h3/alt_svc.rs",
-                  "marker": "pub(crate) struct AltSvcCache"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/src/h3/qpack.rs",
-                  "marker": "fn rfc_9204_static_only_example_decodes"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/src/h3/frame.rs",
-                  "marker": "fn frames_parse_the_same_at_every_split"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/tests/h3.rs",
-                  "marker": "fn alt_svc_moves_later_requests_to_http3_on_one_connection"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-net/tests/h3.rs",
-                  "marker": "fn a_blackholed_alternative_falls_back_to_tcp_and_is_marked_broken"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-net/src/h2/pool.rs",
+              "marker": "pub(crate) fn drive"
             },
             {
-              "label": "Cookie and HTTP cache compatibility fixtures (pinned WPT cases)",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-net/src/h2/hpack.rs",
+              "marker": "fn appendix_c6_responses_with_eviction"
             },
             {
-              "label": "Protocol conformance gate: cancellation and cross-origin tests across HTTP versions",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-net/src/h2/client/tests.rs",
+              "marker": "fn every_input_split_gives_the_same_events"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h2.rs",
+              "marker": "fn alpn_selects_http2_and_exchanges_share_one_connection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h2.rs",
+              "marker": "fn a_slow_consumer_bounds_buffered_bytes_without_stalling_other_streams"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h2.rs",
+              "marker": "fn connections_are_not_shared_across_partitions"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/websocket.rs",
+              "marker": "pub trait WebSocketHost"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/websocket.rs",
+              "marker": "fn protocol_violations_fail_the_connection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/websockets.rs",
+              "marker": "fn websockets_open_exchange_messages_and_close"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/network.rs",
+              "marker": "fn page_websockets_echo_through_the_session"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h3/driver.rs",
+              "marker": "pub(crate) fn start"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h3/qpack.rs",
+              "marker": "pub(crate) fn decode"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h3/alt_svc.rs",
+              "marker": "pub(crate) struct AltSvcCache"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/src/h3/qpack.rs",
+              "marker": "fn rfc_9204_static_only_example_decodes"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/src/h3/frame.rs",
+              "marker": "fn frames_parse_the_same_at_every_split"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h3.rs",
+              "marker": "fn alt_svc_moves_later_requests_to_http3_on_one_connection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h3.rs",
+              "marker": "fn a_blackholed_alternative_falls_back_to_tcp_and_is_marked_broken"
+            },
+            {
+              "kind": "source",
+              "path": "tools/import_wpt_protocol_fixtures.py",
+              "marker": "def extract_cookie_cases"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/http_cache.rs",
+              "marker": "fn vary_names"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/wpt_cookies.rs",
+              "marker": "fn pinned_wpt_cookie_cases_meet_pass_gate"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/wpt_http_cache.rs",
+              "marker": "fn pinned_wpt_http_cache_cases_meet_pass_gate"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_import_wpt_protocol_fixtures.py",
+              "marker": "def test_vendored_fixtures_match_manifest_and_check_cli"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/websocket/mod.rs",
+              "marker": "self.closing.load(Ordering::Acquire)"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/fixture.rs",
+              "marker": "pub fn start_h3_handler"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn mid_flight_cancellation_across_http_versions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn cross_origin_redirects_strip_authorization_and_cookies_across_http_versions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn cors_preflight_and_response_checks_across_http_versions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn websocket_cross_origin_cookies_cancellation_and_close_semantics"
             }
           ]
         },
@@ -7348,8 +7447,51 @@
           "label": "IndexedDB transactions and crash recovery",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "IndexedDB 3.0 storage engine, key/keyPath/cursor/transaction scheduling and crash-safe WAL (ADR 0107)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-storage/src/idb/tx.rs",
+                  "marker": "pub struct IdbEngine"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-storage/src/idb/wal.rs",
+                  "marker": "pub(crate) const WAL_MAGIC: &[u8; 8] = b\"RUSTICWL\";"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-storage/src/idb/keypath.rs",
+                  "marker": "pub fn inject_key_into_value"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/idb.rs",
+                  "marker": "fn wal_crash_torn_write_recovery_and_compaction"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/idb.rs",
+                  "marker": "fn randomized_reference_model_equivalence"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/idb.rs",
+                  "marker": "fn cursors_directions_continuation_and_mutations"
+                }
+              ]
+            },
+            {
+              "label": "IndexedDB DOM/JS bindings, broker IPC and structured-clone value bridge",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "storage.workers",
@@ -7364,16 +7506,87 @@
           "label": "Service workers and Cache API",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Partitioned Cache API and Service Worker registration persistence engine (ADR 0107)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-storage/src/cache.rs",
+                  "marker": "pub struct CacheEngine"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-storage/src/sw.rs",
+                  "marker": "pub struct ServiceWorkerStore"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+                  "marker": "fn cache_vary_matching_and_put_validation"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+                  "marker": "fn sw_scope_normalization_security_and_longest_prefix_matching"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+                  "marker": "fn sw_lifecycle_update_unregister_and_persistence"
+                }
+              ]
+            },
+            {
+              "label": "CacheStorage/ServiceWorker JS bindings, worker lifecycle execution and broker fetch interception",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "storage.conformance",
           "label": "Persistence/offline/worker isolation and conformance",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Unified storage quota manager, persistence grants, LRU eviction and Clear-Site-Data (ADR 0107)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-storage/src/quota.rs",
+                  "marker": "pub struct StorageEstimate"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-storage/src/profile.rs",
+                  "marker": "pub fn evict_under_pressure"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+                  "marker": "fn unified_quota_estimate_persist_lru_eviction_and_clear_site_data"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-storage/tests/idb.rs",
+                  "marker": "fn exact_quota_boundaries_and_partitioning"
+                }
+              ]
+            },
+            {
+              "label": "End-to-end IndexedDB, Cache API, Worker and Service Worker isolation and WPT conformance gate",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "storage.filesystem",

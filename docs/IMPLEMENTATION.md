@@ -16,6 +16,88 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 storage engine — IndexedDB 3.0 WAL, Cache API, Service Worker store and unified quota
+
+[ADR 0107](adr/0107-indexeddb-wal-cache-and-sw-storage.md). `rustic-storage`
+extends partitioned profile storage (zero external dependencies, safe Rust)
+with:
+
+- **IndexedDB 3.0 (`src/idb/`, `storage.indexeddb` step 1):** partitioned per
+  `StorageKey` under `<profile>/idb/<hash>/`, full spec key total ordering
+  (`Number < Date < String (UTF-16) < Binary < Array`, `MAX_KEY_DEPTH = 64`),
+  order-preserving binary codec, `IdbKeyRange`, `KeyPath` validation/evaluation/
+  injection, `multiEntry` indexes, `keyGenerator` (`1..=2^53`), versioned
+  open/upgrade/delete with `VersionChange`/`Blocked`/`Unblocked` lifecycle
+  events, full CRUD, 4-direction cursors (`advance`, `continue`,
+  `continuePrimaryKey`, `update`, `delete`), `ReadOnly`/`ReadWrite`/
+  `VersionChange` scope locking with FIFO scheduling, atomic abort rollback, and
+  CRC-32 framed `RUSTICWL` v1 WAL + `RUSTICPF` v1 snapshots with compaction,
+  torn-tail truncation, mid-file quarantine, and zero-disk private mode.
+- **Cache API and Service Worker registration store (`src/{cache,sw}.rs`,
+  `storage.offline` step 1):** partitioned `CacheStorage`/`Cache` with
+  `CacheQueryOptions` (`ignoreSearch`, `ignoreMethod`, `ignoreVary`,
+  `cacheName`), RFC `Vary` matching, `put` validation (`http(s)`, `GET`,
+  non-206, no `Vary: *`), and partitioned `(StorageKey, scope)` Service Worker
+  registrations with URL normalization, `Service-Worker-Allowed`, longest-prefix
+  matching, 6-state worker lifecycle, byte-for-byte `update()`, and
+  `unregister()`.
+- **Unified quota manager (`src/{quota,profile}.rs`, `storage.conformance`
+  step 1):** `Profile::estimate()` across `localStorage`, IndexedDB, Cache API
+  and Service Workers, `persist()`/`persisted()` (refused in private mode),
+  deterministic best-effort LRU eviction under pressure (protecting persistent
+  keys and active IDB transactions), and `Clear-Site-Data` per storage key or
+  origin.
+
+Evidence: `crates/rustic-storage/tests/idb.rs` (9 tests including randomized
+equivalence against an in-memory reference model and WAL crash/torn-write
+recovery) and `crates/rustic-storage/tests/cache_and_sw.rs` (6 tests).
+
+## M9 network — WPT cookie/HTTP-cache fixtures and cross-version protocol gate (`network.protocols`)
+
+`tools/import_wpt_protocol_fixtures.py` vendors 32 upstream `web-platform-tests/wpt`
+files (revision `cb97c571c3b1947e08b8615eeb4028a2794b23a4`) covering cookies
+(`cookies/` attributes, expires, max-age, path/domain, name/value and CTL rules,
+ordering, size limits, `__Secure-`/`__Host-` prefixes, multi-attribute `SameSite`,
+and CHIPS `Partitioned`) and HTTP caching (`fetch/http-cache/` freshness, `Vary`,
+304 header updates, request `Cache-Control` directives, heuristic freshness,
+unsafe-method invalidation, and status codes) into deterministic Rust tables under
+`crates/rustic-net/tests/fixtures/` with SHA-256 manifests (`protocol_manifest.json`),
+verified by `tools/check_repository.py`. `rustic-net` fixed RFC 6265bis cookie
+edge cases (`Domain=` clearing, `Domain=.`, ancestor-path secure shadowing,
+explicit `Path=/` for `__Host-`) and RFC 9111 HTTP cache semantics (quoted
+`Cache-Control` parsing, multi-variant `Vary` matching with OWS normalization,
+`min-fresh`/`max-stale`/`only-if-cached`/`Pragma`, heuristic status codes, `304`
+header updates, and `Location`/`Content-Location` invalidation). `WebSocket::close`
+also aborts a stalled upgrade handshake promptly.
+
+Evidence: `crates/rustic-net/tests/wpt_cookies.rs` (929/930 passed; 1 documented
+upstream WPT bug where `attributes-ctl.sub.html` tests `Secure\t;` over HTTP),
+`crates/rustic-net/tests/wpt_http_cache.rs` (106/106 passed),
+`crates/rustic-net/tests/protocol_gate.rs` (mid-flight head/body cancellation,
+cross-origin redirect `Authorization`/`Cookie`/`Origin` stripping and tainting,
+CORS preflight and response checks across HTTP/1.1, HTTP/2 and HTTP/3, and
+WebSocket cross-origin cookie isolation, handshake cancellation and close codes),
+and `tools/tests/test_import_wpt_protocol_fixtures.py` (8 unit tests).
+
+## M9 Canvas 2D engine (`rustic-raster`, `graphics.canvas` step 1)
+
+`rustic_raster::canvas` provides the safe-Rust CPU HTML Canvas 2D software
+renderer (`Canvas2d`, `CanvasPath`, `ImageData`, `ImageBitmapData`,
+`LinearGradient`, `RadialGradient`, `ConicGradient`, `CanvasPattern`,
+`TextMetrics`, `Affine2D` and `CompositeOp`) under explicit surface, work,
+path-point, dash-segment and state-stack budgets (`CanvasLimits`). It implements
+budgeted premultiplied RGBA8 surfaces (including zero-sized canvases and atomic
+resizing), CTM-aware current-path and `Path2D` construction (including SVG `d`
+parsing and `roundRect`), exact-area antialiased `nonzero`/`evenodd` fills,
+dashed/capped/joined stroke expansion, intersected antialiased clip masks saved
+via `Arc` snapshots, CSS color/font/letter-spacing parsing via `rustic-css`,
+linear/radial/conic gradients, transformed image patterns, all 26 Porter-Duff
+and CSS blend modes, separable Gaussian shadows, 3/5/9-argument `drawImage` and
+`ImageBitmapData` transforms, `getImageData`/`putImageData` straight-RGBA
+round-trips, analytic `isPointInPath`/`isPointInStroke`, and `rustic-text`
+shaped `measureText`/`fillText`/`strokeText`. Covered by 15 golden, integration
+and negative tests in `crates/rustic-raster/tests/canvas.rs`.
+
 ## M9 URL and encoding conformance (`url.conformance`)
 
 `tools/import_url_tests.py` now imports and verifies two additional pinned WPT

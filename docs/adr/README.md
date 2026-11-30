@@ -116,6 +116,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0104](0104-wasm-gc-heap-per-instance.md) | WebAssembly GC types, iso-recursive canonicalization and an uncollected heap per instance | Accepted for M9 |
 | [0105](0105-wasm-compilation-completion-source.md) | WebAssembly helper completion through a host signal; streamed bodies read off the agent where the reader can move | Accepted for M9 |
 | [0106](0106-http3-over-quinn-proto.md) | HTTP/3 over reviewed quinn-proto with Rustic QPACK, Alt-Svc discovery and TCP fallback | Accepted for M9 |
+| [0107](0107-indexeddb-wal-cache-and-sw-storage.md) | Profile storage format (`RUSTICPF` v1), IndexedDB `RUSTICWL` v1 WAL, Cache API, Service Worker store and unified quota | Accepted for M9 |
 
 ## Records by area
 
@@ -140,6 +141,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Accessibility and editing (M8) | 0073 |
 | WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099, 0101, 0103, 0104, 0105 |
 | Network protocols (M9) | 0098, 0100, 0106 |
+| Storage and offline (M9) | 0107 |
 | Extensions and content filtering (M9) | 0102 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
@@ -152,7 +154,6 @@ authority boundary or `unsafe` code.
 
 | Decision | Needed before | Why it needs a record |
 | --- | --- | --- |
-| Profile and storage format, partition keys and schema versions | The next change to the on-disk format (NET-06 shipped format version 1 without a record; its contract is in [IMPLEMENTATION.md](../IMPLEMENTATION.md#net-06--profiles-storage-keys-and-web-storage)) | Persistent on-disk compatibility promise |
 | Android and iOS sandbox acceptance ([0059](0059-mobile-renderer-isolation.md) is Proposed; Android implemented and green on the emulator) | Accepting ISO-08/MOB-07 (M14, ADR 0067) | Platform security boundary verified only on a device, emulator or simulator |
 | Mobile input and accessibility bridges; mobile windowing (desktop: [0065](0065-desktop-window-host.md), [0073](0073-accessibility.md)) | UI-02/03 (mobile in M14) | Platform dependencies on five OS families |
 | Confined `unsafe` code-memory crate for the JIT | PERF-03 (M12) | New `unsafe` outside `rustic-sandbox` |

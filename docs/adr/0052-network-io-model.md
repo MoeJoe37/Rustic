@@ -27,6 +27,11 @@ cancellation, the total deadline and the idle timer between calls.
 Connecting uses `TcpStream::connect_timeout` bounded by `connect_timeout`
 and by the remaining total time.
 
+Plain HTTP/1.1 sockets on Windows use nonblocking reads and writes and wait
+one `poll_interval` on `WouldBlock`. Repeated short blocking receive timeouts
+could end an active exchange with an uncategorized socket error on Windows
+ARM64. Other socket errors still end the exchange.
+
 Results flow through a **bounded event window** (`pipe.rs`): body bytes
 count against `buffer_window`, and the network thread waits while the
 window is full, without reading the socket, so TCP flow control slows the
@@ -60,8 +65,8 @@ document scheduler, which keeps ordering decisions there. Dropping an
 - Cancellation latency is at most one `poll_interval` after connecting.
   A connect in progress cannot be interrupted and is bounded by
   `connect_timeout` (TD-156).
-- No dependency, no `unsafe`, and the same code on every tier, including
-  the emulated 32-bit and big-endian targets.
+- No dependency or `unsafe`. The transport and its timer checks are shared
+  across tiers, including the emulated 32-bit and big-endian targets.
 
 ## Validation
 

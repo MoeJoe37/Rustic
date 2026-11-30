@@ -17,8 +17,8 @@ use crate::{LimitsError, NetworkPolicy, PolicyError, Request, Resolver, Transpor
 
 /// Starts HTTP/1.1 exchanges with origins the [`NetworkPolicy`] allows.
 ///
-/// Each exchange runs on its own thread with blocking sockets and short
-/// timeouts, checking cancellation and deadlines between steps (ADR 0052).
+/// Each exchange runs on its own thread, checking cancellation and deadlines
+/// between short waits for socket I/O (ADR 0052).
 /// The page-visible order of results is decided by the consumer, which
 /// drains [`Exchange`] events from its own task source.
 #[derive(Clone, Debug)]
@@ -582,6 +582,47 @@ struct Run {
 
 type Socket = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
 
+/// Plain Windows sockets use nonblocking I/O so short Winsock read timeouts
+/// cannot terminate a live exchange with an uncategorized socket error.
+#[cfg(windows)]
+struct PollingSocket<'a> {
+    stream: &'a TcpStream,
+    interval: Duration,
+}
+
+#[cfg(windows)]
+impl PollingSocket<'_> {
+    fn wait<T>(&self, result: io::Result<T>) -> io::Result<T> {
+        if result
+            .as_ref()
+            .is_err_and(|error| error.kind() == io::ErrorKind::WouldBlock)
+        {
+            std::thread::sleep(self.interval);
+        }
+        result
+    }
+}
+
+#[cfg(windows)]
+impl Read for PollingSocket<'_> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let result = self.stream.read(bytes);
+        self.wait(result)
+    }
+}
+
+#[cfg(windows)]
+impl Write for PollingSocket<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let result = self.stream.write(bytes);
+        self.wait(result)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
 impl Run {
     /// Run the exchange over HTTP/1.1, or return the connected socket when
     /// the server chose HTTP/2 by ALPN.
@@ -615,10 +656,22 @@ impl Run {
         let tick = self.limits.poll_interval;
         let setup = |error: io::Error| TransportError::Io(error.kind());
         stream.set_nodelay(true).map_err(setup)?;
-        stream.set_read_timeout(Some(tick)).map_err(setup)?;
-        stream.set_write_timeout(Some(tick)).map_err(setup)?;
+        if !cfg!(windows) || self.tls.is_some() {
+            stream.set_read_timeout(Some(tick)).map_err(setup)?;
+            stream.set_write_timeout(Some(tick)).map_err(setup)?;
+        }
         let result = match &self.tls {
-            None => self.over(&mut stream, request),
+            None => {
+                #[cfg(windows)]
+                let mut stream = {
+                    stream.set_nonblocking(true).map_err(setup)?;
+                    PollingSocket {
+                        stream: &stream,
+                        interval: tick,
+                    }
+                };
+                self.over(&mut stream, request)
+            }
             Some(tls) => {
                 let connection = tls
                     .connect(request.url())

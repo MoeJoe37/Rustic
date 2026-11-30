@@ -3495,6 +3495,12 @@ navigation.
 | Content codings | `Accept-Encoding: gzip, deflate, br` unless the request has its own or a `Range`; `Content-Encoding` undone last-applied first: `gzip`/`x-gzip` (RFC 1952 in `rustic-codecs`, members, flags, header CRC, CRC-32 and size), `deflate` (zlib, falling back to raw DEFLATE), `br` (incremental, `brotli-decompressor` without `std`); `identity` ignored, unknown codings passed through; output bounded by `max_body_bytes` (bombs stop at the limit), corrupt or truncated bodies are `InvalidContentCoding`; `HEAD`, 204 and 304 untouched; gzip/deflate buffer (TD-162) | `coding.rs` tests (every split, stacked `gzip, br`, 16 MiB bombs), `gzip.rs` tests, `content_codings_are_advertised_and_decoded` |
 | TLS (ADR 0051) | rustls 0.23 with `ring`, TLS 1.3/1.2, ALPN `http/1.1`; `TlsConfig::platform()` (default, created on first `https` use) or `with_roots_pem`; no way to skip verification; handshake completed before the request under cancellation and idle checks; SNI for domains, IP SAN checks for addresses; certificate failures as `TransportError::Certificate` (unknown issuer, expired, wrong name, revoked, invalid), other failures as `TransportError::Tls`, never retried over `http`; close without `close_notify` is end of stream | `a_trusted_certificate_carries_the_exchange`, `certificate_errors_are_typed_and_never_bypassed`, `the_platform_verifier_does_not_trust_the_test_ca`, `tls_against_a_plaintext_peer_fails_without_downgrading`, `an_http_to_https_redirect_is_verified`, `secure_cookies_over_https` |
 
+Plain HTTP/1.1 uses nonblocking I/O on Windows and pauses for one polling
+interval when the socket would block. This keeps an active exchange within its
+idle and total deadlines when short Winsock read timeouts would end it early
+([ADR 0052](adr/0052-network-io-model.md),
+`a_dripping_peer_is_not_idle_but_hits_the_total_timeout`).
+
 Errors and `Debug` output carry no URL, header value or body
 (`Headers` prints names only, `NetworkPolicy` a count). Debt taken:
 TD-156 (thread and connection per exchange, no HTTP/2), TD-157 (no DNS;

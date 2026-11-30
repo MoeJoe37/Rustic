@@ -207,17 +207,19 @@ fn idle_timeout_while_waiting_for_the_head_and_the_body() {
 #[test]
 fn a_dripping_peer_is_not_idle_but_hits_the_total_timeout() {
     let body = vec![b'x'; 200];
-    let mut head = b"HTTP/1.1 200 OK\r\nContent-Length: 200\r\n\r\n".to_vec();
-    head.extend_from_slice(&body);
-    let server =
-        FixtureServer::start([("/", Reply::new().drip(&head, 4, Duration::from_millis(20)))])
-            .unwrap();
+    let server = FixtureServer::start([(
+        "/",
+        Reply::new()
+            .send("HTTP/1.1 200 OK\r\nContent-Length: 200\r\n\r\n")
+            .drip(&body, 4, Duration::from_millis(25)),
+    )])
+    .unwrap();
+    let total_timeout = Duration::from_millis(800);
     let limits = TransportLimits {
         idle_timeout: Duration::from_millis(200),
-        // The head alone drips for about 200 ms; 800 ms leaves a loaded
-        // runner time to deliver some body before the total timeout, while
-        // the whole drip (about 1.2 s) still cannot finish.
-        total_timeout: Some(Duration::from_millis(800)),
+        // Progress once per 25 ms keeps the peer below the idle limit,
+        // while finishing the body takes at least 1.2 seconds.
+        total_timeout: Some(total_timeout),
         ..TransportLimits::default()
     };
     let transport = transport_for(&server, limits);
@@ -234,7 +236,8 @@ fn a_dripping_peer_is_not_idle_but_hits_the_total_timeout() {
     };
     assert_eq!(error, TransportError::Timeout(TimeoutKind::Total));
     assert!(received > 0 && received < 200, "{received}");
-    assert!(started.elapsed() < PROMPT);
+    let elapsed = started.elapsed();
+    assert!(elapsed >= total_timeout && elapsed < PROMPT, "{elapsed:?}");
 }
 
 #[test]

@@ -47,7 +47,7 @@ main boundary each crate owns. Specific behavior and tested limits are in the
 | `rustic-text` | Font selection, shaping adapter, bidi, line breaking, glyph metrics/cache | base, reviewed text/font libraries | M3 |
 | `rustic-layout` | Formatting contexts, fragments, intrinsic sizes, hit-test geometry | base, computed styles, text | M3 |
 | `rustic-paint` | Stacking/paint order, immutable display lists, clipping, damage | base, layout fragments (html for SVG glyph documents) | M3 |
-| `rustic-raster` | Deterministic CPU display-list interpreter and surfaces | base, paint commands, codec adapters | M3 |
+| `rustic-raster` | Deterministic CPU display-list interpreter, surfaces, and Canvas 2D software renderer (`canvas`) | base, paint commands, codec adapters, css, text | M3 / M9 |
 | `rustic-codecs` | Bounded from-scratch decoders: inflate, PNG, JPEG, GIF and WebP | base | M3 |
 | `rustic-js` | Original ECMAScript lexer, parser, bytecode/interpreter, values, heap, built-ins | base; no DOM/network dependency | M4 |
 | `rustic-wasm` | Original bounded Wasm decoding, validation, interpreter and instance state. Hosts link supported numeric functions and globals and unshared memories explicitly | base. `rustic-bindings` connects it to Window, JS tracing, Fetch and CSP. [ADR 0077](adr/0077-wasm-decoding-and-execution-boundaries.md) | M9 |

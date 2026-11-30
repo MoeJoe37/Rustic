@@ -673,6 +673,7 @@ impl<C: Clock> Pending<C> {
                                 &boundary,
                                 mode,
                                 src,
+                                document_encoding,
                                 || {
                                     let source =
                                         inline_classic_source(&boundary, self.source_limit)?;
@@ -714,6 +715,7 @@ impl<C: Clock> Pending<C> {
                                 boundary.element,
                                 trim_ascii_space(src),
                                 external_mode(element),
+                                document_encoding,
                                 encoding,
                             )?;
                             let prepared = if admitted {

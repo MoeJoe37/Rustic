@@ -549,8 +549,39 @@
           "label": "Complete declared URL/encoding conformance gate",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/import_url_tests.py",
+              "marker": "def generate_setters"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-encoding/src/decoder.rs",
+              "marker": "pub fn reset(&mut self)"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-url/tests/wpt.rs",
+              "marker": "fn pinned_wpt_url_setters_have_no_unexpected_failures"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-url/tests/query_encoding.rs",
+              "marker": "fn pinned_wpt_percent_encoding_cases_pass"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-encoding/tests/encoding.rs",
+              "marker": "fn fatal_streaming_preserves_state_and_restored_queue_until_final_chunk"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/network.rs",
+              "marker": "fn script_and_image_queries_use_document_encoding"
+            }
+          ]
         }
       ]
     },

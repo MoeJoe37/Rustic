@@ -61,7 +61,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-249 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
 | M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
 | M9, text and codecs | TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
-| M9, language and web APIs | TD-254, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
+| M9, language and web APIs | TD-254, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-244, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, workers and DOM name storage |
 | M9, extensions and content filtering | TD-236, TD-237, TD-238, TD-239, TD-240, TD-241, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-259 | Host APIs the Rustic MV2 platform and Rustic Block need beyond their first release (ADR 0102): broker destinations and attribution, streaming filters, world styles and the shell's panels |
 | M10 (beta) | TD-262, TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
@@ -94,7 +94,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-08 | Watch | Docs | Hard-coded corpus and test counts repeated across docs | Open, rule 8 |
 | TD-09 | Deliberate | Workspace | `rustic-engine` holds only `Viewport` | Paid |
 | TD-10 | Deliberate | HTML parser | Processing-instruction tree construction, scripting-on trees and `selectedcontent` are covered. | Paid |
-| TD-11 | Deliberate | URL | `blob:` URLs return unsupported (`file:` paid by DOC-02b, IDNA paid by `url.idna`) | Open, `url.blob` (M9) |
+| TD-11 | Deliberate | URL | `blob:` URLs returned unsupported (`file:` paid by DOC-02b, IDNA paid by `url.idna`, `blob:` paid by `url.blob`) | Paid |
 | TD-12 | Deliberate | CI / platforms | Hosted desktop tests run on x64 and ARM64. Android has compile checks and an isolation emulator job. iOS is compile-checked. Two cross-checks omit the crates that need `ring` | Open |
 | TD-13 | Deliberate | Tokenizer / tree builder | Five spec state-machine functions exceed 100 lines | Open |
 | TD-14 | Watch | CI | Branch pushes and pull requests both run the full CI | Open |
@@ -453,18 +453,14 @@ four exact changes to legacy expectations for the current HTML tokenizer.
 
 ### TD-11 — `blob:` URLs return unsupported
 
-The URL parser returns explicit unsupported errors rather than guessing
-([URL.md](URL.md)). Honest failure, tracked in the M1 queue. The `file:` part
-was paid by DOC-02b, which implements the standard's file states; converting a
-file URL to a native path is loader/platform work, not URL debt.
-
-The Unicode IDNA half is paid: `url.idna` implements UTS #46 over generated,
-pinned Unicode data and `ParseError::UnsupportedIdna` is gone. What remains
-there is deliberate and documented in [URL.md](URL.md): strict (`beStrict`)
-domain validation is only needed by conformance checkers, and Punycode labels
-past 2,000 bytes / 1,000 code points fail to bound quadratic work. The pinned
-WPT `urltestdata.json` subset now includes all non-ASCII records (887 of 899;
-only blob cases are excluded).
+**Paid.** `file:` was paid by DOC-02b, UTS #46 IDNA was paid by `url.idna`,
+and `blob:` parsing, origins and the blob URL store were paid by `url.blob`.
+The pinned WPT `urltestdata.json` suite runs all 899 records with zero
+exclusions; `url.conformance` adds the pinned WPT `percent-encoding.json`
+(16/16) and `setters_tests.json` (278/278) suites. What remains in IDNA is
+deliberate and documented in [URL.md](URL.md): strict (`beStrict`) domain
+validation is only needed by conformance checkers, and Punycode labels past
+2,000 bytes / 1,000 code points fail to bound quadratic work.
 
 ### TD-12 — Mobile is check-only; hosted CI is intermittent
 

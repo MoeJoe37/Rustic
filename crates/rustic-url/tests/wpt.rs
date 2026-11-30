@@ -151,3 +151,125 @@ fn diagnostic_parsing_matches_plain_parsing_for_every_case() {
         }
     }
 }
+
+#[path = "fixtures/setters_cases.rs"]
+mod setters_cases;
+
+struct SetterCase {
+    setter: &'static str,
+    index: usize,
+    href: &'static str,
+    new_value: &'static str,
+    expected: &'static [(&'static str, &'static str)],
+}
+
+fn component_value(url: &Url, field: &str) -> String {
+    match field {
+        "href" => url.serialize(),
+        "protocol" => format!("{}:", url.scheme()),
+        "username" => url.username().to_owned(),
+        "password" => url.password().to_owned(),
+        "host" => {
+            let hostname = url.host().map(|host| host.serialize()).unwrap_or_default();
+            match url.port() {
+                Some(port) => format!("{hostname}:{port}"),
+                None => hostname,
+            }
+        }
+        "hostname" => url.host().map(|host| host.serialize()).unwrap_or_default(),
+        "port" => url.port().map(|port| port.to_string()).unwrap_or_default(),
+        "pathname" => url.pathname(),
+        "search" => url
+            .query()
+            .filter(|query| !query.is_empty())
+            .map(|query| format!("?{query}"))
+            .unwrap_or_default(),
+        "hash" => url
+            .fragment()
+            .filter(|fragment| !fragment.is_empty())
+            .map(|fragment| format!("#{fragment}"))
+            .unwrap_or_default(),
+        other => panic!("unexpected URL getter field {other:?}"),
+    }
+}
+
+#[test]
+fn pinned_wpt_url_setters_have_no_unexpected_failures() {
+    use rustic_url::{UrlComponent, UrlParser};
+
+    assert_eq!(setters_cases::CASES.len(), setters_cases::SELECTED);
+    let parser = UrlParser::default();
+    let mut failed_cases = Vec::new();
+    for case in setters_cases::CASES {
+        let initial = match parser.parse(case.href, None) {
+            Ok(url) => url,
+            Err(error) => {
+                failed_cases.push(format!(
+                    "{}[{}] initial href {:?}: unexpected parse error {error}",
+                    case.setter, case.index, case.href
+                ));
+                continue;
+            }
+        };
+        let updated = match case.setter {
+            "href" => match parser.parse(case.new_value, None) {
+                Ok(url) => url,
+                Err(error) => {
+                    failed_cases.push(format!(
+                        "href[{}] {:?} -> {:?}: unexpected parse error {error}",
+                        case.index, case.href, case.new_value
+                    ));
+                    continue;
+                }
+            },
+            setter => {
+                let component = match setter {
+                    "protocol" => UrlComponent::Protocol,
+                    "username" => UrlComponent::Username,
+                    "password" => UrlComponent::Password,
+                    "host" => UrlComponent::Host,
+                    "hostname" => UrlComponent::Hostname,
+                    "port" => UrlComponent::Port,
+                    "pathname" => UrlComponent::Pathname,
+                    "search" => UrlComponent::Search,
+                    "hash" => UrlComponent::Hash,
+                    other => panic!("unexpected setter {other:?}"),
+                };
+                match parser.with_component(&initial, component, case.new_value) {
+                    Ok(url) => url,
+                    Err(error) => {
+                        failed_cases.push(format!(
+                            "{}[{}] {:?} = {:?}: unexpected error {error}",
+                            case.setter, case.index, case.href, case.new_value
+                        ));
+                        continue;
+                    }
+                }
+            }
+        };
+        let mut mismatches = Vec::new();
+        for &(field, expected) in case.expected {
+            let actual = component_value(&updated, field);
+            if actual != expected {
+                mismatches.push(format!("{field}: expected {expected:?}, got {actual:?}"));
+            }
+        }
+        if !mismatches.is_empty() {
+            failed_cases.push(format!(
+                "{}[{}] href {:?}, new_value {:?}: {}",
+                case.setter,
+                case.index,
+                case.href,
+                case.new_value,
+                mismatches.join("; ")
+            ));
+        }
+    }
+    assert!(
+        failed_cases.is_empty(),
+        "{} / {} pinned WPT setter cases failed:\n{}",
+        failed_cases.len(),
+        setters_cases::SELECTED,
+        failed_cases.join("\n")
+    );
+}

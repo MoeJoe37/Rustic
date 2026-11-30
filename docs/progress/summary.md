@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 64.25%** = 61.45% verified complete + 2.80% partial credit. 149/246 capabilities complete, 17 in progress.
+**Overall completion: 64.45%** = 61.65% verified complete + 2.80% partial credit. 150/246 capabilities complete, 17 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `f9de4aee374a7bc0ef526c808e047869913f327bf79c9696d7d1c730020939e0`.
+Catalog: `engine-v6`. Source fingerprint: `398f4813fef226d022815b9f53e97bcac52acbc2af55a3f5d5c4e91b9f31c5c7`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `f9de4aee374a7bc0ef526c808e047869913f3
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 35/58 | 69.17% | 60.91% | 23.38% |
+| M9 Compatibility expansion | 36/58 | 70.02% | 61.76% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -30,7 +30,7 @@ Catalog: `engine-v6`. Source fingerprint: `f9de4aee374a7bc0ef526c808e047869913f3
 | Subsystem | Completed | In progress | Progress | Verified | Engine weight | Engine points |
 | --- | --- | --- | --- | --- | --- | --- |
 | Foundation | 8/8 | 0 | 100.00% | 100.00% | 1% | 1.00 |
-| URLs & encoding | 11/12 | 0 | 90.00% | 90.00% | 2% | 1.80 |
+| URLs & encoding | 12/12 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | DOM | 11/11 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | HTML | 11/11 | 0 | 100.00% | 100.00% | 5% | 5.00 |
 | CSS & style | 10/10 | 0 | 100.00% | 100.00% | 6% | 6.00 |
@@ -84,7 +84,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `url.restart` — Encoding sniff/restart integration · size 2 · M6 · 0.13% of engine ([source](../../crates/rustic-html/src/local_encoding.rs), [test](../../crates/rustic-html/src/local_encoding.rs), [source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/network.rs))
 - **complete** `url.diagnostics` — Validation-error diagnostics and source locations · size 1 · M1 · 0.06% of engine ([source](../../crates/rustic-url/src/diagnostics.rs), [test](../../crates/rustic-url/tests/diagnostics.rs))
 - **complete** `url.policy` — Navigation origin inheritance and policy integration · size 3 · M6 · 0.20% of engine ([source](../../crates/rustic-net/src/navigation.rs), [test](../../crates/rustic-net/tests/navigation.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/network.rs))
-- **planned** `url.conformance` — Complete declared URL/encoding conformance gate · size 3 · M9 · 0.20% of engine
+- **complete** `url.conformance` — Complete declared URL/encoding conformance gate · size 3 · M9 · 0.20% of engine ([source](../../tools/import_url_tests.py), [source](../../crates/rustic-encoding/src/decoder.rs), [test](../../crates/rustic-url/tests/wpt.rs), [test](../../crates/rustic-url/tests/query_encoding.rs), [test](../../crates/rustic-encoding/tests/encoding.rs), [test](../../crates/rustic-cli/tests/network.rs))
 
 ### DOM
 

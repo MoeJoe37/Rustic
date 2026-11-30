@@ -23675,8 +23675,7 @@
     },
     {
       "name": "EUC-JP JIS0212 state after a fatal streaming error",
-      "status": "FAIL",
-      "message": "assert_equals: expected \" \u3000\" but got \"\u3000\""
+      "status": "PASS"
     },
     {
       "name": "Sticky multibyte state: iso-2022-jp",
@@ -23776,8 +23775,7 @@
     },
     {
       "name": "fatal stream: iso-2022-jp",
-      "status": "FAIL",
-      "message": "assert_equals: expected \"\u203e\" but got \"~\""
+      "status": "PASS"
     },
     {
       "name": "WPT mislabels: euc-jp",

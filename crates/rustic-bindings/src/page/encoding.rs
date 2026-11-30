@@ -337,7 +337,11 @@ fn decode(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
                     next.decoder.decode(&bytes[start..end], false, &mut output)
                 };
                 if decoded.is_err() {
-                    state.borrow_mut().start();
+                    if stream {
+                        *state.borrow_mut() = next;
+                    } else {
+                        state.borrow_mut().start();
+                    }
                     return agent.type_error("malformed encoded text");
                 }
             }

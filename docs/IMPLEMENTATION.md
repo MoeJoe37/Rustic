@@ -16,6 +16,27 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 URL and encoding conformance (`url.conformance`)
+
+`tools/import_url_tests.py` now imports and verifies two additional pinned WPT
+resources at revision `cb97c571c3b1947e08b8615eeb4028a2794b23a4` alongside the
+899-record `urltestdata.json` suite (now 0 exclusions including `blob:` URLs,
+paying TD-11): `url/resources/percent-encoding.json` (16/16 cases pass in
+`pinned_wpt_percent_encoding_cases_pass`) and `url/resources/setters_tests.json`
+(278/278 cases pass in `pinned_wpt_url_setters_have_no_unexpected_failures`).
+`tools/check_repository.py` checks both new manifests and digests against their
+generated fixtures. Document-encoding query serialization per HTML §2.5.1 now
+applies to `<script src>`, `<img src>`, and `<base href>` in addition to linked
+stylesheets (`script_and_image_queries_use_document_encoding`).
+
+In `rustic-encoding` and `rustic-bindings`, `Decoder::decode` in fatal mode now
+resets only when `last` is true (or via `Decoder::reset`), preserving decoder
+state and pushed-back bytes across streaming fatal errors
+(`fatal_streaming_preserves_state_and_restored_queue_until_final_chunk`), and
+`TextDecoder.decode(input, {stream: true})` retains that state per Encoding
+Standard §7.1.2, bringing the pinned WPT `encoding/` suite in `wpt-web` to
+328/328 passing subtests across 22 files.
+
 ## M9 extensions — Rustic MV2 platform and Rustic Block (EXT-01–10, BLK-01–07)
 
 [ADR 0102](adr/0102-extensions-and-content-filtering.md). `rustic-extensions`

@@ -324,6 +324,51 @@ fn undeclared_encodings_fall_back_by_locale_and_late_declarations_reload() {
 }
 
 #[test]
+fn script_and_image_queries_use_document_encoding() {
+    let server = FixtureServer::start([
+        (
+            "/",
+            Reply::response(
+                200,
+                &[("Content-Type", "text/html; charset=windows-1252")],
+                b"<!doctype html><script src=\"/s?q=\xe9\"></script><img src=\"/i?q=\xe9\">",
+            ),
+        ),
+        (
+            "/s?q=%E9",
+            Reply::response(
+                200,
+                &[("Content-Type", "text/javascript")],
+                b"document.documentElement.setAttribute('data-script', 'ok');",
+            ),
+        ),
+        (
+            "/i?q=%E9",
+            Reply::response(200, &[("Content-Type", "image/png")], b""),
+        ),
+    ])
+    .unwrap();
+    let grant = format!("http://a.test={}", server.address());
+    let output = rustic(&[
+        "dump-layout",
+        "--run-scripts",
+        "--allow-origin",
+        &grant,
+        "http://a.test/",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let requests = server.requests();
+    assert!(
+        requests.iter().any(|r| r.target == "/s?q=%E9"),
+        "expected windows-1252 query for script src, got: {requests:?}"
+    );
+    assert!(
+        requests.iter().any(|r| r.target == "/i?q=%E9"),
+        "expected windows-1252 query for img src, got: {requests:?}"
+    );
+}
+
+#[test]
 fn profiles_keep_local_storage_and_persistent_cookies_and_private_writes_nothing() {
     let server = FixtureServer::start([(
         "/",

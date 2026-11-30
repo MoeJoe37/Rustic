@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "f9de4aee374a7bc0ef526c808e047869913f327bf79c9696d7d1c730020939e0",
-  "percent": "64.25",
-  "verified_percent": "61.45",
+  "source_fingerprint": "398f4813fef226d022815b9f53e97bcac52acbc2af55a3f5d5c4e91b9f31c5c7",
+  "percent": "64.45",
+  "verified_percent": "61.65",
   "partial_percent": "2.80",
-  "completed": 149,
+  "completed": 150,
   "in_progress": 17,
   "total": 246,
   "fully_complete": false,
@@ -95,10 +95,10 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 35,
+      "completed": 36,
       "total": 58,
-      "percent": "69.17",
-      "verified_percent": "60.91",
+      "percent": "70.02",
+      "verified_percent": "61.76",
       "partial_percent": "8.26"
     },
     {
@@ -687,19 +687,50 @@
           "label": "Complete declared URL/encoding conformance gate",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/import_url_tests.py",
+              "marker": "def generate_setters"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-encoding/src/decoder.rs",
+              "marker": "pub fn reset(&mut self)"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-url/tests/wpt.rs",
+              "marker": "fn pinned_wpt_url_setters_have_no_unexpected_failures"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-url/tests/query_encoding.rs",
+              "marker": "fn pinned_wpt_percent_encoding_cases_pass"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-encoding/tests/encoding.rs",
+              "marker": "fn fatal_streaming_preserves_state_and_restored_queue_until_final_chunk"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/network.rs",
+              "marker": "fn script_and_image_queries_use_document_encoding"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.20"
         }
       ],
       "points": 30,
-      "completed": 11,
+      "completed": 12,
       "in_progress": 0,
       "total": 12,
-      "contribution": "1.80",
-      "percent": "90.00",
-      "verified_percent": "90.00",
+      "contribution": "2.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {

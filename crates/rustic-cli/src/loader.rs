@@ -3127,6 +3127,7 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
     let (mut tree, styles, font_faces) = box_tree_with_styles(input)?;
     let LayoutInput {
         document,
+        encoding,
         path,
         limits,
         view,
@@ -3156,6 +3157,7 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
                 limits.images,
                 crate::images::ImageRead {
                     chunk_bytes: limits.read_chunk_bytes,
+                    encoding,
                     view: view_info,
                     deferred,
                 },
@@ -3169,6 +3171,7 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
                 limits.images,
                 crate::images::ImageRead {
                     chunk_bytes: limits.read_chunk_bytes,
+                    encoding,
                     view: view_info,
                     deferred,
                 },

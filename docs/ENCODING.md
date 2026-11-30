@@ -102,6 +102,12 @@ and the reference comparison below.
   regression checks byte-at-a-time reads, a declaration beyond byte 1024,
   an external classic, a stylesheet and a single execution of the script
   that appears before the declaration.
+- `Decoder::decode` in fatal mode preserves decoder state and restored bytes
+  when `last` is false (`fatal_streaming_preserves_state_and_restored_queue_until_final_chunk`),
+  and `TextDecoder.decode(input, {stream: true})` preserves that state across
+  fatal errors per Encoding Standard §7.1.2, bringing the pinned WPT
+  `encoding/` suite (`tools/run_wpt_web_tests.py`) to 328/328 passing subtests
+  across 22 files.
 
 ### Reference comparison
 

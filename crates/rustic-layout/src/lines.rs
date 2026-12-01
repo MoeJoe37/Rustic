@@ -7,19 +7,37 @@
 //! engine converts them to absolute fragments.
 
 use rustic_css::{Direction, PropertyId as P, PropertyValue as V, TextAlign};
+use rustic_style::{TextAlignLast, TextJustify};
 use rustic_text::GlyphId;
 use rustic_text::bidi::{BidiInfo, Level};
 use rustic_text::segment::BreakOpportunity;
+use rustic_text::unicode::{LineBreakClass, line_break_class};
 
 use crate::exclusions::Exclusions;
 use crate::flow::{FlowError, Work};
-use crate::inline::{Align, FontBox, Ifc, Piece, Space};
+use crate::inline::{Align, Emergency, FontBox, Ifc, Piece, Space};
 use crate::intrinsic::Intrinsic;
 use crate::sizing::lp;
 
 const EPSILON: f64 = 1e-9;
 /// Re-measurements of one line whose height revealed narrower float bands.
 const MAX_BAND_RETRIES: usize = 4;
+
+/// Which emergency wrap opportunities `break_line` may use.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum EmergencyUsage {
+    None,
+    MinContent,
+    All,
+}
+
+fn allows_emergency(e: Emergency, mode: EmergencyUsage) -> bool {
+    match mode {
+        EmergencyUsage::None => false,
+        EmergencyUsage::MinContent => e == Emergency::BreakAndMinContent,
+        EmergencyUsage::All => e != Emergency::None,
+    }
+}
 
 /// A placed line, in formatting-context coordinates.
 #[derive(Clone, Debug, PartialEq)]
@@ -104,7 +122,7 @@ fn break_line(
     available: f64,
     indent: f64,
     atomic: &[f64],
-    use_emergency: bool,
+    emergency_mode: EmergencyUsage,
 ) -> Break {
     let n = ifc.pieces.len();
     let mut committed = indent;
@@ -115,6 +133,7 @@ fn break_line(
     let mut overflow = false;
     let mut seen_text = false;
     let mut needs_line = false;
+    let mut last_ls = 0.0;
     let finish =
         |end: usize, mut widths: Vec<f64>, overflow: bool, forced: bool, needs_line: bool| {
             let hyphen = if !forced && end < n && end > start && ifc.hyphens[end - 1].is_some() {
@@ -146,9 +165,16 @@ fn break_line(
             Piece::Atomic { atomic: a, .. } => atomic.get(*a).copied().unwrap_or(0.0),
         };
         if let Space::Tab(interval) = space {
-            let x = committed + pending - indent;
+            // CSS Text 3 §4.2: tab stops are measured from the block's starting
+            // content edge (including text-indent), jumping to the subsequent stop
+            // if the distance is less than 0.5ch.
+            let x = committed + pending;
             w = if interval > EPSILON {
-                interval - x.rem_euclid(interval)
+                let mut dist = interval - x.rem_euclid(interval);
+                if dist < ifc.tab_threshold - EPSILON {
+                    dist += interval;
+                }
+                dist
             } else {
                 0.0
             };
@@ -171,9 +197,20 @@ fn break_line(
             needs_line = true;
         }
         widths.push(w);
-        let content = !matches!(space, Space::Collapsible | Space::Hanging);
-        if content && committed > available + EPSILON {
-            if let Some((end, len)) = best.or(if use_emergency { emergency_best } else { None }) {
+        let content = !matches!(space, Space::Collapsible | Space::Hanging | Space::Forced);
+        if content {
+            match piece {
+                Piece::Cluster { letter_spacing, .. } => last_ls = *letter_spacing,
+                Piece::Atomic { .. } => last_ls = 0.0,
+                Piece::Edge { .. } => {}
+            }
+        }
+        if content && committed - last_ls > available + EPSILON {
+            if let Some((end, len)) = best.or(if emergency_mode != EmergencyUsage::None {
+                emergency_best
+            } else {
+                None
+            }) {
                 widths.truncate(len);
                 return finish(end, widths, false, false, true);
             }
@@ -188,17 +225,19 @@ fn break_line(
                     return finish(k + 1, widths, true, false, needs_line);
                 }
                 let extra = ifc.hyphens[k].as_ref().map_or(0.0, |h| h.width);
-                if committed + extra <= available + EPSILON {
+                if committed + extra - last_ls <= available + EPSILON {
                     best = Some((k + 1, widths.len()));
                 }
             }
             _ => {}
         }
-        if use_emergency && ifc.emergency[k] && k + 1 < n {
+        if allows_emergency(ifc.emergency[k], emergency_mode) && k + 1 < n {
             if overflow {
                 return finish(k + 1, widths, true, false, needs_line);
             }
-            emergency_best = Some((k + 1, widths.len()));
+            if committed - last_ls <= available + EPSILON {
+                emergency_best = Some((k + 1, widths.len()));
+            }
         }
     }
     finish(n, widths, overflow, false, needs_line)
@@ -207,12 +246,13 @@ fn break_line(
 /// CSS 2.2 §10.3.5 intrinsic contributions: the widest unbreakable segment
 /// and the widest line between forced breaks (plus a fixed `text-indent`).
 pub(crate) fn intrinsic(ifc: &Ifc<'_>, work: &mut Work<'_>) -> Result<Intrinsic, FlowError> {
-    let indent = match ifc.root.get(P::TextIndent) {
+    let raw_indent = match ifc.root.get(P::TextIndent) {
         V::LengthPercentage(v) if !matches!(v, rustic_css::LengthPercentage::Percentage(_)) => {
             lp(v, 0.0)?
         }
         _ => 0.0,
-    } - ifc.hang;
+    };
+    let indent_flags = ifc.root.effective_text_extras().text_indent_flags;
     let mut result = Intrinsic::default();
     for (available, slot) in [(0.0, 0), (f64::INFINITY, 1)] {
         // Atomic inlines contribute their outer min-/max-content sizes.
@@ -227,24 +267,32 @@ pub(crate) fn intrinsic(ifc: &Ifc<'_>, work: &mut Work<'_>) -> Result<Intrinsic,
                 }
             })
             .collect();
+        let emergency_mode = if slot == 0 {
+            EmergencyUsage::MinContent
+        } else {
+            EmergencyUsage::None
+        };
         let mut start = 0;
         let mut first = true;
+        let mut prev_forced = false;
         while start < ifc.pieces.len() {
-            let line = break_line(
-                ifc,
-                start,
-                available,
-                if first { indent } else { 0.0 },
-                &atomic,
-                false,
-            );
+            let indented_line = first || (indent_flags.each_line && prev_forced);
+            let applies = if indent_flags.hanging {
+                !indented_line
+            } else {
+                indented_line
+            };
+            let line_indent =
+                (if applies { raw_indent } else { 0.0 }) - if first { ifc.hang } else { 0.0 };
+            let line = break_line(ifc, start, available, line_indent, &atomic, emergency_mode);
             work.charge(line.end - start)?;
-            let width = trimmed_width(ifc, &line) + if first { indent } else { 0.0 };
+            let width = trimmed_width(ifc, &line) + line_indent;
             if slot == 0 {
                 result.min = result.min.max(width);
             } else {
                 result.max = result.max.max(width);
             }
+            prev_forced = line.forced;
             first = false;
             start = line.end.max(start + 1);
         }
@@ -277,14 +325,45 @@ fn trailing(ifc: &Ifc<'_>, line: &Break) -> (Vec<bool>, Vec<bool>) {
     (dropped, hanging)
 }
 
+/// Find the last visible piece on a line if it carries trailing `letter-spacing`
+/// that must be stripped at line end (CSS Text 3 §8.2).
+fn trailing_letter_spacing(
+    ifc: &Ifc<'_>,
+    line: &Break,
+    dropped: &[bool],
+    hanging: &[bool],
+) -> Option<(usize, f64)> {
+    for k in (line.start..line.end).rev() {
+        let idx = k - line.start;
+        if dropped[idx] || hanging[idx] {
+            continue;
+        }
+        match &ifc.pieces[k] {
+            Piece::Edge { .. } => continue,
+            Piece::Cluster {
+                space: Space::Forced,
+                ..
+            } => continue,
+            Piece::Cluster { letter_spacing, .. } => {
+                return (*letter_spacing != 0.0).then_some((k, *letter_spacing));
+            }
+            Piece::Atomic { .. } => return None,
+        }
+    }
+    None
+}
+
 fn trimmed_width(ifc: &Ifc<'_>, line: &Break) -> f64 {
     let (dropped, hanging) = trailing(ifc, line);
-    line.widths
+    let sum: f64 = line
+        .widths
         .iter()
         .enumerate()
         .filter(|&(i, _)| !dropped[i] && !hanging[i])
         .map(|(_, w)| w)
-        .sum()
+        .sum();
+    let ls = trailing_letter_spacing(ifc, line, &dropped, &hanging).map_or(0.0, |(_, v)| v);
+    sum - ls
 }
 
 /// Inputs that do not change between the lines of one context.
@@ -301,10 +380,11 @@ pub(crate) fn layout(
     area: &LineArea<'_>,
     work: &mut Work<'_>,
 ) -> Result<(LineSet, f64), FlowError> {
-    let indent = match ifc.root.get(P::TextIndent) {
+    let raw_indent = match ifc.root.get(P::TextIndent) {
         V::LengthPercentage(v) => lp(v, area.width)?,
         _ => return Err(FlowError::InvalidSnapshot),
-    } - ifc.hang;
+    };
+    let indent_flags = ifc.root.effective_text_extras().text_indent_flags;
     let align = match ifc.root.get(P::TextAlign) {
         V::TextAlign(a) => *a,
         _ => return Err(FlowError::InvalidSnapshot),
@@ -314,10 +394,19 @@ pub(crate) fn layout(
     let mut y = area.top;
     let mut start = 0;
     let mut first = true;
+    let mut prev_forced = false;
     let (left, right) = (area.left, area.left + area.width);
     while start < ifc.pieces.len() {
         let mut guess = ifc.root_font.line_height.max(EPSILON);
         let mut retries = 0;
+        let indented_line = first || (indent_flags.each_line && prev_forced);
+        let applies = if indent_flags.hanging {
+            !indented_line
+        } else {
+            indented_line
+        };
+        let line_indent =
+            (if applies { raw_indent } else { 0.0 }) - if first { ifc.hang } else { 0.0 };
         loop {
             let band = match area.exclusions {
                 Some(e) if !e.is_empty() => e.band(y, y + guess, left, right, work)?,
@@ -332,9 +421,9 @@ pub(crate) fn layout(
                 ifc,
                 start,
                 available,
-                if first { indent } else { 0.0 },
+                line_indent,
                 &atomic,
-                true,
+                EmergencyUsage::All,
             );
             work.charge(line.end - start)?;
             if line.overflow && band.intruded {
@@ -355,7 +444,7 @@ pub(crate) fn layout(
                 band.left,
                 available,
                 y,
-                if first { indent } else { 0.0 },
+                line_indent,
                 align,
                 set.lines.len(),
                 work,
@@ -376,6 +465,7 @@ pub(crate) fn layout(
             set.texts.extend(texts);
             set.inlines.extend(inlines);
             set.atomics.extend(atomics);
+            prev_forced = line.forced;
             first = false;
             start = line.end.max(start + 1);
             break;
@@ -437,11 +527,19 @@ fn place(
     work: &mut Work<'_>,
 ) -> Result<PlacedLine, FlowError> {
     let (dropped, hanging) = trailing(ifc, line);
+    let tls = trailing_letter_spacing(ifc, line, &dropped, &hanging);
     let drawn: Vec<usize> = (line.start..line.end)
         .filter(|&k| !dropped[k - line.start])
         .collect();
     work.charge(drawn.len())?;
-    let width_of = |k: usize| line.widths[k - line.start];
+    let width_of = |k: usize| {
+        let base = line.widths[k - line.start];
+        if tls.is_some_and(|(tk, _)| tk == k) {
+            base - tls.map_or(0.0, |(_, v)| v)
+        } else {
+            base
+        }
+    };
     let content: f64 = drawn
         .iter()
         .filter(|&&k| !hanging[k - line.start])
@@ -461,21 +559,89 @@ fn place(
     };
     let free = available - content;
     let last = line.forced || line.end >= ifc.pieces.len();
-    let justify: Vec<usize> = if align == TextAlign::Justify && !last && free > EPSILON {
-        drawn
-            .iter()
-            .copied()
-            .filter(|&k| {
-                !hanging[k - line.start]
-                    && matches!(
-                        ifc.pieces[k],
-                        Piece::Cluster {
-                            justifiable: true,
-                            ..
-                        }
-                    )
-            })
-            .collect()
+    let extras = ifc.root.effective_text_extras();
+    let line_align = if last {
+        match extras.text_align_last {
+            TextAlignLast::Auto => match align {
+                TextAlign::Justify => TextAlign::Start,
+                TextAlign::JustifyAll => TextAlign::JustifyAll,
+                other => other,
+            },
+            TextAlignLast::Start | TextAlignLast::MatchParent => TextAlign::Start,
+            TextAlignLast::End => TextAlign::End,
+            TextAlignLast::Left => TextAlign::Left,
+            TextAlignLast::Right => TextAlign::Right,
+            TextAlignLast::Center => TextAlign::Center,
+            TextAlignLast::Justify => TextAlign::JustifyAll,
+        }
+    } else {
+        align
+    };
+    let wants_justify = matches!(line_align, TextAlign::Justify | TextAlign::JustifyAll)
+        && free > EPSILON
+        && extras.text_justify != TextJustify::None;
+    let justify: Vec<usize> = if wants_justify {
+        let word_ops = || -> Vec<usize> {
+            drawn
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    !hanging[k - line.start]
+                        && matches!(
+                            ifc.pieces[k],
+                            Piece::Cluster {
+                                justifiable: true,
+                                ..
+                            }
+                        )
+                })
+                .collect()
+        };
+        let char_ops = |cjk_only: bool| -> Vec<usize> {
+            let visible: Vec<usize> = drawn
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    !hanging[k - line.start]
+                        && !matches!(ifc.pieces[k], Piece::Edge { .. })
+                        && ifc.pieces[k].space() != Space::Forced
+                })
+                .collect();
+            if visible.len() <= 1 {
+                return Vec::new();
+            }
+            visible[..visible.len() - 1]
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    if !cjk_only {
+                        return true;
+                    }
+                    match &ifc.pieces[k] {
+                        Piece::Cluster { chars, .. } => matches!(
+                            line_break_class(ifc.chars[chars.start]),
+                            LineBreakClass::Id
+                                | LineBreakClass::Cj
+                                | LineBreakClass::H2
+                                | LineBreakClass::H3
+                        ),
+                        _ => false,
+                    }
+                })
+                .collect()
+        };
+        match extras.text_justify {
+            TextJustify::None => Vec::new(),
+            TextJustify::InterWord => word_ops(),
+            TextJustify::InterCharacter => char_ops(false),
+            TextJustify::Auto => {
+                let mut ops = word_ops();
+                if ops.is_empty() {
+                    ops = char_ops(true);
+                }
+                ops
+            }
+        }
     } else {
         Vec::new()
     };
@@ -494,13 +660,25 @@ fn place(
         // Overflowing content is start-aligned (CSS Text 3 §7.1).
         if rtl { free } else { 0.0 }
     } else {
-        match (align, rtl) {
+        match (line_align, rtl) {
             (TextAlign::Center, _) => free / 2.0,
             (TextAlign::Left, _) => 0.0,
             (TextAlign::Right, _) => free,
-            (TextAlign::Start | TextAlign::MatchParent | TextAlign::Justify, false)
+            (
+                TextAlign::Start
+                | TextAlign::MatchParent
+                | TextAlign::Justify
+                | TextAlign::JustifyAll,
+                false,
+            )
             | (TextAlign::End, true) => 0.0,
-            (TextAlign::Start | TextAlign::MatchParent | TextAlign::Justify, true)
+            (
+                TextAlign::Start
+                | TextAlign::MatchParent
+                | TextAlign::Justify
+                | TextAlign::JustifyAll,
+                true,
+            )
             | (TextAlign::End, false) => free,
         }
     };
@@ -653,7 +831,16 @@ fn place(
 
     // Horizontal placement in visual order.
     let (order, levels) = visual_order(ifc, line, &drawn);
-    let mut x = band_left + offset + if rtl { 0.0 } else { indent };
+    let leading_hang: f64 = if rtl {
+        order
+            .iter()
+            .take_while(|&&v| hanging[drawn[v] - line.start])
+            .map(|&v| width_of(drawn[v]))
+            .sum()
+    } else {
+        0.0
+    };
+    let mut x = band_left + offset + if rtl { -leading_hang } else { indent };
     let mut texts: Vec<RawText> = Vec::new();
     let mut atomics: Vec<RawAtomic> = Vec::new();
     let mut extents: Vec<Option<(f64, f64)>> = vec![None; nb];
@@ -703,6 +890,7 @@ fn place(
                 text,
                 face,
                 coords,
+                font_size,
                 glyphs,
                 upright,
                 ..
@@ -743,6 +931,7 @@ fn place(
                         && t.upright == *upright
                         && t.face == *face
                         && t.coords == *coords
+                        && (t.size - *font_size).abs() < EPSILON
                         && t.level == level.number()
                         && (t.x + t.width - (x + dx)).abs() < EPSILON
                 });
@@ -765,7 +954,7 @@ fn place(
                         level: level.number(),
                         face: *face,
                         coords: coords.clone(),
-                        size: item.font.size,
+                        size: *font_size,
                         glyphs: placed,
                         upright: *upright,
                     });

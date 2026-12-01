@@ -267,7 +267,14 @@ impl FontDatabase {
                     None => continue,
                 },
             };
-            if let Some(face) = best_face(self.family_faces(name), query) {
+            // CSS Fonts 4 §5.2: the first available font is the first font in
+            // the family list whose unicode-range includes U+0020 (space).
+            let faces = self.family_faces(name);
+            let space_faces: Vec<&Face> = faces
+                .into_iter()
+                .filter(|f| f.covers_unicode(' '))
+                .collect();
+            if let Some(face) = best_face(space_faces, query) {
                 return Some(face);
             }
         }

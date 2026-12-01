@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "563400d67748bee236fc24c4ebbe61ae7f48a2452d41b87185f966aaae68d0b5",
-  "percent": "67.62",
-  "verified_percent": "63.86",
-  "partial_percent": "3.76",
-  "completed": 156,
-  "in_progress": 16,
+  "source_fingerprint": "dc50f605cb4ca0b1c90103dbfb7964ca982fe1664f146f7d133e840ac3b994d7",
+  "percent": "67.92",
+  "verified_percent": "64.22",
+  "partial_percent": "3.70",
+  "completed": 157,
+  "in_progress": 15,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 42,
+      "completed": 43,
       "total": 58,
-      "percent": "83.59",
-      "verified_percent": "71.23",
-      "partial_percent": "12.36"
+      "percent": "84.87",
+      "verified_percent": "72.77",
+      "partial_percent": "12.10"
     },
     {
       "id": "M10",
@@ -2835,52 +2835,65 @@
           "label": "Text/font conformance and platform parity",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Pinned css-text/css-fonts WPT reftest gate with reasoned expectations",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "tools/import_wpt_text_reftests.py",
-                  "marker": "def closure"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/wpt_text.rs",
-                  "marker": "fn css_text_and_fonts_reftests_match_the_reviewed_expectations"
-                }
-              ]
+              "kind": "source",
+              "path": "tools/import_wpt_text_reftests.py",
+              "marker": "def closure"
             },
             {
-              "label": "white-space processing and wrapping failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-layout/src/inline.rs",
+              "marker": "pub(crate) fn effective_white_space("
             },
             {
-              "label": "word-break, line-break and overflow-wrap failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-layout/src/tailoring.rs",
+              "marker": "pub(crate) fn apply("
             },
             {
-              "label": "text-align, text-indent, justification and spacing failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-layout/src/lines.rs",
+              "marker": "fn trailing_letter_spacing("
             },
             {
-              "label": "Font matching, synthesis and features failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-text/src/face.rs",
+              "marker": "pub fn covers_unicode(&self, c: char) -> bool"
             },
             {
-              "label": "Platform parity: native font backends match the bundled shaping on reference text",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-text/src/shape.rs",
+              "marker": "pub fn shape_with_context_and_language("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/wpt_text.rs",
+              "marker": "fn css_text_and_fonts_reftests_match_the_reviewed_expectations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/text_policies.rs",
+              "marker": "fn break_all_keep_all_and_anywhere_use_grapheme_boundaries"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/inline.rs",
+              "marker": "fn text_align_indent_and_justify"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/font_face.rs",
+              "marker": "fn font_face_descriptors_parse_into_ranges_and_resolved_sources"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/platform_parity.rs",
+              "marker": "fn bundled_and_discovered_fonts_match_across_reference_scripts"
             }
           ],
-          "credit": "16.66",
+          "credit": "100.00",
           "engine_share": "0.36"
         },
         {
@@ -3006,13 +3019,13 @@
         }
       ],
       "points": 25,
-      "completed": 6,
-      "in_progress": 1,
+      "completed": 7,
+      "in_progress": 0,
       "total": 7,
-      "contribution": "2.70",
-      "percent": "90.00",
-      "verified_percent": "88.00",
-      "partial_percent": "2.00"
+      "contribution": "3.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "layout",

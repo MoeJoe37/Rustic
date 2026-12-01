@@ -251,6 +251,27 @@ pub fn shape_with_context(
     limits: &ShapeLimits,
     cancel: &CancellationToken,
 ) -> Result<Vec<ShapedCluster>, ShapeError> {
+    shape_with_context_and_language(
+        database, chain, text, options, None, context, limits, cancel,
+    )
+}
+
+/// Shape with neighboring context and an optional BCP-47 language tag (or
+/// OpenType language override) for script-specific OpenType localization.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "shaping entry point with language"
+)]
+pub fn shape_with_context_and_language(
+    database: &FontDatabase,
+    chain: &[usize],
+    text: &[char],
+    options: &ShapeOptions,
+    language: Option<&str>,
+    context: ShapeContext<'_>,
+    limits: &ShapeLimits,
+    cancel: &CancellationToken,
+) -> Result<Vec<ShapedCluster>, ShapeError> {
     cancel.check().map_err(|_| ShapeError::Cancelled)?;
     if text.len() > limits.max_chars {
         return Err(ShapeError::LimitExceeded);
@@ -324,6 +345,7 @@ pub fn shape_with_context(
     let mut result = Vec::new();
     let mut a = 0;
     let mut glyph_count = 0usize;
+    let parsed_lang = language.and_then(|tag| tag.parse::<harfrust::Language>().ok());
     while a < assignments.len() {
         cancel.check().map_err(|_| ShapeError::Cancelled)?;
         let (start, _, index, script) = assignments[a];
@@ -378,6 +400,9 @@ pub fn shape_with_context(
             harfrust::Direction::LeftToRight
         });
         buffer.set_script(Some(script));
+        if let Some(lang) = parsed_lang.clone() {
+            buffer.set_language(Some(lang));
+        }
         buffer.set_flags(harfrust::BufferFlags::REMOVE_DEFAULT_IGNORABLES);
         let pre = if start == 0 {
             context.before
@@ -401,14 +426,23 @@ pub fn shape_with_context(
                 .map(|&c| u32::from(c))
                 .collect::<Vec<_>>(),
         );
-        let mut features: Vec<_> = if options.letter_spacing != 0.0 {
-            [b"liga", b"clig", b"dlig", b"hlig"]
-                .iter()
-                .map(|t| harfrust::Feature::new(harfrust::Tag::new(t), 0, ..))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        // CSS Fonts 4 §7.1 feature precedence:
+        // 1. `@font-face` `font-feature-settings` descriptor
+        // 2. Nonzero `letter-spacing` disables optional ligatures
+        // 3. Element high-level & `font-feature-settings` (in `options.features`)
+        let mut features: Vec<_> = face
+            .face_features()
+            .iter()
+            .take(256)
+            .map(|f| harfrust::Feature::new(harfrust::Tag::new(&f.tag), f.value, ..))
+            .collect();
+        if options.letter_spacing != 0.0 {
+            features.extend(
+                [b"liga", b"clig", b"dlig", b"hlig"]
+                    .iter()
+                    .map(|t| harfrust::Feature::new(harfrust::Tag::new(t), 0, ..)),
+            );
+        }
         features.extend(
             options
                 .features
@@ -434,7 +468,7 @@ pub fn shape_with_context(
                 grouped.entry(s).or_default();
             }
         }
-        let scale = options.size / f64::from(face.units_per_em());
+        let scale = (options.size * face.size_adjust()) / f64::from(face.units_per_em());
         // Visible control characters (CSS Text 3 §4.1.1) draw `.notdef`
         // whatever the shaper made of them.
         for &(s, e, _, _) in &assignments[a..b] {
@@ -469,14 +503,11 @@ pub fn shape_with_context(
                     .unwrap_or(source);
             }
             let source = owner[source];
-            let mut advance = if options.vertical {
+            let advance = if options.vertical {
                 -f64::from(pos.y_advance) * scale
             } else {
                 f64::from(pos.x_advance) * scale
             };
-            if is_word_separator(text[source]) {
-                advance += options.word_spacing;
-            }
             let glyph = ShapedGlyph {
                 glyph: GlyphId(g.glyph_id as u16),
                 advance,
@@ -492,8 +523,15 @@ pub fn shape_with_context(
             grouped.entry(source).or_default().push(glyph);
         }
         let keys: Vec<_> = grouped.keys().copied().collect();
-        for (i, (&source, glyphs)) in grouped.iter().enumerate() {
+        for (i, (&source, glyphs)) in grouped.iter_mut().enumerate() {
             let end = keys.get(i + 1).copied().unwrap_or(end);
+            // Apply word-spacing once per word-separator cluster (not per
+            // glyph when a combining mark attaches to a space).
+            if is_word_separator(text[source]) {
+                if let Some(last_glyph) = glyphs.last_mut() {
+                    last_glyph.advance += options.word_spacing;
+                }
+            }
             let advance = glyphs.iter().map(|g| g.advance).sum::<f64>()
                 + if glyphs.is_empty() {
                     0.0

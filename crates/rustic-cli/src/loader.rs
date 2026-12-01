@@ -2362,20 +2362,50 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     let (mut cascade, sheets) =
         document_cascade_with(document, &parser, document_url.as_ref(), &mut loader)
             .map_err(node_error)?;
+    let font_path = if network.is_none() {
+        fs::canonicalize(path).map_err(LoadError::Io)?
+    } else {
+        path.to_path_buf()
+    };
     // Media queries and viewport units see the view's layout viewport.
     let viewport = view.viewport();
     let (width, height) = (viewport.width().get(), viewport.height().get());
-    let compute = ComputeContext {
+    let base_fonts = crate::fonts::explicit().unwrap_or_else(|| {
+        static DEFAULT: std::sync::OnceLock<std::sync::Arc<rustic_text::FontDatabase>> =
+            std::sync::OnceLock::new();
+        std::sync::Arc::clone(DEFAULT.get_or_init(|| std::sync::Arc::new(fonts().clone())))
+    });
+    let base_compute = ComputeContext {
         viewport_width: width,
         viewport_height: height,
-        ..crate::fonts::explicit().map_or_else(ComputeContext::default, |fonts| {
-            ComputeContext::with_fonts(fonts)
-        })
+        ..ComputeContext::with_fonts(base_fonts)
     };
     let mut environment = media_environment(view, limits.print);
     // Font-relative units in media queries use the same granted fonts.
-    environment.initial_font = compute.initial_font_ratios();
+    environment.initial_font = base_compute.initial_font_ratios();
     cascade.set_environment(environment);
+    let mut font_faces = FontRules {
+        faces: cascade.font_faces().into_iter().cloned().collect(),
+        palettes: palette_values(&cascade.font_palette_values()),
+        script_data: Vec::new(),
+    };
+    script_font_rules(input.script_fonts, &mut font_faces);
+    let compute = if !font_faces.faces.is_empty() {
+        let loaded = document_fonts(
+            &font_faces,
+            &font_path,
+            limits,
+            cancellation,
+            applied_files.map(|applied| (applied, network.map(|session| &**session))),
+        );
+        ComputeContext {
+            viewport_width: width,
+            viewport_height: height,
+            ..ComputeContext::with_fonts(std::sync::Arc::new(loaded.into_owned()))
+        }
+    } else {
+        base_compute
+    };
     let mut cx = MatchContext::html();
     cx.quirks = mode == DocumentMode::Quirks;
     let styles = match input.animations {
@@ -2393,12 +2423,6 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     }
     .map_err(node_error)?;
     check_cancelled(cancellation)?;
-    let mut font_faces = FontRules {
-        faces: cascade.font_faces().into_iter().cloned().collect(),
-        palettes: palette_values(&cascade.font_palette_values()),
-        script_data: Vec::new(),
-    };
-    script_font_rules(input.script_fonts, &mut font_faces);
     Ok((styles, sheets, font_faces))
 }
 

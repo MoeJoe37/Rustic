@@ -9,19 +9,23 @@
 use std::ops::Range;
 
 use rustic_css::{
-    Direction, Display, FamilyName, FontStyle, Position, PropertyId as P, PropertyValue as V,
-    Spacing, TextCase, VerticalAlign, VerticalAlignKeyword, WhiteSpace,
+    Direction, Display, FamilyName, FontStyle, FontVariantCaps, Position, PropertyId as P,
+    PropertyValue as V, Spacing, TextCase, VerticalAlign, VerticalAlignKeyword, WhiteSpace,
 };
 use rustic_dom::NodeId;
-use rustic_style::ComputedStyle;
+use rustic_style::{
+    ComputedStyle, EastAsianVariant, FontKerning, FontSizeAdjust, FontVariantPosition,
+    SizeAdjustMetric, TabSize, TextWrapMode, WhiteSpaceCollapse,
+};
 use rustic_text::bidi::{BidiInfo, BidiScope, Level, ScopeStyle};
 use rustic_text::segment::BreakOpportunity;
 use rustic_text::shape::{
     ShapeContext, ShapeLimits, ShapeOptions, ShapedGlyph, is_word_separator, shape,
-    shape_with_context,
+    shape_with_context_and_language,
 };
 use rustic_text::{
-    AxisSetting, Coords, FaceQuery, FaceStyle, FamilyRef, FeatureSetting, FontDatabase, Variations,
+    AxisSetting, Coords, Face, FaceQuery, FaceStyle, FamilyRef, FeatureSetting, FontDatabase,
+    Variations,
 };
 
 use crate::flow::{FlowError, UnsupportedFlow, Work};
@@ -29,6 +33,19 @@ use crate::intrinsic::Intrinsic;
 use crate::sizing::{box_edges, lp};
 use crate::tree::HtmlTag;
 use crate::{BoxKind, BoxSnapshot, BoxTree};
+
+/// How an emergency wrap opportunity behaves for line breaking vs min-content sizing.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum Emergency {
+    /// No emergency break here.
+    #[default]
+    None,
+    /// `overflow-wrap: break-word`: emergency break during line wrapping only.
+    BreakOnly,
+    /// `overflow-wrap: anywhere` / `word-break: break-word`: emergency break
+    /// during line wrapping AND reduces min-content intrinsic size.
+    BreakAndMinContent,
+}
 
 /// Font-derived vertical metrics of one style, in CSS pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -150,7 +167,8 @@ impl FontControls {
 
 /// The automatic axes (`font-weight`, `font-stretch`, `font-style`,
 /// `font-optical-sizing`), `font-variation-settings` and
-/// `font-feature-settings` of `style` at font size `size`.
+/// `font-feature-settings` (plus high-level `font-kerning` and
+/// `font-variant-*` features) of `style` at font size `size`.
 pub(crate) fn font_controls(style: &ComputedStyle, size: f64) -> FontControls {
     let weight = match style.get(P::FontWeight) {
         V::FontWeight(rustic_css::FontWeight::Number(n)) => *n,
@@ -177,23 +195,115 @@ pub(crate) fn font_controls(style: &ComputedStyle, size: f64) -> FontControls {
             .collect(),
         _ => Vec::new(),
     };
-    let features = match style.get(P::FontFeatureSettings) {
-        V::FontFeatureSettings(v) => v
-            .iter()
-            .map(|s| FeatureSetting {
-                tag: s.tag.0,
-                value: s.value,
-            })
-            .collect(),
-        _ => Vec::new(),
+    let extras = style.effective_text_extras();
+    let mut features = Vec::new();
+    let push_feat = |out: &mut Vec<FeatureSetting>, tag: &[u8; 4], value: u32| {
+        out.push(FeatureSetting { tag: *tag, value });
     };
+    // CSS Fonts 4 §7.1: high-level properties precede `font-feature-settings`.
+    match extras.font_kerning {
+        FontKerning::Auto => {}
+        FontKerning::Normal => push_feat(&mut features, b"kern", 1),
+        FontKerning::None => push_feat(&mut features, b"kern", 0),
+    }
+    let lig = extras.font_variant_ligatures;
+    if lig.none {
+        for tag in [b"liga", b"clig", b"dlig", b"hlig", b"calt"] {
+            push_feat(&mut features, tag, 0);
+        }
+    } else {
+        if let Some(v) = lig.common {
+            push_feat(&mut features, b"liga", u32::from(v));
+            push_feat(&mut features, b"clig", u32::from(v));
+        }
+        if let Some(v) = lig.discretionary {
+            push_feat(&mut features, b"dlig", u32::from(v));
+        }
+        if let Some(v) = lig.historical {
+            push_feat(&mut features, b"hlig", u32::from(v));
+        }
+        if let Some(v) = lig.contextual {
+            push_feat(&mut features, b"calt", u32::from(v));
+        }
+    }
+    if let V::FontVariantCaps(caps) = style.get(P::FontVariantCaps) {
+        match caps {
+            FontVariantCaps::Normal => {}
+            FontVariantCaps::SmallCaps => push_feat(&mut features, b"smcp", 1),
+            FontVariantCaps::AllSmallCaps => {
+                push_feat(&mut features, b"c2sc", 1);
+                push_feat(&mut features, b"smcp", 1);
+            }
+            FontVariantCaps::PetiteCaps => push_feat(&mut features, b"pcap", 1),
+            FontVariantCaps::AllPetiteCaps => {
+                push_feat(&mut features, b"c2pc", 1);
+                push_feat(&mut features, b"pcap", 1);
+            }
+            FontVariantCaps::Unicase => push_feat(&mut features, b"unic", 1),
+            FontVariantCaps::TitlingCaps => push_feat(&mut features, b"titl", 1),
+        }
+    }
+    let num = extras.font_variant_numeric;
+    match num.lining {
+        Some(true) => push_feat(&mut features, b"lnum", 1),
+        Some(false) => push_feat(&mut features, b"onum", 1),
+        None => {}
+    }
+    match num.proportional {
+        Some(true) => push_feat(&mut features, b"pnum", 1),
+        Some(false) => push_feat(&mut features, b"tnum", 1),
+        None => {}
+    }
+    match num.diagonal_fractions {
+        Some(true) => push_feat(&mut features, b"frac", 1),
+        Some(false) => push_feat(&mut features, b"afrc", 1),
+        None => {}
+    }
+    if num.ordinal {
+        push_feat(&mut features, b"ordn", 1);
+    }
+    if num.slashed_zero {
+        push_feat(&mut features, b"zero", 1);
+    }
+    let ea = extras.font_variant_east_asian;
+    if let Some(variant) = ea.variant {
+        let tag = match variant {
+            EastAsianVariant::Jis78 => b"jp78",
+            EastAsianVariant::Jis83 => b"jp83",
+            EastAsianVariant::Jis90 => b"jp90",
+            EastAsianVariant::Jis04 => b"jp04",
+            EastAsianVariant::Simplified => b"smpl",
+            EastAsianVariant::Traditional => b"trad",
+        };
+        push_feat(&mut features, tag, 1);
+    }
+    match ea.full_width {
+        Some(true) => push_feat(&mut features, b"fwid", 1),
+        Some(false) => push_feat(&mut features, b"pwid", 1),
+        None => {}
+    }
+    if ea.ruby {
+        push_feat(&mut features, b"ruby", 1);
+    }
+    match extras.font_variant_position {
+        FontVariantPosition::Normal => {}
+        FontVariantPosition::Sub => push_feat(&mut features, b"subs", 1),
+        FontVariantPosition::Super => push_feat(&mut features, b"sups", 1),
+    }
+    if let V::FontFeatureSettings(v) = style.get(P::FontFeatureSettings) {
+        features.extend(v.iter().map(|s| FeatureSetting {
+            tag: s.tag.0,
+            value: s.value,
+        }));
+    }
     FontControls {
         base: Variations {
             weight: Some(weight),
             stretch: Some(stretch),
             italic: matches!(slope, V::FontStyle(FontStyle::Italic)),
             // `oblique` without an angle is 14 degrees (CSS Fonts 4 §3.3).
-            oblique: matches!(slope, V::FontStyle(FontStyle::Oblique)).then_some(14.0),
+            oblique: matches!(slope, V::FontStyle(FontStyle::Oblique))
+                .then_some(extras.font_oblique_angle.unwrap_or(14.0)),
             optical_size: optical.then_some(size),
             settings: &[],
         },
@@ -209,7 +319,7 @@ pub(crate) enum Space {
     None,
     /// A collapsible space: removed at the start and end of a line.
     Collapsible,
-    /// A preserved space under `pre-wrap`: hangs at the end of a line.
+    /// A preserved space under `pre-wrap` (or ideographic space): hangs at the end of a line.
     Hanging,
     /// A preserved space that neither collapses nor hangs.
     Preserved,
@@ -228,10 +338,15 @@ pub(crate) enum Piece {
         face: usize,
         /// The face instance the glyphs come from (variable fonts).
         coords: Coords,
+        /// Effective used font size in CSS pixels (including `size-adjust` and
+        /// `font-size-adjust`).
+        font_size: f64,
         glyphs: Vec<ShapedGlyph>,
         width: f64,
+        /// Trailing `letter-spacing` included in `width`, stripped at line end.
+        letter_spacing: f64,
         space: Space,
-        /// A U+0020 that can absorb justification.
+        /// A U+0020 or word separator that can absorb justification.
         justifiable: bool,
         /// Set upright on a vertical line: shaped top to bottom and not
         /// turned (CSS Writing Modes 4 §5.1).
@@ -302,6 +417,8 @@ pub(crate) struct Source {
 pub(crate) struct Ifc<'a> {
     pub root: &'a ComputedStyle,
     pub root_font: FontBox,
+    /// Block container's 0.5ch tab-stop threshold (CSS Text 3 §4.2).
+    pub tab_threshold: f64,
     pub direction: Direction,
     pub boxes: Vec<InlineBox<'a>>,
     pub texts: Vec<TextItem<'a>>,
@@ -312,7 +429,7 @@ pub(crate) struct Ifc<'a> {
     /// Whether a line may end after piece `k` (and whether it must).
     pub breaks: Vec<Option<BreakOpportunity>>,
     pub bidi: BidiInfo,
-    pub emergency: Vec<bool>,
+    pub emergency: Vec<Emergency>,
     pub hyphens: Vec<Option<crate::tailoring::Discretionary>>,
     /// Whether any piece needs a line (content, edges or preserved spaces).
     pub has_content: bool,
@@ -328,6 +445,15 @@ fn white_space(style: &ComputedStyle) -> Result<WhiteSpace, FlowError> {
     }
 }
 
+/// Effective `(white-space-collapse, text-wrap-mode)` combining `white-space`
+/// with any CSS Text 4 longhand overrides.
+pub(crate) fn effective_white_space(
+    style: &ComputedStyle,
+) -> Result<(WhiteSpaceCollapse, TextWrapMode), FlowError> {
+    let ws = white_space(style)?;
+    Ok(style.effective_text_extras().effective_white_space(ws))
+}
+
 pub(crate) fn direction_of(style: &ComputedStyle) -> Result<Direction, FlowError> {
     match style.get(P::Direction) {
         V::Direction(d) => Ok(*d),
@@ -335,15 +461,55 @@ pub(crate) fn direction_of(style: &ComputedStyle) -> Result<Direction, FlowError
     }
 }
 
-fn collapses_spaces(w: WhiteSpace) -> bool {
+fn collapses_spaces(c: WhiteSpaceCollapse) -> bool {
     matches!(
-        w,
-        WhiteSpace::Normal | WhiteSpace::Nowrap | WhiteSpace::PreLine
+        c,
+        WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks
     )
 }
 
-fn preserves_breaks(w: WhiteSpace) -> bool {
-    !matches!(w, WhiteSpace::Normal | WhiteSpace::Nowrap)
+fn preserves_breaks(c: WhiteSpaceCollapse) -> bool {
+    matches!(
+        c,
+        WhiteSpaceCollapse::Preserve
+            | WhiteSpaceCollapse::PreserveBreaks
+            | WhiteSpaceCollapse::BreakSpaces
+    )
+}
+
+/// Aspect value of `face` for `metric` (CSS Fonts 4 §3.6).
+fn face_aspect(face: &Face, metric: SizeAdjustMetric) -> f64 {
+    let ratios = face.metrics().em_ratios();
+    match metric {
+        SizeAdjustMetric::ExHeight => ratios.x_height,
+        SizeAdjustMetric::CapHeight => ratios.cap_height,
+        SizeAdjustMetric::ChWidth => ratios.zero_advance,
+        SizeAdjustMetric::IcWidth | SizeAdjustMetric::IcHeight => ratios.ideograph_advance,
+    }
+}
+
+/// Compute `font-size-adjust` scale factor for `face` given the element's
+/// `first_face` (for `from-font`).
+fn size_adjust_factor(adjust: FontSizeAdjust, face: &Face, first_face: Option<&Face>) -> f64 {
+    let (metric, desired) = match adjust {
+        FontSizeAdjust::None => return 1.0,
+        FontSizeAdjust::Number { metric, value } => (metric, value),
+        FontSizeAdjust::FromFont(metric) => {
+            let Some(first) = first_face else {
+                return 1.0;
+            };
+            (metric, face_aspect(first, metric))
+        }
+    };
+    if desired <= 0.0 {
+        return 0.0;
+    }
+    let actual = face_aspect(face, metric);
+    if actual > 1e-6 {
+        (desired / actual).clamp(0.0, 100.0)
+    } else {
+        1.0
+    }
 }
 
 /// The face chain and vertical metrics of a style's font.
@@ -385,15 +551,26 @@ pub(crate) fn font_of(
         &query,
     );
     let size = style.font_size_px();
-    let (ascent, descent, gap) = match chain.first().and_then(|&i| fonts.face(i)) {
+    let fsa = style.effective_text_extras().font_size_adjust;
+    let first_face = chain
+        .iter()
+        .find_map(|&i| fonts.face(i).filter(|f| f.covers_unicode(' ')))
+        .or_else(|| chain.first().and_then(|&i| fonts.face(i)));
+    let (ascent, descent, gap) = match first_face {
         Some(face) => {
             let m = face.metrics();
-            let scale = size / f64::from(face.units_per_em());
-            (
-                f64::from(m.ascent) * scale,
-                -f64::from(m.descent) * scale,
-                f64::from(m.line_gap.max(0)) * scale,
-            )
+            let used = size * face.size_adjust() * size_adjust_factor(fsa, face, Some(face));
+            let scale = used / f64::from(face.units_per_em());
+            let ascent = face
+                .ascent_override()
+                .map_or(f64::from(m.ascent) * scale, |o| o * used);
+            let descent = face
+                .descent_override()
+                .map_or(-f64::from(m.descent) * scale, |o| o * used);
+            let gap = face
+                .line_gap_override()
+                .map_or(f64::from(m.line_gap.max(0)) * scale, |o| o * used);
+            (ascent, descent, gap)
         }
         // No face at all: CSS still needs a strut; use common proportions.
         None => (0.8 * size, 0.2 * size, 0.0),
@@ -529,31 +706,44 @@ impl<'a> Collector<'a, '_, '_> {
         style: &'a ComputedStyle,
         work: &mut Work<'_>,
     ) -> Result<(), FlowError> {
-        let ws = white_space(style)?;
+        let (collapse, _) = effective_white_space(style)?;
         let start = self.ifc.chars.len();
         let mut offset = 0;
         for decoded in char::decode_utf16(units.iter().copied()) {
             work.charge(1)?;
-            let (c, len) = match decoded {
+            let (mut c, len) = match decoded {
                 Ok(c) => (c, c.len_utf16()),
                 Err(_) => ('\u{FFFD}', 1),
             };
+            // CSS Text 3 §4.1: only U+000A is a segment break; any U+000D
+            // surviving into the DOM (e.g. `&#x0D;`) is treated as U+0020.
+            if c == '\r' {
+                c = ' ';
+            }
             let source = Source {
                 text: item,
                 start: offset,
                 end: offset + len,
             };
             offset += len;
-            let c = if c == '\r' { ' ' } else { c };
             match c {
-                '\n' if preserves_breaks(ws) => {
-                    if collapses_spaces(ws) {
-                        self.trim_trailing_spaces();
+                '\n' if preserves_breaks(collapse) => {
+                    if collapses_spaces(collapse) {
+                        while self.ifc.chars.len() > start
+                            && self.kinds.last() == Some(&Kind::Collapsible)
+                        {
+                            self.kinds.pop();
+                            self.ifc.chars.pop();
+                            self.ifc.sources.pop();
+                        }
+                        if self.ifc.chars.len() == start {
+                            self.trim_trailing_spaces();
+                        }
                     }
                     self.push_char('\n', Kind::Forced, source, style);
-                    self.after_break = collapses_spaces(ws);
+                    self.after_break = collapses_spaces(collapse);
                 }
-                ' ' | '\t' | '\n' if collapses_spaces(ws) => {
+                ' ' | '\t' | '\n' if collapses_spaces(collapse) => {
                     if self.after_space || self.after_break {
                         continue;
                     }
@@ -563,7 +753,8 @@ impl<'a> Collector<'a, '_, '_> {
                     self.push_char('\t', Kind::Tab, source, style);
                     self.after_break = false;
                 }
-                ' ' => {
+                ' ' | '\n' => {
+                    // `preserve-spaces` collapses segment breaks to preserved spaces.
                     self.push_char(' ', Kind::Preserved, source, style);
                     self.after_break = false;
                 }
@@ -601,7 +792,6 @@ impl<'a> Collector<'a, '_, '_> {
                 self.events.pop();
             }
         }
-        // Spaces still pending in the current box are trimmed by the caller.
     }
 
     fn special(
@@ -701,13 +891,15 @@ pub(crate) fn build<'a>(
     work: &mut Work<'_>,
 ) -> Result<Ifc<'a>, FlowError> {
     let direction = direction_of(root)?;
-    let (_, root_font) = font_of(root, fonts)?;
+    let (root_chain, root_font) = font_of(root, fonts)?;
+    let tab_threshold = 0.5 * root.font_metrics().zero_advance * root_font.size;
     let mut c = Collector {
         tree,
         fonts,
         ifc: Ifc {
             root,
             root_font,
+            tab_threshold,
             direction,
             boxes: Vec::new(),
             texts: Vec::new(),
@@ -835,7 +1027,7 @@ pub(crate) fn build<'a>(
         ..
     } = c;
     ifc.bidi = scoped_bidi(&ifc, &events)?;
-    shape_events(&mut ifc, &kinds, &events, fonts, work)?;
+    shape_events(&mut ifc, &root_chain, &kinds, &events, fonts, work)?;
     crate::tailoring::apply(&mut ifc, fonts, work)?;
     ifc.has_content = ifc.pieces.iter().any(|p| match p {
         Piece::Cluster { space, .. } => *space != Space::Collapsible,
@@ -914,15 +1106,54 @@ fn inline_box<'a>(
     Ok(ifc.boxes.len() - 1)
 }
 
+/// Effective language string for HarfRust (`font-language-override` beats DOM `lang`).
+fn effective_language(style: &ComputedStyle, dom_lang: Option<&str>) -> Option<String> {
+    if let Some(tag) = style.effective_text_extras().font_language_override {
+        return Some(format!(
+            "x-hbot-{:02x}{:02x}{:02x}{:02x}",
+            tag[0], tag[1], tag[2], tag[3]
+        ));
+    }
+    dom_lang.map(str::to_owned)
+}
+
 /// Turn events into pieces, shaping each text event per bidi level run.
 fn shape_events(
     ifc: &mut Ifc<'_>,
+    root_chain: &[usize],
     kinds: &[Kind],
     events: &[Event],
     fonts: &FontDatabase,
     work: &mut Work<'_>,
 ) -> Result<(), FlowError> {
     let levels = ifc.bidi.levels().to_vec();
+    // Block container's space advance (including block letter-spacing and word-spacing)
+    // for `<number>` `tab-size` (CSS Text 3 §4.2).
+    let root_space_advance: std::cell::OnceCell<f64> = std::cell::OnceCell::new();
+    let get_root_space = || -> Result<f64, FlowError> {
+        if let Some(&v) = root_space_advance.get() {
+            return Ok(v);
+        }
+        let root_size = ifc.root_font.size;
+        let root_letter = spacing(ifc.root, P::LetterSpacing, root_size)?;
+        let root_word = spacing(ifc.root, P::WordSpacing, root_size)?;
+        let root_controls = font_controls(ifc.root, root_size);
+        let root_opts = ShapeOptions {
+            variations: root_controls.variations(),
+            features: &root_controls.features,
+            size: root_size,
+            rtl: false,
+            letter_spacing: root_letter,
+            word_spacing: root_word,
+            vertical: false,
+        };
+        let adv = shape(fonts, root_chain, &[' '], &root_opts)
+            .ok()
+            .and_then(|c| c.first().map(|c| c.advance))
+            .unwrap_or(root_size / 4.0 + root_letter + root_word);
+        let _ = root_space_advance.set(adv);
+        Ok(adv)
+    };
     for event in events {
         match *event {
             Event::BidiOpen(_) | Event::BidiClose(_) => {}
@@ -946,11 +1177,20 @@ fn shape_events(
                 let size = ifc.texts[item].font.size;
                 let letter = spacing(style, P::LetterSpacing, size)?;
                 let word = spacing(style, P::WordSpacing, size)?;
+                let (collapse, wrap) = effective_white_space(style)?;
+                let extras = style.effective_text_extras();
                 if let Some(piece) = combined(ifc, item, chars.clone(), kinds, fonts, letter, work)?
                 {
                     ifc.pieces.push(piece);
                     continue;
                 }
+                let lang = effective_language(style, ifc.texts[item].language.as_deref());
+                let fsa = extras.font_size_adjust;
+                let first_face = ifc.texts[item]
+                    .chain
+                    .iter()
+                    .find_map(|&i| fonts.face(i).filter(|f| f.covers_unicode(' ')))
+                    .or_else(|| ifc.texts[item].chain.first().and_then(|&i| fonts.face(i)));
                 let upright = upright_chars(style, &ifc.chars[chars.clone()]);
                 let mut start = chars.start;
                 while start < chars.end {
@@ -969,21 +1209,64 @@ fn shape_events(
                     }
                     work.charge(end - start)?;
                     let controls = &ifc.texts[item].controls;
+                    let fsa_scale = if fsa == FontSizeAdjust::None {
+                        1.0
+                    } else {
+                        // Resolve against the face matching the first character in this run.
+                        let run_face = ifc.texts[item]
+                            .chain
+                            .iter()
+                            .find_map(|&i| {
+                                fonts
+                                    .face(i)
+                                    .filter(|f| f.glyph_index(ifc.chars[start]).is_some())
+                            })
+                            .or(first_face);
+                        run_face.map_or(1.0, |f| size_adjust_factor(fsa, f, first_face))
+                    };
+                    let shaped_size = size * fsa_scale;
+                    let root_extras = ifc.root.effective_text_extras();
+                    let root_align = match ifc.root.get(P::TextAlign) {
+                        V::TextAlign(a) => *a,
+                        _ => rustic_css::TextAlign::Start,
+                    };
+                    let inter_char_justify = root_extras.text_justify
+                        == rustic_style::TextJustify::InterCharacter
+                        && (matches!(
+                            root_align,
+                            rustic_css::TextAlign::Justify | rustic_css::TextAlign::JustifyAll
+                        ) || root_extras.text_align_last
+                            == rustic_style::TextAlignLast::Justify);
+                    let mut no_lig_features;
+                    let run_features: &[FeatureSetting] = if inter_char_justify {
+                        no_lig_features = Vec::with_capacity(4 + controls.features.len());
+                        for tag in [b"liga", b"clig", b"dlig", b"hlig"] {
+                            no_lig_features.push(FeatureSetting {
+                                tag: *tag,
+                                value: 0,
+                            });
+                        }
+                        no_lig_features.extend_from_slice(&controls.features);
+                        &no_lig_features
+                    } else {
+                        &controls.features
+                    };
                     let options = ShapeOptions {
                         variations: controls.variations(),
-                        features: &controls.features,
-                        size,
+                        features: run_features,
+                        size: shaped_size,
                         rtl: levels[start].is_rtl(),
                         letter_spacing: letter,
                         word_spacing: word,
                         vertical: up,
                     };
                     let chain = &ifc.texts[item].chain;
-                    let clusters = shape_with_context(
+                    let clusters = shape_with_context_and_language(
                         fonts,
                         chain,
                         &ifc.chars[start..end],
                         &options,
+                        lang.as_deref(),
                         ShapeContext {
                             before: &ifc.chars[..start],
                             after: &ifc.chars[end..],
@@ -999,25 +1282,48 @@ fn shape_events(
                         let range = cluster.range.start + start..cluster.range.end + start;
                         let first = ifc.chars[range.start];
                         let space = match kinds[range.start] {
-                            Kind::Normal => Space::None,
+                            Kind::Normal => {
+                                // CSS Text 3 §4.1.2: other space separators (U+3000) hang at EOL
+                                // unless `white-space-collapse: break-spaces` or `white-space: pre`.
+                                if first == '\u{3000}'
+                                    && collapse != WhiteSpaceCollapse::BreakSpaces
+                                    && !(collapse == WhiteSpaceCollapse::Preserve
+                                        && wrap == TextWrapMode::Nowrap)
+                                {
+                                    Space::Hanging
+                                } else {
+                                    Space::None
+                                }
+                            }
                             Kind::Collapsible => Space::Collapsible,
-                            Kind::Preserved => match white_space(style)? {
-                                WhiteSpace::PreWrap => Space::Hanging,
+                            Kind::Preserved => match (collapse, wrap) {
+                                (
+                                    WhiteSpaceCollapse::Preserve
+                                    | WhiteSpaceCollapse::PreserveSpaces,
+                                    TextWrapMode::Wrap,
+                                ) => Space::Hanging,
                                 _ => Space::Preserved,
                             },
                             Kind::Tab => {
-                                // tab-size: 8 spaces (CSS Text 3 §4.2).
-                                let space = shape(fonts, chain, &[' '], &options)
-                                    .ok()
-                                    .and_then(|c| c.first().map(|c| c.advance))
-                                    .unwrap_or(size / 4.0);
-                                Space::Tab(8.0 * (space + letter))
+                                let interval = match extras.tab_size {
+                                    TabSize::Number(n) => n * get_root_space()?,
+                                    TabSize::Length(l) => l.to_px().unwrap_or(0.0),
+                                };
+                                Space::Tab(interval.max(0.0))
                             }
                             Kind::Forced => Space::Forced,
                         };
-                        let (glyphs, width) = match space {
-                            Space::Forced | Space::Tab(_) => (Vec::new(), 0.0),
-                            _ => (cluster.glyphs, cluster.advance),
+                        let face_scale = fonts.face(cluster.face).map_or(1.0, Face::size_adjust);
+                        let (glyphs, width, cluster_ls) = match space {
+                            Space::Forced | Space::Tab(_) => (Vec::new(), 0.0, 0.0),
+                            _ => {
+                                let ls = if cluster.glyphs.is_empty() {
+                                    0.0
+                                } else {
+                                    letter
+                                };
+                                (cluster.glyphs, cluster.advance, ls)
+                            }
                         };
                         ifc.pieces.push(Piece::Cluster {
                             justifiable: first == ' ' || is_word_separator(first),
@@ -1025,8 +1331,10 @@ fn shape_events(
                             text: item,
                             face: cluster.face,
                             coords: cluster.coords,
+                            font_size: shaped_size * face_scale,
                             glyphs,
                             width,
+                            letter_spacing: cluster_ls,
                             space,
                             upright: up,
                         });
@@ -1127,8 +1435,10 @@ fn combined(
         text: item,
         face,
         coords,
+        font_size: font.size,
         glyphs,
         width: font.size,
+        letter_spacing: 0.0,
         space: Space::None,
         justifiable: false,
         upright: true,

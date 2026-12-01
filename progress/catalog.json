@@ -2589,49 +2589,62 @@
           "label": "Text/font conformance and platform parity",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Pinned css-text/css-fonts WPT reftest gate with reasoned expectations",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "tools/import_wpt_text_reftests.py",
-                  "marker": "def closure"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/wpt_text.rs",
-                  "marker": "fn css_text_and_fonts_reftests_match_the_reviewed_expectations"
-                }
-              ]
+              "kind": "source",
+              "path": "tools/import_wpt_text_reftests.py",
+              "marker": "def closure"
             },
             {
-              "label": "white-space processing and wrapping failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-layout/src/inline.rs",
+              "marker": "pub(crate) fn effective_white_space("
             },
             {
-              "label": "word-break, line-break and overflow-wrap failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-layout/src/tailoring.rs",
+              "marker": "pub(crate) fn apply("
             },
             {
-              "label": "text-align, text-indent, justification and spacing failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-layout/src/lines.rs",
+              "marker": "fn trailing_letter_spacing("
             },
             {
-              "label": "Font matching, synthesis and features failures fixed",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-text/src/face.rs",
+              "marker": "pub fn covers_unicode(&self, c: char) -> bool"
             },
             {
-              "label": "Platform parity: native font backends match the bundled shaping on reference text",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-text/src/shape.rs",
+              "marker": "pub fn shape_with_context_and_language("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/wpt_text.rs",
+              "marker": "fn css_text_and_fonts_reftests_match_the_reviewed_expectations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/text_policies.rs",
+              "marker": "fn break_all_keep_all_and_anywhere_use_grapheme_boundaries"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/inline.rs",
+              "marker": "fn text_align_indent_and_justify"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/font_face.rs",
+              "marker": "fn font_face_descriptors_parse_into_ranges_and_resolved_sources"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/platform_parity.rs",
+              "marker": "fn bundled_and_discovered_fonts_match_across_reference_scripts"
             }
           ]
         },

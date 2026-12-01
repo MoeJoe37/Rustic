@@ -209,7 +209,7 @@ transforms, `currentColor`, `context-fill` and `context-stroke` are the
 text color, and everything the inline SVG painter supports (gradients,
 clips, strokes, `use`, opacity groups) applies. Limits are TD-252.
 
-## WPT reftests
+## WPT reftests and M9 conformance (`text.conformance`)
 
 `tools/import_wpt_text_reftests.py` imports the static reftests under
 `css/css-text` and `css/css-fonts` of the pinned WPT revision (HTML tests
@@ -220,9 +220,46 @@ test. `tests/wpt_text.rs` runs each through `rustic reftest` at 800×600
 with the bundled test fonts installed (so results do not depend on the
 machine's fonts) and compares the outcomes with the reasoned list
 `expected_failures.txt`: a listed test that passes, or an unlisted test
-that fails, fails the gate. 734 tests passed at import (2026-11-29); the
-failures are TD-258. `tools/check_repository.py` verifies the fixture
+that fails, fails the gate. `tools/check_repository.py` verifies the fixture
 digests.
+
+Pass counts grew from **734 / 1,573** at import (2026-11-29) to
+**1,079 / 1,573** (+345 net; remaining 494 tracked with per-test reasons in
+`expected_failures.txt` under TD-258):
+
+- **White-space processing & wrapping** (`css-text/white-space`: 100 → 277/399,
+  `css-text/tab-size`: 1 → 12/15): `white-space-collapse`, `text-wrap-mode`,
+  `white-space: break-spaces`, `tab-size` (numbers and lengths with the 0.5ch
+  tab-stop threshold), U+000D treated as U+0020 per CSS Text 3 §4.1, and RTL
+  hanging trailing spaces positioned off the visual line-end edge (§4.1.2).
+- **Line/word breaking & overflow-wrap** (`css-text/line-break`: 17 → 53/56,
+  `css-text/overflow-wrap`: 27 → 42/49, `css-text/word-break`: 22 → 36/71):
+  `line-break: anywhere` overriding UAX #14 non-breaking rules, refined
+  `word-break: break-all`/`keep-all`, `overflow-wrap: anywhere`/`break-word`
+  interaction with `white-space`, and `hyphenate-character`.
+- **Alignment, indentation, justification & spacing** (`css-text/text-align`:
+  48 → 82/88, `css-text/text-indent`: 8 → 10/18, `css-text/word-spacing`:
+  2 → 4/7, `css-text/text-justify`: 2 → 3/13): `text-align-last`,
+  `text-justify` (`auto`/`none`/`inter-word`/`inter-character`), `text-indent`
+  `hanging` and `each-line` modifiers, trailing `letter-spacing` trimmed at
+  line end, optional ligatures disabled under `text-justify: inter-character`,
+  and single-application `word-spacing` per word-separator cluster.
+- **Font matching, synthesis & features** (`css-fonts`: 147 → 196/283):
+  first-available-font selection requiring U+0020 coverage (CSS Fonts 4 §5.2),
+  `@font-face` `size-adjust`, `ascent-override`/`descent-override`/
+  `line-gap-override`, `font-feature-settings`/`font-variation-settings`
+  descriptors and `auto` weight/stretch ranges, `font-kerning`,
+  `font-variant-ligatures`, `font-variant-numeric`, `font-variant-east-asian`,
+  `font-variant-position`, `font-size-adjust`, `font-language-override`,
+  `font-synthesis-*`, and BCP-47 language tag propagation to HarfRust.
+- **Platform parity** (`crates/rustic-text/tests/platform_parity.rs`):
+  `bundled_and_discovered_fonts_match_across_reference_scripts` verifies
+  identical cluster ranges, glyph IDs, advances and offsets between bundled
+  in-memory loading and `FontDatabase::discover` across Latin, Arabic, Hebrew
+  bidi, Devanagari, CJK and emoji reference strings;
+  `native_host_font_discovery_matches_bundled_shaping_invariants` validates
+  native host font discovery (when system fonts are present) against the same
+  grapheme-cluster, finite-advance, UAX #14 and UAX #9 invariants.
 
 ## CLI and evidence
 
@@ -240,10 +277,11 @@ python3 tools/compare_shaping.py
 
 Tests cover format/outline equivalence, ligatures/kerning/marks, Arabic/Indic,
 fallback, limits/cancellation, wrapper/CFF mutations, discovery atomicity, CSS
-policies, language inheritance, source scopes and paint positions. Thirty pinned
-independent native HarfBuzz 10.2.0 cases compare glyph IDs/advances/offsets offline;
-Unicode-version-sensitive cluster ownership is checked against Rustic's Unicode
-17 grapheme data separately. Native HarfBuzz is test tooling only.
+policies, language inheritance, source scopes, paint positions and platform
+parity. Thirty pinned independent native HarfBuzz 10.2.0 cases compare glyph
+IDs/advances/offsets offline; Unicode-version-sensitive cluster ownership is
+checked against Rustic's Unicode 17 grapheme data separately. Native HarfBuzz
+is test tooling only.
 
 All 19,338 committed line-break and 766 grapheme cases remain covered, together
 with the unchanged 5,732 bidi character and 7,670 bidi class samples. Full bidi
@@ -256,5 +294,6 @@ them alongside the reviewed dependency graph.
 
 Specification basis: Unicode 17 UAX #9/#14/#29; CSS Writing Modes 3 §2;
 [CSS Text 3 CR draft, 14 August 2026](https://www.w3.org/TR/2026/CRD-css-text-3-20260814/)
-§5 and shaping-boundary rules. M3 catalog completion covers the declared static
-pipeline; native host acceptance is M8 and broader text conformance is M9.
+§4–§9; CSS Text 4 §3–§5; CSS Fonts 4 §4–§7; CSS Fonts 5 §4.6. M3 catalog
+completion covers the declared static pipeline; native host acceptance is M8
+and broader text conformance is M9.

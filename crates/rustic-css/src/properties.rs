@@ -95,7 +95,8 @@ macro_rules! keywords {
         }
 
         impl $name {
-            pub(crate) fn from_name(name: &str) -> Option<Self> {
+            /// Parse the keyword from its ASCII case-insensitive CSS name.
+            pub fn from_name(name: &str) -> Option<Self> {
                 match name.to_ascii_lowercase().as_str() {
                     $($text => Some(Self::$variant),)*
                     _ => None,
@@ -550,6 +551,7 @@ keywords! {
         Right => "right",
         Center => "center",
         Justify => "justify",
+        JustifyAll => "justify-all",
         MatchParent => "match-parent",
     }
 }

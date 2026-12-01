@@ -16,6 +16,37 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 Text & fonts — CSS Text 3/4, CSS Fonts 4/5 conformance and platform parity
+
+- **WPT `css-text` / `css-fonts` reftest gate (`text.conformance`):** Raised
+  `crates/rustic-cli/tests/wpt_text.rs` from **734 / 1,573** to
+  **1,079 / 1,573** passing reftests (+345 net, 68.6%), with the remaining 494
+  reasoned in `crates/rustic-cli/tests/fixtures/wpt-text/expected_failures.txt`
+  (TD-258): `white-space` 100→277/399, `css-fonts` 147→196/283, `line-break`
+  17→53/56, `text-align` 48→82/88, `overflow-wrap` 27→42/49, `word-break`
+  22→36/71, `tab-size` 1→12/15.
+- **CSS Text 3/4 & CSS Content 3 (`rustic-style`, `rustic-layout`, `rustic-css`):**
+  Added `crates/rustic-style/src/text_extras.rs` and layout support for
+  `white-space-collapse`, `text-wrap-mode`, `white-space: break-spaces`,
+  `tab-size` (0.5ch threshold from block-start), surviving DOM `U+000D` as
+  space (CSS Text 3 §4.1), RTL hanging trailing spaces (CSS Text 3 §4.1.2),
+  `line-break: anywhere`, refined `word-break`/`overflow-wrap` tailoring,
+  `hyphenate-character`, `text-align-last`, `text-justify` (`inter-word`,
+  `inter-character` with optional ligature suppression), `text-indent`
+  `hanging`/`each-line`, trailing `letter-spacing` trimming, single-cluster
+  `word-spacing`, and `content` (`normal`, `none`, string/`attr()`) for
+  `::before`/`::after`.
+- **CSS Fonts 4/5 & platform parity (`rustic-text`, `rustic-style`, `rustic-cli`):**
+  Implemented first-available-font `U+0020` coverage filtering
+  (`Face::covers_unicode`), `@font-face` `size-adjust`, metric overrides
+  (`ascent`/`descent`/`line-gap-override`), `font-feature-settings`,
+  `font-variation-settings`, `auto` weight/stretch ranges, element-level
+  `font-kerning`, `font-variant-*`, `font-size-adjust`, `font-language-override`,
+  `font-synthesis-*`, BCP-47 shaping language propagation
+  (`shape_with_context_and_language`), and wired loaded document fonts into
+  `ComputeContext` in `crates/rustic-cli/src/loader.rs`. Added cross-script
+  platform parity tests in `crates/rustic-text/tests/platform_parity.rs`.
+
 ## M9 WebAssembly — core spec conformance (61,406/61,406) and safe-Rust acceleration tier
 
 - **WebAssembly 3.0 core conformance (`wasm.decode`, `wasm.validate`,

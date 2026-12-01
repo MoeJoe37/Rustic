@@ -114,6 +114,8 @@ pub struct ComputedStyle {
     /// Insets and sizes given by `anchor()` or `anchor-size()`, with their
     /// fallbacks computed; [`Self::get`] returns the fallback value.
     anchored: Vec<(PropertyId, rustic_css::AnchorFunction)>,
+    /// Extra text/font/content properties if any differ from their initial values.
+    extras: Option<Box<crate::text_extras::TextExtras>>,
 }
 
 fn index(property: PropertyId) -> usize {
@@ -419,6 +421,20 @@ impl ComputedStyle {
     /// fonts).
     pub fn font_metrics(&self) -> EmRatios {
         self.font_ratios
+    }
+
+    /// Extra text/font/content properties if any differ from their initial values.
+    pub fn text_extras(&self) -> Option<&crate::text_extras::TextExtras> {
+        self.extras.as_deref()
+    }
+
+    /// Extra text/font/content properties, falling back to the initial values.
+    pub fn effective_text_extras(&self) -> &crate::text_extras::TextExtras {
+        static DEFAULT: std::sync::OnceLock<crate::text_extras::TextExtras> =
+            std::sync::OnceLock::new();
+        self.extras
+            .as_deref()
+            .unwrap_or_else(|| DEFAULT.get_or_init(crate::text_extras::TextExtras::default))
     }
 
     /// `property: value` lines for every longhand whose computed value differs
@@ -918,6 +934,31 @@ fn compute_values(
         })
         .collect();
     copy_logical(&mut values);
+    let extras = specified.text_extras().and_then(|spec| {
+        let mut out = spec.clone();
+        if let crate::text_extras::TabSize::Length(l) = out.tab_size {
+            out.tab_size = crate::text_extras::TabSize::Length(Length::px(basis.px(l).max(0.0)));
+        }
+        if out.text_align_last == crate::text_extras::TextAlignLast::MatchParent {
+            let parent_align_last = parent
+                .and_then(|p| p.text_extras())
+                .map_or(crate::text_extras::TextAlignLast::Auto, |e| {
+                    e.text_align_last
+                });
+            let parent_align = match parent.map(|p| p.get(P::TextAlign)) {
+                Some(PropertyValue::TextAlign(a)) => *a,
+                _ => TextAlign::Start,
+            };
+            let parent_dir = parent.map_or(Direction::Ltr, ComputedStyle::direction);
+            out.text_align_last = crate::text_extras::resolve_text_align_last(
+                out.text_align_last,
+                parent_align_last,
+                parent_align,
+                parent_dir,
+            );
+        }
+        (!out.is_default()).then(|| Box::new(out))
+    });
     ComputedStyle {
         values,
         // Registered lengths compute to pixels, against this element.
@@ -926,6 +967,7 @@ fn compute_values(
             .absolutize(&|lp| basis.lp(lp, false)),
         font_ratios,
         anchored,
+        extras,
     }
 }
 

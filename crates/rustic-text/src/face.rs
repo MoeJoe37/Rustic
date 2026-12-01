@@ -106,6 +106,12 @@ struct WebFace {
     weight: (f64, f64),
     stretch: (f64, f64),
     unicode_range: Vec<(u32, u32)>,
+    size_adjust: f64,
+    ascent_override: Option<f64>,
+    descent_override: Option<f64>,
+    line_gap_override: Option<f64>,
+    features: Vec<crate::variation::FeatureSetting>,
+    variations: Vec<crate::variation::AxisSetting>,
 }
 
 impl fmt::Debug for Face {
@@ -410,7 +416,13 @@ impl Face {
                 Arc::ptr_eq(a, b)
                     || (a.weight == b.weight
                         && a.stretch == b.stretch
-                        && a.unicode_range == b.unicode_range)
+                        && a.unicode_range == b.unicode_range
+                        && a.size_adjust == b.size_adjust
+                        && a.ascent_override == b.ascent_override
+                        && a.descent_override == b.descent_override
+                        && a.line_gap_override == b.line_gap_override
+                        && a.features == b.features
+                        && a.variations == b.variations)
             }
             _ => false,
         };
@@ -568,22 +580,173 @@ impl Face {
     /// This face used as an `@font-face` rule describes it: it answers to
     /// `descriptors.family` only, matches with the rule's style ranges and
     /// maps only the code points of its `unicode-range`.
+    ///
+    /// A `(0.0, 0.0)` weight or stretch range represents CSS `auto` (CSS Fonts
+    /// 4 §4.4): for variable faces it expands to the `wght`/`wdth` axis range,
+    /// and for static faces it resolves to `400..=400` / `100..=100`.
     pub fn with_descriptors(mut self, descriptors: &FaceDescriptors) -> Self {
+        let (weight_range, nominal_weight) = if descriptors.weight == (0.0, 0.0) {
+            match self.axis(b"wght") {
+                Some(a) => ((f64::from(a.min), f64::from(a.max)), f64::from(a.default)),
+                None => ((400.0, 400.0), 400.0),
+            }
+        } else {
+            (descriptors.weight, descriptors.weight.0)
+        };
+        let (stretch_range, nominal_stretch) = if descriptors.stretch == (0.0, 0.0) {
+            match self.axis(b"wdth") {
+                Some(a) => ((f64::from(a.min), f64::from(a.max)), f64::from(a.default)),
+                None => ((100.0, 100.0), 100.0),
+            }
+        } else {
+            (descriptors.stretch, descriptors.stretch.0)
+        };
         self.families = vec![descriptors.family.clone()];
-        self.weight = descriptors.weight.0;
+        self.weight = nominal_weight;
         self.style = descriptors.style;
-        self.stretch = descriptors.stretch.0;
+        self.stretch = nominal_stretch;
         self.web = Some(Arc::new(WebFace {
-            weight: descriptors.weight,
-            stretch: descriptors.stretch,
+            weight: weight_range,
+            stretch: stretch_range,
             unicode_range: descriptors.unicode_range.clone(),
+            size_adjust: 1.0,
+            ascent_override: None,
+            descent_override: None,
+            line_gap_override: None,
+            features: Vec::new(),
+            variations: Vec::new(),
         }));
+        self
+    }
+
+    /// Apply `@font-face` metric override and `size-adjust` descriptors
+    /// (CSS Fonts 5 §4.6). `size_adjust` is a positive scale factor (1.0 = 100%);
+    /// overrides are fractions of the used font size (`1.0` = `100%`).
+    pub fn with_metric_overrides(
+        mut self,
+        size_adjust: f64,
+        ascent_override: Option<f64>,
+        descent_override: Option<f64>,
+        line_gap_override: Option<f64>,
+    ) -> Self {
+        let mut web = self
+            .web
+            .as_ref()
+            .map(|w| WebFace {
+                weight: w.weight,
+                stretch: w.stretch,
+                unicode_range: w.unicode_range.clone(),
+                size_adjust: w.size_adjust,
+                ascent_override: w.ascent_override,
+                descent_override: w.descent_override,
+                line_gap_override: w.line_gap_override,
+                features: w.features.clone(),
+                variations: w.variations.clone(),
+            })
+            .unwrap_or_else(|| WebFace {
+                weight: (self.weight, self.weight),
+                stretch: (self.stretch, self.stretch),
+                unicode_range: vec![(0, 0x10_FFFF)],
+                size_adjust: 1.0,
+                ascent_override: None,
+                descent_override: None,
+                line_gap_override: None,
+                features: Vec::new(),
+                variations: Vec::new(),
+            });
+        if size_adjust.is_finite() && size_adjust >= 0.0 {
+            web.size_adjust = size_adjust;
+        }
+        web.ascent_override = ascent_override.filter(|v| v.is_finite() && *v >= 0.0);
+        web.descent_override = descent_override.filter(|v| v.is_finite() && *v >= 0.0);
+        web.line_gap_override = line_gap_override.filter(|v| v.is_finite() && *v >= 0.0);
+        self.web = Some(Arc::new(web));
+        self
+    }
+
+    /// Apply `@font-face` `font-feature-settings` and `font-variation-settings`
+    /// descriptors (CSS Fonts 4 §4.7).
+    pub fn with_face_settings(
+        mut self,
+        features: Vec<crate::variation::FeatureSetting>,
+        variations: Vec<crate::variation::AxisSetting>,
+    ) -> Self {
+        let mut web = self
+            .web
+            .as_ref()
+            .map(|w| WebFace {
+                weight: w.weight,
+                stretch: w.stretch,
+                unicode_range: w.unicode_range.clone(),
+                size_adjust: w.size_adjust,
+                ascent_override: w.ascent_override,
+                descent_override: w.descent_override,
+                line_gap_override: w.line_gap_override,
+                features: w.features.clone(),
+                variations: w.variations.clone(),
+            })
+            .unwrap_or_else(|| WebFace {
+                weight: (self.weight, self.weight),
+                stretch: (self.stretch, self.stretch),
+                unicode_range: vec![(0, 0x10_FFFF)],
+                size_adjust: 1.0,
+                ascent_override: None,
+                descent_override: None,
+                line_gap_override: None,
+                features: Vec::new(),
+                variations: Vec::new(),
+            });
+        web.features = features;
+        web.variations = variations;
+        self.web = Some(Arc::new(web));
         self
     }
 
     /// Whether the face comes from an `@font-face` rule.
     pub fn is_web(&self) -> bool {
         self.web.is_some()
+    }
+
+    /// Whether `c` is within this face's `unicode-range` (always true for
+    /// installed faces).
+    pub fn covers_unicode(&self, c: char) -> bool {
+        match &self.web {
+            Some(web) => {
+                let cp = u32::from(c);
+                web.unicode_range.iter().any(|&(l, h)| l <= cp && cp <= h)
+            }
+            None => true,
+        }
+    }
+
+    /// The `@font-face` `size-adjust` scale factor (`1.0` by default).
+    pub fn size_adjust(&self) -> f64 {
+        self.web.as_ref().map_or(1.0, |w| w.size_adjust)
+    }
+
+    /// The `@font-face` `ascent-override` fraction of font size, if set.
+    pub fn ascent_override(&self) -> Option<f64> {
+        self.web.as_ref().and_then(|w| w.ascent_override)
+    }
+
+    /// The `@font-face` `descent-override` fraction of font size, if set.
+    pub fn descent_override(&self) -> Option<f64> {
+        self.web.as_ref().and_then(|w| w.descent_override)
+    }
+
+    /// The `@font-face` `line-gap-override` fraction of font size, if set.
+    pub fn line_gap_override(&self) -> Option<f64> {
+        self.web.as_ref().and_then(|w| w.line_gap_override)
+    }
+
+    /// The `@font-face` `font-feature-settings` descriptor entries.
+    pub fn face_features(&self) -> &[crate::variation::FeatureSetting] {
+        self.web.as_ref().map_or(&[], |w| &w.features)
+    }
+
+    /// The `@font-face` `font-variation-settings` descriptor entries.
+    pub fn face_variations(&self) -> &[crate::variation::AxisSetting] {
+        self.web.as_ref().map_or(&[], |w| &w.variations)
     }
 
     /// The weight this face offers for a request of `desired`: the nearest
@@ -705,9 +868,22 @@ impl Face {
         if self.axes.is_empty() {
             return Coords::DEFAULT;
         }
+        let face_vars = self.face_variations();
+        let mut merged_settings;
+        let effective = if face_vars.is_empty() {
+            *request
+        } else {
+            merged_settings = Vec::with_capacity(face_vars.len() + request.settings.len());
+            merged_settings.extend_from_slice(face_vars);
+            merged_settings.extend_from_slice(request.settings);
+            Variations {
+                settings: &merged_settings,
+                ..*request
+            }
+        };
         let settings = crate::variation::settings(
             &self.axes,
-            request,
+            &effective,
             self.web.as_ref().map(|w| w.weight),
             self.web.as_ref().map(|w| w.stretch),
         );

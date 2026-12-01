@@ -48,12 +48,16 @@ fn font_face_descriptors_parse_into_ranges_and_resolved_sources() {
         panic!("{:?}", rule.sources[1]);
     };
     assert_eq!(url.serialize(), "https://example.com/css/fonts/a.woff2");
-    // Defaults: one weight, normal style and width, all of Unicode.
+    // Defaults: auto weight and width `(0.0, 0.0)`, normal style, all of Unicode.
     let plain = &sheet.font_faces[1];
-    assert_eq!(plain.weight, (400.0, 400.0));
+    assert_eq!(plain.weight, (0.0, 0.0));
     assert_eq!(plain.style, FontFaceStyle::Normal);
-    assert_eq!(plain.stretch, (100.0, 100.0));
+    assert_eq!(plain.stretch, (0.0, 0.0));
     assert_eq!(plain.unicode_range, vec![(0, 0x10_FFFF)]);
+    assert_eq!(plain.size_adjust, 1.0);
+    assert_eq!(plain.ascent_override, None);
+    assert_eq!(plain.descent_override, None);
+    assert_eq!(plain.line_gap_override, None);
 }
 
 #[test]
@@ -69,8 +73,8 @@ fn invalid_font_face_rules_are_dropped_and_media_decides_which_apply() {
         diagnostics,
         vec![StyleDiagnosticKind::InvalidFontFaceRule; 3]
     );
-    // An invalid descriptor keeps its initial value.
-    assert_eq!(sheet.font_faces[0].weight, (400.0, 400.0));
+    // An invalid descriptor keeps its initial value (auto).
+    assert_eq!(sheet.font_faces[0].weight, (0.0, 0.0));
     let mut cascade = Cascade::new();
     cascade.push(sheet);
     cascade.set_environment(MediaEnvironment::screen(800.0, 600.0));

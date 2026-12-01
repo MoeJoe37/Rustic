@@ -362,8 +362,9 @@ fn spacing_and_transform_change_advances_not_sources() {
         "",
         100.0,
     );
-    // Each of the four clusters gains 1px; the space also gains 2px.
-    assert_eq!(texts(&l)[0].2.2, 5.0 * 3.0 + 2.5 + 4.0 + 2.0);
+    // CSS Text 3 §8.2: letter-spacing applies between adjacent clusters (not at
+    // line end), so 3 inter-cluster gaps gain 1px and the space gains 2px.
+    assert_eq!(texts(&l)[0].2.2, 5.0 * 3.0 + 2.5 + 3.0 + 2.0);
     let l = layout("<p style='text-transform:uppercase'>stra\u{DF}e", "", 100.0);
     // ß uppercases to SS: one more glyph, same UTF-16 source range.
     assert_eq!(l.texts()[0].glyphs().len(), 7);

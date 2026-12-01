@@ -285,7 +285,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-250 | Deliberate | Content filtering | Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts | Open, M9 extensions and content filtering |
 | TD-251 | Deliberate | Text | Variable fonts vary glyphs and advances only: font-wide metrics (`MVAR`: ascent, x-height, underline) and vertical `VVAR` metrics stay at the default instance, `font-variation-settings` and `font-weight` animate discretely, the `@font-face` `font-variation-settings` and `font-feature-settings` descriptors are not read | Open, `text.color` (M9) |
 | TD-252 | Deliberate | Text, paint | Color glyphs: `COLR` Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color bands (no dithering, two-circle radial gradients assume nested circles), `palette-mix()` mixes in premultiplied sRGB whatever its interpolation method, SVG glyphs ignore the root `viewBox` and use the text color for `context-stroke`, are parsed as HTML (not XML: entities and CDATA beyond HTML's are not read) and are not cached across display lists, a transparent text color hides color glyphs, and color glyphs are not cached across frames | Open, `text.color` (M9) |
-| TD-258 | Deliberate | Text | 839 of the 1,573 pinned css-text/css-fonts WPT reftests fail (white-space and wrapping edge cases, word-break/line-break strictness, hyphenation, justification, `text-autospace`, `hanging-punctuation`, `text-fit`, `text-spacing-trim`); reasons are per feature area until each failure is triaged | Open, `text.conformance` (M9) |
+| TD-258 | Deliberate | Text | 494 of the 1,573 pinned css-text/css-fonts WPT reftests still fail (down from 839; 1,079 pass): vertical writing-mode text details, CSS Ruby, `text-autospace`, `hanging-punctuation`, `text-fit`, `text-spacing-trim`, `text-wrap: balance`, synthetic bold/oblique, and bundled monospace font metrics | Open, post-M9 text refinement |
 | TD-253 | Deliberate | Network | A `WebSocket` stays rooted until its `close` event whatever its listeners, `MessageEvent` accepts only the Window as `source` (no `MessagePort` yet), and the CLI's manual clock runs due timers before it waits for socket events | Open, `network.protocols` (M9) |
 | TD-261 | Deliberate | Network | HTTP/3 is tried before TCP instead of raced against it, so the first request to a blackholed `Alt-Svc` alternative waits `connect_timeout` before falling back; QUIC sessions are not resumed (no 0-RTT) and connection migration is off | Open, M12 |
 | TD-262 | Deliberate | Network | `Alt-Svc` alternatives and their broken marks live only in the transport's pool memory: they are not persisted with the profile, so each session rediscovers HTTP/3 over TCP | Open, M10 |
@@ -4209,17 +4209,18 @@ in `rustic-css`.
 
 `crates/rustic-cli/tests/wpt_text.rs` runs the 1,573 static reftests under
 `css/css-text` and `css/css-fonts` of the pinned WPT revision (imported
-by `tools/import_wpt_text_reftests.py`). 734 pass at import (2026-11-29).
-`fixtures/wpt-text/expected_failures.txt` lists the rest with the feature
-area and the observed difference, not yet a root cause per test. The
-largest groups are `white-space` (299 failures), `word-break`, `line-break`,
-`text-align`, `overflow-wrap`, `hyphens`, `letter-spacing` and the
-unimplemented `text-autospace`, `hanging-punctuation`, `text-fit` and
-`text-spacing-trim`. Tests with scripts (154) and tests that need files
-outside the sparse checkout (118) are not imported. XHTML tests are not
-imported because the HTML parser does not read XML syntax.
+by `tools/import_wpt_text_reftests.py`). Pass count rose from 734 at import
+(2026-11-29) to **1,079 / 1,573** (68.6%, +345 net) with M9 `text.conformance`.
+`fixtures/wpt-text/expected_failures.txt` lists the remaining 494 failures with
+reasoned causes: vertical writing-mode text details, CSS Ruby layout,
+unimplemented `text-autospace`, `hanging-punctuation`, `text-fit`,
+`text-spacing-trim` and `text-wrap: balance`, synthetic bold/oblique rendering,
+and bundled proportional vs monospace test font metrics. Tests with scripts
+(154) and tests that need files outside the sparse checkout (118) are not
+imported. XHTML tests are not imported because the HTML parser does not read
+XML syntax.
 
-**Pay:** triage each failure class to a root cause, fix it, and remove
-the passing tests from the list (the test fails until they are removed);
+**Pay:** implement the remaining CSS Text 4 / Ruby / synthetic-font features
+and remove passing tests from the list (the test fails until they are removed);
 import the scripted tests once the WPT runner drives reftests.
-**Trigger:** each `text.conformance` step.
+**Trigger:** post-M9 text/font refinement.

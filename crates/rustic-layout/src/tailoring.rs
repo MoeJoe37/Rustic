@@ -1,12 +1,12 @@
 //! CSS Text 3 §5 tailoring. Locale resources and Level 4 phrases: TD-87.
 use crate::{
     flow::{FlowError, Work},
-    inline::{Ifc, Piece, Space, wrap_style},
+    inline::{Emergency, Ifc, Piece, Space, effective_white_space, wrap_style},
 };
 use rustic_css::{
-    Hyphens, LineBreak, OverflowWrap, PropertyId as P, PropertyValue as V, WhiteSpace, WordBreak,
+    Hyphens, LineBreak, OverflowWrap, PropertyId as P, PropertyValue as V, WordBreak,
 };
-use rustic_style::ComputedStyle;
+use rustic_style::{ComputedStyle, HyphenateCharacter, TextWrapMode, WhiteSpaceCollapse};
 use rustic_text::{
     FontDatabase,
     hyphen::hyphenation_points,
@@ -125,7 +125,7 @@ pub(crate) fn apply(
     let all = line_breaks_for_break_all(&ifc.chars);
     let graphemes = grapheme_boundaries(&ifc.chars);
     let mut normal = vec![None; n + 1];
-    let mut emergency = vec![false; n + 1];
+    let mut emergency = vec![Emergency::None; n + 1];
     let mut hyphens = vec![false; n + 1];
     let mut auto = vec![false; n + 1];
     let mut k = 0;
@@ -158,10 +158,8 @@ pub(crate) fn apply(
             continue;
         }
         let style = wrap_style(ifc, e - 1, e);
-        let V::WhiteSpace(ws) = style.get(P::WhiteSpace) else {
-            return Err(FlowError::InvalidSnapshot);
-        };
-        if matches!(ws, WhiteSpace::Nowrap | WhiteSpace::Pre) {
+        let (collapse, wrap) = effective_white_space(style)?;
+        if wrap == TextWrapMode::Nowrap {
             continue;
         }
         let (line, word, overflow, hyphen) = values(style)?;
@@ -193,14 +191,27 @@ pub(crate) fn apply(
         {
             choice = B::Prohibited;
         }
-        if *ws == WhiteSpace::BreakSpaces && a == ' ' {
+        if collapse == WhiteSpaceCollapse::BreakSpaces && matches!(a, ' ' | '\t') {
+            choice = B::Allowed;
+        } else if matches!(
+            collapse,
+            WhiteSpaceCollapse::Preserve | WhiteSpaceCollapse::PreserveSpaces
+        ) && matches!(a, ' ' | '\t')
+            && !matches!(b, ' ' | '\t')
+        {
+            // CSS Text 3 §4.1.3: soft wrap opportunity after a sequence of preserved spaces/tabs.
             choice = B::Allowed;
         }
-        let anywhere = overflow == OverflowWrap::Anywhere || word == WordBreak::BreakWord;
-        if anywhere {
-            choice = B::Allowed;
-        }
-        emergency[e] = overflow == OverflowWrap::BreakWord;
+        // CSS Text 3 §5.5: both `overflow-wrap: anywhere` / `word-break: break-word`
+        // and `overflow-wrap: break-word` break mid-word only as an emergency fallback
+        // during line wrapping; only `anywhere`/`break-word` reduces min-content.
+        emergency[e] = if overflow == OverflowWrap::Anywhere || word == WordBreak::BreakWord {
+            Emergency::BreakAndMinContent
+        } else if overflow == OverflowWrap::BreakWord {
+            Emergency::BreakOnly
+        } else {
+            Emergency::None
+        };
         if a == '\u{AD}' {
             choice = if hyphen == Hyphens::None {
                 B::Prohibited
@@ -217,22 +228,33 @@ pub(crate) fn apply(
         normal[e] = (choice == B::Allowed).then_some(B::Allowed);
     }
     ifc.breaks = vec![None; ifc.pieces.len()];
-    ifc.emergency = vec![false; ifc.pieces.len()];
+    ifc.emergency = vec![Emergency::None; ifc.pieces.len()];
     ifc.hyphens = vec![None; ifc.pieces.len()];
+    let mut last_forced_end: Option<usize> = None;
     for k in 0..ifc.pieces.len() {
         let next_close = matches!(ifc.pieces.get(k + 1), Some(Piece::Edge { open: false, .. }));
         let end = match &ifc.pieces[k] {
             Piece::Cluster { chars, space, .. } => {
                 if *space == Space::Forced {
                     ifc.breaks[k] = Some(B::Mandatory);
+                    last_forced_end = Some(chars.end);
                     continue;
                 }
+                last_forced_end = None;
                 chars.end
             }
-            Piece::Atomic { chars, .. } => chars.end,
+            Piece::Atomic { chars, .. } => {
+                last_forced_end = None;
+                chars.end
+            }
             Piece::Edge {
                 open: false, at, ..
-            } => *at,
+            } => {
+                if last_forced_end == Some(*at) {
+                    continue;
+                }
+                *at
+            }
             Piece::Edge { .. } => continue,
         };
         if next_close || end == 0 || end >= n {
@@ -243,38 +265,63 @@ pub(crate) fn apply(
         if hyphens[end] {
             let source = ifc.sources[end - 1];
             let item = &ifc.texts[source.text];
-            let hyphen = if item.chain.iter().any(|&i| {
-                fonts
-                    .face(i)
-                    .is_some_and(|f| f.glyph_index('\u{2010}').is_some())
-            }) {
-                '\u{2010}'
+            let custom_chars: Vec<char> =
+                match &item.style.effective_text_extras().hyphenate_character {
+                    HyphenateCharacter::Auto => {
+                        let ch = if item.chain.iter().any(|&i| {
+                            fonts
+                                .face(i)
+                                .is_some_and(|f| f.glyph_index('\u{2010}').is_some())
+                        }) {
+                            '\u{2010}'
+                        } else {
+                            '-'
+                        };
+                        vec![ch]
+                    }
+                    HyphenateCharacter::String(s) => s.chars().collect(),
+                };
+            if custom_chars.is_empty() {
+                let face = item.chain.first().copied().unwrap_or(0);
+                ifc.hyphens[k] = Some(Discretionary {
+                    text: source.text,
+                    face,
+                    coords: rustic_text::Coords::DEFAULT,
+                    glyphs: Vec::new(),
+                    width: 0.0,
+                    at: end - 1,
+                });
             } else {
-                '-'
-            };
-            let options = ShapeOptions {
-                variations: item.controls.variations(),
-                features: &item.controls.features,
-                size: item.font.size,
-                rtl: ifc.bidi.levels()[end - 1].is_rtl(),
-                letter_spacing: 0.0,
-                word_spacing: 0.0,
-                vertical: false,
-            };
-            let shaped = shape(fonts, &item.chain, &[hyphen], &options)
-                .map_err(|_| FlowError::InvalidSnapshot)?;
-            let c = shaped
-                .into_iter()
-                .next()
-                .ok_or(FlowError::InvalidSnapshot)?;
-            ifc.hyphens[k] = Some(Discretionary {
-                text: source.text,
-                face: c.face,
-                coords: c.coords,
-                glyphs: c.glyphs,
-                width: c.advance,
-                at: end - 1,
-            });
+                let options = ShapeOptions {
+                    variations: item.controls.variations(),
+                    features: &item.controls.features,
+                    size: item.font.size,
+                    rtl: ifc.bidi.levels()[end - 1].is_rtl(),
+                    letter_spacing: 0.0,
+                    word_spacing: 0.0,
+                    vertical: false,
+                };
+                let shaped = shape(fonts, &item.chain, &custom_chars, &options)
+                    .map_err(|_| FlowError::InvalidSnapshot)?;
+                if let Some(first) = shaped.first() {
+                    let face = first.face;
+                    let coords = first.coords.clone();
+                    let mut glyphs = Vec::new();
+                    let mut width = 0.0;
+                    for c in shaped {
+                        glyphs.extend(c.glyphs);
+                        width += c.advance;
+                    }
+                    ifc.hyphens[k] = Some(Discretionary {
+                        text: source.text,
+                        face,
+                        coords,
+                        glyphs,
+                        width,
+                        at: end - 1,
+                    });
+                }
+            }
         }
     }
     Ok(())

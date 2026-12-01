@@ -9,13 +9,14 @@ use rustic_css::{CssParser, SelectorList};
 use rustic_dom::{Document, DomError, Element, Node, NodeId, NodeKind};
 
 use crate::matching::{MatchCache, matches_complex_cached};
+use crate::sheet::parse_style_attribute_with_extras;
 use crate::{AnimationController, KeyframesRule};
 use crate::{
     AttributeRef, Cascade, ChildRef, ComputeContext, ComputedStyle, ContainerInfo, ContainerSize,
     ElementView, MatchContext, SpecifiedStyle, StyleDiagnostic, StyleInputs, TreeContext,
     TreeScope, parse_style_attribute, resolve_declaration_urls,
 };
-use rustic_css::{Display, PropertyId, PropertyValue};
+use rustic_css::{Display, PropertyId, PropertyValue, PseudoElement};
 use std::sync::Arc;
 
 /// An element of a [`Document`], borrowed for matching.
@@ -414,6 +415,20 @@ pub struct ElementStyle {
     pub computed: ComputedStyle,
     /// Diagnostics from its `style` attribute.
     pub inline_diagnostics: Vec<StyleDiagnostic>,
+    before: Option<Box<ComputedStyle>>,
+    after: Option<Box<ComputedStyle>>,
+}
+
+impl ElementStyle {
+    /// Computed style of the generated `::before` pseudo-element, if any.
+    pub fn before(&self) -> Option<&ComputedStyle> {
+        self.before.as_deref()
+    }
+
+    /// Computed style of the generated `::after` pseudo-element, if any.
+    pub fn after(&self) -> Option<&ComputedStyle> {
+        self.after.as_deref()
+    }
 }
 
 /// The [`TreeContext`] of the shadow tree rooted at `shadow_root`.
@@ -705,8 +720,10 @@ pub(crate) fn style_walk<'a>(
                     .find(|a| a.namespace.is_none() && a.local == "style")
                     .map(|a| String::from_utf16_lossy(a.value))
                     .filter(|source| cascade.allows_style_attribute(source));
-                let (mut inline, inline_diagnostics) = match style_attribute {
-                    Some(source) => parse_style_attribute(parser, &source).unwrap_or_default(),
+                let (mut inline, inline_extras, inline_diagnostics) = match style_attribute {
+                    Some(source) => {
+                        parse_style_attribute_with_extras(parser, &source).unwrap_or_default()
+                    }
                     None => Default::default(),
                 };
                 if let Some(base) = cascade.document_base_url() {
@@ -743,8 +760,14 @@ pub(crate) fn style_walk<'a>(
                     ..StyleInputs::document()
                 };
                 let parent = parent_entry.map(|e| &out[e.index].computed);
-                let specified =
-                    cascade.specified_style_cached(element, cx, &inputs, parent, &cache);
+                let specified = cascade.specified_style_cached_with_extras(
+                    element,
+                    cx,
+                    &inputs,
+                    &inline_extras,
+                    parent,
+                    &cache,
+                );
                 let root_computed = root_style.map(|i| &out[i].computed);
                 let is_root = element.is_root() || root_style.is_none();
                 let computed =
@@ -768,8 +791,14 @@ pub(crate) fn style_walk<'a>(
                                 transitions: transitioned,
                                 ..inputs
                             };
-                            let specified = cascade
-                                .specified_style_cached(element, cx, &inputs, parent, &cache);
+                            let specified = cascade.specified_style_cached_with_extras(
+                                element,
+                                cx,
+                                &inputs,
+                                &inline_extras,
+                                parent,
+                                &cache,
+                            );
                             ComputedStyle::compute(
                                 &specified,
                                 parent,
@@ -793,8 +822,14 @@ pub(crate) fn style_walk<'a>(
                                     transitions: &values.transitions,
                                     ..inputs
                                 };
-                                let specified = cascade
-                                    .specified_style_cached(element, cx, &inputs, parent, &cache);
+                                let specified = cascade.specified_style_cached_with_extras(
+                                    element,
+                                    cx,
+                                    &inputs,
+                                    &inline_extras,
+                                    parent,
+                                    &cache,
+                                );
                                 let computed = ComputedStyle::compute(
                                     &specified,
                                     parent,
@@ -807,13 +842,45 @@ pub(crate) fn style_walk<'a>(
                         }
                     }
                 };
-                let changed = previous.as_ref().is_none_or(|p| p.computed != computed);
+                let (before, after) =
+                    if cascade.has_before_after_rules() && !is_display_none(&computed) {
+                        let root_ref = root_computed.or(Some(&computed));
+                        let compute_pseudo = |pseudo: PseudoElement| {
+                            let spec = cascade.specified_pseudo_style_cached(
+                                element, pseudo, cx, &inputs, &computed, &cache,
+                            )?;
+                            let c = ComputedStyle::compute(
+                                &spec,
+                                Some(&computed),
+                                root_ref,
+                                false,
+                                compute,
+                            );
+                            if is_display_none(&c)
+                                || !c.effective_text_extras().content.generates_pseudo()
+                            {
+                                return None;
+                            }
+                            Some(Box::new(c))
+                        };
+                        (
+                            compute_pseudo(PseudoElement::Before),
+                            compute_pseudo(PseudoElement::After),
+                        )
+                    } else {
+                        (None, None)
+                    };
+                let changed = previous.as_ref().is_none_or(|p| {
+                    p.computed != computed || p.before != before || p.after != after
+                });
                 (
                     ElementStyle {
                         node: id,
                         specified,
                         computed,
                         inline_diagnostics,
+                        before,
+                        after,
                     },
                     changed,
                 )

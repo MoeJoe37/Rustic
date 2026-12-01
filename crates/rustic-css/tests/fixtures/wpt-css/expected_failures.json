@@ -361,7 +361,6 @@
 ["valid-value", "overflow", "no-display no-content", "overflow: no-display and no-content (old draft) are not implemented"],
 ["valid-value", "overflow-y", "no-content", "overflow: no-display and no-content (old draft) are not implemented"],
 ["valid-value", "overflow-y", "no-display", "overflow: no-display and no-content (old draft) are not implemented"],
-["valid-value", "text-align", "justify-all", "text-align: justify-all is not implemented"],
 ["valid-value", "text-indent", "10px hanging", "text-indent: hanging and each-line are not implemented"],
 ["valid-value", "text-indent", "20% each-line", "text-indent: hanging and each-line are not implemented"],
 ["valid-value", "text-indent", "calc(2em + 3ex) hanging each-line", "text-indent: hanging and each-line are not implemented"],

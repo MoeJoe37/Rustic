@@ -13,7 +13,7 @@ use rustic_js::runtime::{
 };
 
 use crate::heap::WrapperKind;
-use crate::{DomGcError, DomHeap, dom_exception};
+use crate::{dom_exception, DomGcError, DomHeap};
 
 pub use rustic_net::csp::Verdict as WasmCompilationPolicy;
 
@@ -23,6 +23,7 @@ mod animations;
 mod attributes;
 mod blob;
 mod blob_url;
+mod canvas;
 mod character_data;
 mod collections;
 mod computed_style;
@@ -32,6 +33,7 @@ mod custom_elements;
 mod documents;
 mod dom_parsing;
 mod dom_rect;
+mod drag_drop;
 mod editing;
 mod elements;
 mod embedded;
@@ -40,13 +42,16 @@ mod events;
 mod fetch;
 mod file_reader;
 mod fonts;
+mod fullscreen;
 mod html_collections;
 mod inline_style;
 mod media_queries;
 mod messaging;
 mod mixins;
 mod mutation_observer;
+mod navigation;
 mod node_tree;
+mod pointer_touch;
 mod popups;
 mod printing;
 mod range_content;
@@ -69,8 +74,8 @@ mod websocket;
 mod window;
 
 pub use activation::{
-    TRANSIENT_ACTIVATION, consume as consume_user_activation,
-    has_transient as has_transient_activation,
+    consume as consume_user_activation, has_transient as has_transient_activation,
+    TRANSIENT_ACTIVATION,
 };
 pub use events::LifecycleEvent;
 pub use events::{
@@ -78,14 +83,14 @@ pub use events::{
 };
 pub use events::{AssistiveAction, Composition, HandlerPolicy, InputEvent, KeyInput, Modifiers};
 pub use events::{
-    CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES, ConsoleLevel, ConsoleLog, ConsoleMessage,
+    ConsoleLevel, ConsoleLog, ConsoleMessage, CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES,
 };
 pub use fetch::{
-    DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse,
-    read_script_body,
+    read_script_body, DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader,
+    ScriptRequest, ScriptResponse,
 };
 pub use fonts::ScriptFontFace;
-pub use popups::{POPUP_CAPACITY, PopupRequest};
+pub use popups::{PopupRequest, POPUP_CAPACITY};
 /// The wake-up a host gives helper compilations ([`attach_compilation_signal`]).
 pub use rustic_net::Signal as CompilationSignal;
 pub use web_storage::{QuotaExceeded, StorageHost, StorageKind};
@@ -389,6 +394,14 @@ struct Page {
     editing: editing::Editing,
     /// `MediaQueryList` objects for change reporting.
     media_queries: media_queries::MediaQueries,
+    /// Active pointers and element pointer capture state.
+    pointer_capture: pointer_touch::PointerCaptureState,
+    /// Fullscreen API state and `:fullscreen` hook.
+    fullscreen: fullscreen::FullscreenState,
+    /// Navigation API (`window.navigation`) state.
+    navigation: navigation::NavigationState,
+    /// `<canvas>` 2D backing stores and cached contexts.
+    canvases: canvas::CanvasRegistry,
 }
 
 impl ExecutionHost for Page {
@@ -819,6 +832,14 @@ fn install_page(
     let media_queries = media_queries::MediaQueries::new(agent)?;
     messaging::install(agent)?;
     let messaging = messaging::Messaging::new(agent)?;
+    pointer_touch::install(agent)?;
+    drag_drop::install(agent)?;
+    fullscreen::install(agent)?;
+    navigation::install(agent)?;
+    let navigation = navigation::NavigationState::new(agent, "about:blank")?;
+    let navigation_object = navigation.object();
+    canvas::install(agent)?;
+    let canvases = canvas::CanvasRegistry::new(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
     animations.set_document_timeline(document_timeline);
@@ -872,7 +893,12 @@ fn install_page(
         selection: selection::SelectionState::default(),
         editing: editing::Editing::default(),
         media_queries,
+        pointer_capture: pointer_touch::PointerCaptureState::default(),
+        fullscreen: fullscreen::FullscreenState::default(),
+        navigation,
+        canvases,
     }))?;
+    events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
 }
 
@@ -1699,6 +1725,104 @@ fn remove_child(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<
             .map_err(|error| dom_exception::from_dom_error(agent, error))?;
         Ok(value)
     })
+}
+
+/// Extract `(DocumentId, NodeId)` from an `Element` script wrapper.
+fn element_handle(agent: &mut Agent, receiver: Value) -> JsResult<(DocumentId, NodeId)> {
+    with_page(agent, |agent, page| {
+        let Ok(wrappers) = page.wrappers.try_borrow() else {
+            return agent.type_error("DOM bindings are busy");
+        };
+        let id = identity(agent, &wrappers, receiver, WrapperKind::Node)?;
+        let Some(doc) = page.tree.read() else {
+            return agent.type_error("DOM document is busy");
+        };
+        match doc.node(id).ok().map(Node::kind) {
+            Some(NodeKind::Element(_)) => Ok((id.document(), id)),
+            _ => agent.type_error("expected an Element"),
+        }
+    })
+}
+
+/// Borrow the main document for reading.
+fn with_tree_read<T>(agent: &mut Agent, f: impl FnOnce(&Document) -> JsResult<T>) -> JsResult<T> {
+    with_page(agent, |agent, page| {
+        let Some(doc) = page.tree.read() else {
+            return agent.type_error("DOM document is busy");
+        };
+        f(&doc)
+    })
+}
+
+/// Borrow the main document for writing.
+fn with_tree_write<T>(
+    agent: &mut Agent,
+    f: impl FnOnce(&mut Document) -> JsResult<T>,
+) -> JsResult<T> {
+    with_page(agent, |agent, page| {
+        let Some(mut doc) = page.tree.write() else {
+            return agent.type_error("DOM document is busy");
+        };
+        f(&mut doc)
+    })
+}
+
+/// Wrap an existing main-document `NodeId` into its live script wrapper.
+fn wrap_existing_node(agent: &mut Agent, node: NodeId) -> JsResult<Value> {
+    with_page(agent, |agent, page| {
+        let Ok(mut wrappers) = page.wrappers.try_borrow_mut() else {
+            return agent.type_error("DOM bindings are busy");
+        };
+        let Some(doc) = page.tree.read() else {
+            return agent.type_error("DOM document is busy");
+        };
+        wrap(&mut wrappers, agent, &doc, node)
+    })
+}
+
+/// Host hook: mark a pointer ID as active (e.g. on `pointerdown`) or inactive
+/// (on `pointerup`/`pointercancel`) for `Element.setPointerCapture`.
+pub fn set_active_pointer(agent: &mut Agent, pointer_id: i32, active: bool) -> JsResult<()> {
+    pointer_touch::set_active_pointer(agent, pointer_id, active)
+}
+
+/// Host hook: query which element currently holds pointer capture for `pointer_id`.
+pub fn captured_pointer_element(agent: &mut Agent, pointer_id: i32) -> JsResult<Option<NodeId>> {
+    pointer_touch::captured_element(agent, pointer_id)
+}
+
+/// Host / `:fullscreen` pseudo-class hook: the element currently in fullscreen
+/// mode, if still connected to the document.
+pub fn fullscreen_element(agent: &mut Agent) -> JsResult<Option<NodeId>> {
+    fullscreen::current_element(agent)
+}
+
+/// Host hook: configure whether `document.fullscreenEnabled` is true or false.
+pub fn set_fullscreen_enabled(agent: &mut Agent, enabled: bool) -> JsResult<()> {
+    fullscreen::set_enabled(agent, enabled)
+}
+
+/// Paint compositing hook: export a `<canvas>` element's current backing store
+/// as a `rustic_paint::Image`.
+pub fn canvas_paint_image(
+    agent: &mut Agent,
+    node: NodeId,
+) -> Option<std::sync::Arc<rustic_paint::Image>> {
+    canvas::canvas_paint_image(agent, node)
+}
+
+/// Paint compositing hook: collect all active `<canvas>` backing stores in this
+/// page for `rustic_paint::PaintResources::images`.
+pub fn collect_canvas_images(
+    agent: &mut Agent,
+) -> HashMap<NodeId, std::sync::Arc<rustic_paint::Image>> {
+    canvas::collect_canvas_images(agent)
+}
+
+/// Host hook: mark a `<canvas>` element as origin-dirty (tainted) so
+/// `toDataURL`, `toBlob`, and `getImageData` throw `SecurityError`.
+pub fn mark_canvas_tainted(agent: &mut Agent, node: NodeId) -> JsResult<()> {
+    canvas::mark_canvas_tainted(agent, node)
 }
 
 #[cfg(test)]

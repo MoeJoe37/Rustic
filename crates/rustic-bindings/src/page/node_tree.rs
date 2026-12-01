@@ -11,7 +11,7 @@ use rustic_js::runtime::{
 
 use crate::dom_exception;
 use crate::heap::WrapperKind;
-use crate::webidl::{DomStringConversion, from_dom_string, to_dom_string};
+use crate::webidl::{from_dom_string, to_dom_string, DomStringConversion};
 
 use super::{append_error, identity, read_node, related, required_arg, with_mut_tree, wrap};
 

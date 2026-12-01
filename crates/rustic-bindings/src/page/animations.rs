@@ -17,8 +17,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use rustic_css::{
-    AnimationDirection, CompositeOperation, CssParser, EasingFunction, PropertyDeclaration,
-    PropertyId, PropertyValue, parse_declaration,
+    parse_declaration, AnimationDirection, CompositeOperation, CssParser, EasingFunction,
+    PropertyDeclaration, PropertyId, PropertyValue,
 };
 use rustic_dom::{NodeId, NodeKind};
 use rustic_js::runtime::{
@@ -32,7 +32,7 @@ use rustic_style::{
 use crate::heap::WrapperKind;
 use crate::webidl::to_usv_string;
 
-use super::events::{self, PrivateArray, define_method, with_root};
+use super::events::{self, define_method, with_root, PrivateArray};
 use super::{
     creation, identity, illegal_constructor, install_interface, prototype, required_arg, with_page,
     wrap,

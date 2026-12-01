@@ -167,7 +167,7 @@ fn construct_exception(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<
             .map_err(|_| OutOfMemory)?;
         for (index, &ty) in (0..count).zip(tag.params()) {
             let value = items.get(agent, index)?;
-            if !HostValue::supports(ty) {
+            if !HostValue::supports_extended(ty) {
                 return agent.type_error("unsupported WebAssembly.Exception payload type");
             }
             values.push(host::to_host_value(agent, value, ty)?);

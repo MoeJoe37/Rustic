@@ -7,8 +7,8 @@ use crate::heap::DomHeap;
 
 use super::super::read_node;
 use super::{
-    Definitions, INTERFACE, Page, PrivateArray, Rc, receiver, required_arg, upgrade_tree,
-    with_page, with_root, wrap_node,
+    receiver, required_arg, upgrade_tree, with_page, with_root, wrap_node, Definitions, Page,
+    PrivateArray, Rc, INTERFACE,
 };
 
 pub(super) fn construct(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {

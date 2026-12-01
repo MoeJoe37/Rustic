@@ -1,10 +1,10 @@
 //! Content attributes on the live Element.
 
-use rustic_dom::{Attribute, DomString, Element, HTML_NAMESPACE, NodeId, NodeKind, QualifiedName};
+use rustic_dom::{Attribute, DomString, Element, NodeId, NodeKind, QualifiedName, HTML_NAMESPACE};
 use rustic_js::runtime::{Agent, JsResult, NativeFn, ObjectId, Value};
 
 use crate::dom_exception;
-use crate::webidl::{DomStringConversion, from_dom_string, to_dom_string, to_nullable_dom_string};
+use crate::webidl::{from_dom_string, to_dom_string, to_nullable_dom_string, DomStringConversion};
 
 use super::creation::{excluded_name_char, invalid_name, qualified, scalar_name, string};
 use super::{elements, read_node, require_receiver, required_arg, with_mut_tree};

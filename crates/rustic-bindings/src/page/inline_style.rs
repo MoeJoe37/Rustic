@@ -11,7 +11,7 @@
 use rustic_dom::{DomString, NodeKind, QualifiedName};
 use rustic_js::runtime::{Agent, JsResult, LiveIndexAccess, Value};
 use rustic_style::{
-    CssomDeclaration, parse_declaration_block, parse_property_value, serialize_declaration_block,
+    parse_declaration_block, parse_property_value, serialize_declaration_block, CssomDeclaration,
 };
 
 use super::{

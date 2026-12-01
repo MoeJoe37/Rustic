@@ -13,7 +13,7 @@
 
 use rustic_js::runtime::{Abrupt, Agent, JsResult, ObjectId, PropertyKey, Value};
 
-use super::events::{PrivateArray, define_method, with_root};
+use super::events::{define_method, with_root, PrivateArray};
 use super::{creation, illegal_constructor, install_interface, prototype, with_page};
 
 const FONT_FACE: &str = "FontFace";

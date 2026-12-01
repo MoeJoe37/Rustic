@@ -31,11 +31,19 @@ const MAX_HELPERS: usize = 4;
 
 static HELPERS: AtomicUsize = AtomicUsize::new(0);
 
-/// A page's helper compilations that have not been collected yet.
+/// Maximum cached live WeakRef handles per page for Wasm GC and exnref
+/// identity preservation.
+const MAX_CACHED_HANDLES: usize = 65_536;
+
+/// A page's helper compilations that have not been collected yet, together
+/// with per-page WeakRef identity caches for host-exposed Wasm GC and
+/// `exnref` handles.
 #[derive(Debug, Default)]
 pub(in crate::page) struct Jobs {
     signal: RefCell<Option<Arc<Signal>>>,
     live: RefCell<Vec<HostRoot>>,
+    gc_handles: RefCell<Vec<(rustic_wasm::GcObject, HostRoot)>>,
+    exn_handles: RefCell<Vec<(u32, HostRoot)>>,
 }
 
 impl Jobs {
@@ -46,6 +54,86 @@ impl Jobs {
     pub(in crate::page) fn pending(&self) -> bool {
         !self.live.borrow().is_empty()
     }
+
+    pub(super) fn get_gc_handle(
+        &self,
+        agent: &mut Agent,
+        target: rustic_wasm::GcObject,
+    ) -> Option<Value> {
+        lookup_handle(&mut self.gc_handles.borrow_mut(), agent, target)
+    }
+
+    pub(super) fn put_gc_handle(
+        &self,
+        agent: &mut Agent,
+        target: rustic_wasm::GcObject,
+        wrapper: Value,
+    ) -> JsResult<()> {
+        insert_handle(&mut self.gc_handles.borrow_mut(), agent, target, wrapper)
+    }
+
+    pub(super) fn get_exn_handle(&self, agent: &mut Agent, target: u32) -> Option<Value> {
+        lookup_handle(&mut self.exn_handles.borrow_mut(), agent, target)
+    }
+
+    pub(super) fn put_exn_handle(
+        &self,
+        agent: &mut Agent,
+        target: u32,
+        wrapper: Value,
+    ) -> JsResult<()> {
+        insert_handle(&mut self.exn_handles.borrow_mut(), agent, target, wrapper)
+    }
+}
+
+fn lookup_handle<K: Copy + Eq>(
+    handles: &mut Vec<(K, HostRoot)>,
+    agent: &mut Agent,
+    target: K,
+) -> Option<Value> {
+    let mut found = None;
+    handles.retain(|&(key, root)| {
+        let live = agent
+            .rooted(root)
+            .and_then(Value::as_object)
+            .map(|weak| agent.weak_ref_deref(weak))
+            .filter(|&value| value != Value::UNDEFINED);
+        match live {
+            Some(value) => {
+                if key == target && found.is_none() {
+                    found = Some(value);
+                }
+                true
+            }
+            None => {
+                agent.unroot(root);
+                false
+            }
+        }
+    });
+    found
+}
+
+fn insert_handle<K: Copy + Eq>(
+    handles: &mut Vec<(K, HostRoot)>,
+    agent: &mut Agent,
+    target: K,
+    wrapper: Value,
+) -> JsResult<()> {
+    if handles.len() >= MAX_CACHED_HANDLES {
+        let _ = lookup_handle(handles, agent, target);
+        if handles.len() >= MAX_CACHED_HANDLES {
+            return Ok(());
+        }
+    }
+    let weak = agent.new_weak_ref(wrapper)?;
+    let root = agent.root(Value::object(weak))?;
+    if handles.try_reserve(1).is_err() {
+        agent.unroot(root);
+        return Err(OutOfMemory.into());
+    }
+    handles.push((target, root));
+    Ok(())
 }
 
 /// One reserved helper slot, released when the helper finishes or is never

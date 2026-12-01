@@ -18,7 +18,7 @@ use rustic_js::runtime::{
 use super::events::define_method;
 use super::{illegal_constructor, install_interface, prototype, with_page};
 use crate::webidl::{
-    DomStringConversion, IntegerConversion, from_dom_units, to_dom_string, to_unsigned_long,
+    from_dom_units, to_dom_string, to_unsigned_long, DomStringConversion, IntegerConversion,
 };
 
 const INTERFACE: &str = "Storage";

@@ -11,12 +11,12 @@
 //! [CSS Cascade 6 §3.5.3]: https://drafts.csswg.org/css-cascade-6/#the-cssscoperule-interface
 
 use rustic_js::runtime::{Agent, JsResult, NativeFn, ObjectId, PropertyKey, Value};
-use rustic_style::{CssomRule, CssomRuleKind, CssomSheet, document_style_owners};
+use rustic_style::{document_style_owners, CssomRule, CssomRuleKind, CssomSheet};
 
 use crate::heap::WrapperKind;
 use crate::webidl::to_usv_string;
 
-use super::events::{PrivateArray, define_method, with_root};
+use super::events::{define_method, with_root, PrivateArray};
 use super::{identity, illegal_constructor, install_interface, prototype, with_page, wrap};
 
 /// Rule slots.

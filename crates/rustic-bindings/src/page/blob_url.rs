@@ -13,7 +13,7 @@ use rustic_js::runtime::{Agent, JsResult, Value};
 use rustic_url::Url;
 
 use super::blob::{self, Data};
-use super::fetch::{ScriptResponse, page_origin};
+use super::fetch::{page_origin, ScriptResponse};
 use super::{required_arg, with_page};
 use crate::webidl::to_usv_string;
 

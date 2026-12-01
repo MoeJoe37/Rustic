@@ -17,10 +17,10 @@ use rustic_js::runtime::{
 use crate::heap::WrapperKind;
 use crate::webidl::coerce_string;
 
-use super::events::{PrivateArray, define_method, with_root};
+use super::events::{define_method, with_root, PrivateArray};
 use super::{
-    BoxSizes, LayoutReadError, Page, identity, illegal_constructor, install_interface, prototype,
-    read_node, with_page,
+    identity, illegal_constructor, install_interface, prototype, read_node, with_page, BoxSizes,
+    LayoutReadError, Page,
 };
 
 const OBSERVER: &str = "ResizeObserver";

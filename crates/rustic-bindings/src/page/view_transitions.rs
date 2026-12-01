@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 use rustic_dom::NodeKind;
 use rustic_js::runtime::{Abrupt, Agent, HostRoot, JsResult, ObjectId, Value};
 
-use super::events::{PrivateArray, define_method, with_root};
+use super::events::{define_method, with_root, PrivateArray};
 use super::{creation, illegal_constructor, install_interface, prototype, with_page};
 
 const VIEW_TRANSITION: &str = "ViewTransition";

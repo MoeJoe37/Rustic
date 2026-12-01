@@ -8,9 +8,8 @@ use super::readable::{self, State as ReadableState};
 use super::strategy;
 use super::writable::{self, State as WritableState};
 use super::{
-    Algorithm, Trace, arg, callback_member, find, member, method_algorithm, new_branded,
-    new_object, new_promise, reject, rejected, resolve, resolved, this, transform,
-    type_error_value, upon,
+    arg, callback_member, find, member, method_algorithm, new_branded, new_object, new_promise,
+    reject, rejected, resolve, resolved, this, transform, type_error_value, upon, Algorithm, Trace,
 };
 
 pub(super) const STREAM: &str = "TransformStream";
@@ -622,11 +621,36 @@ fn cancel_rejected(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Valu
 
 // ---- interface ------------------------------------------------------------------------
 
+/// Whether `value` is a `TransformStream`.
+pub(super) fn is_transform_stream(agent: &Agent, value: Value) -> bool {
+    find::<Stream>(agent, value, STREAM).is_some()
+}
+
 /// The `[readable, writable]` sides of a transform stream.
 pub(super) fn sides(agent: &Agent, stream: Value) -> [Value; 2] {
     let state = stream_of(agent, stream);
     let state = state.borrow();
     [state.readable, state.writable]
+}
+
+/// Create a `TransformStream` wrapping already-created `readable` and
+/// `writable` sides (Streams §8.3 transfer-receiving steps).
+pub(super) fn create_from_sides(
+    agent: &mut Agent,
+    readable: Value,
+    writable: Value,
+) -> JsResult<Value> {
+    new_branded(
+        agent,
+        STREAM,
+        Stream {
+            readable,
+            writable,
+            backpressure: None,
+            backpressure_change: Value::UNDEFINED,
+            controller: Value::UNDEFINED,
+        },
+    )
 }
 
 fn readable_getter(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {

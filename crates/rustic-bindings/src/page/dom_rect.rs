@@ -2,7 +2,7 @@
 
 use rustic_js::runtime::{Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor, Value};
 
-use super::events::{PrivateArray, define_method};
+use super::events::{define_method, PrivateArray};
 use super::{install_interface, prototype, with_page};
 
 const READONLY: &str = "DOMRectReadOnly";

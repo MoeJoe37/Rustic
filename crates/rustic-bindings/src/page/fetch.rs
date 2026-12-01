@@ -17,7 +17,7 @@ use std::rc::Rc;
 use std::{borrow::Cow, cell::RefCell};
 
 use rustic_js::runtime::{
-    Abrupt, Agent, ErrorKind, JsResult, NativeFn, ObjectId, PropertyKey, StringId, Value, to_uint16,
+    to_uint16, Abrupt, Agent, ErrorKind, JsResult, NativeFn, ObjectId, PropertyKey, StringId, Value,
 };
 use rustic_net::cors::{
     is_cors_safelisted_method, is_forbidden_method, is_forbidden_request_header,
@@ -25,7 +25,7 @@ use rustic_net::cors::{
 };
 use rustic_url::Url;
 
-use super::events::{PrivateArray, define_method, with_root};
+use super::events::{define_method, with_root, PrivateArray};
 use super::{illegal_constructor, install_interface, prototype, required_arg, with_page};
 use crate::webidl::{from_dom_units, to_byte_string, to_usv_string};
 
@@ -1368,9 +1368,9 @@ fn response_clone(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value
     let (guard, list) = read_list(agent, headers)?;
     let mut body = record.get(agent, R_BODY_RESPONSE)?;
     if super::streams::is_readable_stream(agent, body) {
-        // Fetch "clone a body": tee the stream, keep one branch and give
-        // the clone the other.
-        let [kept, given] = super::streams::tee_stream(agent, body)?;
+        // Fetch "clone a body": tee the stream with cloneForBranch2 = true,
+        // keep one branch and give the clone the other.
+        let [kept, given] = super::streams::tee_stream_clone(agent, body)?;
         record.set(agent, R_BODY_RESPONSE, kept)?;
         record.set(agent, R_STREAM_RESPONSE, kept)?;
         body = given;

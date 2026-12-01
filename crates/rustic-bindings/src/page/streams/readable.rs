@@ -11,9 +11,9 @@ use rustic_js::runtime::{
 use super::byte;
 use super::strategy;
 use super::{
-    Algorithm, Sized, Trace, arg, callback_member, find, iter_result, mark_handled, member,
-    method_algorithm, new_branded, new_object, new_promise, reject, rejected, resolve, resolved,
-    this, transform, type_error_value, upon,
+    arg, callback_member, find, iter_result, mark_handled, member, method_algorithm, new_branded,
+    new_object, new_promise, reject, rejected, resolve, resolved, this, transform,
+    type_error_value, upon, Algorithm, Sized, Trace,
 };
 
 pub(super) const STREAM: &str = "ReadableStream";
@@ -1138,6 +1138,7 @@ struct Tee {
     reader: Value,
     reading: bool,
     read_again: bool,
+    clone_for_branch2: bool,
     canceled: [bool; 2],
     reasons: [Value; 2],
     branches: [Value; 2],
@@ -1167,7 +1168,11 @@ fn tee_state(agent: &Agent, tee: Value) -> Shared<Tee> {
 }
 
 /// `ReadableStreamDefaultTee(stream, false)`.
-pub(super) fn default_tee(agent: &mut Agent, stream: Value) -> JsResult<[Value; 2]> {
+pub(super) fn default_tee(
+    agent: &mut Agent,
+    stream: Value,
+    clone_for_branch2: bool,
+) -> JsResult<[Value; 2]> {
     let reader = acquire_default_reader(agent, stream)?;
     let cancel_promise = new_promise(agent)?;
     let state = super::new_object(
@@ -1179,6 +1184,7 @@ pub(super) fn default_tee(agent: &mut Agent, stream: Value) -> JsResult<[Value; 
             reader,
             reading: false,
             read_again: false,
+            clone_for_branch2,
             canceled: [false, false],
             reasons: [Value::UNDEFINED, Value::UNDEFINED],
             branches: [Value::UNDEFINED, Value::UNDEFINED],
@@ -1255,17 +1261,46 @@ fn tee_chunk_task(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value
     let data = agent.host_capture(0);
     let chunk = arg(args, 0);
     let state = tee_state(agent, data);
-    let (canceled, branches) = {
+    let (canceled, branches, clone_for_branch2, stream, cancel_promise) = {
         let mut state = state.borrow_mut();
         state.read_again = false;
-        (state.canceled, state.branches)
+        (
+            state.canceled,
+            state.branches,
+            state.clone_for_branch2,
+            state.stream,
+            state.cancel_promise,
+        )
     };
-    for index in 0..2 {
-        if !canceled[index] {
-            let controller = controller_of(agent, branches[index]);
-            controller_enqueue_steps(agent, controller, chunk)?;
+    let chunk1 = chunk;
+    let mut chunk2 = chunk;
+    if !canceled[1] && clone_for_branch2 {
+        match super::super::structured_clone::clone_value(agent, chunk) {
+            Ok(cloned) => chunk2 = cloned,
+            Err(Abrupt::Throw(err)) => {
+                for branch in branches {
+                    let controller = controller_of(agent, branch);
+                    controller_error_steps(agent, controller, err)?;
+                }
+                let cancel = cancel_stream(agent, stream, err)?;
+                resolve(agent, cancel_promise, cancel)?;
+                state.borrow_mut().reading = false;
+                return Ok(Value::UNDEFINED);
+            }
+            Err(other) => return Err(other),
         }
     }
+    super::rooted(agent, chunk2, |agent| {
+        if !canceled[0] {
+            let controller = controller_of(agent, branches[0]);
+            controller_enqueue_steps(agent, controller, chunk1)?;
+        }
+        if !canceled[1] {
+            let controller = controller_of(agent, branches[1]);
+            controller_enqueue_steps(agent, controller, chunk2)?;
+        }
+        Ok(())
+    })?;
     let again = {
         let mut state = state.borrow_mut();
         state.reading = false;
@@ -1821,13 +1856,23 @@ pub(crate) fn is_readable_stream(agent: &Agent, value: Value) -> bool {
     stream_state(agent, value).is_some()
 }
 
-/// ReadableStreamTee with `cloneForBranch2` false (Fetch body cloning).
+/// ReadableStreamTee with `cloneForBranch2` false.
 pub(crate) fn tee_stream(agent: &mut Agent, stream: Value) -> JsResult<[Value; 2]> {
     let byte = stream_state(agent, stream).is_some_and(|state| state.borrow().byte);
     if byte {
         byte::tee(agent, stream)
     } else {
-        default_tee(agent, stream)
+        default_tee(agent, stream, false)
+    }
+}
+
+/// ReadableStreamTee with `cloneForBranch2` true (Fetch "clone a body", TD-244).
+pub(crate) fn tee_stream_clone(agent: &mut Agent, stream: Value) -> JsResult<[Value; 2]> {
+    let byte = stream_state(agent, stream).is_some_and(|state| state.borrow().byte);
+    if byte {
+        byte::tee(agent, stream)
+    } else {
+        default_tee(agent, stream, true)
     }
 }
 

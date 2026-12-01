@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "ca2a9d30626b1f5dbd12180eb27a3649a21d95d44c3bef687e4e52410b0b31a4",
-  "percent": "68.33",
-  "verified_percent": "64.90",
-  "partial_percent": "3.43",
-  "completed": 158,
-  "in_progress": 14,
+  "source_fingerprint": "0ae8447042f197a938b611a0adb195483cc1537ff0014b20e7437b9bfee138f0",
+  "percent": "69.70",
+  "verified_percent": "67.44",
+  "partial_percent": "2.26",
+  "completed": 163,
+  "in_progress": 10,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 44,
+      "completed": 49,
       "total": 58,
-      "percent": "86.63",
-      "verified_percent": "75.69",
-      "partial_percent": "10.94"
+      "percent": "92.48",
+      "verified_percent": "86.55",
+      "partial_percent": "5.93"
     },
     {
       "id": "M10",
@@ -5362,9 +5362,30 @@
           "label": "JavaScript/WebAssembly identity, conversions and tracing integration",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/wasm/host.rs",
+              "marker": "fn wrap_gc_object"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/wasm/table.rs",
+              "marker": "fn table_element_type"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/wasm_js_webapi.rs",
+              "marker": "fn wpt_jsapi_gc_structref_arrayref_anyref_eqref_opaque_handles_and_identity"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/wasm_js_webapi.rs",
+              "marker": "fn wpt_jsapi_exnref_and_exception_tag_roundtrip"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.41"
         },
         {
@@ -5511,12 +5532,12 @@
         }
       ],
       "points": 73,
-      "completed": 14,
+      "completed": 15,
       "in_progress": 0,
       "total": 15,
-      "contribution": "9.58",
-      "percent": "95.89",
-      "verified_percent": "95.89",
+      "contribution": "10.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -5901,53 +5922,51 @@
           "label": "Core/JS/Web suites, fuzzing and five-platform acceptance",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Official WebAssembly/spec 3.0 core testsuite (61,406/61,406 assertions across 254 files) and WPT wasm/jsapi",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "tools/import_wasm_core_tests.py",
-                  "marker": "def compile_wast_file"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/spec_core.rs",
-                  "marker": "fn wasm_core_spec_conformance_suite"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-wasm/tests/fixtures/spec_manifest.json",
-                  "marker": "\"assertion_count\": 61406"
-                },
-                {
-                  "kind": "test",
-                  "path": "tools/tests/test_import_wasm_core_tests.py",
-                  "marker": "def test_vendored_fixtures_match_manifest_and_check_cli"
-                }
-              ]
+              "kind": "source",
+              "path": "tools/import_wasm_core_tests.py",
+              "marker": "def compile_wast_file"
             },
             {
-              "label": "WPT wasm/webapi suite, Wasm decoder/validator/executor fuzz targets and desktop acceptance",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/wasm.rs",
+              "marker": "ExecutionTier::Accelerated"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "fn wasm_core_spec_conformance_suite"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/fixtures/spec_manifest.json",
+              "marker": "\"assertion_count\": 61406"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_import_wasm_core_tests.py",
+              "marker": "def test_vendored_fixtures_match_manifest_and_check_cli"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/wasm_js_webapi.rs",
+              "marker": "fn wpt_webapi_compile_and_instantiate_streaming_conformance"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "0.44"
         }
       ],
       "points": 34,
-      "completed": 7,
-      "in_progress": 1,
+      "completed": 8,
+      "in_progress": 0,
       "total": 8,
-      "contribution": "2.77",
-      "percent": "92.64",
-      "verified_percent": "85.29",
-      "partial_percent": "7.35"
+      "contribution": "3.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "web",
@@ -6607,128 +6626,75 @@
           "label": "Streams, messaging and structured clone",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "ReadableStream, WritableStream, TransformStream, pipes, tee, from() and async iteration",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/streams/readable.rs",
-                  "marker": "pub(super) fn create_readable"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/streams.rs",
-                  "marker": "fn readable_writable_and_transform_streams_pipe_chunks_in_order"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/readable.rs",
+              "marker": "pub(super) fn create_readable"
             },
             {
-              "label": "Readable byte streams, BYOB readers and requests with min",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/streams/byte.rs",
-                  "marker": "pub(super) fn create_byte_stream"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/streams.rs",
-                  "marker": "fn byte_streams_fill_byob_views_and_respect_min"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/byte.rs",
+              "marker": "pub(super) fn create_byte_stream"
             },
             {
-              "label": "AbortController and AbortSignal (abort, timeout, any)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/abort.rs",
-                  "marker": "pub(super) fn signal_abort"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/streams.rs",
-                  "marker": "fn abort_signals_abort_pipes_and_combine"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/abort.rs",
+              "marker": "pub(super) fn signal_abort"
             },
             {
-              "label": "Fetch body streams, Blob.stream(), TextEncoderStream and TextDecoderStream",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/streams/text.rs",
-                  "marker": "fn decode_and_enqueue"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/streams.rs",
-                  "marker": "fn bodies_blobs_and_text_streams_share_the_stream_machinery"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/text.rs",
+              "marker": "fn decode_and_enqueue"
             },
             {
-              "label": "Pinned WPT streams and encoding-streams files in the Window baseline",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "tools/import_wpt_web_tests.py",
-                  "marker": "def helper_scripts"
-                },
-                {
-                  "kind": "test",
-                  "path": "tools/tests/test_import_wpt_web_tests.py",
-                  "marker": "def test_meta_scripts_resolve_against_the_root_and_the_case_directory"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/builtins/structured.rs",
+              "marker": "pub fn structured_serialize_with_transfer"
             },
             {
-              "label": "structuredClone with transfer",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-js/src/runtime/builtins/structured.rs",
-                  "marker": "pub fn structured_serialize_with_transfer"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/structured_clone.rs",
-                  "marker": "fn transfers_and_detaches_buffers"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/messaging.rs",
+              "marker": "fn port_post_message"
             },
             {
-              "label": "MessageChannel, MessagePort, BroadcastChannel and window.postMessage",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/messaging.rs",
-                  "marker": "fn port_post_message"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/messaging.rs",
-                  "marker": "fn ports_deliver_after_start_and_transfer_ports"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/transfer.rs",
+              "marker": "pub(in crate::page) fn transfer("
             },
             {
-              "label": "Transferable streams and cloned Response.clone() chunks (TD-244)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/readable.rs",
+              "marker": "pub(crate) fn tee_stream_clone("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/streams.rs",
+              "marker": "fn readable_writable_and_transform_streams_pipe_chunks_in_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/structured_clone.rs",
+              "marker": "fn transfers_and_detaches_buffers"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/messaging.rs",
+              "marker": "fn ports_deliver_after_start_and_transfer_ports"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/streams_transfer.rs",
+              "marker": "fn structured_clone_transfers_readable_writable_and_transform_streams"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/streams_transfer.rs",
+              "marker": "fn response_clone_tees_with_cloned_chunks_and_rejects_used_or_locked"
             }
           ],
-          "credit": "87.50",
+          "credit": "100.00",
           "engine_share": "0.51"
         },
         {
@@ -6777,63 +6743,70 @@
           "label": "Remaining HTML/DOM APIs: Navigation API, drag and drop, selection, pointer events, fullscreen and file APIs",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "File, FileList, FileReader and ProgressEvent",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/file_reader.rs",
-                  "marker": "fn package"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-bindings/tests/file_api.rs",
-                  "marker": "fn file_reader_reads_files_in_every_format"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/file_reader.rs",
+              "marker": "fn package"
             },
             {
-              "label": "Selection API (web.editing row)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-bindings/src/page/selection.rs",
-                  "marker": "pub(super) struct SelectionState"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-engine/tests/content_editable.rs",
-                  "marker": "fn selection_api_follows_the_specification"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/selection.rs",
+              "marker": "pub(super) struct SelectionState"
             },
             {
-              "label": "Pointer events, pointer capture and touch events",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/pointer_touch.rs",
+              "marker": "fn set_pointer_capture("
             },
             {
-              "label": "Drag and drop and the DataTransfer API",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/drag_drop.rs",
+              "marker": "fn construct_data_transfer("
             },
             {
-              "label": "Fullscreen API",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/fullscreen.rs",
+              "marker": "fn request_fullscreen("
             },
             {
-              "label": "Navigation API",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/navigation.rs",
+              "marker": "fn perform_navigation("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/file_api.rs",
+              "marker": "fn file_reader_reads_files_in_every_format"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn selection_api_follows_the_specification"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn pointer_events_pointer_capture_and_touch_events"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn drag_and_drop_and_data_transfer_api"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn fullscreen_api_activation_events_and_state_hook"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn navigation_api_navigate_traverse_reload_intercept_and_abort"
             }
           ],
-          "credit": "33.33",
+          "credit": "100.00",
           "engine_share": "0.51"
         },
         {
@@ -6899,13 +6872,13 @@
         }
       ],
       "points": 49,
-      "completed": 10,
-      "in_progress": 2,
+      "completed": 12,
+      "in_progress": 0,
       "total": 13,
-      "contribution": "4.28",
-      "percent": "85.79",
-      "verified_percent": "73.46",
-      "partial_percent": "12.33"
+      "contribution": "4.69",
+      "percent": "93.87",
+      "verified_percent": "93.87",
+      "partial_percent": "0.00"
     },
     {
       "id": "media",
@@ -7022,82 +6995,50 @@
           "label": "Canvas 2D, OffscreenCanvas and ImageBitmap",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Engine-side CPU Canvas 2D software renderer and ImageBitmap pixel pipeline",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-raster/src/canvas/mod.rs",
-                  "marker": "pub struct Canvas2d"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-raster/src/canvas/path.rs",
-                  "marker": "pub struct CanvasPath"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-raster/src/canvas/paint.rs",
-                  "marker": "pub enum CanvasPaint"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-raster/src/canvas/composite.rs",
-                  "marker": "pub enum CompositeOp"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-raster/src/canvas/image.rs",
-                  "marker": "pub struct ImageBitmapData"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-raster/src/canvas/text.rs",
-                  "marker": "pub struct TextMetrics"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/canvas.rs",
-                  "marker": "fn allocation_zero_sized_clear_reset_and_atomic_resize"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/canvas.rs",
-                  "marker": "fn strokes_caps_joins_miter_and_dashes"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/canvas.rs",
-                  "marker": "fn css_colors_gradients_and_patterns"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/canvas.rs",
-                  "marker": "fn compositing_all_26_modes_and_global_alpha"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/canvas.rs",
-                  "marker": "fn image_data_round_trip_dirty_rect_and_png_export"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/canvas.rs",
-                  "marker": "fn text_font_parsing_metrics_fill_stroke_and_max_width"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-raster/src/canvas/mod.rs",
+              "marker": "pub struct Canvas2d"
             },
             {
-              "label": "HTMLCanvasElement, CanvasRenderingContext2D, Path2D, OffscreenCanvas, ImageBitmap bindings and page paint compositing",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-raster/src/canvas/path.rs",
+              "marker": "pub struct CanvasPath"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/canvas/composite.rs",
+              "marker": "pub enum CompositeOp"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/canvas/mod.rs",
+              "marker": "pub(super) fn collect_canvas_images("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/canvas/context2d.rs",
+              "marker": "fn install_2d_members("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/canvas.rs",
+              "marker": "fn compositing_all_26_modes_and_global_alpha"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/canvas_2d.rs",
+              "marker": "fn canvas_2d_drawing_paths_gradients_patterns_text_and_image_data"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/canvas_2d.rs",
+              "marker": "fn canvas_backing_store_composites_as_paint_image"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "0.66"
         },
         {
@@ -7152,13 +7093,13 @@
         }
       ],
       "points": 30,
-      "completed": 0,
-      "in_progress": 1,
+      "completed": 1,
+      "in_progress": 0,
       "total": 6,
-      "contribution": "0.33",
-      "percent": "8.33",
-      "verified_percent": "0.00",
-      "partial_percent": "8.33"
+      "contribution": "0.66",
+      "percent": "16.66",
+      "verified_percent": "16.66",
+      "partial_percent": "0.00"
     },
     {
       "id": "devices",

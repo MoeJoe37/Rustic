@@ -19,8 +19,8 @@
 
 use rustic_base::CancellationToken;
 use rustic_dom::{
-    Document, DocumentFormat, HTML_NAMESPACE, MATHML_NAMESPACE, NodeId, NodeKind, SVG_NAMESPACE,
-    SerializeOptions,
+    Document, DocumentFormat, NodeId, NodeKind, SerializeOptions, HTML_NAMESPACE, MATHML_NAMESPACE,
+    SVG_NAMESPACE,
 };
 use rustic_html::{
     FragmentContext, HtmlDocumentParser, HtmlFragmentParser, ParserLimits, Scripting,

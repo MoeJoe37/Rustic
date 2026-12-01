@@ -28,7 +28,7 @@ use super::events::{
 };
 use super::fetch::NetworkFailure;
 use super::{install_interface, prototype, required_arg, with_page};
-use crate::webidl::{DomStringConversion, to_dom_string, to_usv_string};
+use crate::webidl::{to_dom_string, to_usv_string, DomStringConversion};
 
 const WEBSOCKET: &str = "WebSocket";
 
@@ -45,7 +45,7 @@ pub trait WebSocketHost: Debug {
     /// Start a connection. `Err` fails it (an `error` event, then `close`
     /// with code 1006), exactly as a network failure would.
     fn connect(&self, request: WebSocketRequest)
-    -> Result<Rc<dyn ScriptWebSocket>, NetworkFailure>;
+        -> Result<Rc<dyn ScriptWebSocket>, NetworkFailure>;
 }
 
 /// One connection as script drives it. None of these may block.

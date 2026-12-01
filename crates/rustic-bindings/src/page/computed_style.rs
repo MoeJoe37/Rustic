@@ -12,11 +12,11 @@ use rustic_js::runtime::{
 
 use crate::dom_exception;
 
-use crate::webidl::{IntegerConversion, to_unsigned_long};
+use crate::webidl::{to_unsigned_long, IntegerConversion};
 
 use super::{
-    ComputedStyleSnapshot, creation, events, illegal_constructor, inline_style, install_interface,
-    prototype, read_layout, require_receiver, required_arg, window, with_page,
+    creation, events, illegal_constructor, inline_style, install_interface, prototype, read_layout,
+    require_receiver, required_arg, window, with_page, ComputedStyleSnapshot,
 };
 
 const INTERFACE: &str = "CSSStyleDeclaration";

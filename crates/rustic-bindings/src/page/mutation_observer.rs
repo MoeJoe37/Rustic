@@ -23,12 +23,12 @@ use rustic_dom::{DomString, MutationEntry, NodeId};
 use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, OutOfMemory, Value};
 
 use crate::heap::WrapperKind;
-use crate::webidl::{DomStringConversion, from_dom_string, to_dom_string};
-use crate::{DomGcError, DomHeap, dom_exception};
+use crate::webidl::{from_dom_string, to_dom_string, DomStringConversion};
+use crate::{dom_exception, DomGcError, DomHeap};
 
 use super::collections::NODE_LIST;
-use super::events::{PrivateArray, define_method, with_root};
-use super::{Page, identity, illegal_constructor, install_interface, prototype, with_page, wrap};
+use super::events::{define_method, with_root, PrivateArray};
+use super::{identity, illegal_constructor, install_interface, prototype, with_page, wrap, Page};
 
 const OBSERVER: &str = "MutationObserver";
 const RECORD: &str = "MutationRecord";

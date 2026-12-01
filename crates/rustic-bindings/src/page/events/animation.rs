@@ -13,11 +13,11 @@
 use rustic_dom::NodeId;
 use rustic_js::runtime::{Agent, JsResult, Value};
 
-use crate::webidl::{DomStringConversion, coerce_string, from_dom_string, to_dom_string};
+use crate::webidl::{coerce_string, from_dom_string, to_dom_string, DomStringConversion};
 
 use super::super::{install_interface, required_arg, with_page, wrap};
 use super::state::{self, Event};
-use super::{ListenerList, PrivateArray, Target, fire_with_target, option, with_root};
+use super::{fire_with_target, option, with_root, ListenerList, PrivateArray, Target};
 
 /// The CSS event interfaces.
 pub(in crate::page) const TRANSITION_EVENT: &str = "TransitionEvent";

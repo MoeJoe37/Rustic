@@ -2063,7 +2063,7 @@ fn wasm_gc_objects_run_inside_an_instance_and_stay_out_of_javascript() {
         assert(WebAssembly.validate(bytes), 'GC module validates');
         const e = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
         assert(e.sum(41) === 42, 'struct round trip');
-        assert(thrown(() => e.leak()) instanceof TypeError, 'GC reference stays in Wasm');
+        assert(e.leak() === 1, 'i31 externalized to JS');
         const value = {};
         assert(e.keep(value) === value, 'host value through anyref keeps identity');
         assert(e.keep(null) === null, 'null through anyref');
@@ -2282,7 +2282,7 @@ fn wasm_standalone_table64_checks_full_indices_and_growth_after_reentry() {
 fn wasm_standalone_table_growth_respects_the_heap_budget() {
     let document = Document::new(DocumentLimits::default()).unwrap();
     // Leave room to install the Window interfaces and compile the test script.
-    let mut agent = Agent::with_heap_limit(640 * 1024).unwrap();
+    let mut agent = Agent::with_heap_limit(896 * 1024).unwrap();
     page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
     let outcome = agent.evaluate(
         r#"
@@ -2487,6 +2487,7 @@ fn install_wasm_collector(agent: &mut Agent) {
     let collect = agent
         .new_native_function(
             |agent, _, _| {
+                agent.clear_kept_objects();
                 let host = agent.execution_host().expect("page collector");
                 host.collect(agent)?;
                 Ok(Value::UNDEFINED)

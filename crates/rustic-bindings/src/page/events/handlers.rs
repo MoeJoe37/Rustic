@@ -24,16 +24,16 @@
 
 use std::rc::Rc;
 
-use rustic_dom::{Document, HTML_NAMESPACE, NodeId, NodeKind};
+use rustic_dom::{Document, NodeId, NodeKind, HTML_NAMESPACE};
 use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor, Value};
 
 use super::super::with_page;
 use super::state::Event;
-use super::{Listener, ListenerList, PrivateArray, Target, errors, receiver, type_key, with_root};
+use super::{errors, receiver, type_key, with_root, Listener, ListenerList, PrivateArray, Target};
 
 /// Handler names, in the order of [`GETTERS`] and [`SETTERS`]. The last
 /// [`WINDOW_ONLY`] names exist only on Window.
-const NAMES: [&str; 51] = [
+const NAMES: [&str; 79] = [
     "abort",
     "beforeinput",
     "blur",
@@ -75,8 +75,37 @@ const NAMES: [&str; 51] = [
     "transitionend",
     "transitionrun",
     "transitionstart",
+    // Pointer events (10)
+    "pointerdown",
+    "pointermove",
+    "pointerup",
+    "pointercancel",
+    "pointerenter",
+    "pointerleave",
+    "pointerover",
+    "pointerout",
+    "gotpointercapture",
+    "lostpointercapture",
+    // Touch events (4)
+    "touchstart",
+    "touchmove",
+    "touchend",
+    "touchcancel",
+    // Drag and drop events (7)
+    "dragstart",
+    "drag",
+    "dragenter",
+    "dragover",
+    "dragleave",
+    "drop",
+    "dragend",
+    // Fullscreen events (2)
+    "fullscreenchange",
+    "fullscreenerror",
+    // Window-only (2)
     "rejectionhandled",
     "unhandledrejection",
+    // Named handlers
     "finish",
     "remove",
     "open",
@@ -85,31 +114,42 @@ const NAMES: [&str; 51] = [
     "loadstart",
     "progress",
     "loadend",
+    "navigate",
+    "navigatesuccess",
+    "navigateerror",
+    "currententrychange",
+    "dispose",
 ];
 /// Names before the Window-only ones (GlobalEventHandlers).
-const GLOBAL: usize = 41;
+const GLOBAL: usize = 64;
 const WINDOW_ONLY: usize = 2;
 /// Handlers only Animation has (`onfinish`, `onremove`), after the
 /// Window-only ones; `oncancel` is shared with the global set.
 const ANIMATION: [usize; 3] = [3, GLOBAL + WINDOW_ONLY, GLOBAL + WINDOW_ONLY + 1];
 
-const GETTERS: [NativeFn; 51] = [
+const GETTERS: [NativeFn; 79] = [
     get::<0>, get::<1>, get::<2>, get::<3>, get::<4>, get::<5>, get::<6>, get::<7>, get::<8>,
     get::<9>, get::<10>, get::<11>, get::<12>, get::<13>, get::<14>, get::<15>, get::<16>,
     get::<17>, get::<18>, get::<19>, get::<20>, get::<21>, get::<22>, get::<23>, get::<24>,
     get::<25>, get::<26>, get::<27>, get::<28>, get::<29>, get::<30>, get::<31>, get::<32>,
     get::<33>, get::<34>, get::<35>, get::<36>, get::<37>, get::<38>, get::<39>, get::<40>,
     get::<41>, get::<42>, get::<43>, get::<44>, get::<45>, get::<46>, get::<47>, get::<48>,
-    get::<49>, get::<50>,
+    get::<49>, get::<50>, get::<51>, get::<52>, get::<53>, get::<54>, get::<55>, get::<56>,
+    get::<57>, get::<58>, get::<59>, get::<60>, get::<61>, get::<62>, get::<63>, get::<64>,
+    get::<65>, get::<66>, get::<67>, get::<68>, get::<69>, get::<70>, get::<71>, get::<72>,
+    get::<73>, get::<74>, get::<75>, get::<76>, get::<77>, get::<78>,
 ];
-const SETTERS: [NativeFn; 51] = [
+const SETTERS: [NativeFn; 79] = [
     set::<0>, set::<1>, set::<2>, set::<3>, set::<4>, set::<5>, set::<6>, set::<7>, set::<8>,
     set::<9>, set::<10>, set::<11>, set::<12>, set::<13>, set::<14>, set::<15>, set::<16>,
     set::<17>, set::<18>, set::<19>, set::<20>, set::<21>, set::<22>, set::<23>, set::<24>,
     set::<25>, set::<26>, set::<27>, set::<28>, set::<29>, set::<30>, set::<31>, set::<32>,
     set::<33>, set::<34>, set::<35>, set::<36>, set::<37>, set::<38>, set::<39>, set::<40>,
     set::<41>, set::<42>, set::<43>, set::<44>, set::<45>, set::<46>, set::<47>, set::<48>,
-    set::<49>, set::<50>,
+    set::<49>, set::<50>, set::<51>, set::<52>, set::<53>, set::<54>, set::<55>, set::<56>,
+    set::<57>, set::<58>, set::<59>, set::<60>, set::<61>, set::<62>, set::<63>, set::<64>,
+    set::<65>, set::<66>, set::<67>, set::<68>, set::<69>, set::<70>, set::<71>, set::<72>,
+    set::<73>, set::<74>, set::<75>, set::<76>, set::<77>, set::<78>,
 ];
 
 /// Handler entry slots: `[current value or null, active listener or null,

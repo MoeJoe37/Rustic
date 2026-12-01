@@ -13,7 +13,7 @@ use rustic_js::runtime::{
 };
 
 use crate::dom_exception;
-use crate::webidl::{DomStringConversion, IntegerConversion, to_dom_string, to_unsigned_long};
+use crate::webidl::{to_dom_string, to_unsigned_long, DomStringConversion, IntegerConversion};
 
 use super::traversal::{node_of, read_doc};
 use super::{

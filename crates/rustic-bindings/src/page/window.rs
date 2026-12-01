@@ -13,7 +13,7 @@ use super::{
     with_page,
 };
 
-use crate::webidl::{IntegerConversion, coerce_string, to_long, to_unsigned_long};
+use crate::webidl::{coerce_string, to_long, to_unsigned_long, IntegerConversion};
 
 /// Timer code and arguments after Web IDL conversion.
 pub enum TimerHandler<'a> {

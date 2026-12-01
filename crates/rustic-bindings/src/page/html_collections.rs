@@ -2,18 +2,18 @@
 
 use std::{collections::HashSet, ops::ControlFlow};
 
-use rustic_dom::{Document, Element, HTML_NAMESPACE, NodeId, NodeKind};
+use rustic_dom::{Document, Element, NodeId, NodeKind, HTML_NAMESPACE};
 use rustic_js::runtime::{
     Agent, Class, JsResult, LiveIndexAccess, LiveNameAccess, NativeFn, ObjectId, OutOfMemory,
     PropertyDescriptor, PropertyKey, StringId, Value,
 };
 
 use crate::dom_exception;
-use crate::webidl::{IntegerConversion, coerce_string, from_dom_units, to_unsigned_long};
+use crate::webidl::{coerce_string, from_dom_units, to_unsigned_long, IntegerConversion};
 
 use super::{
-    DomHeap, collections, illegal_constructor, install_interface, prototype, quirks_mode,
-    read_node, require_receiver, required_arg, wrap,
+    collections, illegal_constructor, install_interface, prototype, quirks_mode, read_node,
+    require_receiver, required_arg, wrap, DomHeap,
 };
 
 const HTML_COLLECTION: &str = "HTMLCollection";

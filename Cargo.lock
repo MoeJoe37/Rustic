@@ -2080,6 +2080,8 @@ dependencies = [
  "rustic-html",
  "rustic-js",
  "rustic-net",
+ "rustic-paint",
+ "rustic-raster",
  "rustic-style",
  "rustic-url",
  "rustic-wasm",

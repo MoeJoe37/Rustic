@@ -11,7 +11,7 @@
 //! block is a placeholder that keeps an empty line visible. Blocks are
 //! decided from element names, not computed `display` (TD-230).
 
-use rustic_dom::{BoundaryPoint, Document, DomError, DomString, HTML_NAMESPACE, NodeId, NodeKind};
+use rustic_dom::{BoundaryPoint, Document, DomError, DomString, NodeId, NodeKind, HTML_NAMESPACE};
 
 /// Elements treated as blocks for caret movement and joins.
 const BLOCKS: &[&str] = &[

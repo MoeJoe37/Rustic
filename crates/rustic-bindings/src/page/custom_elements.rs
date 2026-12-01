@@ -5,14 +5,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rustic_dom::{
-    DomString, HTML_NAMESPACE, MutationEntry, NodeId, NodeKind, QualifiedName,
-    is_custom_element_name,
+    is_custom_element_name, DomString, MutationEntry, NodeId, NodeKind, QualifiedName,
+    HTML_NAMESPACE,
 };
 use rustic_js::runtime::{Abrupt, Agent, JsResult, ObjectId, Value};
 
-use super::events::{PrivateArray, define_method, with_root};
+use super::events::{define_method, with_root, PrivateArray};
 use super::traversal::{node_of, read_doc, wrap_node};
-use super::{Page, create_node, creation, install_interface, prototype, required_arg, with_page};
+use super::{create_node, creation, install_interface, prototype, required_arg, with_page, Page};
 
 pub(super) mod builtins;
 pub(super) mod internals;

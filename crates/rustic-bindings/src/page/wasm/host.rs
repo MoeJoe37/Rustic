@@ -1,8 +1,7 @@
-use rustic_wasm::ExceptionTag;
 use rustic_wasm::{
-    ExecutionError, ExecutionErrorKind, ExternalReference, FunctionAddress, HostCall, HostTrap,
-    HostValue, LinearMemory, Reference, ReferenceRoot, ReferenceTable, SharedGlobal, TableEntry,
-    TracingHostDispatch,
+    AnyReference, ExceptionTag, ExecutionError, ExecutionErrorKind, ExternalReference,
+    FunctionAddress, GcObject, HostCall, HostTrap, HostValue, LinearMemory, Reference,
+    ReferenceRoot, ReferenceTable, SharedGlobal, TableEntry, TracingHostDispatch,
 };
 
 use super::super::events::PrivateArray;
@@ -92,7 +91,7 @@ pub(super) fn link(
                     .iter()
                     .chain(&expected.results)
                     .copied()
-                    .all(HostValue::supports)
+                    .all(HostValue::supports_extended)
                 {
                     return Err(wasm_error(
                         agent,
@@ -122,7 +121,7 @@ pub(super) fn link(
                 if let Some(global) = global::find(agent, value) {
                     let index = u32::try_from(globals.len()).map_err(|_| OutOfMemory)?;
                     bindings.globals.set(agent, index, value)?;
-                    globals.push((*global).clone());
+                    globals.push(global.state.clone());
                 } else {
                     // A primitive import is an independent immutable cell. The
                     // interpreter checks the declared mutability before start.
@@ -236,8 +235,19 @@ pub(super) fn invoke(
     let record = instance_record(agent, instance)?;
     let bindings = PrivateArray::from_value(record.get(agent, 0)?).expect("function bindings");
     let token = agent.cancellation().unwrap_or_default();
+    let extended = runtime.function_type_at(function).is_some_and(|sig| {
+        !sig.params
+            .iter()
+            .chain(&sig.results)
+            .copied()
+            .all(HostValue::supports)
+    });
     with_dispatch(agent, bindings, runtime, false, |dispatch| {
-        runtime.invoke_function_with_reference_roots(function, arguments, &token, dispatch)
+        if extended {
+            runtime.invoke_function_extended(function, arguments, &token, Some(dispatch))
+        } else {
+            runtime.invoke_function_with_reference_roots(function, arguments, &token, dispatch)
+        }
     })
 }
 
@@ -391,28 +401,182 @@ pub(super) fn function_address(agent: &mut Agent, value: Value) -> JsResult<Func
     Ok(FunctionAddress::owned(owner, function))
 }
 
-/// Convert a JavaScript value to a validated boundary type.
+const GC_OBJECT: &str = "WebAssembly.GCObject";
+const EXN_REF: &str = "WebAssembly.ExnRef";
+
+pub(super) fn find_gc_object(agent: &Agent, value: Value) -> Option<GcObject> {
+    agent
+        .host_state::<GcObject>(value.as_object()?, GC_OBJECT)
+        .map(|handle| *handle)
+}
+
+pub(super) fn find_exn_ref(agent: &Agent, value: Value) -> Option<u32> {
+    agent
+        .host_state::<u32>(value.as_object()?, EXN_REF)
+        .map(|id| *id)
+}
+
+pub(super) fn as_i31(value: Value) -> Option<u32> {
+    let number = value.as_number()?;
+    if !number.is_finite() || number.trunc() != number {
+        return None;
+    }
+    const MIN_I31: f64 = -(1 << 30) as f64;
+    const MAX_I31: f64 = ((1 << 30) - 1) as f64;
+    if !(MIN_I31..=MAX_I31).contains(&number) {
+        return None;
+    }
+    Some((number as i32 as u32) & 0x7fff_ffff)
+}
+
+pub(super) fn null_reference(heap_type: i64) -> Reference {
+    match heap_type {
+        -16 | -13 | 0.. => Reference::NullFunction,
+        -17 | -14 => Reference::NullExtern,
+        -23 | -12 => Reference::NullException,
+        -22..=-18 | -15 => Reference::NullAny,
+        _ => Reference::NullAny,
+    }
+}
+
+fn wrap_gc_object(agent: &mut Agent, object: GcObject) -> JsResult<Value> {
+    if let Some(existing) = with_page(agent, |agent, page| {
+        Ok(page.wasm_jobs.get_gc_handle(agent, object))
+    })? {
+        return Ok(existing);
+    }
+    let id = agent.new_host_state(
+        GC_OBJECT,
+        agent.intrinsics.object_prototype,
+        object,
+        size_of::<GcObject>(),
+    )?;
+    let wrapper = Value::object(id);
+    with_root(agent, wrapper, |agent| {
+        agent.set_prototype_of(id, None)?;
+        agent.prevent_extensions(id)?;
+        with_page(agent, |agent, page| {
+            page.wasm_jobs.put_gc_handle(agent, object, wrapper)
+        })?;
+        Ok(wrapper)
+    })
+}
+
+fn wrap_exn_ref(agent: &mut Agent, exn_id: u32) -> JsResult<Value> {
+    if let Some(existing) = with_page(agent, |agent, page| {
+        Ok(page.wasm_jobs.get_exn_handle(agent, exn_id))
+    })? {
+        return Ok(existing);
+    }
+    let id = agent.new_host_state(
+        EXN_REF,
+        agent.intrinsics.object_prototype,
+        exn_id,
+        size_of::<u32>(),
+    )?;
+    let wrapper = Value::object(id);
+    with_root(agent, wrapper, |agent| {
+        agent.set_prototype_of(id, None)?;
+        agent.prevent_extensions(id)?;
+        with_page(agent, |agent, page| {
+            page.wasm_jobs.put_exn_handle(agent, exn_id, wrapper)
+        })?;
+        Ok(wrapper)
+    })
+}
+
+/// Convert a JavaScript value to a validated WebAssembly 3.0 boundary type
+/// (`ToWebAssemblyValue`).
 pub(super) fn to_host_value(agent: &mut Agent, value: Value, ty: ValueType) -> JsResult<HostValue> {
     Ok(match ty {
         ValueType::Ref {
-            heap_type: -16,
-            nullable: true,
+            nullable,
+            heap_type,
         } => {
-            let reference = if value == Value::NULL {
-                Reference::NullFunction
-            } else {
-                Reference::Function(function_address(agent, value)?)
-            };
-            HostValue::Ref(reference)
-        }
-        ValueType::Ref {
-            heap_type: -17,
-            nullable: true,
-        } => {
-            let reference = if value == Value::NULL {
-                Reference::NullExtern
-            } else {
-                Reference::Extern(ExternalReference::new(value.host_identity()))
+            if value == Value::NULL {
+                if !nullable {
+                    return agent.type_error(
+                        "null cannot be converted to a non-nullable WebAssembly reference",
+                    );
+                }
+                return Ok(HostValue::Ref(null_reference(heap_type)));
+            }
+            let reference = match heap_type {
+                // funcref
+                -16 => Reference::Function(function_address(agent, value)?),
+                // externref
+                -17 => {
+                    if let Some(object) = find_gc_object(agent, value) {
+                        Reference::Externalized(AnyReference::Object(object))
+                    } else {
+                        Reference::Extern(ExternalReference::new(value.host_identity()))
+                    }
+                }
+                // anyref
+                -18 => {
+                    if let Some(object) = find_gc_object(agent, value) {
+                        Reference::Any(AnyReference::Object(object))
+                    } else if let Some(bits) = as_i31(value) {
+                        Reference::Any(AnyReference::I31(bits))
+                    } else {
+                        Reference::Any(AnyReference::Host(ExternalReference::new(
+                            value.host_identity(),
+                        )))
+                    }
+                }
+                // eqref
+                -19 => {
+                    if let Some(object) = find_gc_object(agent, value) {
+                        Reference::Any(AnyReference::Object(object))
+                    } else if let Some(bits) = as_i31(value) {
+                        Reference::Any(AnyReference::I31(bits))
+                    } else {
+                        return agent.type_error(
+                            "WebAssembly eqref value must be a GC reference, i31 integer, or null",
+                        );
+                    }
+                }
+                // i31ref
+                -20 => {
+                    if let Some(bits) = as_i31(value) {
+                        Reference::Any(AnyReference::I31(bits))
+                    } else {
+                        return agent.type_error(
+                            "WebAssembly i31ref value must be a signed 31-bit integer or null",
+                        );
+                    }
+                }
+                // structref | arrayref
+                -21 | -22 => {
+                    if let Some(object) = find_gc_object(agent, value) {
+                        Reference::Any(AnyReference::Object(object))
+                    } else {
+                        return agent.type_error("WebAssembly GC reference expected");
+                    }
+                }
+                // exnref
+                -23 => {
+                    if let Some(exn_id) = find_exn_ref(agent, value) {
+                        Reference::Exception(exn_id)
+                    } else {
+                        return agent.type_error("WebAssembly exnref value expected");
+                    }
+                }
+                // Bottom types: nullref (-15), nullexternref (-14), nullfuncref (-13), nullexnref (-12)
+                -15..=-12 => {
+                    return agent.type_error("WebAssembly bottom reference type only accepts null");
+                }
+                // Concrete type index (function, struct, or array)
+                0.. => {
+                    if function_record(agent, value)?.is_some() {
+                        Reference::Function(function_address(agent, value)?)
+                    } else if let Some(object) = find_gc_object(agent, value) {
+                        Reference::Any(AnyReference::Object(object))
+                    } else {
+                        return agent.type_error("invalid WebAssembly concrete reference value");
+                    }
+                }
+                _ => return agent.type_error("unsupported WebAssembly reference type"),
             };
             HostValue::Ref(reference)
         }
@@ -420,27 +584,30 @@ pub(super) fn to_host_value(agent: &mut Agent, value: Value, ty: ValueType) -> J
     })
 }
 
+/// Convert a WebAssembly 3.0 boundary value to a JavaScript value (`ToJSValue`).
 pub(super) fn to_js_value(agent: &mut Agent, value: HostValue) -> JsResult<Value> {
     match value {
         HostValue::Number(value) => to_js(agent, value),
-        HostValue::Ref(reference) => {
-            let entry = match reference {
-                Reference::NullFunction | Reference::NullExtern | Reference::NullAny => {
-                    TableEntry::Null
+        HostValue::Ref(reference) => match reference {
+            Reference::NullFunction
+            | Reference::NullExtern
+            | Reference::NullAny
+            | Reference::NullException => Ok(Value::NULL),
+            Reference::Function(address) => {
+                table::read_shared(agent, TableEntry::Function(address))
+            }
+            Reference::Extern(reference) => Ok(Value::from_host_identity(reference.identity())),
+            Reference::Any(any) | Reference::Externalized(any) => match any {
+                AnyReference::Host(reference) => {
+                    Ok(Value::from_host_identity(reference.identity()))
                 }
-                Reference::Function(address) => TableEntry::Function(address),
-                Reference::Extern(reference) => TableEntry::External(reference),
-                // Exception references never cross the host boundary.
-                Reference::Exception(_) | Reference::NullException => {
-                    return agent.type_error("exnref values cannot cross into JavaScript");
+                AnyReference::I31(bits) => {
+                    let signed = ((bits as i32) << 1) >> 1;
+                    Ok(Value::number(f64::from(signed)))
                 }
-                // GC objects stay in the instance that allocated them (TD-254).
-                Reference::Any(_) | Reference::Externalized(_) => {
-                    return agent
-                        .type_error("WebAssembly GC references cannot cross into JavaScript");
-                }
-            };
-            table::read_shared(agent, entry)
-        }
+                AnyReference::Object(object) => wrap_gc_object(agent, object),
+            },
+            Reference::Exception(id) => wrap_exn_ref(agent, id),
+        },
     }
 }

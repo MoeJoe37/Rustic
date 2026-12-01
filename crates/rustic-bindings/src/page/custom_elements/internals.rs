@@ -3,11 +3,11 @@
 use rustic_dom::NodeKind;
 use rustic_js::runtime::{Agent, JsResult, Value};
 
-use super::super::events::{PrivateArray, define_method, with_root};
+use super::super::events::{define_method, with_root, PrivateArray};
 use super::super::{
     dom_exception, install_interface, prototype, read_node, required_arg, with_mut_tree, wrap,
 };
-use super::{Definition, call, creation, current_definition, with_page};
+use super::{call, creation, current_definition, with_page, Definition};
 
 const INTERFACE: &str = "ElementInternals";
 pub(in crate::page) const FLAGS: [&str; 10] = [

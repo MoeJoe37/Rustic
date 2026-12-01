@@ -6,13 +6,12 @@ use std::collections::VecDeque;
 use rustic_js::runtime::{Abrupt, Agent, JsResult, ObjectId, Value, WebView, WebViewKind};
 
 use super::readable::{
-    self, Reader, Request, SourceDictionary, State, Steps, add_read_request, close_stream,
-    error_stream, fulfill_read_request, has_default_reader, num_read_requests, reader_state,
-    stream_state,
+    self, add_read_request, close_stream, error_stream, fulfill_read_request, has_default_reader,
+    num_read_requests, reader_state, stream_state, Reader, Request, SourceDictionary, State, Steps,
 };
 use super::{
-    Algorithm, Trace, arg, find, method_algorithm, new_branded, new_object, new_promise, rejected,
-    resolve, resolved, this, type_error_value, upon,
+    arg, find, method_algorithm, new_branded, new_object, new_promise, rejected, resolve, resolved,
+    this, type_error_value, upon, Algorithm, Trace,
 };
 
 pub(super) const CONTROLLER: &str = "ReadableByteStreamController";

@@ -26,7 +26,7 @@ use rustic_js::runtime::{
 };
 use rustic_url::Url;
 
-use super::events::{self, PrivateArray, define_method, fire_at_object, message_event, with_root};
+use super::events::{self, define_method, fire_at_object, message_event, with_root, PrivateArray};
 use super::fetch::page_origin;
 use super::structured_clone::{self, clone_abrupt};
 use super::{illegal_constructor, install_interface, prototype, required_arg, with_page};
@@ -293,10 +293,8 @@ fn entangle(first: &Arc<PortCore>, second: &Arc<PortCore>) {
     second.lock().peer = Some(Arc::downgrade(first));
 }
 
-fn construct_channel(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
-    let Some(new_target) = agent.new_target() else {
-        return agent.type_error("MessageChannel requires new");
-    };
+/// Create a pair of newly entangled `MessagePort` objects in the current page.
+pub(super) fn create_entangled_ports(agent: &mut Agent) -> JsResult<[Value; 2]> {
     let first = Arc::new(PortCore {
         inner: Mutex::default(),
     });
@@ -307,8 +305,18 @@ fn construct_channel(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value
     let port1 = new_port(agent, first)?;
     with_root(agent, port1, |agent| {
         let port2 = new_port(agent, second)?;
+        link(agent, port1, port2);
+        Ok([port1, port2])
+    })
+}
+
+fn construct_channel(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    let Some(new_target) = agent.new_target() else {
+        return agent.type_error("MessageChannel requires new");
+    };
+    let [port1, port2] = create_entangled_ports(agent)?;
+    with_root(agent, port1, |agent| {
         with_root(agent, port2, |agent| {
-            link(agent, port1, port2);
             let proto = agent.host_prototype_from_new_target(CHANNEL, new_target)?;
             let object = agent.new_traced_host_state(
                 CHANNEL,
@@ -539,6 +547,49 @@ pub(super) fn transfer(agent: &mut Agent, object: ObjectId) -> Result<HostRecord
         interface: PORT,
         data: Arc::new(PortHolder(core)),
     })
+}
+
+/// Post `message` on `port` (used internally by transferable streams).
+pub(super) fn post_message_on_port(agent: &mut Agent, port: Value, message: Value) -> JsResult<()> {
+    port_post_message(agent, port, &[message]).map(drop)
+}
+
+/// Enable `port`'s message queue (used internally by transferable streams).
+pub(super) fn start_port(agent: &mut Agent, port: Value) -> JsResult<()> {
+    let state = this_port(agent, port)?;
+    start(agent, port, &state)
+}
+
+/// Close and disentangle `port` (used internally by transferable streams).
+pub(super) fn close_port(agent: &mut Agent, port: Value) -> JsResult<()> {
+    port_close(agent, port, &[]).map(drop)
+}
+
+/// Detach a `MessagePort` object and return its `Arc<PortCore>`.
+pub(super) fn transfer_port_core(
+    agent: &mut Agent,
+    port: Value,
+) -> Result<Arc<PortCore>, CloneError> {
+    let Some(object) = port.as_object() else {
+        return Err(CloneError::DataClone("not a MessagePort".into()));
+    };
+    let record = transfer(agent, object)?;
+    let Some(PortHolder(core)) = record.data.downcast_ref::<PortHolder>() else {
+        return Err(CloneError::DataClone("not a MessagePort".into()));
+    };
+    Ok(Arc::clone(core))
+}
+
+/// Materialize a `MessagePort` object in this page for `core`.
+pub(super) fn receive_port_core(
+    agent: &mut Agent,
+    core: Arc<PortCore>,
+) -> Result<Value, CloneError> {
+    let record = HostRecord {
+        interface: PORT,
+        data: Arc::new(PortHolder(core)),
+    };
+    receive(agent, &record)
 }
 
 /// A new port object for a received core, linked to its entangled port's

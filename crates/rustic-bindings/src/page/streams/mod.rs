@@ -25,13 +25,15 @@ mod pipe;
 mod readable;
 mod strategy;
 mod text;
+mod transfer;
 mod transform;
 mod writable;
 
 pub(super) use readable::{
-    ReadableSource, is_readable_stream, mark_consumed, new_readable_from_source, read_all_bytes,
-    readable_is_disturbed, readable_is_locked, tee_stream,
+    is_readable_stream, mark_consumed, new_readable_from_source, read_all_bytes,
+    readable_is_disturbed, readable_is_locked, tee_stream_clone, ReadableSource,
 };
+pub(super) use transfer::{receive, transfer, transferable};
 
 /// State that reports the JS values it holds to the collector.
 pub(super) trait Trace: 'static {

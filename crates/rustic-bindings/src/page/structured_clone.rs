@@ -75,14 +75,40 @@ impl CloneHost for PageCloneHost {
 
     fn transferable(&mut self, agent: &Agent, object: ObjectId) -> Option<bool> {
         super::messaging::transferable(agent, object)
+            .or_else(|| super::streams::transferable(agent, object))
+            .or_else(|| super::canvas::transferable(agent, object))
     }
 
     fn transfer(&mut self, agent: &mut Agent, object: ObjectId) -> Result<HostRecord, CloneError> {
-        super::messaging::transfer(agent, object)
+        if super::messaging::transferable(agent, object).is_some() {
+            return super::messaging::transfer(agent, object);
+        }
+        if super::streams::transferable(agent, object).is_some() {
+            return super::streams::transfer(agent, object);
+        }
+        if super::canvas::transferable(agent, object).is_some() {
+            return super::canvas::transfer(agent, object);
+        }
+        Err(CloneError::DataClone("object is not transferable".into()))
     }
 
     fn receive(&mut self, agent: &mut Agent, record: HostRecord) -> Result<Value, CloneError> {
-        super::messaging::receive(agent, &record)
+        if record.interface == "MessagePort" {
+            return super::messaging::receive(agent, &record);
+        }
+        if matches!(
+            record.interface,
+            "ReadableStream" | "WritableStream" | "TransformStream"
+        ) {
+            return super::streams::receive(agent, &record);
+        }
+        if record.interface == "ImageBitmap" {
+            return super::canvas::receive(agent, &record);
+        }
+        Err(CloneError::DataClone(format!(
+            "{} cannot be received here",
+            record.interface
+        )))
     }
 
     fn deserialize(&mut self, agent: &mut Agent, record: &HostRecord) -> Result<Value, CloneError> {
@@ -145,6 +171,14 @@ pub(super) fn serialize_with_transfer(
     agent
         .structured_serialize_with_transfer(value, transfer, &mut PageCloneHost)
         .map_err(|error| clone_abrupt(agent, error))
+}
+
+/// `StructuredClone(value)` with no transfer list (used by `ReadableStreamTee`
+/// `cloneForBranch2` for `Response.clone()`).
+pub(super) fn clone_value(agent: &mut Agent, value: Value) -> JsResult<Value> {
+    let serialized = serialize_with_transfer(agent, value, &[])?;
+    let (cloned, _) = deserialize_with_transfer(agent, &serialized.value, serialized.transferred)?;
+    Ok(cloned)
 }
 
 /// `StructuredDeserializeWithTransfer` into the current realm.

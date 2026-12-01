@@ -198,16 +198,16 @@ fn instantiate_module(
                                 .iter()
                                 .chain(&signature.results)
                                 .copied()
-                                .all(HostValue::supports)
+                                .all(HostValue::supports_extended)
                         }
                         None => true,
                     }
                 }
                 ExportIndex::Global(index) => {
                     match (index as usize).checked_sub(state.globals.len()) {
-                        Some(local) => {
-                            HostValue::supports(declarations.globals[local].value.ty.value_type)
-                        }
+                        Some(local) => HostValue::supports_extended(
+                            declarations.globals[local].value.ty.value_type,
+                        ),
                         None => true,
                     }
                 }
@@ -215,13 +215,7 @@ fn instantiate_module(
                 ExportIndex::Table(index) => {
                     match (index as usize).checked_sub(state.tables.len()) {
                         Some(local) => declarations.tables.get(local).is_some_and(|table| {
-                            matches!(
-                                table.value.ty.element_type,
-                                ValueType::Ref {
-                                    nullable: true,
-                                    heap_type: -16 | -17,
-                                }
-                            )
+                            matches!(table.value.ty.element_type, ValueType::Ref { .. })
                         }),
                         None => true,
                     }
@@ -473,7 +467,7 @@ fn call(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
         .iter()
         .chain(&signature.results)
         .copied()
-        .all(HostValue::supports)
+        .all(HostValue::supports_extended)
     {
         return agent.type_error("unsupported WebAssembly function signature");
     }
@@ -514,6 +508,11 @@ fn call(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
 pub(super) fn execution_error(agent: &mut Agent, error: ExecutionError, linking: bool) -> Abrupt {
     match error.kind {
         ExecutionErrorKind::Cancelled => Abrupt::Cancelled,
+        ExecutionErrorKind::ArgumentType
+        | ExecutionErrorKind::HostResultType
+        | ExecutionErrorKind::ResultType => {
+            agent.throw(rustic_js::runtime::ErrorKind::TypeError, &error.to_string())
+        }
         ExecutionErrorKind::UnsupportedModule
         | ExecutionErrorKind::UnsupportedInstruction
         | ExecutionErrorKind::ImportTypeMismatch

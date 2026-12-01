@@ -7,7 +7,7 @@ use crate::dom_exception;
 use crate::heap::{DomHeap, WrapperKind};
 
 use super::super::{read_node, with_page, wrap};
-use super::{PrivateArray, Target, with_root};
+use super::{with_root, PrivateArray, Target};
 
 const AT_TARGET: u8 = 1;
 const CLOSED_ROOT: u8 = 2;

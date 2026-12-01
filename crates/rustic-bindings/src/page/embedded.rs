@@ -16,7 +16,7 @@ use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyDe
 use rustic_url::Url;
 
 use crate::dom_exception;
-use crate::webidl::{DomStringConversion, IntegerConversion, to_dom_string, to_unsigned_long};
+use crate::webidl::{to_dom_string, to_unsigned_long, DomStringConversion, IntegerConversion};
 
 use super::ImageState;
 

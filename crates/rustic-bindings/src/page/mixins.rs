@@ -10,7 +10,7 @@ use rustic_dom::{Document, Node, NodeId, NodeKind};
 use rustic_js::runtime::{Agent, JsResult, NativeFn, ObjectId, Value};
 
 use super::traversal::{node_of, read_doc, wrap_node};
-use super::{WrapperKind, prototype, with_page};
+use super::{prototype, with_page, WrapperKind};
 
 pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     for interface in ["Document", "DocumentFragment", "Element"] {

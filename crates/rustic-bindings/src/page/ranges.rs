@@ -9,7 +9,7 @@
 use rustic_dom::{BoundaryPoint, Document, DocumentId, LiveId, NodeId, NodeKind};
 use rustic_js::runtime::{Agent, JsResult, ObjectId, PropertyDescriptor, PropertyKey, Value};
 
-use super::events::{PrivateArray, define_method, with_root};
+use super::events::{define_method, with_root, PrivateArray};
 use super::traversal::{node_of, read_doc, wrap_node};
 use super::{creation, illegal_constructor, install_interface, prototype, with_page};
 

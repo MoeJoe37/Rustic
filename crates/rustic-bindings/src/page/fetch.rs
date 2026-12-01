@@ -75,6 +75,19 @@ pub struct ScriptResponse {
 pub trait ScriptBodyReader: Debug {
     /// Read the next chunk, returning `None` only at a clean end of body.
     fn next_chunk(&self) -> Result<Option<Vec<u8>>, NetworkFailure>;
+
+    /// Hand the rest of the body to a reader another thread can use, if
+    /// this one can move there. Afterwards `next_chunk` fails. The default
+    /// keeps the body on the agent.
+    fn detach(&self) -> Option<Box<dyn DetachedBodyReader>> {
+        None
+    }
+}
+
+/// A body reader moved off the agent, for WebAssembly streaming compilation.
+pub trait DetachedBodyReader: Send {
+    /// Read the next chunk, returning `None` only at a clean end of body.
+    fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, NetworkFailure>;
 }
 
 const RESPONSE_STREAM: &str = "Fetch response body reader";
@@ -156,6 +169,10 @@ const R_USED_REQUEST: u32 = 9;
 const R_HEADERS_RESPONSE: u32 = 5;
 const R_BODY_RESPONSE: u32 = 6;
 const R_USED_RESPONSE: u32 = 7;
+// The `body` ReadableStream, created on first access, follows the fixed
+// slots of each record.
+const R_STREAM_REQUEST: u32 = 10;
+const R_STREAM_RESPONSE: u32 = 9;
 
 const HEADERS_ITERATOR: &str = "Headers Iterator";
 
@@ -208,7 +225,8 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<ObjectId> {
             ("credentials", "get credentials", request_get::<5>),
             ("redirect", "get redirect", request_get::<6>),
             ("referrerPolicy", "get referrerPolicy", request_get::<7>),
-            ("bodyUsed", "get bodyUsed", request_get::<9>),
+            ("body", "get body", body_stream::<false>),
+            ("bodyUsed", "get bodyUsed", body_used::<false>),
             ("destination", "get destination", request_destination),
             ("referrer", "get referrer", request_constant::<0>),
             ("cache", "get cache", request_constant::<1>),
@@ -244,7 +262,8 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<ObjectId> {
             ("ok", "get ok", response_ok),
             ("statusText", "get statusText", response_get::<4>),
             ("headers", "get headers", response_get::<5>),
-            ("bodyUsed", "get bodyUsed", response_get::<7>),
+            ("body", "get body", body_stream::<true>),
+            ("bodyUsed", "get bodyUsed", body_used::<true>),
             ("redirected", "get redirected", response_get::<8>),
         ],
         |agent, proto| {
@@ -754,6 +773,8 @@ enum BodyInit {
     Bytes(ObjectId),
     SearchParams(Value),
     Blob(Rc<super::blob::Data>),
+    /// A `ReadableStream`, read when the body is consumed.
+    Stream(Value),
 }
 
 struct ExtractedBody {
@@ -775,12 +796,23 @@ impl BodyInit {
         if let Some(blob) = super::blob::find(agent, body) {
             return Ok(Self::Blob(blob));
         }
+        if super::streams::is_readable_stream(agent, body) {
+            if super::streams::readable_is_disturbed(agent, body)
+                || super::streams::readable_is_locked(agent, body)
+            {
+                return Err(type_error(agent, "the body stream is locked or disturbed"));
+            }
+            return Ok(Self::Stream(body));
+        }
         to_usv_string(agent, body).map(Self::Text)
     }
 
     fn extract(self, agent: &mut Agent) -> JsResult<Option<ExtractedBody>> {
         let (bytes, content_type) = match self {
             Self::Empty => return Ok(None),
+            // The caller stores the stream itself; it has no default
+            // Content-Type.
+            Self::Stream(_) => (Vec::new(), None),
             Self::Text(text) => (
                 text.into_bytes(),
                 Some(Cow::Borrowed(b"text/plain;charset=UTF-8".as_slice())),
@@ -993,6 +1025,14 @@ fn request_state(agent: &mut Agent, input: Value, init: Value) -> JsResult<Reque
         }
         let body = member(agent, init, "body")?;
         let body = BodyInit::convert(agent, body)?;
+        if matches!(body, BodyInit::Stream(_)) {
+            // Streaming uploads need `duplex: "half"` and an incremental
+            // request body in the network process (TD-243).
+            return Err(type_error(
+                agent,
+                "ReadableStream request bodies are not supported",
+            ));
+        }
         if !matches!(body, BodyInit::Empty) {
             if matches!(state.method.as_str(), "GET" | "HEAD") {
                 return Err(type_error(
@@ -1095,7 +1135,7 @@ fn request_constant<const MEMBER: u8>(
 
 fn request_clone(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let record = record(agent, this, REQUEST)?;
-    if record.get(agent, R_USED_REQUEST)? == Value::TRUE {
+    if body_unusable(agent, record, R_USED_REQUEST, R_STREAM_REQUEST)? {
         return Err(type_error(agent, "the request body is already used"));
     }
     let state = read_request(agent, record)?;
@@ -1154,9 +1194,21 @@ fn construct_response(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<V
     let body = args.first().copied().unwrap_or(Value::NULL);
     let init = args.get(1).copied().unwrap_or(Value::UNDEFINED);
     let body = BodyInit::convert(agent, body)?;
+    let stream = match body {
+        BodyInit::Stream(stream) => Some(stream),
+        _ => None,
+    };
     let options = response_options(agent, init)?;
     let body = body.extract(agent)?;
-    initialize_response(agent, options, body)
+    let response = initialize_response(agent, options, body)?;
+    if let Some(stream) = stream {
+        // A stream body is kept as the stream: the body slot names it and
+        // consumption reads it to the end.
+        let record = record(agent, response, RESPONSE)?;
+        record.set(agent, R_BODY_RESPONSE, stream)?;
+        record.set(agent, R_STREAM_RESPONSE, stream)?;
+    }
+    Ok(response)
 }
 
 struct ResponseOptions {
@@ -1292,7 +1344,7 @@ fn response_ok(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
 
 fn response_clone(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let record = record(agent, this, RESPONSE)?;
-    if record.get(agent, R_USED_RESPONSE)? == Value::TRUE {
+    if body_unusable(agent, record, R_USED_RESPONSE, R_STREAM_RESPONSE)? {
         return Err(type_error(agent, "the response body is already used"));
     }
     let kind = {
@@ -1315,7 +1367,14 @@ fn response_clone(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value
     let headers = self::record(agent, headers, HEADERS)?;
     let (guard, list) = read_list(agent, headers)?;
     let mut body = record.get(agent, R_BODY_RESPONSE)?;
-    if let Some(source) = streamed_body(agent, body) {
+    if super::streams::is_readable_stream(agent, body) {
+        // Fetch "clone a body": tee the stream with cloneForBranch2 = true,
+        // keep one branch and give the clone the other.
+        let [kept, given] = super::streams::tee_stream_clone(agent, body)?;
+        record.set(agent, R_BODY_RESPONSE, kept)?;
+        record.set(agent, R_STREAM_RESPONSE, kept)?;
+        body = given;
+    } else if let Some(source) = streamed_body(agent, body) {
         // An exhausted source makes either subsequent read reject if
         // draining fails. Each wrapper keeps its own disturbance flag.
         if let Ok(bytes) = source
@@ -1327,7 +1386,7 @@ fn response_clone(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value
         }
     }
     let redirected = record.get(agent, 8)? == Value::TRUE;
-    new_response_with_body(
+    let clone = new_response_with_body(
         agent,
         ResponseParts {
             kind: &kind,
@@ -1340,7 +1399,12 @@ fn response_clone(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value
             redirected,
         },
         body,
-    )
+    )?;
+    if super::streams::is_readable_stream(agent, body) {
+        let record = self::record(agent, clone, RESPONSE)?;
+        record.set(agent, R_STREAM_RESPONSE, body)?;
+    }
+    Ok(clone)
 }
 
 // ---- bodies -----------------------------------------------------------------
@@ -1386,61 +1450,209 @@ fn install_body_methods<const RESPONSE_BODY: bool>(
     )
 }
 
+fn body_slots<const RESPONSE_BODY: bool>() -> (&'static str, u32, u32, u32) {
+    if RESPONSE_BODY {
+        (
+            RESPONSE,
+            R_BODY_RESPONSE,
+            R_USED_RESPONSE,
+            R_STREAM_RESPONSE,
+        )
+    } else {
+        (REQUEST, R_BODY_REQUEST, R_USED_REQUEST, R_STREAM_REQUEST)
+    }
+}
+
+/// Fetch "unusable": the body was consumed, or its stream was read from
+/// or is locked.
+fn body_unusable(
+    agent: &mut Agent,
+    record: PrivateArray,
+    used_slot: u32,
+    stream_slot: u32,
+) -> JsResult<bool> {
+    if record.get(agent, used_slot)? == Value::TRUE {
+        return Ok(true);
+    }
+    let stream = record.get(agent, stream_slot)?;
+    Ok(super::streams::readable_is_disturbed(agent, stream)
+        || super::streams::readable_is_locked(agent, stream))
+}
+
+/// The Body mixin `bodyUsed` getter: the body was consumed directly or
+/// its stream was disturbed.
+fn body_used<const RESPONSE_BODY: bool>(
+    agent: &mut Agent,
+    this: Value,
+    _: &[Value],
+) -> JsResult<Value> {
+    let (interface, _, used_slot, stream_slot) = body_slots::<RESPONSE_BODY>();
+    let record = record(agent, this, interface)?;
+    if record.get(agent, used_slot)? == Value::TRUE {
+        return Ok(Value::TRUE);
+    }
+    let stream = record.get(agent, stream_slot)?;
+    Ok(Value::boolean(super::streams::readable_is_disturbed(
+        agent, stream,
+    )))
+}
+
+/// The Body mixin `body` getter: `null` for a null body, otherwise one
+/// `ReadableStream` of `Uint8Array` chunks, created on first access.
+/// A network body is buffered before the stream is created (TD-243).
+fn body_stream<const RESPONSE_BODY: bool>(
+    agent: &mut Agent,
+    this: Value,
+    _: &[Value],
+) -> JsResult<Value> {
+    let (interface, body_slot, used_slot, stream_slot) = body_slots::<RESPONSE_BODY>();
+    let record = record(agent, this, interface)?;
+    let cached = record.get(agent, stream_slot)?;
+    if cached.as_object().is_some() {
+        return Ok(cached);
+    }
+    let mut body = record.get(agent, body_slot)?;
+    if body == Value::NULL {
+        return Ok(Value::NULL);
+    }
+    if let Some(source) = streamed_body(agent, body) {
+        let bytes = match source
+            .take()
+            .and_then(|reader| read_script_body(reader.as_ref()))
+        {
+            Ok(bytes) => bytes,
+            Err(NetworkFailure) => return Err(type_error(agent, "the body failed to load")),
+        };
+        body = bytes_value(agent, &bytes)?;
+        record.set(agent, body_slot, body)?;
+    }
+    let bytes = value_bytes(agent, body);
+    let used = record.get(agent, used_slot)? == Value::TRUE;
+    let data = Rc::new(super::blob::Data {
+        bytes: if used { Vec::new() } else { bytes },
+        media_type: String::new(),
+        file: None,
+    });
+    let stream = super::streams::new_readable_from_source(
+        agent,
+        Rc::new(super::blob::BytesSource::new(data)),
+    )?;
+    if used {
+        super::streams::mark_consumed(agent, stream)?;
+    }
+    record.set(agent, stream_slot, stream)?;
+    Ok(stream)
+}
+
 /// Consume a body once with the conversion selected by the Body method.
 fn consume_body<const RESPONSE_BODY: bool, const FORMAT: u8>(
     agent: &mut Agent,
     this: Value,
     _: &[Value],
 ) -> JsResult<Value> {
-    let (interface, body_slot, used_slot) = if RESPONSE_BODY {
-        (RESPONSE, R_BODY_RESPONSE, R_USED_RESPONSE)
-    } else {
-        (REQUEST, R_BODY_REQUEST, R_USED_REQUEST)
-    };
+    let (interface, body_slot, used_slot, stream_slot) = body_slots::<RESPONSE_BODY>();
     let promise = agent.new_host_promise()?;
-    let outcome = (|| -> JsResult<Value> {
+    let outcome = (|| -> JsResult<Option<Value>> {
         let record = record(agent, this, interface)?;
-        if record.get(agent, used_slot)? == Value::TRUE {
+        if body_unusable(agent, record, used_slot, stream_slot)? {
             return Err(type_error(agent, "the body is already used"));
         }
         let body = record.get(agent, body_slot)?;
         let bytes = if body == Value::NULL {
             Vec::new()
+        } else if super::streams::is_readable_stream(agent, body) {
+            // Read the script-supplied stream to the end, then convert
+            // and settle the promise from native steps.
+            record.set(agent, used_slot, Value::TRUE)?;
+            let target = PrivateArray::new(agent, &[this, Value::object(promise)])?;
+            super::streams::read_all_bytes(
+                agent,
+                body,
+                consume_read::<RESPONSE_BODY, FORMAT>,
+                consume_failed,
+                target.value(),
+            )?;
+            return Ok(None);
         } else {
             record.set(agent, used_slot, Value::TRUE)?;
+            let stream = record.get(agent, stream_slot)?;
+            super::streams::mark_consumed(agent, stream)?;
             if let Some(source) = streamed_body(agent, body) {
                 collect_stream(agent, &source)?
             } else {
                 value_bytes(agent, body)
             }
         };
-        let owner = this.as_object().expect("branded Body receiver");
-        match FORMAT {
-            BODY_BUFFER => return agent.new_web_array_buffer(owner, &bytes),
-            BODY_BYTES => return agent.new_web_uint8_array(owner, &bytes),
-            BODY_BLOB => {
-                let slot = if RESPONSE_BODY {
-                    R_HEADERS_RESPONSE
-                } else {
-                    R_HEADERS_REQUEST
-                };
-                let headers = record.get(agent, slot)?;
-                let content_type = body_mime_type(agent, headers)?;
-                return super::blob::from_bytes(agent, bytes, content_type);
-            }
-            _ => {}
-        }
-        let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-        let text = String::from_utf8_lossy(bytes);
-        if FORMAT == BODY_JSON {
-            let units: Vec<u16> = text.encode_utf16().collect();
-            agent.parse_json(&units)
-        } else {
-            text_value(agent, &text)
-        }
+        convert_body::<RESPONSE_BODY, FORMAT>(agent, this, record, bytes).map(Some)
     })();
-    settle(agent, promise, outcome)?;
+    // `None`: a stream read settles the promise later.
+    match outcome {
+        Ok(None) => {}
+        Ok(Some(value)) => settle(agent, promise, Ok(value))?,
+        Err(error) => settle(agent, promise, Err(error))?,
+    }
     Ok(Value::object(promise))
+}
+
+/// The success steps of a stream body read: convert the gathered bytes
+/// and settle the consume promise. `data` is `[body owner, promise]`.
+fn consume_read<const RESPONSE_BODY: bool, const FORMAT: u8>(
+    agent: &mut Agent,
+    data: Value,
+    args: &[Value],
+) -> JsResult<Value> {
+    let target = PrivateArray::from_value(data).expect("consume target");
+    let this = target.get(agent, 0)?;
+    let promise = target.get(agent, 1)?.as_object().expect("a promise");
+    let chunk = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let bytes = match chunk.as_object() {
+        Some(array) => agent.web_buffer_bytes(array).to_vec(),
+        None => Vec::new(),
+    };
+    let (interface, ..) = body_slots::<RESPONSE_BODY>();
+    let outcome = record(agent, this, interface)
+        .and_then(|record| convert_body::<RESPONSE_BODY, FORMAT>(agent, this, record, bytes));
+    settle(agent, promise, outcome)?;
+    Ok(Value::UNDEFINED)
+}
+
+fn consume_failed(agent: &mut Agent, data: Value, args: &[Value]) -> JsResult<Value> {
+    let target = PrivateArray::from_value(data).expect("consume target");
+    let promise = target.get(agent, 1)?.as_object().expect("a promise");
+    agent.reject_host_promise(promise, args.first().copied().unwrap_or(Value::UNDEFINED));
+    Ok(Value::UNDEFINED)
+}
+
+fn convert_body<const RESPONSE_BODY: bool, const FORMAT: u8>(
+    agent: &mut Agent,
+    this: Value,
+    record: PrivateArray,
+    bytes: Vec<u8>,
+) -> JsResult<Value> {
+    let owner = this.as_object().expect("branded Body receiver");
+    match FORMAT {
+        BODY_BUFFER => return agent.new_web_array_buffer(owner, &bytes),
+        BODY_BYTES => return agent.new_web_uint8_array(owner, &bytes),
+        BODY_BLOB => {
+            let slot = if RESPONSE_BODY {
+                R_HEADERS_RESPONSE
+            } else {
+                R_HEADERS_REQUEST
+            };
+            let headers = record.get(agent, slot)?;
+            let content_type = body_mime_type(agent, headers)?;
+            return super::blob::from_bytes(agent, bytes, content_type);
+        }
+        _ => {}
+    }
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    let text = String::from_utf8_lossy(bytes);
+    if FORMAT == BODY_JSON {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        agent.parse_json(&units)
+    } else {
+        text_value(agent, &text)
+    }
 }
 
 fn body_mime_type(agent: &mut Agent, headers: Value) -> JsResult<String> {
@@ -1532,12 +1744,41 @@ pub(super) fn settle(
 
 // ---- fetch() ----------------------------------------------------------------
 
+/// The serialization of the page's origin (from the fetch host's base URL),
+/// or `"null"` without one.
+pub(super) fn page_origin(agent: &mut Agent) -> JsResult<String> {
+    with_page(agent, |_, page| {
+        Ok(page
+            .fetch
+            .borrow()
+            .as_ref()
+            .and_then(|fetch| fetch.base_url())
+            .map_or_else(|| "null".to_owned(), |url| url.origin().serialize()))
+    })
+}
+
 fn fetch(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let promise = agent.new_host_promise()?;
     let outcome = (|| -> JsResult<Value> {
         let input = required_arg(agent, args, 0)?;
         let init = args.get(1).copied().unwrap_or(Value::UNDEFINED);
         let state = request_state(agent, input, init)?;
+        if state.url.scheme() == "blob" {
+            let Some(response) = super::blob_url::fetch(agent, &state.url, &state.method)? else {
+                return Err(type_error(agent, "Failed to fetch"));
+            };
+            let parts = ResponseParts {
+                kind: response.kind,
+                url: response.url.as_ref(),
+                status: response.status,
+                status_text: &response.status_text,
+                headers: &response.headers,
+                guard: GUARD_IMMUTABLE,
+                body: Some(&response.body),
+                redirected: response.redirected,
+            };
+            return new_response(agent, parts);
+        }
         let host = with_page(agent, |_, page| Ok(page.fetch.borrow().clone()))?;
         let Some(host) = host else {
             return Err(type_error(agent, "Failed to fetch: no network"));

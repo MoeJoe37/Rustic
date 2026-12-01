@@ -53,6 +53,8 @@ pub struct StyleRule {
     pub layer: Option<usize>,
     /// The explicit `@scope` this rule belongs to, if any.
     pub scope: Option<Arc<ScopeRule>>,
+    /// Extra text/font/content declarations in source order.
+    pub(crate) extras: Vec<crate::text_extras::ExtraDeclaration>,
 }
 
 /// One keyframe block of an `@keyframes` rule.
@@ -166,6 +168,8 @@ pub struct StyleSheet {
     pub keyframes: Vec<Arc<KeyframesRule>>,
     /// Valid `@font-face` rules in source order.
     pub font_faces: Vec<Arc<crate::FontFaceRule>>,
+    /// Valid `@font-palette-values` rules in source order.
+    pub font_palette_values: Vec<Arc<crate::FontPaletteValuesRule>>,
     /// The URL that relative `url()` values resolve against: the sheet's
     /// own URL for an external or imported sheet, the document base URL
     /// for a `<style>` element. Set it with [`StyleSheet::set_base_url`].
@@ -214,6 +218,9 @@ pub enum StyleDiagnosticKind {
     /// An `@font-face` rule without a valid `font-family` or `src`, or with
     /// a prelude.
     InvalidFontFaceRule,
+    /// An `@font-palette-values` rule without a single `<dashed-ident>`
+    /// prelude was dropped.
+    InvalidFontPaletteValuesRule,
 }
 
 /// A dropped construct and its byte range in the stylesheet source.
@@ -232,12 +239,29 @@ fn rule_span(rule: &Rule) -> SourceSpan {
     }
 }
 
-/// Type one declaration, appending its longhands or a diagnostic.
+/// Type one declaration, appending its longhands (and any extra text/font
+/// declarations) or a diagnostic.
 fn declaration(
     declaration: &Declaration,
     out: &mut Vec<PropertyDeclaration>,
+    out_extras: &mut Vec<crate::text_extras::ExtraDeclaration>,
     diagnostics: &mut Vec<StyleDiagnostic>,
 ) {
+    match crate::text_extras::parse_extra(declaration) {
+        crate::text_extras::ExtraParse::Parsed { core, extras } => {
+            out.extend(core);
+            out_extras.extend(extras);
+            return;
+        }
+        crate::text_extras::ExtraParse::InvalidValue => {
+            diagnostics.push(StyleDiagnostic {
+                kind: StyleDiagnosticKind::InvalidValue,
+                span: declaration.span,
+            });
+            return;
+        }
+        crate::text_extras::ExtraParse::NotExtra => {}
+    }
     match parse_declaration(declaration) {
         Ok(longhands) => out.extend(longhands),
         Err(error) => diagnostics.push(StyleDiagnostic {
@@ -251,21 +275,25 @@ fn declaration(
 }
 
 /// A block's declarations, with any nested rule dropped (style attributes).
-fn declarations(
+fn declarations_with_extras(
     block: &[Value],
     diagnostics: &mut Vec<StyleDiagnostic>,
-) -> Vec<PropertyDeclaration> {
+) -> (
+    Vec<PropertyDeclaration>,
+    Vec<crate::text_extras::ExtraDeclaration>,
+) {
     let mut out = Vec::new();
+    let mut extras = Vec::new();
     for item in parse_block_contents(block, 0).value {
         match item {
-            BlockItem::Declaration(d) => declaration(&d, &mut out, diagnostics),
+            BlockItem::Declaration(d) => declaration(&d, &mut out, &mut extras, diagnostics),
             BlockItem::Rule(rule) => diagnostics.push(StyleDiagnostic {
                 kind: StyleDiagnosticKind::UnsupportedNestedRule,
                 span: rule_span(&rule),
             }),
         }
     }
-    out
+    (out, extras)
 }
 
 /// One style rule (or `@media` block nested in one) being expanded: its
@@ -276,6 +304,7 @@ struct NestingFrame {
     media: Vec<usize>,
     items: std::vec::IntoIter<BlockItem>,
     pending: Vec<PropertyDeclaration>,
+    pending_extras: Vec<crate::text_extras::ExtraDeclaration>,
     emitted: bool,
 }
 
@@ -286,6 +315,7 @@ impl NestingFrame {
             media,
             items: parse_block_contents(block, 0).value.into_iter(),
             pending: Vec::new(),
+            pending_extras: Vec::new(),
             emitted: false,
         }
     }
@@ -298,13 +328,14 @@ impl NestingFrame {
         layer: Option<usize>,
         scope: &Option<Arc<ScopeRule>>,
     ) {
-        if !self.pending.is_empty() || !self.emitted {
+        if !self.pending.is_empty() || !self.pending_extras.is_empty() || !self.emitted {
             rules.push(StyleRule {
                 selectors: SelectorList::clone(&self.selectors),
                 declarations: std::mem::take(&mut self.pending),
                 media: self.media.clone(),
                 layer,
                 scope: scope.clone(),
+                extras: std::mem::take(&mut self.pending_extras),
             });
             self.emitted = true;
         }
@@ -502,6 +533,7 @@ struct Frame {
     /// Declarations directly in an `@scope` block, waiting for the next
     /// rule or the end of the block (scoped declarations).
     pending: Vec<PropertyDeclaration>,
+    pending_extras: Vec<crate::text_extras::ExtraDeclaration>,
 }
 
 impl Frame {
@@ -517,12 +549,13 @@ impl Frame {
             media,
             scope,
             pending: Vec::new(),
+            pending_extras: Vec::new(),
         }
     }
 
     /// Emit pending scoped declarations as a `:where(:scope)` rule.
     fn flush(&mut self, rules: &mut Vec<StyleRule>) {
-        if self.pending.is_empty() {
+        if self.pending.is_empty() && self.pending_extras.is_empty() {
             return;
         }
         rules.push(StyleRule {
@@ -531,6 +564,7 @@ impl Frame {
             media: self.media.clone(),
             layer: self.layer,
             scope: self.scope.clone(),
+            extras: std::mem::take(&mut self.pending_extras),
         });
     }
 }
@@ -660,7 +694,12 @@ impl Builder {
             };
             match item {
                 BlockItem::Declaration(d) => {
-                    declaration(&d, &mut frame.pending, &mut self.diagnostics);
+                    declaration(
+                        &d,
+                        &mut frame.pending,
+                        &mut frame.pending_extras,
+                        &mut self.diagnostics,
+                    );
                 }
                 BlockItem::Rule(Rule::Qualified(q)) => {
                     match parse_nested_selector_list(&q.prelude, &self.namespaces, &frame.selectors)
@@ -784,7 +823,12 @@ impl Builder {
                     // `!important` keyframe declarations are ignored.
                     BlockItem::Declaration(d) if d.important => {}
                     BlockItem::Declaration(d) => {
-                        declaration(&d, &mut declarations, &mut self.diagnostics);
+                        declaration(
+                            &d,
+                            &mut declarations,
+                            &mut Vec::new(),
+                            &mut self.diagnostics,
+                        );
                     }
                     BlockItem::Rule(rule) => {
                         self.diagnose(StyleDiagnosticKind::UnsupportedNestedRule, rule_span(&rule))
@@ -842,7 +886,12 @@ impl Builder {
         while let Some(item) = frame.items.next() {
             match item {
                 BlockItem::Declaration(d) => {
-                    declaration(&d, &mut frame.pending, &mut self.diagnostics);
+                    declaration(
+                        &d,
+                        &mut frame.pending,
+                        &mut frame.pending_extras,
+                        &mut self.diagnostics,
+                    );
                 }
                 BlockItem::Rule(Rule::Qualified(q)) => {
                     frame.flush(&mut self.sheet.rules);
@@ -930,6 +979,7 @@ impl StyleSheet {
             media: Vec::new(),
             scope: None,
             pending: Vec::new(),
+            pending_extras: Vec::new(),
         }];
         while !stack.is_empty() {
             let top_level = stack.len() == 1;
@@ -943,7 +993,12 @@ impl StyleSheet {
                 BlockItem::Rule(rule) => rule,
                 // Declarations directly in `@scope` apply to its roots.
                 BlockItem::Declaration(d) if frame.scope.is_some() => {
-                    declaration(&d, &mut frame.pending, &mut builder.diagnostics);
+                    declaration(
+                        &d,
+                        &mut frame.pending,
+                        &mut frame.pending_extras,
+                        &mut builder.diagnostics,
+                    );
                     continue;
                 }
                 BlockItem::Declaration(declaration) => {
@@ -1024,6 +1079,14 @@ impl StyleSheet {
                     match crate::font_face::font_face_rule(&at, frame.media.clone()) {
                         Some(rule) => builder.sheet.font_faces.push(Arc::new(rule)),
                         None => builder.diagnose(StyleDiagnosticKind::InvalidFontFaceRule, at.span),
+                    }
+                }
+                Rule::At(at) if at.name.eq_ignore_ascii_case("font-palette-values") => {
+                    builder.namespaces_allowed = false;
+                    match crate::font_palette::font_palette_values_rule(&at, frame.media.clone()) {
+                        Some(rule) => builder.sheet.font_palette_values.push(Arc::new(rule)),
+                        None => builder
+                            .diagnose(StyleDiagnosticKind::InvalidFontPaletteValuesRule, at.span),
                     }
                 }
                 Rule::At(at) if at.name.eq_ignore_ascii_case("property") => {
@@ -1236,10 +1299,25 @@ pub fn parse_style_attribute(
     parser: &CssParser,
     source: &str,
 ) -> Result<(Vec<PropertyDeclaration>, Vec<StyleDiagnostic>), CssError> {
+    let (declarations, _extras, diagnostics) = parse_style_attribute_with_extras(parser, source)?;
+    Ok((declarations, diagnostics))
+}
+
+pub(crate) type ParsedStyleAttribute = (
+    Vec<PropertyDeclaration>,
+    Vec<crate::text_extras::ExtraDeclaration>,
+    Vec<StyleDiagnostic>,
+);
+
+/// Like [`parse_style_attribute`], also returning extra text/font declarations.
+pub(crate) fn parse_style_attribute_with_extras(
+    parser: &CssParser,
+    source: &str,
+) -> Result<ParsedStyleAttribute, CssError> {
     let values = parser.component_values(source)?.value;
     let mut diagnostics = Vec::new();
-    let declarations = declarations(&values, &mut diagnostics);
-    Ok((declarations, diagnostics))
+    let (declarations, extras) = declarations_with_extras(&values, &mut diagnostics);
+    Ok((declarations, extras, diagnostics))
 }
 
 /// Resolve a `url()` value against `base`: `None` (keep it as written) for

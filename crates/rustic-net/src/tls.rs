@@ -25,6 +25,10 @@ use rustls_platform_verifier::BuilderVerifierExt;
 #[derive(Clone)]
 pub struct TlsConfig {
     client: Arc<ClientConfig>,
+    /// The same verification offering only `http/1.1` (WebSockets).
+    http1: Arc<ClientConfig>,
+    /// The same verification for QUIC, offering `h3` (ADR 0106).
+    quic: Option<Arc<quinn_proto::crypto::rustls::QuicClientConfig>>,
     kind: &'static str,
 }
 
@@ -69,10 +73,18 @@ fn builder() -> rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier> {
 
 fn finish(builder: ConfigBuilder<ClientConfig, WantsClientCert>, kind: &'static str) -> TlsConfig {
     let mut client = builder.with_no_client_auth();
-    // HTTP/1.1 only until HTTP/2 exists (TD-156).
-    client.alpn_protocols = vec![b"http/1.1".to_vec()];
+    // HTTP/2 is preferred where the server offers it (ADR 0098).
+    let mut http1 = client.clone();
+    http1.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let mut quic = client.clone();
+    quic.alpn_protocols = vec![b"h3".to_vec()];
+    client.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     TlsConfig {
         client: Arc::new(client),
+        http1: Arc::new(http1),
+        quic: quinn_proto::crypto::rustls::QuicClientConfig::try_from(quic)
+            .ok()
+            .map(Arc::new),
         kind,
     }
 }
@@ -106,9 +118,38 @@ impl TlsConfig {
         Ok(finish(builder().with_root_certificates(roots), "custom"))
     }
 
+    /// Identifies this configuration (clones share it) in connection pool
+    /// keys.
+    pub(crate) fn id(&self) -> usize {
+        Arc::as_ptr(&self.client) as usize
+    }
+
+    /// The QUIC client configuration offering `h3`, and its identity for
+    /// pool keys. `None` only if the provider lacks the QUIC initial
+    /// cipher suite (never with `ring`).
+    pub(crate) fn quic(
+        &self,
+    ) -> Option<(Arc<quinn_proto::crypto::rustls::QuicClientConfig>, usize)> {
+        let quic = self.quic.as_ref()?;
+        Some((Arc::clone(quic), Arc::as_ptr(quic) as usize))
+    }
+
     /// A client connection for `url`, with the URL host as server name
     /// (SNI for domains; IP addresses are verified against IP SANs).
     pub(crate) fn connect(&self, url: &Url) -> Result<ClientConnection, CertificateError> {
+        Self::connect_with(&self.client, url)
+    }
+
+    /// Like [`Self::connect`], offering only HTTP/1.1 (the WebSocket
+    /// handshake needs an HTTP/1.1 connection).
+    pub(crate) fn connect_http1(&self, url: &Url) -> Result<ClientConnection, CertificateError> {
+        Self::connect_with(&self.http1, url)
+    }
+
+    fn connect_with(
+        config: &Arc<ClientConfig>,
+        url: &Url,
+    ) -> Result<ClientConnection, CertificateError> {
         let host = url.host().ok_or(CertificateError::Other)?;
         let name = match (host.ipv4(), host.ipv6()) {
             (Some(octets), _) => ServerName::IpAddress(std::net::IpAddr::from(octets).into()),
@@ -116,7 +157,7 @@ impl TlsConfig {
             _ => ServerName::try_from(host.serialize())
                 .map_err(|_| CertificateError::NotValidForName)?,
         };
-        ClientConnection::new(Arc::clone(&self.client), name).map_err(|_| CertificateError::Other)
+        ClientConnection::new(Arc::clone(config), name).map_err(|_| CertificateError::Other)
     }
 }
 

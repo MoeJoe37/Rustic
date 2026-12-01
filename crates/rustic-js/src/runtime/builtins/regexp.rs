@@ -104,10 +104,207 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
         PropertyDescriptor::data_with(tag, false, false, true),
     )?;
 
+    install_legacy_statics(agent, constructor)?;
     agent.intrinsics.regexp = constructor;
     agent.intrinsics.regexp_prototype = prototype;
     agent.intrinsics.regexp_string_iterator_prototype = string_iterator;
     Ok(())
+}
+
+// ---- legacy static properties (legacy RegExp features, Annex B) ---------------
+
+/// A realm's `[[RegExpInput]]`, `[[RegExpLastMatch]]` and the other slots
+/// of `%RegExp%`. The match parts are ranges of `subject` (the string the
+/// last match ran on); `valid` is false once a match by a subclass
+/// instance invalidated them.
+#[derive(Clone, Debug)]
+pub(crate) struct LegacyStatics {
+    pub(crate) input: Value,
+    pub(crate) subject: Value,
+    /// The whole match, then the captures (`UNSET` when one did not
+    /// participate).
+    ranges: Vec<(u32, u32)>,
+    valid: bool,
+}
+
+const LEGACY_ACCESSORS: &[(&str, &str, u8)] = &[
+    ("input", "$_", 0),
+    ("lastMatch", "$&", 1),
+    ("lastParen", "$+", 2),
+    ("leftContext", "$`", 3),
+    ("rightContext", "$'", 4),
+];
+
+fn legacy_slot(agent: &mut Agent) -> &mut LegacyStatics {
+    let realm = usize::from(agent.heap.realm);
+    while agent.regexp_legacy.len() <= realm {
+        agent.regexp_legacy.push(LegacyStatics {
+            input: Value::string(agent.names.empty),
+            subject: Value::string(agent.names.empty),
+            ranges: vec![(0, 0)],
+            valid: true,
+        });
+    }
+    &mut agent.regexp_legacy[realm]
+}
+
+fn install_legacy_statics(agent: &mut Agent, constructor: ObjectId) -> JsResult<()> {
+    let behaviors: [NativeFn; 5] = [
+        legacy_input,
+        legacy_last_match,
+        legacy_last_paren,
+        legacy_left_context,
+        legacy_right_context,
+    ];
+    for (&(name, alias, _), behavior) in LEGACY_ACCESSORS.iter().zip(behaviors) {
+        let get = agent.new_native_function(behavior, &format!("get {name}"), 0)?;
+        let set = if name == "input" {
+            Value::object(agent.new_native_function(legacy_set_input, "set input", 1)?)
+        } else {
+            Value::UNDEFINED
+        };
+        for key in [name, alias] {
+            let key = agent.heap.key(key)?;
+            agent.define_property_or_throw(
+                constructor,
+                key,
+                PropertyDescriptor::accessor(Value::object(get), set, false, true),
+            )?;
+        }
+    }
+    let parens: [NativeFn; 9] = [
+        legacy_paren::<1>,
+        legacy_paren::<2>,
+        legacy_paren::<3>,
+        legacy_paren::<4>,
+        legacy_paren::<5>,
+        legacy_paren::<6>,
+        legacy_paren::<7>,
+        legacy_paren::<8>,
+        legacy_paren::<9>,
+    ];
+    for (i, behavior) in parens.into_iter().enumerate() {
+        let name = format!("${}", i + 1);
+        let get = agent.new_native_function(behavior, &format!("get {name}"), 0)?;
+        let key = agent.heap.key(&name)?;
+        agent.define_property_or_throw(
+            constructor,
+            key,
+            PropertyDescriptor::accessor(Value::object(get), Value::UNDEFINED, false, true),
+        )?;
+    }
+    Ok(())
+}
+
+/// `GetLegacyRegExpStaticProperty(%RegExp%, this, slot)`: `part` picks
+/// the slot from the statics.
+fn legacy_get(
+    agent: &mut Agent,
+    this: Value,
+    part: impl FnOnce(&LegacyStatics, usize) -> Option<(Value, u32, u32)>,
+) -> JsResult<Value> {
+    if this != Value::object(agent.intrinsics.regexp) {
+        return agent.type_error("legacy RegExp properties belong to the RegExp constructor");
+    }
+    let statics = legacy_slot(agent).clone();
+    if !statics.valid {
+        return agent.type_error("legacy RegExp properties were invalidated by a subclass match");
+    }
+    let length = match statics.subject.as_string() {
+        Some(s) => {
+            agent.heap.flatten(s)?;
+            agent.heap.string(s).len()
+        }
+        None => 0,
+    };
+    match part(&statics, length) {
+        None => Ok(Value::string(agent.names.empty)),
+        Some((value, from, to)) => {
+            let Some(s) = value.as_string() else {
+                return Ok(value);
+            };
+            let units: Vec<u16> = agent
+                .heap
+                .string(s)
+                .units()
+                .skip(from as usize)
+                .take(to.saturating_sub(from) as usize)
+                .collect();
+            make(agent, &units)
+        }
+    }
+}
+
+fn whole(statics: &LegacyStatics, range: (u32, u32)) -> Option<(Value, u32, u32)> {
+    (range.0 != UNSET && range.1 != UNSET).then_some((statics.subject, range.0, range.1))
+}
+
+fn legacy_input(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    legacy_get(agent, this, |s, _| Some((s.input, 0, u32::MAX)))
+}
+
+fn legacy_last_match(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    legacy_get(agent, this, |s, _| whole(s, s.ranges[0]))
+}
+
+fn legacy_last_paren(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    legacy_get(agent, this, |s, _| {
+        if s.ranges.len() > 1 {
+            whole(s, *s.ranges.last().expect("not empty"))
+        } else {
+            None
+        }
+    })
+}
+
+fn legacy_left_context(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    legacy_get(agent, this, |s, _| Some((s.subject, 0, s.ranges[0].0)))
+}
+
+fn legacy_right_context(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    legacy_get(agent, this, |s, length| {
+        Some((s.subject, s.ranges[0].1, length as u32))
+    })
+}
+
+fn legacy_paren<const N: usize>(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    legacy_get(agent, this, |s, _| {
+        s.ranges.get(N).and_then(|&r| whole(s, r))
+    })
+}
+
+/// `SetLegacyRegExpStaticProperty(%RegExp%, this, [[RegExpInput]], v)`.
+fn legacy_set_input(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    if this != Value::object(agent.intrinsics.regexp) {
+        return agent.type_error("legacy RegExp properties belong to the RegExp constructor");
+    }
+    let s = agent.to_string(arg(args, 0))?;
+    legacy_slot(agent).input = Value::string(s);
+    Ok(Value::UNDEFINED)
+}
+
+/// The legacy statics after `RegExpBuiltinExec` matched with `r`:
+/// `UpdateLegacyRegExpStaticProperties` for a `%RegExp%` instance of the
+/// running realm, `InvalidateLegacyRegExpStaticProperties` for one made
+/// by a subclass; a match by another realm's instance changes nothing.
+fn update_legacy_statics(agent: &mut Agent, r: ObjectId, subject: Value, regs: &[u32]) {
+    let realm = agent.heap.object(r).realm;
+    if realm != agent.heap.realm {
+        return;
+    }
+    let legacy = matches!(
+        agent.heap.object(r).internal(),
+        Some(Internal::RegExp { legacy: true, .. })
+    );
+    let statics = legacy_slot(agent);
+    if legacy {
+        statics.input = subject;
+        statics.subject = subject;
+        statics.ranges = regs.chunks(2).map(|pair| (pair[0], pair[1])).collect();
+        statics.valid = true;
+    } else {
+        statics.valid = false;
+    }
 }
 
 fn getter(
@@ -189,6 +386,7 @@ fn regexp_data(agent: &Agent, o: ObjectId) -> Option<(Rc<Regex>, Value, Value)> 
             matcher,
             source,
             flags,
+            ..
         }) => Some((Rc::clone(matcher), *source, *flags)),
         _ => None,
     }
@@ -262,6 +460,7 @@ fn regexp_initialize(
     o: ObjectId,
     pattern: Value,
     flags: Value,
+    legacy: bool,
 ) -> JsResult<Value> {
     let p = if pattern == Value::UNDEFINED {
         agent.string("")?
@@ -288,16 +487,17 @@ fn regexp_initialize(
         matcher,
         source: p,
         flags: f,
+        legacy,
     });
     set_last_index(agent, o, 0.0)?;
     Ok(Value::object(o))
 }
 
 /// `RegExpCreate(P, F)` (§22.2.3.1).
-fn regexp_create(agent: &mut Agent, pattern: Value, flags: Value) -> JsResult<Value> {
+pub(crate) fn regexp_create(agent: &mut Agent, pattern: Value, flags: Value) -> JsResult<Value> {
     let prototype = agent.intrinsics.regexp_prototype;
     let o = regexp_alloc(agent, prototype)?;
-    regexp_initialize(agent, o, pattern, flags)
+    regexp_initialize(agent, o, pattern, flags, true)
 }
 
 /// A regular expression literal's value.
@@ -359,8 +559,12 @@ fn regexp_constructor(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<V
     };
     let default = agent.intrinsics.regexp_prototype;
     let prototype = prototype_from_new_target(agent, default)?;
+    // [[LegacyFeaturesEnabled]]: newTarget is this realm's %RegExp%.
+    let legacy = agent
+        .new_target()
+        .is_none_or(|target| target == agent.intrinsics.regexp);
     let o = regexp_alloc(agent, prototype)?;
-    regexp_initialize(agent, o, p, f)
+    regexp_initialize(agent, o, p, f, legacy)
 }
 
 /// `RegExp.prototype.compile(pattern, flags)` (§B.2.4.1).
@@ -368,6 +572,15 @@ fn compile(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     let o = this_object(agent, this, "compile")?;
     if regexp_data(agent, o).is_none() {
         return agent.type_error("RegExp.prototype.compile called on an incompatible receiver");
+    }
+    // Legacy RegExp features: only this realm's own %RegExp% instances.
+    let legacy = matches!(
+        agent.heap.object(o).internal(),
+        Some(Internal::RegExp { legacy: true, .. })
+    );
+    if agent.heap.object(o).realm != agent.heap.realm || !legacy {
+        return agent
+            .type_error("RegExp.prototype.compile called on a subclass or foreign instance");
     }
     let (pattern, flags) = (arg(args, 0), arg(args, 1));
     let (p, f) = match pattern.as_object().and_then(|p| regexp_data(agent, p)) {
@@ -379,7 +592,7 @@ fn compile(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
         }
         None => (pattern, flags),
     };
-    regexp_initialize(agent, o, p, f)
+    regexp_initialize(agent, o, p, f, true)
 }
 
 /// `RegExp.escape(S)` (§22.2.5.1).
@@ -626,6 +839,7 @@ fn builtin_exec(agent: &mut Agent, r: ObjectId, s: Value) -> JsResult<Value> {
     if global || sticky {
         set_last_index(agent, r, end as f64)?;
     }
+    update_legacy_statics(agent, r, s, &regs);
     build_result(agent, &matcher, sid, &regs, start)
 }
 

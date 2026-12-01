@@ -15,7 +15,12 @@
 //! waiters are woken by `Atomics.notify` in the same agent, or expire
 //! when the host calls [`Agent::expire_waiters`].
 
-use super::buffer::ElementKind;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+use super::buffer::{AsyncRegisterResult, ElementKind, SharedMemory, WaitSyncResult};
 use super::typed_array::{View, length_of, view_of};
 use super::{arg, install_methods, method};
 use crate::runtime::agent::{Abrupt, Agent, ErrorKind, JsResult};
@@ -26,7 +31,7 @@ use crate::runtime::value::{ObjectId, Value};
 use crate::runtime::{new_intrinsic_promise, resolve_promise};
 
 /// A promise of `Atomics.waitAsync` that has not settled.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Waiter {
     /// The shared buffer waited on.
     pub buffer: ObjectId,
@@ -37,6 +42,8 @@ pub(crate) struct Waiter {
     /// When the wait times out, in milliseconds on the agent's clock;
     /// infinite for none.
     pub deadline: f64,
+    /// Cross-thread registration on a JS `SharedArrayBuffer`'s [`SharedMemory`].
+    pub shared: Option<(SharedMemory, u64, Arc<AtomicBool>)>,
 }
 
 pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
@@ -150,9 +157,7 @@ fn read_modify_write(
     let (_, operand) = operand(agent, view.kind, arg(args, 2))?;
     revalidate(agent, &view, at)?;
     let size = view.kind.size();
-    let old = agent.buffer_read(view.buffer, at, size);
-    // `buffer_write` keeps the low `size` bytes, which is the wrap.
-    agent.buffer_write(view.buffer, at, size, op(old, operand))?;
+    let old = agent.buffer_rmw(view.buffer, at, size, |old| Some(op(old, operand)))?;
     agent.element_value(view.kind, old)
 }
 
@@ -195,10 +200,9 @@ fn compare_exchange(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Val
     } else {
         (1 << (8 * size)) - 1
     };
-    let old = agent.buffer_read(view.buffer, at, size);
-    if old == expected & mask {
-        agent.buffer_write(view.buffer, at, size, replacement)?;
-    }
+    let old = agent.buffer_rmw(view.buffer, at, size, |old| {
+        (old == expected & mask).then_some(replacement)
+    })?;
     agent.element_value(view.kind, old)
 }
 
@@ -236,20 +240,16 @@ fn pause(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     Ok(Value::UNDEFINED)
 }
 
-/// What `DoWait` (§25.4.3.14) found before it would suspend.
-enum Wait {
-    /// The element did not hold the expected value.
-    NotEqual,
-    /// The agent would wait at byte `at` of `buffer` for `timeout`
-    /// milliseconds.
-    Suspend {
-        buffer: ObjectId,
-        at: usize,
-        timeout: f64,
-    },
+/// Validated arguments of `DoWait` (§25.4.3.14).
+struct WaitParams {
+    buffer: ObjectId,
+    at: usize,
+    size: usize,
+    expected: u64,
+    timeout: f64,
 }
 
-fn do_wait(agent: &mut Agent, args: &[Value], sync: bool) -> JsResult<Wait> {
+fn parse_wait_params(agent: &mut Agent, args: &[Value], sync: bool) -> JsResult<WaitParams> {
     let view = validate(agent, arg(args, 0), true)?;
     if !agent.buffer_data(view.buffer).is_some_and(|d| d.shared) {
         return agent.type_error("Atomics.wait needs a typed array on a SharedArrayBuffer");
@@ -271,65 +271,116 @@ fn do_wait(agent: &mut Agent, args: &[Value], sync: bool) -> JsResult<Wait> {
     if sync && !agent.vm.can_block {
         return agent.type_error("Atomics.wait cannot block this agent");
     }
-    let size = view.kind.size();
-    let mask = if size == 8 {
-        u64::MAX
-    } else {
-        (1 << (8 * size)) - 1
-    };
-    if agent.buffer_read(view.buffer, at, size) != expected & mask {
-        return Ok(Wait::NotEqual);
-    }
-    Ok(Wait::Suspend {
+    Ok(WaitParams {
         buffer: view.buffer,
         at,
+        size: view.kind.size(),
+        expected,
         timeout,
     })
 }
 
 /// `Atomics.wait(typedArray, index, value, timeout)` (§25.4.13).
 fn wait(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
-    match do_wait(agent, args, true)? {
-        Wait::NotEqual => agent.string("not-equal"),
-        Wait::Suspend { timeout, .. } => {
-            if timeout.is_infinite() {
-                // Nothing can wake this agent: the wait would never end.
-                return Err(Abrupt::Cancelled);
-            }
-            if let Some(now) = agent.vm.clock {
-                agent.vm.clock = Some(now + timeout);
-            }
-            agent.string("timed-out")
-        }
+    let params = parse_wait_params(agent, args, true)?;
+    if let Some(shared) = agent.shared_array_buffer_memory(params.buffer) {
+        let local_refs = 2 + agent
+            .vm
+            .waiters
+            .iter()
+            .filter(|w| w.shared.as_ref().is_some_and(|(m, _, _)| m.ptr_eq(&shared)))
+            .count();
+        let cancel = agent.cancellation();
+        let outcome = shared.wait_sync(
+            params.at,
+            params.size,
+            params.expected,
+            params.timeout,
+            cancel.as_ref(),
+            agent.vm.clock.as_mut(),
+            local_refs,
+        )?;
+        return match outcome {
+            WaitSyncResult::NotEqual => agent.string("not-equal"),
+            WaitSyncResult::Ok => agent.string("ok"),
+            WaitSyncResult::TimedOut => agent.string("timed-out"),
+        };
     }
+    // Wasm SharedArrayBuffer fallback (single-agent).
+    let mask = if params.size == 8 {
+        u64::MAX
+    } else {
+        (1 << (8 * params.size)) - 1
+    };
+    if agent.buffer_read(params.buffer, params.at, params.size) != params.expected & mask {
+        return agent.string("not-equal");
+    }
+    if params.timeout.is_infinite() {
+        return Err(Abrupt::Cancelled);
+    }
+    if let Some(now) = agent.vm.clock {
+        agent.vm.clock = Some(now + params.timeout);
+    }
+    agent.string("timed-out")
+}
+
+fn waiter_now_ms(agent: &Agent) -> f64 {
+    if let Some(fixed) = agent.vm.clock {
+        return fixed;
+    }
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
 /// `Atomics.waitAsync(typedArray, index, value, timeout)` (§25.4.14).
 fn wait_async(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
-    let outcome = do_wait(agent, args, false)?;
-    let result = agent.new_object()?;
-    let (is_async, value) = match outcome {
-        Wait::NotEqual => (false, agent.string("not-equal")?),
-        Wait::Suspend {
-            buffer,
-            at,
-            timeout,
-        } => 'wait: {
-            if timeout == 0.0 {
-                break 'wait (false, agent.string("timed-out")?);
+    let params = parse_wait_params(agent, args, false)?;
+    let (is_async, value) = if let Some(shared) = agent.shared_array_buffer_memory(params.buffer) {
+        match shared.register_async_waiter(params.at, params.size, params.expected, params.timeout)
+        {
+            AsyncRegisterResult::NotEqual => (false, agent.string("not-equal")?),
+            AsyncRegisterResult::TimedOut => (false, agent.string("timed-out")?),
+            AsyncRegisterResult::Registered { id, woken } => {
+                let promise = new_intrinsic_promise(agent)?;
+                agent.heap.charge(std::mem::size_of::<Waiter>())?;
+                let deadline = waiter_now_ms(agent) + params.timeout;
+                agent.vm.waiters.push(Waiter {
+                    buffer: params.buffer,
+                    byte_index: params.at,
+                    promise,
+                    deadline,
+                    shared: Some((shared, id, woken)),
+                });
+                (true, Value::object(promise))
             }
+        }
+    } else {
+        // Wasm SharedArrayBuffer fallback (single-agent).
+        let mask = if params.size == 8 {
+            u64::MAX
+        } else {
+            (1 << (8 * params.size)) - 1
+        };
+        if agent.buffer_read(params.buffer, params.at, params.size) != params.expected & mask {
+            (false, agent.string("not-equal")?)
+        } else if params.timeout == 0.0 {
+            (false, agent.string("timed-out")?)
+        } else {
             let promise = new_intrinsic_promise(agent)?;
             agent.heap.charge(std::mem::size_of::<Waiter>())?;
-            let deadline = super::date::now(agent) + timeout;
+            let deadline = waiter_now_ms(agent) + params.timeout;
             agent.vm.waiters.push(Waiter {
-                buffer,
-                byte_index: at,
+                buffer: params.buffer,
+                byte_index: params.at,
                 promise,
                 deadline,
+                shared: None,
             });
             (true, Value::object(promise))
         }
     };
+    let result = agent.new_object()?;
     let key = agent.heap.key("async")?;
     agent.create_data_property_or_throw(result, key, Value::boolean(is_async))?;
     let key = PropertyKey::String(agent.names.value);
@@ -352,6 +403,11 @@ fn notify(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     if !agent.buffer_data(view.buffer).is_some_and(|d| d.shared) {
         return Ok(Value::number(0.0));
     }
+    if let Some(shared) = agent.shared_array_buffer_memory(view.buffer) {
+        let woken = shared.notify(at, count);
+        agent.flush_woken_async_waiters()?;
+        return Ok(Value::number(woken as f64));
+    }
     let mut woken = Vec::new();
     agent.vm.waiters.retain(|waiter| {
         let matches = waiter.buffer == view.buffer && waiter.byte_index == at;
@@ -371,10 +427,37 @@ fn notify(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
 impl Agent {
     /// Let `Atomics.wait` block this agent (`AgentCanSuspend`, §9.7).
     /// Off by default, as for a browser's main thread, where `wait`
-    /// throws a TypeError. No other agent shares memory yet, so a wait
-    /// that is allowed can only time out.
+    /// throws a TypeError.
     pub fn set_can_block(&mut self, can_block: bool) {
         self.vm.can_block = can_block;
+    }
+
+    /// Whether any `Atomics.waitAsync` promises are still pending on this
+    /// agent.
+    pub fn has_pending_waiters(&self) -> bool {
+        !self.vm.waiters.is_empty()
+    }
+
+    /// Resolve any `Atomics.waitAsync` promises on this agent that have been
+    /// woken by `Atomics.notify` (from this thread or another thread).
+    pub fn flush_woken_async_waiters(&mut self) -> JsResult<usize> {
+        let mut woken = Vec::new();
+        self.vm.waiters.retain(|waiter| {
+            if let Some((_, _, flag)) = &waiter.shared {
+                if flag.load(Ordering::SeqCst) {
+                    woken.push(waiter.promise);
+                    return false;
+                }
+            }
+            true
+        });
+        if !woken.is_empty() {
+            let ok = self.string("ok")?;
+            for &promise in &woken {
+                resolve_promise(self, promise, ok)?;
+            }
+        }
+        Ok(woken.len())
     }
 
     /// The earliest time an `Atomics.waitAsync` promise times out, in
@@ -391,21 +474,39 @@ impl Agent {
 
     /// Resolve with `"timed-out"` every `Atomics.waitAsync` promise whose
     /// deadline is at or before `now` (milliseconds on the agent's
-    /// clock), and return how many there were. The host calls this from
-    /// its timer task; the reactions run at the next
-    /// [`Agent::run_jobs`].
+    /// clock), and return how many there were. Waiters that were already
+    /// notified concurrently resolve with `"ok"` instead.
     pub fn expire_waiters(&mut self, now: f64) -> JsResult<usize> {
+        self.flush_woken_async_waiters()?;
+        let mut woken = Vec::new();
         let mut expired = Vec::new();
-        self.vm.waiters.retain(|waiter| {
+        let waiters = std::mem::take(&mut self.vm.waiters);
+        for waiter in waiters {
             if waiter.deadline <= now {
-                expired.push(waiter.promise);
-                return false;
+                let already_woken = match &waiter.shared {
+                    Some((shared, id, flag)) => shared.cancel_async_waiter(*id, flag),
+                    None => false,
+                };
+                if already_woken {
+                    woken.push(waiter.promise);
+                } else {
+                    expired.push(waiter.promise);
+                }
+            } else {
+                self.vm.waiters.push(waiter);
             }
-            true
-        });
-        let timed_out = self.string("timed-out")?;
-        for &promise in &expired {
-            resolve_promise(self, promise, timed_out)?;
+        }
+        if !woken.is_empty() {
+            let ok = self.string("ok")?;
+            for &promise in &woken {
+                resolve_promise(self, promise, ok)?;
+            }
+        }
+        if !expired.is_empty() {
+            let timed_out = self.string("timed-out")?;
+            for &promise in &expired {
+                resolve_promise(self, promise, timed_out)?;
+            }
         }
         Ok(expired.len())
     }

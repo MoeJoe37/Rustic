@@ -47,15 +47,30 @@ pub struct FontFaceRule {
     /// Usable `src` entries in order; entries with an unsupported
     /// `format()` or `tech()` are dropped.
     pub sources: Vec<FontFaceSource>,
-    /// The `font-weight` range, `low..=high` in `1..=1000`.
+    /// The `font-weight` range, `low..=high` in `1..=1000`, or `(0.0, 0.0)`
+    /// for `auto` (the initial value, which expands to a variable face's
+    /// `wght` axis or `400..=400` for static faces).
     pub weight: (f64, f64),
     /// The `font-style` descriptor.
     pub style: FontFaceStyle,
-    /// The `font-stretch` range in percent.
+    /// The `font-stretch` range in percent, or `(0.0, 0.0)` for `auto`
+    /// (expands to a variable face's `wdth` axis or `100..=100` for static faces).
     pub stretch: (f64, f64),
     /// The `unicode-range` descriptor as inclusive code point ranges
     /// (all of Unicode by default).
     pub unicode_range: Vec<(u32, u32)>,
+    /// The `size-adjust` scale factor (`1.0` = `100%`).
+    pub size_adjust: f64,
+    /// The `ascent-override` fraction (`None` for `normal`).
+    pub ascent_override: Option<f64>,
+    /// The `descent-override` fraction (`None` for `normal`).
+    pub descent_override: Option<f64>,
+    /// The `line-gap-override` fraction (`None` for `normal`).
+    pub line_gap_override: Option<f64>,
+    /// The `font-feature-settings` descriptor entries.
+    pub feature_settings: Vec<rustic_css::FeatureSetting>,
+    /// The `font-variation-settings` descriptor entries.
+    pub variation_settings: Vec<rustic_css::VariationSetting>,
     /// The conditional rules it sits in (indices into [`crate::StyleSheet::media`]).
     pub media: Vec<usize>,
 }
@@ -79,16 +94,16 @@ impl FontFaceRule {
     }
 }
 
-fn significant(values: &[Value]) -> Vec<&Value> {
+pub(crate) fn significant(values: &[Value]) -> Vec<&Value> {
     values.iter().filter(|v| !v.is_whitespace()).collect()
 }
 
 /// Split at top-level commas.
-fn commas(values: &[Value]) -> Vec<&[Value]> {
+pub(crate) fn commas(values: &[Value]) -> Vec<&[Value]> {
     values.split(|v| v.token() == Some(&Token::Comma)).collect()
 }
 
-fn ident(value: &Value) -> Option<&str> {
+pub(crate) fn ident(value: &Value) -> Option<&str> {
     match value.token()? {
         Token::Ident(name) => Some(name),
         _ => None,
@@ -96,7 +111,7 @@ fn ident(value: &Value) -> Option<&str> {
 }
 
 /// `<family-name>`: a string, or identifiers joined by single spaces.
-fn family_name(values: &[Value]) -> Option<Arc<str>> {
+pub(crate) fn family_name(values: &[Value]) -> Option<Arc<str>> {
     match significant(values).as_slice() {
         [one] if matches!(one.token(), Some(Token::String(_))) => match one.token() {
             Some(Token::String(s)) if !s.is_empty() => Some(s.as_str().into()),
@@ -203,9 +218,7 @@ fn weight(values: &[Value]) -> Option<(f64, f64)> {
         None => number(v).filter(|n| (1.0..=1000.0).contains(n)),
     };
     match significant(values).as_slice() {
-        [auto] if ident(auto).is_some_and(|k| k.eq_ignore_ascii_case("auto")) => {
-            Some((400.0, 400.0))
-        }
+        [auto] if ident(auto).is_some_and(|k| k.eq_ignore_ascii_case("auto")) => Some((0.0, 0.0)),
         [a] => one(a).map(|a| (a, a)),
         [a, b] => {
             let (a, b) = (one(a)?, one(b)?);
@@ -233,13 +246,11 @@ fn stretch(values: &[Value]) -> Option<(f64, f64)> {
             .iter()
             .find(|(name, _)| k.eq_ignore_ascii_case(name))
             .map(|&(_, p)| p),
-        Token::Percentage(n) if n.value >= 0.0 => Some(n.value),
+        Token::Percentage(n) if n.value > 0.0 => Some(n.value),
         _ => None,
     };
     match significant(values).as_slice() {
-        [auto] if ident(auto).is_some_and(|k| k.eq_ignore_ascii_case("auto")) => {
-            Some((100.0, 100.0))
-        }
+        [auto] if ident(auto).is_some_and(|k| k.eq_ignore_ascii_case("auto")) => Some((0.0, 0.0)),
         [a] => one(a).map(|a| (a, a)),
         [a, b] => {
             let (a, b) = (one(a)?, one(b)?);
@@ -327,6 +338,33 @@ fn unicode_range(values: &[Value]) -> Option<Vec<(u32, u32)>> {
         .collect()
 }
 
+/// `size-adjust`: non-negative `<percentage>`, returned as a scale factor.
+fn size_adjust(values: &[Value]) -> Option<f64> {
+    match significant(values).as_slice() {
+        [one] => match one.token()? {
+            Token::Percentage(n) if n.value.is_finite() && n.value >= 0.0 => Some(n.value / 100.0),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `ascent-override` / `descent-override` / `line-gap-override`: `normal` or
+/// a non-negative `<percentage>`, returned as `Some(None)` for `normal` and
+/// `Some(Some(fraction))` for a percentage.
+fn metric_override(values: &[Value]) -> Option<Option<f64>> {
+    match significant(values).as_slice() {
+        [one] => match one.token()? {
+            Token::Ident(k) if k.eq_ignore_ascii_case("normal") => Some(None),
+            Token::Percentage(n) if n.value.is_finite() && n.value >= 0.0 => {
+                Some(Some(n.value / 100.0))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Parse an `@font-face` rule; `None` if it lacks a valid `font-family` or
 /// `src`. Invalid descriptors are ignored.
 pub(crate) fn font_face_rule(at: &AtRule, media: Vec<usize>) -> Option<FontFaceRule> {
@@ -336,10 +374,16 @@ pub(crate) fn font_face_rule(at: &AtRule, media: Vec<usize>) -> Option<FontFaceR
     let mut rule = FontFaceRule {
         family: Arc::from(""),
         sources: Vec::new(),
-        weight: (400.0, 400.0),
+        weight: (0.0, 0.0),
         style: FontFaceStyle::Normal,
-        stretch: (100.0, 100.0),
+        stretch: (0.0, 0.0),
         unicode_range: vec![(0, 0x10_FFFF)],
+        size_adjust: 1.0,
+        ascent_override: None,
+        descent_override: None,
+        line_gap_override: None,
+        feature_settings: Vec::new(),
+        variation_settings: Vec::new(),
         media,
     };
     let mut family = None;
@@ -373,6 +417,50 @@ pub(crate) fn font_face_rule(at: &AtRule, media: Vec<usize>) -> Option<FontFaceR
             "unicode-range" => {
                 if let Some(ranges) = unicode_range(value) {
                     rule.unicode_range = ranges;
+                }
+            }
+            "size-adjust" => {
+                if let Some(factor) = size_adjust(value) {
+                    rule.size_adjust = factor;
+                }
+            }
+            "ascent-override" => {
+                if let Some(v) = metric_override(value) {
+                    rule.ascent_override = v;
+                }
+            }
+            "descent-override" => {
+                if let Some(v) = metric_override(value) {
+                    rule.descent_override = v;
+                }
+            }
+            "line-gap-override" => {
+                if let Some(v) = metric_override(value) {
+                    rule.line_gap_override = v;
+                }
+            }
+            "font-feature-settings" => {
+                if let Ok(decls) = rustic_css::parse_declaration(&d) {
+                    if let Some(decl) = decls.first() {
+                        if let rustic_css::DeclaredValue::Value(
+                            rustic_css::PropertyValue::FontFeatureSettings(settings),
+                        ) = &decl.value
+                        {
+                            rule.feature_settings = settings.clone();
+                        }
+                    }
+                }
+            }
+            "font-variation-settings" => {
+                if let Ok(decls) = rustic_css::parse_declaration(&d) {
+                    if let Some(decl) = decls.first() {
+                        if let rustic_css::DeclaredValue::Value(
+                            rustic_css::PropertyValue::FontVariationSettings(settings),
+                        ) = &decl.value
+                        {
+                            rule.variation_settings = settings.clone();
+                        }
+                    }
                 }
             }
             _ => {}

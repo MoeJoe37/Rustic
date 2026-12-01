@@ -131,10 +131,25 @@ impl BlockLayout {
         viewport: crate::CssSize,
         positions: &ScrollPositions,
     ) -> Result<Self, FlowError> {
+        self.shifted(viewport, positions, true)
+    }
+
+    /// [`Self::scrolled`], with the viewport position clamped to its range
+    /// only when `clamp` is set (a printed page may start past the last
+    /// scroll position).
+    pub(crate) fn shifted(
+        &self,
+        viewport: crate::CssSize,
+        positions: &ScrollPositions,
+        clamp: bool,
+    ) -> Result<Self, FlowError> {
         let fragments = self.fragments();
-        let view = self
-            .viewport_scroll_range(viewport)
-            .clamp(positions.viewport());
+        let view = if clamp {
+            self.viewport_scroll_range(viewport)
+                .clamp(positions.viewport())
+        } else {
+            positions.viewport()
+        };
         let mut scroll = Vec::with_capacity(fragments.len());
         for index in 0..fragments.len() {
             scroll.push(

@@ -30,7 +30,7 @@ impl Default for DecodeLimits {
 
 /// Decode version 1 framing, declarations and instruction sequences.
 /// Function signatures use the compact function type encoding. Recursive
-/// type groups, GC shapes, shared limits and additional opcodes return
+/// type groups, GC shapes, shared tables and additional opcodes return
 /// unsupported-feature errors where encountered.
 pub fn decode_module<'a>(
     bytes: &'a [u8],
@@ -122,10 +122,11 @@ impl<'token> Decoder<'token> {
         declarations: &mut Declarations<'_>,
     ) -> Result<(), BinaryError> {
         match kind {
-            SectionKind::Type => declarations.types = self.declarations(reader, function_type)?,
+            SectionKind::Type => self.types(reader, declarations)?,
             SectionKind::Table => declarations.tables = self.declarations(reader, table)?,
             SectionKind::Memory => {
-                declarations.memories = self.declarations(reader, |_, r| allocation_limits(r))?;
+                declarations.memories =
+                    self.declarations(reader, |_, r| allocation_limits(r, true))?;
             }
             SectionKind::Global => declarations.globals = self.declarations(reader, global)?,
             SectionKind::Tag => {
@@ -208,39 +209,135 @@ impl<'token> Decoder<'token> {
     }
 }
 
-fn function_type(
-    decoder: &mut Decoder<'_>,
-    reader: &mut Reader<'_>,
-) -> Result<FunctionType, BinaryError> {
-    let offset = reader.position();
-    match reader.byte()? {
-        0x60 => Ok(FunctionType {
-            params: decoder.vector(reader, |_, r| value_type(r))?,
-            results: decoder.vector(reader, |_, r| value_type(r))?,
-        }),
-        0x4e..=0x50 | 0x5e | 0x5f => Err(BinaryError {
-            offset,
-            kind: Fault::UnsupportedType,
-        }),
-        _ => Err(BinaryError {
-            offset,
-            kind: Fault::InvalidType,
-        }),
+impl Decoder<'_> {
+    /// Decode the type section: recursion groups (`0x4e`) and single
+    /// subtypes, each of which defines one or more type indices.
+    fn types(
+        &mut self,
+        reader: &mut Reader<'_>,
+        declarations: &mut Declarations<'_>,
+    ) -> Result<(), BinaryError> {
+        let groups = reader.u32()? as usize;
+        let mut types = reserve(reader, groups, self.remaining_entries)?;
+        let mut subtypes = reserve(reader, groups, self.remaining_entries)?;
+        self.remaining_entries -= groups;
+        for _ in 0..groups {
+            poll(reader, self.cancellation)?;
+            let count = if reader.remaining().first() == Some(&0x4e) {
+                reader.byte()?;
+                let count = reader.u32()? as usize;
+                if count > self.remaining_entries || count > reader.remaining().len() {
+                    return Err(reader.error(Fault::LimitExceeded));
+                }
+                self.remaining_entries -= count;
+                count
+            } else {
+                1
+            };
+            let start =
+                u32::try_from(types.len()).map_err(|_| reader.error(Fault::LimitExceeded))?;
+            let len = u32::try_from(count).map_err(|_| reader.error(Fault::LimitExceeded))?;
+            for _ in 0..count {
+                poll(reader, self.cancellation)?;
+                let offset = reader.position();
+                let (signature, mut subtype) = self.subtype(reader)?;
+                subtype.group_start = start;
+                subtype.group_len = len;
+                types
+                    .try_reserve(1)
+                    .map_err(|_| reader.error(Fault::LimitExceeded))?;
+                subtypes
+                    .try_reserve(1)
+                    .map_err(|_| reader.error(Fault::LimitExceeded))?;
+                types.push(Declaration {
+                    offset,
+                    value: signature,
+                });
+                subtypes.push(subtype);
+            }
+        }
+        declarations.types = types;
+        declarations.subtypes = subtypes;
+        Ok(())
+    }
+
+    fn subtype(&mut self, reader: &mut Reader<'_>) -> Result<(FunctionType, SubType), BinaryError> {
+        let (is_final, supertype) = match reader.remaining().first() {
+            Some(&code @ (0x4f | 0x50)) => {
+                reader.byte()?;
+                let supers = self.vector(reader, |_, r| r.u32())?;
+                if supers.len() > 1 {
+                    return Err(reader.error(Fault::InvalidType));
+                }
+                (code == 0x4f, supers.first().copied())
+            }
+            _ => (true, None),
+        };
+        let offset = reader.position();
+        let empty = FunctionType {
+            params: Vec::new(),
+            results: Vec::new(),
+        };
+        let (signature, composite) = match reader.byte()? {
+            0x60 => (
+                FunctionType {
+                    params: self.vector(reader, |_, r| value_type(r))?,
+                    results: self.vector(reader, |_, r| value_type(r))?,
+                },
+                CompositeType::Function,
+            ),
+            0x5f => (
+                empty,
+                CompositeType::Struct(self.vector(reader, |_, r| field_type(r))?),
+            ),
+            0x5e => (empty, CompositeType::Array(field_type(reader)?)),
+            _ => {
+                return Err(BinaryError {
+                    offset,
+                    kind: Fault::InvalidType,
+                });
+            }
+        };
+        Ok((
+            signature,
+            SubType {
+                is_final,
+                supertype,
+                composite,
+                group_start: 0,
+                group_len: 1,
+            },
+        ))
     }
 }
 
-fn allocation_limits(reader: &mut Reader<'_>) -> Result<Limits, BinaryError> {
+fn field_type(reader: &mut Reader<'_>) -> Result<FieldType, BinaryError> {
+    let storage = match reader.remaining().first() {
+        Some(0x78) => {
+            reader.byte()?;
+            StorageType::I8
+        }
+        Some(0x77) => {
+            reader.byte()?;
+            StorageType::I16
+        }
+        _ => StorageType::Value(value_type(reader)?),
+    };
+    let mutable = match reader.byte()? {
+        0 => false,
+        1 => true,
+        _ => return Err(reader.error(Fault::InvalidType)),
+    };
+    Ok(FieldType { storage, mutable })
+}
+
+/// Decode limits. Flag bit 1 marks a shared memory, which tables cannot use.
+fn allocation_limits(reader: &mut Reader<'_>, memory: bool) -> Result<Limits, BinaryError> {
     let offset = reader.position();
     let flags = reader.byte()?;
     let address_type = match flags {
-        0 | 1 => AddressType::I32,
-        4 | 5 => AddressType::I64,
-        2 | 3 | 6 | 7 => {
-            return Err(BinaryError {
-                offset,
-                kind: Fault::UnsupportedType,
-            });
-        }
+        0..=3 => AddressType::I32,
+        4..=7 => AddressType::I64,
         _ => {
             return Err(BinaryError {
                 offset,
@@ -248,6 +345,13 @@ fn allocation_limits(reader: &mut Reader<'_>) -> Result<Limits, BinaryError> {
             });
         }
     };
+    let shared = flags & 2 != 0;
+    if shared && !memory {
+        return Err(BinaryError {
+            offset,
+            kind: Fault::UnsupportedType,
+        });
+    }
     let min = reader.u64()?;
     let max = if flags & 1 != 0 {
         Some(reader.u64()?)
@@ -258,6 +362,7 @@ fn allocation_limits(reader: &mut Reader<'_>) -> Result<Limits, BinaryError> {
         address_type,
         min,
         max,
+        shared,
     })
 }
 
@@ -274,7 +379,7 @@ fn reference_type(reader: &mut Reader<'_>) -> Result<ValueType, BinaryError> {
 fn table_type(reader: &mut Reader<'_>) -> Result<TableType, BinaryError> {
     Ok(TableType {
         element_type: reference_type(reader)?,
-        limits: allocation_limits(reader)?,
+        limits: allocation_limits(reader, false)?,
     })
 }
 
@@ -313,7 +418,7 @@ fn import<'a>(_: &mut Decoder<'_>, reader: &mut Reader<'a>) -> Result<Import<'a>
     let ty = match reader.byte()? {
         0 => ImportType::Function(reader.u32()?),
         1 => ImportType::Table(table_type(reader)?),
-        2 => ImportType::Memory(allocation_limits(reader)?),
+        2 => ImportType::Memory(allocation_limits(reader, true)?),
         3 => ImportType::Global(global_type(reader)?),
         4 => ImportType::Tag(tag_type(reader)?),
         _ => return Err(error),

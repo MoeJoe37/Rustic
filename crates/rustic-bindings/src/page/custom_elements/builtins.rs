@@ -53,7 +53,7 @@ interfaces! {
     13 => "HTMLBRElement" ["br"], "HTMLElement";
     14 => "HTMLBaseElement" ["base"], "HTMLElement";
     15 => "HTMLBodyElement" ["body"], "HTMLElement";
-    16 => "HTMLCanvasElement" ["canvas"], "HTMLElement";
+    16 => "HTMLCanvasElement" ["canvas"];
     17 => "HTMLDataElement" ["data"], "HTMLElement";
     18 => "HTMLDataListElement" ["datalist"], "HTMLElement";
     19 => "HTMLDivElement" ["div"], "HTMLElement";

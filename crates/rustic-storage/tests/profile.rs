@@ -77,6 +77,7 @@ fn per_key_total_and_key_count_quotas_hold_exactly() {
         per_key_bytes: 8,
         total_bytes: 12,
         max_keys: 2,
+        ..Quotas::default()
     };
     let mut profile = Profile::ephemeral(quotas);
     let a = key("https://a.test", "https://a.test");

@@ -9,7 +9,7 @@
 //! finds them without re-deriving the walk order.
 
 use std::any::TypeId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::{
     Argument, ArrayElement, ArrowBody, ArrowFunction, Class, ClassElement, DefaultExport,
@@ -188,6 +188,14 @@ pub(crate) struct ScopeTree {
     pub(crate) top_level_await: Option<crate::Span>,
     /// AST node (address and type) → the scope it introduces.
     by_node: HashMap<NodeKey, ScopeId>,
+    /// Block-level function declarations of sloppy code that also set a
+    /// `var` of the same name when they are evaluated (§B.3.2): the
+    /// function scope holding that `var`, or `None` when it is the
+    /// variable environment of a script or of `eval` code.
+    annex_b: HashMap<NodeKey, Option<ScopeId>>,
+    /// The names of the `annex_b` functions of the top level of a script
+    /// or `eval` code, once each, in source order.
+    pub(crate) annex_b_names: Vec<Box<str>>,
 }
 
 /// An AST node's identity: its address, its type and which of its scopes
@@ -215,6 +223,13 @@ impl ScopeTree {
         self.scope_of_role(node, ROLE_SELF)
     }
 
+    /// For a block-level function declaration that §B.3.2 also binds as
+    /// a `var`: the function scope of that `var`, or `None` for the
+    /// variable environment of a script or `eval` code.
+    pub(crate) fn annex_b(&self, f: &Function) -> Option<Option<ScopeId>> {
+        self.annex_b.get(&node_key(f, ROLE_SELF)).copied()
+    }
+
     /// One of the scopes `node` introduced.
     pub(crate) fn scope_of_role<T: 'static>(&self, node: &T, role: u8) -> Option<ScopeId> {
         self.by_node.get(&node_key(node, role)).copied()
@@ -228,6 +243,9 @@ impl ScopeTree {
             derived_constructor: false,
         };
         let script = r.open(ScopeKind::Script, None, strict);
+        if !strict {
+            r.annex_b_top(body, None);
+        }
         // Top-level declarations are globals, found by name; only block
         // scopes inside get bindings.
         r.statements(body);
@@ -302,6 +320,8 @@ impl ScopeTree {
         r.tree.scopes[top].dynamic = true;
         if strict {
             r.hoist_vars(top, body, true);
+        } else {
+            r.annex_b_top(body, None);
         }
         r.declare_lexical(top, body, true);
         r.statements(body);
@@ -807,6 +827,59 @@ impl Resolver {
         }
     }
 
+    /// §B.3.2.1 for the function whose parameters are in `scope` and
+    /// whose `var`s are in `var_scope`: each block-level function that
+    /// may also be a `var` gets one, unless a parameter has its name.
+    fn annex_b_function(&mut self, scope: ScopeId, var_scope: ScopeId, body: &[Statement]) {
+        if self.tree.scopes[scope].strict {
+            return;
+        }
+        let mut found = Vec::new();
+        annex_b_candidates(body, &mut found);
+        for f in found {
+            let name = &*f.id.as_ref().expect("declarations are named").name;
+            // `parameterNames` holds "arguments" when the function has an
+            // arguments object.
+            let parameter = self.tree.scopes[scope].find(name).is_some_and(|i| {
+                matches!(
+                    self.tree.scopes[scope].bindings[i].kind,
+                    BindingKind::Param | BindingKind::Arguments
+                )
+            });
+            if parameter {
+                continue;
+            }
+            let vars = &mut self.tree.scopes[var_scope];
+            match vars.find(name) {
+                // A function expression's own name gives way to the var.
+                Some(i) if vars.bindings[i].kind == BindingKind::SelfName => {
+                    vars.bindings[i].kind = BindingKind::Var;
+                }
+                Some(_) => {}
+                None => self.declare(var_scope, name, BindingKind::Var),
+            }
+            self.tree
+                .annex_b
+                .insert(node_key(f, ROLE_SELF), Some(var_scope));
+        }
+    }
+
+    /// §B.3.2.2 and §B.3.2.3: the candidates of a script or of sloppy
+    /// `eval` code, whose `var`s live in an environment found at run
+    /// time.
+    fn annex_b_top(&mut self, body: &[Statement], var_scope: Option<ScopeId>) {
+        let mut found = Vec::new();
+        annex_b_candidates(body, &mut found);
+        let mut seen = HashSet::new();
+        for f in found {
+            let name = &f.id.as_ref().expect("declarations are named").name;
+            if seen.insert(name.clone()) {
+                self.tree.annex_b_names.push(name.clone());
+            }
+            self.tree.annex_b.insert(node_key(f, ROLE_SELF), var_scope);
+        }
+    }
+
     fn pattern_names(&mut self, p: &Pattern, f: &mut dyn FnMut(&mut Self, &str)) {
         match &p.kind {
             PatternKind::Identifier(id) => f(self, &id.name),
@@ -921,7 +994,10 @@ impl Resolver {
                 if matches!(s.kind, StatementKind::ForOf { is_await: true, .. }) {
                     self.record_top_level_await(s.span);
                 }
-                self.expression(right);
+                let lexical = matches!(left, ForHead::Variable(d) if d.kind != VariableKind::Var);
+                if !lexical {
+                    self.expression(right);
+                }
                 let scope = self.open(ScopeKind::Block, Some(node_key(s, ROLE_SELF)), false);
                 match left {
                     ForHead::Variable(d) => {
@@ -936,6 +1012,9 @@ impl Resolver {
                                     r.declare(scope, n, kind);
                                 });
                             }
+                            // The head expression sees these names in
+                            // their TDZ.
+                            self.expression(right);
                         }
                         for decl in &d.declarations {
                             self.pattern(&decl.target);
@@ -1084,6 +1163,7 @@ impl Resolver {
             }
             let body_scope = self.open(ScopeKind::Block, Some(node_key(node, ROLE_BODY)), false);
             self.hoist_vars(body_scope, body, true);
+            self.annex_b_function(scope, body_scope, body);
             self.declare_lexical(body_scope, body, true);
             self.statements(body);
             self.stack.pop();
@@ -1091,6 +1171,7 @@ impl Resolver {
             return;
         }
         self.hoist_vars(scope, body, true);
+        self.annex_b_function(scope, scope, body);
         // A var or function named like the function itself replaces it.
         if let Some(name) = self_name {
             if let Some(i) = self.tree.scopes[scope].find(name) {
@@ -1363,6 +1444,225 @@ impl Resolver {
 
 /// `ContainsExpression` of a parameter: a default value or a computed
 /// key anywhere in it.
+/// The plain function declarations directly in a block, `case` or
+/// `default` clause of `body` (not in nested functions) for which
+/// "replacing the FunctionDeclaration with a `var` statement would not
+/// produce any early errors" (§B.3.2.1): no `let`, `const`, `class` or
+/// block-level function of the same name in an enclosing block, loop
+/// head or `switch` up to `body`, and no lexical declaration of it at the
+/// top of `body`.
+fn annex_b_candidates<'a>(body: &'a [Statement], out: &mut Vec<&'a Function>) {
+    let mut names = HashSet::new();
+    for s in body {
+        lexical_names_of(s, false, &mut names);
+    }
+    let mut outer = vec![names];
+    for s in body {
+        annex_b_in_statement(s, &mut outer, out);
+    }
+}
+
+/// The lexical names `s` declares in its statement list; with
+/// `functions`, block-level function declarations count.
+fn lexical_names_of<'a>(s: &'a Statement, functions: bool, names: &mut HashSet<&'a str>) {
+    match &s.kind {
+        StatementKind::Variable(d) if d.kind != VariableKind::Var => {
+            for decl in &d.declarations {
+                binding_names(&decl.target, names);
+            }
+        }
+        StatementKind::Class(c) => {
+            if let Some(id) = &c.id {
+                names.insert(&id.name);
+            }
+        }
+        StatementKind::Function(f) if functions => {
+            if let Some(id) = &f.id {
+                names.insert(&id.name);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn binding_names<'a>(p: &'a Pattern, names: &mut HashSet<&'a str>) {
+    match &p.kind {
+        PatternKind::Identifier(id) => {
+            names.insert(&id.name);
+        }
+        PatternKind::Member(_) => {}
+        PatternKind::Object { properties, rest } => {
+            for prop in properties {
+                binding_names(&prop.value, names);
+            }
+            if let Some(r) = rest {
+                binding_names(r, names);
+            }
+        }
+        PatternKind::Array { elements, rest } => {
+            for e in elements.iter().flatten() {
+                binding_names(e, names);
+            }
+            if let Some(r) = rest {
+                binding_names(r, names);
+            }
+        }
+        PatternKind::Assignment { target, .. } => binding_names(target, names),
+    }
+}
+
+/// A statement list of a block or clause: its functions are candidates
+/// when no enclosing list declares their name lexically.
+fn annex_b_in_list<'a>(
+    body: &'a [Statement],
+    own: HashSet<&'a str>,
+    outer: &mut Vec<HashSet<&'a str>>,
+    out: &mut Vec<&'a Function>,
+) {
+    for s in body {
+        if let StatementKind::Function(f) = &s.kind {
+            if f.is_async || f.is_generator {
+                continue;
+            }
+            if let Some(id) = &f.id {
+                if !outer.iter().any(|names| names.contains(&*id.name)) {
+                    out.push(f);
+                }
+            }
+        }
+    }
+    outer.push(own);
+    for s in body {
+        annex_b_in_statement(s, outer, out);
+    }
+    outer.pop();
+}
+
+fn annex_b_in_statement<'a>(
+    s: &'a Statement,
+    outer: &mut Vec<HashSet<&'a str>>,
+    out: &mut Vec<&'a Function>,
+) {
+    let lexical_head = |d: &'a crate::ast::VariableDeclaration| {
+        let mut names = HashSet::new();
+        if d.kind != VariableKind::Var {
+            for decl in &d.declarations {
+                binding_names(&decl.target, &mut names);
+            }
+        }
+        names
+    };
+    match &s.kind {
+        StatementKind::Block(body) => {
+            // The block's own functions do not block each other; its
+            // `let`, `const` and `class` would already be early errors.
+            let mut own = HashSet::new();
+            for s in body {
+                lexical_names_of(s, true, &mut own);
+            }
+            annex_b_in_list(body, own, outer, out);
+        }
+        StatementKind::If {
+            consequent,
+            alternate,
+            ..
+        } => {
+            annex_b_in_statement(consequent, outer, out);
+            if let Some(a) = alternate {
+                annex_b_in_statement(a, outer, out);
+            }
+        }
+        StatementKind::For { init, body, .. } => {
+            let head = match init {
+                Some(ForInit::Variable(d)) => lexical_head(d),
+                _ => HashSet::new(),
+            };
+            outer.push(head);
+            annex_b_in_statement(body, outer, out);
+            outer.pop();
+        }
+        StatementKind::ForIn { left, body, .. } | StatementKind::ForOf { left, body, .. } => {
+            let head = match left {
+                ForHead::Variable(d) => lexical_head(d),
+                ForHead::Pattern(_) => HashSet::new(),
+            };
+            outer.push(head);
+            annex_b_in_statement(body, outer, out);
+            outer.pop();
+        }
+        StatementKind::While { body, .. }
+        | StatementKind::DoWhile { body, .. }
+        | StatementKind::Labeled { body, .. }
+        | StatementKind::With { body, .. } => annex_b_in_statement(body, outer, out),
+        StatementKind::Switch { cases, .. } => {
+            let mut own = HashSet::new();
+            for c in cases {
+                for s in &c.body {
+                    lexical_names_of(s, true, &mut own);
+                }
+            }
+            // Every clause shares the switch's block.
+            for c in cases {
+                for s in &c.body {
+                    if let StatementKind::Function(f) = &s.kind {
+                        if f.is_async || f.is_generator {
+                            continue;
+                        }
+                        if let Some(id) = &f.id {
+                            if !outer.iter().any(|names| names.contains(&*id.name)) {
+                                out.push(f);
+                            }
+                        }
+                    }
+                }
+            }
+            outer.push(own);
+            for c in cases {
+                for s in &c.body {
+                    annex_b_in_statement(s, outer, out);
+                }
+            }
+            outer.pop();
+        }
+        StatementKind::Try {
+            block,
+            handler,
+            finalizer,
+        } => {
+            let mut own = HashSet::new();
+            for s in block {
+                lexical_names_of(s, true, &mut own);
+            }
+            annex_b_in_list(block, own, outer, out);
+            if let Some(h) = handler {
+                // A simple catch parameter may be redeclared by a `var`
+                // (§B.3.4); a destructuring one may not.
+                let mut param = HashSet::new();
+                if let Some(p) = &h.param {
+                    if !matches!(p.kind, PatternKind::Identifier(_)) {
+                        binding_names(p, &mut param);
+                    }
+                }
+                outer.push(param);
+                let mut own = HashSet::new();
+                for s in &h.body {
+                    lexical_names_of(s, true, &mut own);
+                }
+                annex_b_in_list(&h.body, own, outer, out);
+                outer.pop();
+            }
+            if let Some(f) = finalizer {
+                let mut own = HashSet::new();
+                for s in f {
+                    lexical_names_of(s, true, &mut own);
+                }
+                annex_b_in_list(f, own, outer, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn pattern_has_expression(p: &Pattern) -> bool {
     match &p.kind {
         PatternKind::Identifier(_) => false,

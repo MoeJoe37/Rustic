@@ -70,7 +70,9 @@ result Test262 conformance.
 
 The [CSS parsing gate](CSS.md#conformance-gate) extracts literal helper calls
 from a pinned WPT checkout and compares them against the reasoned ratchet.
-The [layout guide](LAYOUT.md) records the static flexbox selection. For
+The [layout guide](LAYOUT.md) records the static flexbox selection. The
+[text guide](TEXT.md#wpt-reftests) records the css-text/css-fonts reftest
+comparison (`crates/rustic-cli/tests/wpt_text.rs`, TD-258). For
 hosted JavaScript behavior, use the [Window runner](SCRIPTING.md#pinned-window-web-platform-tests).
 Wasm core replay evidence is recorded by feature in the
 [implementation ledger](IMPLEMENTATION.md#wasm-0102--module-decoding-and-core-validation).
@@ -119,6 +121,29 @@ deterministic functional failure, flaky result, performance regression. Minimize
 the input, identify the violated contract/spec, add a failing regression test, fix
 the shared behavior, then rerun the affected suites. Quarantine a flaky test only
 with a reason and owner; never relabel a security failure as harmless flakiness.
+
+## Site corpus and regression triage
+
+`tests/corpus/manifest.json` is Rustic's versioned representative site
+corpus (`sites-v1`, M9 site compatibility): twelve pages, each a common
+site pattern (article, blog, landing page, gallery, documentation,
+single-page app, keyboard app, animation, international text, rich-text
+editor, data table, printable document) that checks itself and turns its
+`#status` square green. The manifest gives each page a kind (static or
+dynamic), its pattern and its scope: nine run headless through
+`rustic dump-dom --run-scripts` with their inputs, three need real window
+input and run in the desktop window test
+(`crates/rustic-cli/tests/view.rs`).
+
+`python3 tools/site_corpus.py --rustic target/debug/rustic` replays the
+headless pages, hashes each page's `dump-layout` output and compares both
+with the reviewed `tests/corpus/expectations.json`. It prints a Markdown
+report with the denominators and a triage class per page, worst first:
+`regression` (an expected pass that now fails, errors or times out),
+`changed` (same outcome, new layout digest), `new`, `improvement` and
+`unchanged`. Regressions, changes and new pages fail the run (CI runs it on
+Linux) until a reviewer records the new state with `--record`. A new corpus
+version bumps `version` in both files.
 
 ## CI growth
 

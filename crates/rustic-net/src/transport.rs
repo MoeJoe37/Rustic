@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use rustic_base::CancellationToken;
 
 use crate::coding::ContentDecoder;
+use crate::h2::pool::{Context, Job, Pool, PoolKey, Sink, Spawn};
 use crate::pipe::{Consumer, Producer, Wait, pipe};
 use crate::remote::{Connector, ExchangeHooks};
 use crate::response::{BodyDecoder, HeadParser, ProtocolError, ResponseHead, framing};
@@ -16,8 +17,8 @@ use crate::{LimitsError, NetworkPolicy, PolicyError, Request, Resolver, Transpor
 
 /// Starts HTTP/1.1 exchanges with origins the [`NetworkPolicy`] allows.
 ///
-/// Each exchange runs on its own thread with blocking sockets and short
-/// timeouts, checking cancellation and deadlines between steps (ADR 0052).
+/// Each exchange runs on its own thread, checking cancellation and deadlines
+/// between short waits for socket I/O (ADR 0052).
 /// The page-visible order of results is decided by the consumer, which
 /// drains [`Exchange`] events from its own task source.
 #[derive(Clone, Debug)]
@@ -30,6 +31,8 @@ pub struct Transport {
     connector: Option<Arc<dyn Connector>>,
     /// Resolves the hosts of origins the policy lets resolve.
     resolver: ResolverHandle,
+    /// Live HTTP/2 connections, shared by clones of this transport.
+    pool: Arc<Pool>,
 }
 
 /// The resolver a transport uses (the system resolver by default).
@@ -59,7 +62,20 @@ impl Transport {
             tls: Arc::new(std::sync::OnceLock::new()),
             connector: None,
             resolver: ResolverHandle(Arc::new(crate::system_resolver)),
+            pool: Arc::new(Pool::default()),
         })
+    }
+
+    /// Share `pool` with other transports (the network process creates a
+    /// transport per request but keeps one pool).
+    pub fn with_pool(mut self, pool: Arc<Pool>) -> Self {
+        self.pool = pool;
+        self
+    }
+
+    /// The pool of live HTTP/2 connections.
+    pub fn pool(&self) -> &Arc<Pool> {
+        &self.pool
     }
 
     /// Resolve host names with `resolver` instead of the system resolver
@@ -67,6 +83,11 @@ impl Transport {
     pub fn with_resolver(mut self, resolver: Arc<Resolver>) -> Self {
         self.resolver = ResolverHandle(resolver);
         self
+    }
+
+    /// The connector exchanges run through, if any.
+    pub(crate) fn connector(&self) -> Option<&Arc<dyn Connector>> {
+        self.connector.as_ref()
     }
 
     /// Run every exchange through `connector` (a network process) instead
@@ -86,6 +107,22 @@ impl Transport {
         self
     }
 
+    /// The address the policy grants for `url`, or why it refuses.
+    pub(crate) fn address_for(&self, url: &rustic_url::Url) -> Result<SocketAddr, TransportError> {
+        self.policy
+            .address(url, &*self.resolver)
+            .map_err(|error| match error {
+                PolicyError::NotResolved => TransportError::NameNotResolved,
+                PolicyError::NotPublic => TransportError::NotPublic,
+                _ => TransportError::Blocked,
+            })
+    }
+
+    /// The TLS configuration (see [`Self::with_tls`]).
+    pub(crate) fn tls_config(&self) -> Option<TlsConfig> {
+        self.tls()
+    }
+
     /// The TLS configuration, creating the platform one on first use.
     fn tls(&self) -> Option<TlsConfig> {
         self.tls.get_or_init(|| TlsConfig::platform().ok()).clone()
@@ -103,14 +140,7 @@ impl Transport {
     /// `https` verifies the server certificate (ADR 0051); a failure is
     /// [`TransportError::Certificate`] and is never retried over `http`.
     pub fn start(&self, request: Request) -> Result<Exchange, TransportError> {
-        let address = self
-            .policy
-            .address(request.url(), &*self.resolver)
-            .map_err(|error| match error {
-                PolicyError::NotResolved => TransportError::NameNotResolved,
-                PolicyError::NotPublic => TransportError::NotPublic,
-                _ => TransportError::Blocked,
-            })?;
+        let address = self.address_for(request.url())?;
         if let Some(connector) = &self.connector {
             return connector.start(request, address, &self.limits);
         }
@@ -121,27 +151,182 @@ impl Transport {
         };
         let cancel = CancellationToken::default();
         let (producer, consumer) = pipe(self.limits.buffer_window);
-        let run = Run {
-            tls,
-            limits: self.limits.clone(),
+        let exchange = Exchange {
             cancel: cancel.clone(),
-            producer,
-            deadline: self
-                .limits
-                .total_timeout
-                .map(|total| Instant::now() + total),
-        };
-        std::thread::Builder::new()
-            .name("rustic-net exchange".to_owned())
-            .spawn(move || run.run(&request, address))
-            .map_err(|error| TransportError::Io(error.kind()))?;
-        Ok(Exchange {
-            cancel,
             consumer,
             ended: Cell::new(false),
             hooks: None,
             tee: std::cell::RefCell::new(None),
-        })
+        };
+        let job = Job {
+            sink: Sink {
+                producer,
+                cancel,
+                deadline: self
+                    .limits
+                    .total_timeout
+                    .map(|total| Instant::now() + total),
+            },
+            retried: false,
+            request,
+        };
+        let key = tls
+            .as_ref()
+            .map(|tls| PoolKey::new(&job.request, address, tls.id()));
+        // HTTP/3 where the origin advertised it (ADR 0106).
+        let alternative = match (&tls, &key) {
+            (Some(tls), Some(key)) => tls.quic().and_then(|quic| {
+                let alt_key = (key.origin.clone(), key.partition.clone());
+                let port = self
+                    .pool
+                    .alternatives
+                    .alternative(&alt_key, Instant::now())?;
+                Some((quic, alt_key, port))
+            }),
+            _ => None,
+        };
+        let job = match alternative {
+            Some(((crypto, id), alt_key, port)) => {
+                let key = key.clone().expect("https has a pool key");
+                let h3_key = PoolKey {
+                    address: SocketAddr::new(address.ip(), port),
+                    tls: id,
+                    ..key.clone()
+                };
+                let Some(job) = self.pool.submit(&h3_key, job) else {
+                    return Ok(exchange);
+                };
+                let starter = Arc::new(Starter {
+                    tls,
+                    limits: self.limits.clone(),
+                    address,
+                    pool: Arc::clone(&self.pool),
+                    key: Some(key),
+                });
+                let server_name = server_name(job.request.url())?;
+                crate::h3::driver::start(
+                    job,
+                    crate::h3::driver::Start {
+                        limits: self.limits.clone(),
+                        pool: Arc::clone(&self.pool),
+                        key: h3_key,
+                        alt_key,
+                        server_name,
+                        crypto,
+                        fallback: spawner(&starter),
+                    },
+                )?;
+                return Ok(exchange);
+            }
+            None => job,
+        };
+        let job = match &key {
+            Some(key) => match self.pool.submit(key, job) {
+                None => return Ok(exchange),
+                Some(job) => job,
+            },
+            None => job,
+        };
+        let starter = Arc::new(Starter {
+            tls,
+            limits: self.limits.clone(),
+            address,
+            pool: Arc::clone(&self.pool),
+            key,
+        });
+        starter.start(job)?;
+        Ok(exchange)
+    }
+}
+
+/// A spawner that runs jobs on new TCP connections through `starter`.
+fn spawner(starter: &Arc<Starter>) -> Spawn {
+    let respawn = Arc::clone(starter);
+    Arc::new(move |job: Job| {
+        let producer = job.sink.producer.clone_handle();
+        if let Err(error) = respawn.start(job) {
+            let _ = producer.try_push(NetEvent::Failed(error));
+        }
+    })
+}
+
+/// The TLS server name of `url`'s host as QUIC takes it: an IP address
+/// without brackets, or the domain.
+fn server_name(url: &rustic_url::Url) -> Result<String, TransportError> {
+    let host = url
+        .host()
+        .ok_or(TransportError::Certificate(CertificateError::Other))?;
+    Ok(match (host.ipv4(), host.ipv6()) {
+        (Some(octets), _) => std::net::IpAddr::from(octets).to_string(),
+        (_, Some(segments)) => std::net::IpAddr::from(segments).to_string(),
+        _ => host.serialize(),
+    })
+}
+
+/// Starts exchanges on new connections to one address; HTTP/2 connection
+/// threads use it to requeue jobs they cannot serve.
+struct Starter {
+    tls: Option<TlsConfig>,
+    limits: TransportLimits,
+    address: SocketAddr,
+    pool: Arc<Pool>,
+    key: Option<PoolKey>,
+}
+
+impl Starter {
+    fn start(self: &Arc<Self>, job: Job) -> Result<(), TransportError> {
+        let starter = Arc::clone(self);
+        std::thread::Builder::new()
+            .name("rustic-net exchange".to_owned())
+            .spawn(move || {
+                let run = Run {
+                    alt: starter
+                        .key
+                        .clone()
+                        .map(|key| (Arc::clone(&starter.pool), key)),
+                    tls: starter.tls.clone(),
+                    limits: starter.limits.clone(),
+                    cancel: job.sink.cancel.clone(),
+                    producer: job.sink.producer,
+                    deadline: job.sink.deadline,
+                };
+                let request = job.request;
+                let outcome = run.exchange(&request, starter.address);
+                let end = match outcome {
+                    Ok(None) => NetEvent::Finished,
+                    Ok(Some(socket)) => {
+                        let Some(key) = starter.key.clone() else {
+                            return;
+                        };
+                        let first = Job {
+                            request,
+                            sink: Sink {
+                                producer: run.producer,
+                                cancel: run.cancel,
+                                deadline: run.deadline,
+                            },
+                            retried: job.retried,
+                        };
+                        let spawn = spawner(&starter);
+                        crate::h2::pool::drive(
+                            socket,
+                            first,
+                            Context {
+                                limits: starter.limits.clone(),
+                                pool: Arc::clone(&starter.pool),
+                                key,
+                                spawn,
+                            },
+                        );
+                        return;
+                    }
+                    Err(error) => NetEvent::Failed(error),
+                };
+                // Control events never wait for the window; a gone consumer is fine.
+                let _ = run.producer.push(end, run.limits.poll_interval, || true);
+            })
+            .map(|_| ())
+            .map_err(|error| TransportError::Io(error.kind()))
     }
 }
 
@@ -386,6 +571,8 @@ impl From<ProtocolError> for TransportError {
 
 /// The network thread's state for one exchange.
 struct Run {
+    /// Where `Alt-Svc` fields of `https` responses are recorded.
+    alt: Option<(Arc<Pool>, PoolKey)>,
     tls: Option<TlsConfig>,
     limits: TransportLimits,
     cancel: CancellationToken,
@@ -393,17 +580,57 @@ struct Run {
     deadline: Option<Instant>,
 }
 
-impl Run {
-    fn run(self, request: &Request, address: SocketAddr) {
-        let end = match self.exchange(request, address) {
-            Ok(()) => NetEvent::Finished,
-            Err(error) => NetEvent::Failed(error),
-        };
-        // Control events never wait for the window; a gone consumer is fine.
-        let _ = self.producer.push(end, self.limits.poll_interval, || true);
+type Socket = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
+
+/// Plain Windows sockets use nonblocking I/O so short Winsock read timeouts
+/// cannot terminate a live exchange with an uncategorized socket error.
+#[cfg(windows)]
+struct PollingSocket<'a> {
+    stream: &'a TcpStream,
+    interval: Duration,
+}
+
+#[cfg(windows)]
+impl PollingSocket<'_> {
+    fn wait<T>(&self, result: io::Result<T>) -> io::Result<T> {
+        if result
+            .as_ref()
+            .is_err_and(|error| error.kind() == io::ErrorKind::WouldBlock)
+        {
+            std::thread::sleep(self.interval);
+        }
+        result
+    }
+}
+
+#[cfg(windows)]
+impl Read for PollingSocket<'_> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let result = self.stream.read(bytes);
+        self.wait(result)
+    }
+}
+
+#[cfg(windows)]
+impl Write for PollingSocket<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let result = self.stream.write(bytes);
+        self.wait(result)
     }
 
-    fn exchange(&self, request: &Request, address: SocketAddr) -> Result<(), TransportError> {
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+impl Run {
+    /// Run the exchange over HTTP/1.1, or return the connected socket when
+    /// the server chose HTTP/2 by ALPN.
+    fn exchange(
+        &self,
+        request: &Request,
+        address: SocketAddr,
+    ) -> Result<Option<Box<Socket>>, TransportError> {
         self.check_stopped()?;
         let mut connect_for = self.limits.connect_timeout;
         if let Some(deadline) = self.deadline {
@@ -429,18 +656,35 @@ impl Run {
         let tick = self.limits.poll_interval;
         let setup = |error: io::Error| TransportError::Io(error.kind());
         stream.set_nodelay(true).map_err(setup)?;
-        stream.set_read_timeout(Some(tick)).map_err(setup)?;
-        stream.set_write_timeout(Some(tick)).map_err(setup)?;
+        if !cfg!(windows) || self.tls.is_some() {
+            stream.set_read_timeout(Some(tick)).map_err(setup)?;
+            stream.set_write_timeout(Some(tick)).map_err(setup)?;
+        }
         let result = match &self.tls {
-            None => self.over(&mut stream, request),
+            None => {
+                #[cfg(windows)]
+                let mut stream = {
+                    stream.set_nonblocking(true).map_err(setup)?;
+                    PollingSocket {
+                        stream: &stream,
+                        interval: tick,
+                    }
+                };
+                self.over(&mut stream, request)
+            }
             Some(tls) => {
                 let connection = tls
                     .connect(request.url())
                     .map_err(TransportError::Certificate)?;
-                let mut secure = rustls::StreamOwned::new(connection, stream);
-                let result = self
-                    .handshake(&mut secure)
-                    .and_then(|()| self.over(&mut secure, request));
+                let mut secure = Box::new(rustls::StreamOwned::new(connection, stream));
+                if let Err(error) = self.handshake(&mut secure) {
+                    let _ = secure.sock.shutdown(Shutdown::Both);
+                    return Err(error);
+                }
+                if secure.conn.alpn_protocol() == Some(b"h2") {
+                    return Ok(Some(secure));
+                }
+                let result = self.over(&mut *secure, request);
                 secure.conn.send_close_notify();
                 let _ = secure.flush();
                 stream = secure.sock;
@@ -448,7 +692,7 @@ impl Run {
             }
         };
         let _ = stream.shutdown(Shutdown::Both);
-        result
+        result.map(|()| None)
     }
 
     /// Complete the TLS handshake, honouring cancellation and timeouts.
@@ -541,6 +785,9 @@ impl Run {
                             );
                         }
                         let mut decoder = BodyDecoder::new(body_framing, &self.limits);
+                        if let Some((pool, key)) = &self.alt {
+                            pool.note_alt_svc(key, request.url(), head.headers());
+                        }
                         self.emit(NetEvent::Response(head))?;
                         decoder.feed(&rest, &mut decoded)?;
                         body = Some(decoder);
@@ -650,7 +897,7 @@ impl Run {
 }
 
 /// Map a socket or TLS error.
-fn io_error(error: io::Error) -> TransportError {
+pub(crate) fn io_error(error: io::Error) -> TransportError {
     match classify(&error) {
         Some(TlsFailure::Certificate(reason)) => TransportError::Certificate(reason),
         Some(TlsFailure::Handshake) => TransportError::Tls,
@@ -659,7 +906,7 @@ fn io_error(error: io::Error) -> TransportError {
 }
 
 /// A socket timeout or interruption: check limits and try again.
-fn waits(error: &io::Error) -> bool {
+pub(crate) fn waits(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted

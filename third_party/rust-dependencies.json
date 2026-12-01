@@ -133,6 +133,16 @@
         "CTFontDescriptor",
         "CTFontTraits"
       ]
+    },
+    "crates/rustic-net:quinn-proto": {
+      "version": "=0.11.19",
+      "default-features": false,
+      "features": [
+        "rustls-ring"
+      ]
+    },
+    "crates/rustic-net:bytes": {
+      "version": "=1.12.1"
     }
   },
   "packages": [
@@ -723,6 +733,18 @@
       "source_revision": "e069ce61e00fee423ac1dbe6a897f228f1774716"
     },
     {
+      "name": "chacha20",
+      "version": "0.10.2",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06",
+      "license": "MIT OR Apache-2.0",
+      "notices": {
+        "third_party/licenses/chacha20-0.10.2-LICENSE-APACHE.txt": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "third_party/licenses/chacha20-0.10.2-LICENSE-MIT.txt": "b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0"
+      },
+      "source_revision": "6b236b758a0279f64d777797514813b2cb572c8b"
+    },
+    {
       "name": "codespan-reporting",
       "version": "0.12.0",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
@@ -827,6 +849,18 @@
         "third_party/licenses/core-graphics-types-0.2.0-LICENSE-MIT.txt": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
       },
       "source_revision": "b10f1efc48343fc5590127ec6d890ffbb8b5bd02"
+    },
+    {
+      "name": "cpufeatures",
+      "version": "0.3.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566",
+      "license": "MIT OR Apache-2.0",
+      "notices": {
+        "third_party/licenses/cpufeatures-0.3.1-LICENSE-APACHE.txt": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "third_party/licenses/cpufeatures-0.3.1-LICENSE-MIT.txt": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+      },
+      "source_revision": "e3ac92bfd33051e146025baa2d0ce79891b7fc73"
     },
     {
       "name": "crossbeam-utils",
@@ -1604,6 +1638,18 @@
       "source_revision": "a46450ba763280c29d35b53aa8ad0ff1fc1d78d0"
     },
     {
+      "name": "lru-slab",
+      "version": "0.1.3",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "notices": {
+        "third_party/licenses/lru-slab-0.1.3-LICENSE-APACHE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "third_party/licenses/lru-slab-0.1.3-LICENSE-MIT.txt": "1466d9b4f3a59bb8997fc8d5fa977ce3f6a24bb2358793c09bfdf007039f6486",
+        "third_party/licenses/lru-slab-0.1.3-LICENSE-ZLIB.txt": "09785877275ffada6c371b652a30e95c26b435126fc0fc62f1bc2d72171f80a4"
+      }
+    },
+    {
       "name": "malloc_buf",
       "version": "0.0.6",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
@@ -2365,6 +2411,18 @@
       "source_revision": "4deda08abeffdc188c269360229cf47e12a77a9f"
     },
     {
+      "name": "quinn-proto",
+      "version": "0.11.19",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe",
+      "license": "MIT OR Apache-2.0",
+      "notices": {
+        "third_party/licenses/quinn-proto-0.11.19-LICENSE-APACHE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "third_party/licenses/quinn-proto-0.11.19-LICENSE-MIT.txt": "4b2d0aca6789fa39e03d6738e869ea0988cceba210ca34ebb59c15c463e93a04"
+      },
+      "source_revision": "8192ed399a26a6e8f0aba43d10ec8badaa5b905e"
+    },
+    {
       "name": "quote",
       "version": "1.0.47",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
@@ -2397,6 +2455,45 @@
         "third_party/licenses/r-efi-6.0.0-AUTHORS.txt": "d027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111"
       },
       "source_revision": "7e1b0322d31d625f81a5656096330934f9cd835d"
+    },
+    {
+      "name": "rand",
+      "version": "0.10.4",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11",
+      "license": "MIT OR Apache-2.0",
+      "notices": {
+        "third_party/licenses/rand-0.10.4-COPYRIGHT.txt": "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5",
+        "third_party/licenses/rand-0.10.4-LICENSE-APACHE.txt": "35242e7a83f69875e6edeff02291e688c97caafe2f8902e4e19b49d3e78b4cab",
+        "third_party/licenses/rand-0.10.4-LICENSE-MIT.txt": "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b"
+      },
+      "source_revision": "c03e547d051fee1e7c8b1217ff04b11bf0ea5138"
+    },
+    {
+      "name": "rand_core",
+      "version": "0.10.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69",
+      "license": "MIT OR Apache-2.0",
+      "notices": {
+        "third_party/licenses/rand_core-0.10.1-COPYRIGHT.txt": "92b81db30f7ab6d693e0af5661a40d273ca1947e891123ed823924192c10cbc7",
+        "third_party/licenses/rand_core-0.10.1-LICENSE-APACHE.txt": "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51",
+        "third_party/licenses/rand_core-0.10.1-LICENSE-MIT.txt": "8b6e9feec03e7c9a5facb26855cecd31662bf989b636bcfe79521bdf8ac863f0"
+      },
+      "source_revision": "5cd7df496d0bff1d95534ac8b66a2610f5bf7808"
+    },
+    {
+      "name": "rand_pcg",
+      "version": "0.10.3",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df",
+      "license": "MIT OR Apache-2.0",
+      "notices": {
+        "third_party/licenses/rand_pcg-0.10.3-COPYRIGHT.txt": "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5",
+        "third_party/licenses/rand_pcg-0.10.3-LICENSE-APACHE.txt": "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51",
+        "third_party/licenses/rand_pcg-0.10.3-LICENSE-MIT.txt": "2234e3cefee876aeb686ad89e978bdb07bf118a1186ab1cf161bcdf69d4b4f57"
+      },
+      "source_revision": "aeaa3f312f915fdf72f0d43af6a84197b079bf81"
     },
     {
       "name": "range-alloc",
@@ -2504,6 +2601,18 @@
         "third_party/licenses/rustc-hash-1.1.0-LICENSE-MIT.txt": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       },
       "source_revision": "6fc9a706a9312ee801c7e77ca06c0782fa9eadef"
+    },
+    {
+      "name": "rustc-hash",
+      "version": "2.1.3",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d",
+      "license": "Apache-2.0 OR MIT",
+      "notices": {
+        "third_party/licenses/rustc-hash-2.1.3-LICENSE-APACHE.txt": "95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc",
+        "third_party/licenses/rustc-hash-2.1.3-LICENSE-MIT.txt": "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652"
+      },
+      "source_revision": "c13e7ccca705e6255387a2ebc6dca142d6881621"
     },
     {
       "name": "rustc_version",
@@ -3089,6 +3198,19 @@
         "third_party/licenses/tiny-xlib-0.2.5-LICENSE-ZLIB.txt": "03aa2a4f2faa56793fed1045211ffbc8a70fe72ca346a5036489f800819bda10"
       },
       "source_revision": "9347a8423ab0f38bdd6b00cc993e74d689c1bbc2"
+    },
+    {
+      "name": "tinyvec",
+      "version": "1.13.3",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "notices": {
+        "third_party/licenses/tinyvec-1.13.3-LICENSE-APACHE.md.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "third_party/licenses/tinyvec-1.13.3-LICENSE-MIT.md.txt": "fd80a26fbb3f644af1fa994134446702932968519797227e07a1368dea80f0bc",
+        "third_party/licenses/tinyvec-1.13.3-LICENSE-ZLIB.md.txt": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
+      },
+      "source_revision": "e343bbbb5a6594c9d57de718e6f232e6c0115dcb"
     },
     {
       "name": "tokio",

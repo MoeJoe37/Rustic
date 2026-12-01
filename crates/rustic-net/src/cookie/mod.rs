@@ -395,11 +395,12 @@ impl CookieJar {
         // Step 12: a non-secure cookie cannot shadow a secure one.
         if !parsed.secure && !secure_request {
             let shadows = self.cookies.iter().any(|existing| {
-                existing.name == parsed.name
+                !existing.is_expired(now)
+                    && existing.name == parsed.name
                     && existing.secure_only
                     && (domain_match(&domain, &existing.domain, host_is_ip)
                         || domain_match(&existing.domain, &domain, host_is_ip))
-                    && path_match(&path, &existing.path)
+                    && (path_match(&path, &existing.path) || path_match(&existing.path, &path))
             });
             if shadows {
                 return Err(CookieRejection::ShadowsSecure);
@@ -420,7 +421,7 @@ impl CookieJar {
             return Err(CookieRejection::Prefix);
         }
         if has_prefix_ignore_case(&parsed.name, "__Host-")
-            && !(parsed.secure && host_only && path == "/")
+            && !(parsed.secure && host_only && parsed.path.as_deref() == Some("/"))
         {
             return Err(CookieRejection::Prefix);
         }

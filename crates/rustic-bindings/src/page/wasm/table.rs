@@ -2,7 +2,7 @@
 
 use rustic_js::runtime::ErrorKind;
 use rustic_wasm::{
-    ExternalReference, Limits, ReferenceRoot, ReferenceTable, TableEntry, TableType,
+    HostValue, Limits, Reference, ReferenceRoot, ReferenceTable, TableEntry, TableType,
 };
 
 use super::super::events::PrivateArray;
@@ -15,7 +15,7 @@ const TABLE_LIMIT: u32 = 65_536;
 
 struct Table {
     address: AddressType,
-    functions: bool,
+    element_type: ValueType,
     storage: Storage,
 }
 
@@ -45,6 +45,50 @@ pub(super) fn install(agent: &mut Agent, namespace: ObjectId) -> JsResult<()> {
     agent.install_host_interface_on(namespace, TABLE, construct, 1, proto, |_, _| Ok(()))
 }
 
+fn table_element_type(agent: &mut Agent, value: Value) -> JsResult<ValueType> {
+    let element = agent.to_string(value)?;
+    let element = agent.heap.string(element);
+    let ty = match element.to_text().as_str() {
+        "anyfunc" | "funcref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -16,
+        }),
+        "externref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -17,
+        }),
+        "anyref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -18,
+        }),
+        "eqref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -19,
+        }),
+        "i31ref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -20,
+        }),
+        "structref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -21,
+        }),
+        "arrayref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -22,
+        }),
+        "exnref" => Some(ValueType::Ref {
+            nullable: true,
+            heap_type: -23,
+        }),
+        _ => None,
+    };
+    match ty {
+        Some(ty) => Ok(ty),
+        None => agent.type_error("unsupported WebAssembly.Table element type"),
+    }
+}
+
 fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let Some(target) = agent.new_target() else {
         return agent.type_error("WebAssembly.Table requires new");
@@ -54,13 +98,7 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     };
     let key = agent.heap.key("element")?;
     let element = agent.get(descriptor, key)?;
-    let element = agent.to_string(element)?;
-    let element = agent.heap.string(element);
-    let functions = match element.len() {
-        7 if element.to_text() == "anyfunc" => true,
-        9 if element.to_text() == "externref" => false,
-        _ => return agent.type_error("unsupported WebAssembly.Table element type"),
-    };
+    let element_type = table_element_type(agent, element)?;
     let address = address_type(agent, descriptor, "invalid WebAssembly table address type")?;
     let key = agent.heap.key("initial")?;
     let initial = agent.get(descriptor, key)?;
@@ -73,14 +111,14 @@ fn construct(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     if maximum.is_some_and(|maximum| initial > maximum) {
         return Err(agent.throw(ErrorKind::RangeError, "invalid WebAssembly table limits"));
     }
-    let value = entry(agent, functions, args.get(1).copied())?;
+    let value = entry(agent, element_type, args.get(1).copied())?;
     if initial > u64::from(TABLE_LIMIT) {
         return Err(agent.throw(ErrorKind::RangeError, "cannot allocate WebAssembly table"));
     }
     let proto = agent.host_prototype_from_new_target(TABLE, target)?;
     let state = Table {
         address,
-        functions,
+        element_type,
         storage: Storage::Standalone {
             capacity: maximum.unwrap_or(u64::MAX).min(u64::from(TABLE_LIMIT)) as u32,
             maximum,
@@ -106,7 +144,7 @@ pub(super) fn export(
     let proto = prototype(agent, TABLE)?;
     let state = Table {
         address: ty.limits.address_type,
-        functions: ty.element_type == reference_type(true),
+        element_type: ty.element_type,
         storage: Storage::Module { index },
     };
     let wrapper = Value::object(agent.new_host_state(TABLE, proto, state, 0)?);
@@ -122,15 +160,8 @@ fn find(agent: &Agent, value: Value) -> Option<Rc<Table>> {
     agent.host_state(value.as_object()?, TABLE)
 }
 
-fn reference_type(functions: bool) -> ValueType {
-    ValueType::Ref {
-        nullable: true,
-        heap_type: if functions { -16 } else { -17 },
-    }
-}
-
 pub(super) fn accepts_import(agent: &Agent, value: Value, ty: TableType) -> bool {
-    find(agent, value).is_some_and(|table| ty.element_type == reference_type(table.functions))
+    find(agent, value).is_some_and(|table| ty.element_type == table.element_type)
 }
 
 pub(super) fn link(agent: &mut Agent, value: Value, ty: TableType) -> JsResult<ReferenceTable> {
@@ -164,6 +195,7 @@ pub(super) fn link(agent: &mut Agent, value: Value, ty: TableType) -> JsResult<R
                         address_type: table.address,
                         min: u64::from(length),
                         max: maximum,
+                        shared: false,
                     },
                     element_type: ty.element_type,
                 },
@@ -191,12 +223,20 @@ fn promote(
     let charge = ReferenceTable::storage_bytes(capacity as usize);
     agent.spend_native_work(ty.limits.min)?;
     let handle = agent.with_host_memory(charge, |agent| {
-        let handle = ReferenceTable::new(ty, capacity as usize).ok_or(OutOfMemory)?;
+        let Some(handle) = ReferenceTable::new(ty, capacity as usize) else {
+            return Err(wasm_error(
+                agent,
+                instance::LINK_ERROR,
+                "WebAssembly table element type cannot be linked from host",
+            ));
+        };
         for index in 0..ty.limits.min as u32 {
             agent.check_native_work()?;
             let value = values.get(agent, index)?;
-            let entry = shared_entry(agent, ty.element_type == reference_type(true), Some(value))?;
-            assert!(handle.set(u64::from(index), entry));
+            let reference = shared_reference(agent, ty.element_type, Some(value))?;
+            if !handle.set_reference(u64::from(index), reference) {
+                return agent.type_error("WebAssembly table entry has incompatible type");
+            }
         }
         Ok(handle)
     })?;
@@ -273,34 +313,30 @@ fn size_value(agent: &mut Agent, length: u64, address: AddressType) -> JsResult<
     }
 }
 
-fn default_entry(functions: bool, value: Option<Value>) -> Value {
-    value.unwrap_or(if functions {
-        Value::NULL
-    } else {
-        Value::UNDEFINED
+fn default_entry(element_type: ValueType, value: Option<Value>) -> Value {
+    value.unwrap_or(match element_type {
+        ValueType::Ref { heap_type: -17, .. } => Value::UNDEFINED,
+        _ => Value::NULL,
     })
 }
 
-fn entry(agent: &mut Agent, functions: bool, value: Option<Value>) -> JsResult<Value> {
-    let value = default_entry(functions, value);
-    if functions && value != Value::NULL && host::function_record(agent, value)?.is_none() {
-        return agent
-            .type_error("WebAssembly function table entries must be Wasm functions or null");
-    }
+fn entry(agent: &mut Agent, element_type: ValueType, value: Option<Value>) -> JsResult<Value> {
+    let value = default_entry(element_type, value);
+    // Validate the entry against the declared element type.
+    let _ = host::to_host_value(agent, value, element_type)?;
     Ok(value)
 }
 
-fn shared_entry(agent: &mut Agent, functions: bool, value: Option<Value>) -> JsResult<TableEntry> {
-    let value = default_entry(functions, value);
-    if value == Value::NULL {
-        return Ok(TableEntry::Null);
+fn shared_reference(
+    agent: &mut Agent,
+    element_type: ValueType,
+    value: Option<Value>,
+) -> JsResult<Reference> {
+    let value = default_entry(element_type, value);
+    match host::to_host_value(agent, value, element_type)? {
+        HostValue::Ref(reference) => Ok(reference),
+        HostValue::Number(_) => unreachable!("validated reference table element"),
     }
-    if !functions {
-        return Ok(TableEntry::External(ExternalReference::new(
-            value.host_identity(),
-        )));
-    }
-    Ok(TableEntry::Function(host::function_address(agent, value)?))
 }
 
 pub(super) fn read_shared(agent: &mut Agent, entry: TableEntry) -> JsResult<Value> {
@@ -349,13 +385,13 @@ fn get(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     let index = index(agent, arg(args, 0), table.address)?;
     match entries(agent, this, &table)? {
         Entries::Shared(storage) => {
-            let entry = storage.get(index).ok_or_else(|| {
+            let reference = storage.get_reference(index).ok_or_else(|| {
                 agent.throw(
                     ErrorKind::RangeError,
                     "WebAssembly table index out of bounds",
                 )
             })?;
-            read_shared(agent, entry)
+            host::to_js_value(agent, HostValue::Ref(reference))
         }
         Entries::Standalone { values, .. } => {
             let index = check_index(agent, values, index)?;
@@ -370,16 +406,19 @@ fn set(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     let value = args.get(1).copied();
     match entries(agent, this, &table)? {
         Entries::Shared(storage) => {
-            let entry = shared_entry(agent, table.functions, value)?;
-            if !storage.set(index, entry) {
+            let reference = shared_reference(agent, table.element_type, value)?;
+            if index >= storage.length() {
                 return Err(agent.throw(
                     ErrorKind::RangeError,
                     "WebAssembly table index out of bounds",
                 ));
             }
+            if !storage.set_reference(index, reference) {
+                return agent.type_error("WebAssembly table entry has incompatible type");
+            }
         }
         Entries::Standalone { values, .. } => {
-            let value = entry(agent, table.functions, value)?;
+            let value = entry(agent, table.element_type, value)?;
             let index = check_index(agent, values, index)?;
             values.set(agent, index, value)?;
         }
@@ -393,20 +432,36 @@ fn grow(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     let value = args.get(1).copied();
     match entries(agent, this, &table)? {
         Entries::Shared(storage) => {
-            let entry = shared_entry(agent, table.functions, value)?;
+            let reference = shared_reference(agent, table.element_type, value)?;
+            let direct_entry = match reference {
+                Reference::NullFunction
+                | Reference::NullExtern
+                | Reference::NullAny
+                | Reference::NullException => Some(TableEntry::Null),
+                Reference::Function(address) => Some(TableEntry::Function(address)),
+                Reference::Extern(external) => Some(TableEntry::External(external)),
+                Reference::Any(_) | Reference::Externalized(_) | Reference::Exception(_) => None,
+            };
             let mut result = Value::UNDEFINED;
-            let previous = storage.grow(count, entry, |work| {
+            let fill = direct_entry.unwrap_or(TableEntry::Null);
+            let previous = storage.grow(count, fill, |work| {
                 agent.spend_native_work(work as u64)?;
                 result = size_value(agent, storage.length(), table.address)?;
                 Ok::<(), Abrupt>(())
             })?;
-            if previous.is_none() {
+            let Some(old) = previous else {
                 return Err(agent.throw(ErrorKind::RangeError, "cannot grow WebAssembly table"));
+            };
+            if direct_entry.is_none() {
+                for offset in 0..count {
+                    agent.check_native_work()?;
+                    let _ = storage.set_reference(old + offset, reference);
+                }
             }
             Ok(result)
         }
         Entries::Standalone { values, capacity } => {
-            let value = entry(agent, table.functions, value)?;
+            let value = entry(agent, table.element_type, value)?;
             // Converting the count can run script and grow this same table.
             let old = values.len(agent)?;
             if count > u64::from(capacity - old) {

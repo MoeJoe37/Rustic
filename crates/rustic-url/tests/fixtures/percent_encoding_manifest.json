@@ -1,0 +1,30 @@
+{
+  "checked_fields": [
+    "search",
+    "hash"
+  ],
+  "excluded_cases": 0,
+  "exclusion_reasons": {},
+  "fixture": "crates/rustic-url/tests/fixtures/percent_encoding_cases.rs",
+  "fixture_sha256": "de70b01189f5c5db271823aa65ab6f5b97155b727915d54b7749051f9bbe9347",
+  "license": "BSD-3-Clause; WPT-LICENSE.md",
+  "selected_array_indices": [
+    1,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "selected_cases": 16,
+  "selection_policy": "all-records-except-lone-surrogates-v1",
+  "source_git_blob": "cba59e4f6cd5499104b03f80dee907d0d99c9cd1",
+  "source_sha256": "ac3d9ec89f51e3855f9967ef8414eb470653a25d385cb88cbc3dc1c4d878d71c",
+  "source_url": "https://github.com/web-platform-tests/wpt/blob/cb97c571c3b1947e08b8615eeb4028a2794b23a4/url/resources/percent-encoding.json",
+  "upstream_cases": 16,
+  "upstream_path": "url/resources/percent-encoding.json",
+  "upstream_records": 7,
+  "upstream_repository": "web-platform-tests/wpt",
+  "upstream_revision": "cb97c571c3b1947e08b8615eeb4028a2794b23a4"
+}

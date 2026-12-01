@@ -8,6 +8,12 @@
 //! once. The renderer ends with [`RendererMessage::Done`].
 
 use crate::Message;
+use crate::storage_rpc::{
+    CacheOp, CacheReply, IdbOp, IdbReply, QuotaOp, QuotaReply, ServiceWorkerOp, ServiceWorkerReply,
+    get_cache_op, get_cache_reply, get_idb_op, get_idb_reply, get_quota_op, get_quota_reply,
+    get_sw_op, get_sw_reply, put_cache_op, put_cache_reply, put_idb_op, put_idb_reply,
+    put_quota_op, put_quota_reply, put_sw_op, put_sw_reply,
+};
 use crate::wire::{DecodeError, Reader, Writer};
 
 /// Most header fields in one message.
@@ -403,6 +409,97 @@ pub enum DocumentFailure {
     Failed(String),
 }
 
+/// A script `WebSocket` operation from a renderer (ADR 0100). Sockets live
+/// in the broker; the renderer names them by the number `Open` returned.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WebSocketOp {
+    /// Connect to a `ws:`/`wss:` URL offering subprotocols.
+    Open {
+        /// The URL.
+        url: String,
+        /// Subprotocol tokens in preference order.
+        protocols: Vec<String>,
+    },
+    /// Send a text (`binary` false, UTF-8) or binary message.
+    Send {
+        /// The socket.
+        socket: u64,
+        /// Whether `data` is a binary message.
+        binary: bool,
+        /// The message bytes.
+        data: Vec<u8>,
+    },
+    /// Start the closing handshake.
+    Close {
+        /// The socket.
+        socket: u64,
+        /// The close code, if any.
+        code: Option<u16>,
+        /// The close reason.
+        reason: String,
+    },
+    /// Take the socket's next event, if one is ready.
+    Poll {
+        /// The socket.
+        socket: u64,
+    },
+    /// Wait up to `timeout_ms` for any socket of this renderer to have an
+    /// event.
+    Wait {
+        /// The longest wait in milliseconds.
+        timeout_ms: u32,
+    },
+    /// Drop the socket (closing it with 1001 when open).
+    Release {
+        /// The socket.
+        socket: u64,
+    },
+}
+
+/// A WebSocket event crossing to the renderer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WebSocketWireEvent {
+    /// The handshake succeeded.
+    Open {
+        /// The selected subprotocol.
+        protocol: String,
+        /// The extensions in use.
+        extensions: String,
+    },
+    /// A text message.
+    Text(String),
+    /// A binary message.
+    Binary(Vec<u8>),
+    /// The connection failed; `Closed` follows.
+    Failed,
+    /// The connection closed.
+    Closed {
+        /// The close code.
+        code: u16,
+        /// The close reason.
+        reason: String,
+        /// Whether the closing handshake completed.
+        clean: bool,
+    },
+}
+
+/// The broker's answer to a [`WebSocketOp`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum WebSocketReply {
+    /// The socket number, or `None` when the connection was refused.
+    Opened(Option<u64>),
+    /// The socket's unsent bytes and its next event, if one was asked for
+    /// and ready.
+    State {
+        /// Bytes given to `Send` and not yet written.
+        buffered: u64,
+        /// The next event.
+        event: Option<WebSocketWireEvent>,
+    },
+    /// Whether an event is ready.
+    Woke(bool),
+}
+
 /// Broker to renderer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrokerMessage {
@@ -477,6 +574,41 @@ pub enum BrokerMessage {
         id: u32,
         /// One protocol line, without its line break.
         line: Option<String>,
+    },
+    /// The reply to [`RendererMessage::WebSocket`] number `id`.
+    WebSocket {
+        /// The request number.
+        id: u32,
+        /// The answer.
+        reply: WebSocketReply,
+    },
+    /// The reply to [`RendererMessage::Idb`] number `id`.
+    Idb {
+        /// The request number.
+        id: u32,
+        /// The IndexedDB reply.
+        reply: IdbReply,
+    },
+    /// The reply to [`RendererMessage::Cache`] number `id`.
+    Cache {
+        /// The request number.
+        id: u32,
+        /// The Cache API reply.
+        reply: CacheReply,
+    },
+    /// The reply to [`RendererMessage::ServiceWorker`] number `id`.
+    ServiceWorker {
+        /// The request number.
+        id: u32,
+        /// The Service Worker reply.
+        reply: ServiceWorkerReply,
+    },
+    /// The reply to [`RendererMessage::Quota`] number `id`.
+    Quota {
+        /// The request number.
+        id: u32,
+        /// The StorageManager quota/persistence reply.
+        reply: QuotaReply,
     },
 }
 
@@ -572,6 +704,41 @@ pub enum RendererMessage {
     AutomationRead {
         /// The request number.
         id: u32,
+    },
+    /// A WebSocket operation.
+    WebSocket {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: WebSocketOp,
+    },
+    /// An IndexedDB operation.
+    Idb {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: IdbOp,
+    },
+    /// A Cache API operation.
+    Cache {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: CacheOp,
+    },
+    /// A Service Worker registration operation.
+    ServiceWorker {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: ServiceWorkerOp,
+    },
+    /// A StorageManager quota/persistence operation.
+    Quota {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: QuotaOp,
     },
     /// The job finished: an exit status and the command's output.
     Done {
@@ -1012,6 +1179,31 @@ impl Message for BrokerMessage {
                 writer.u32(*id);
                 writer.opt_str(line.as_deref());
             }
+            Self::WebSocket { id, reply } => {
+                writer.u16(11);
+                writer.u32(*id);
+                put_websocket_reply(writer, reply);
+            }
+            Self::Idb { id, reply } => {
+                writer.u16(12);
+                writer.u32(*id);
+                put_idb_reply(writer, reply);
+            }
+            Self::Cache { id, reply } => {
+                writer.u16(13);
+                writer.u32(*id);
+                put_cache_reply(writer, reply);
+            }
+            Self::ServiceWorker { id, reply } => {
+                writer.u16(14);
+                writer.u32(*id);
+                put_sw_reply(writer, reply);
+            }
+            Self::Quota { id, reply } => {
+                writer.u16(15);
+                writer.u32(*id);
+                put_quota_reply(writer, reply);
+            }
         }
     }
 
@@ -1146,6 +1338,26 @@ impl Message for BrokerMessage {
                 };
                 Ok(Self::FetchBody { id, result })
             }
+            11 => Ok(Self::WebSocket {
+                id: reader.u32()?,
+                reply: get_websocket_reply(reader)?,
+            }),
+            12 => Ok(Self::Idb {
+                id: reader.u32()?,
+                reply: get_idb_reply(reader)?,
+            }),
+            13 => Ok(Self::Cache {
+                id: reader.u32()?,
+                reply: get_cache_reply(reader)?,
+            }),
+            14 => Ok(Self::ServiceWorker {
+                id: reader.u32()?,
+                reply: get_sw_reply(reader)?,
+            }),
+            15 => Ok(Self::Quota {
+                id: reader.u32()?,
+                reply: get_quota_reply(reader)?,
+            }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
     }
@@ -1373,6 +1585,31 @@ impl Message for RendererMessage {
                 writer.u16(33);
                 writer.u32(*id);
             }
+            Self::WebSocket { id, op } => {
+                writer.u16(15);
+                writer.u32(*id);
+                put_websocket_op(writer, op);
+            }
+            Self::Idb { id, op } => {
+                writer.u16(16);
+                writer.u32(*id);
+                put_idb_op(writer, op);
+            }
+            Self::Cache { id, op } => {
+                writer.u16(17);
+                writer.u32(*id);
+                put_cache_op(writer, op);
+            }
+            Self::ServiceWorker { id, op } => {
+                writer.u16(18);
+                writer.u32(*id);
+                put_sw_op(writer, op);
+            }
+            Self::Quota { id, op } => {
+                writer.u16(19);
+                writer.u32(*id);
+                put_quota_op(writer, *op);
+            }
         }
     }
 
@@ -1508,7 +1745,196 @@ impl Message for RendererMessage {
                 stream: reader.u64()?,
                 close: reader.bool()?,
             }),
+            15 => Ok(Self::WebSocket {
+                id: reader.u32()?,
+                op: get_websocket_op(reader)?,
+            }),
+            16 => Ok(Self::Idb {
+                id: reader.u32()?,
+                op: get_idb_op(reader)?,
+            }),
+            17 => Ok(Self::Cache {
+                id: reader.u32()?,
+                op: get_cache_op(reader)?,
+            }),
+            18 => Ok(Self::ServiceWorker {
+                id: reader.u32()?,
+                op: get_sw_op(reader)?,
+            }),
+            19 => Ok(Self::Quota {
+                id: reader.u32()?,
+                op: get_quota_op(reader)?,
+            }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
     }
+}
+
+/// Subprotocols one `Open` may offer.
+const MAX_WEBSOCKET_PROTOCOLS: usize = 64;
+
+fn put_websocket_op(writer: &mut Writer, op: &WebSocketOp) {
+    match op {
+        WebSocketOp::Open { url, protocols } => {
+            writer.u8(0);
+            writer.str(url);
+            writer.strs(protocols);
+        }
+        WebSocketOp::Send {
+            socket,
+            binary,
+            data,
+        } => {
+            writer.u8(1);
+            writer.u64(*socket);
+            writer.bool(*binary);
+            writer.bytes(data);
+        }
+        WebSocketOp::Close {
+            socket,
+            code,
+            reason,
+        } => {
+            writer.u8(2);
+            writer.u64(*socket);
+            match code {
+                Some(code) => {
+                    writer.u8(1);
+                    writer.u16(*code);
+                }
+                None => writer.u8(0),
+            }
+            writer.str(reason);
+        }
+        WebSocketOp::Poll { socket } => {
+            writer.u8(3);
+            writer.u64(*socket);
+        }
+        WebSocketOp::Wait { timeout_ms } => {
+            writer.u8(4);
+            writer.u32(*timeout_ms);
+        }
+        WebSocketOp::Release { socket } => {
+            writer.u8(5);
+            writer.u64(*socket);
+        }
+    }
+}
+
+fn get_websocket_op(reader: &mut Reader<'_>) -> Result<WebSocketOp, DecodeError> {
+    Ok(match reader.u8()? {
+        0 => WebSocketOp::Open {
+            url: reader.string()?,
+            protocols: reader.strings(MAX_WEBSOCKET_PROTOCOLS)?,
+        },
+        1 => WebSocketOp::Send {
+            socket: reader.u64()?,
+            binary: reader.bool()?,
+            data: reader.bytes()?,
+        },
+        2 => WebSocketOp::Close {
+            socket: reader.u64()?,
+            code: match reader.u8()? {
+                0 => None,
+                1 => Some(reader.u16()?),
+                _ => return Err(DecodeError::InvalidFlag),
+            },
+            reason: reader.string()?,
+        },
+        3 => WebSocketOp::Poll {
+            socket: reader.u64()?,
+        },
+        4 => WebSocketOp::Wait {
+            timeout_ms: reader.u32()?,
+        },
+        5 => WebSocketOp::Release {
+            socket: reader.u64()?,
+        },
+        tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
+    })
+}
+
+fn put_websocket_reply(writer: &mut Writer, reply: &WebSocketReply) {
+    match reply {
+        WebSocketReply::Opened(socket) => {
+            writer.u8(0);
+            match socket {
+                Some(socket) => {
+                    writer.u8(1);
+                    writer.u64(*socket);
+                }
+                None => writer.u8(0),
+            }
+        }
+        WebSocketReply::State { buffered, event } => {
+            writer.u8(1);
+            writer.u64(*buffered);
+            match event {
+                None => writer.u8(0),
+                Some(WebSocketWireEvent::Open {
+                    protocol,
+                    extensions,
+                }) => {
+                    writer.u8(1);
+                    writer.str(protocol);
+                    writer.str(extensions);
+                }
+                Some(WebSocketWireEvent::Text(text)) => {
+                    writer.u8(2);
+                    writer.str(text);
+                }
+                Some(WebSocketWireEvent::Binary(bytes)) => {
+                    writer.u8(3);
+                    writer.bytes(bytes);
+                }
+                Some(WebSocketWireEvent::Failed) => writer.u8(4),
+                Some(WebSocketWireEvent::Closed {
+                    code,
+                    reason,
+                    clean,
+                }) => {
+                    writer.u8(5);
+                    writer.u16(*code);
+                    writer.str(reason);
+                    writer.bool(*clean);
+                }
+            }
+        }
+        WebSocketReply::Woke(woke) => {
+            writer.u8(2);
+            writer.bool(*woke);
+        }
+    }
+}
+
+fn get_websocket_reply(reader: &mut Reader<'_>) -> Result<WebSocketReply, DecodeError> {
+    Ok(match reader.u8()? {
+        0 => WebSocketReply::Opened(match reader.u8()? {
+            0 => None,
+            1 => Some(reader.u64()?),
+            _ => return Err(DecodeError::InvalidFlag),
+        }),
+        1 => {
+            let buffered = reader.u64()?;
+            let event = match reader.u8()? {
+                0 => None,
+                1 => Some(WebSocketWireEvent::Open {
+                    protocol: reader.string()?,
+                    extensions: reader.string()?,
+                }),
+                2 => Some(WebSocketWireEvent::Text(reader.string()?)),
+                3 => Some(WebSocketWireEvent::Binary(reader.bytes()?)),
+                4 => Some(WebSocketWireEvent::Failed),
+                5 => Some(WebSocketWireEvent::Closed {
+                    code: reader.u16()?,
+                    reason: reader.string()?,
+                    clean: reader.bool()?,
+                }),
+                tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
+            };
+            WebSocketReply::State { buffered, event }
+        }
+        2 => WebSocketReply::Woke(reader.bool()?),
+        tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
+    })
 }

@@ -13,8 +13,10 @@ const WOFF: &[u8] = include_bytes!("fonts/shaping/RusticCFFTest.woff");
 const WOFF2: &[u8] = include_bytes!("fonts/shaping/RusticCFFTest.woff2");
 const ARABIC: &[u8] = include_bytes!("fonts/shaping/Arabic.ttf");
 const INDIC: &[u8] = include_bytes!("fonts/shaping/Devanagari.ttf");
-fn options(rtl: bool) -> ShapeOptions {
+fn options(rtl: bool) -> ShapeOptions<'static> {
     ShapeOptions {
+        variations: Default::default(),
+        features: &[],
         size: 1000.0,
         rtl,
         letter_spacing: 0.0,
@@ -81,6 +83,8 @@ fn gsub_gpos_and_tracking_have_measured_effects() {
         &[0],
         &['f', 'i'],
         &ShapeOptions {
+            variations: Default::default(),
+            features: &[],
             letter_spacing: 10.0,
             ..options(false)
         },
@@ -203,6 +207,8 @@ fn limits_invalid_values_and_cancellation_fail_without_partial_results() {
             &[0],
             &['x'],
             &ShapeOptions {
+                variations: Default::default(),
+                features: &[],
                 size: f64::NAN,
                 ..options(false)
             }

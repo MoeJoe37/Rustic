@@ -495,6 +495,17 @@ impl DomHeap {
         })
     }
 
+    /// The nodes that have a live wrapper in `agent`, for a host whose
+    /// other agents share the documents (isolated worlds, ADR 0102): their
+    /// collections keep these nodes.
+    pub fn live_wrapped_nodes(&self, agent: &Agent) -> Vec<NodeId> {
+        self.nodes
+            .iter()
+            .filter(|(data, (_, object, _))| agent.host_data(*object) == Some(**data))
+            .map(|(_, (node, _, _))| *node)
+            .collect()
+    }
+
     fn prune_wrappers(&mut self, agent: &Agent) -> usize {
         let before = self.nodes.len();
         for bindings in self.bindings.values_mut() {

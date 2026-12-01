@@ -1,0 +1,24 @@
+[package]
+name = "rustic-extensions"
+description = "Rustic-native Manifest V2 extensions: manifests, signed packages, permissions, isolated worlds, background lifecycle, messaging, storage, blocking request hooks and signed updates (ADR 0102)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustic-base = { path = "../rustic-base" }
+rustic-devtools = { path = "../rustic-devtools" }
+rustic-engine = { path = "../rustic-engine" }
+rustic-html = { path = "../rustic-html" }
+rustic-js = { path = "../rustic-js" }
+rustic-net = { path = "../rustic-net" }
+rustic-url = { path = "../rustic-url" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+rustic-html = { path = "../rustic-html" }

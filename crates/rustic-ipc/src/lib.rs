@@ -19,6 +19,7 @@
 pub mod gpu;
 pub mod network;
 pub mod protocol;
+pub mod storage_rpc;
 mod wire;
 
 use std::fmt;
@@ -30,7 +31,7 @@ pub use wire::{DecodeError, Reader, Writer};
 pub const MAGIC: &[u8; 8] = b"RUSTICIP";
 /// The protocol version this build speaks. Peers must match exactly: the
 /// broker and renderer are always the same executable.
-pub const PROTOCOL_VERSION: u16 = 3;
+pub const PROTOCOL_VERSION: u16 = 4;
 
 /// Which end of the channel a process is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -39,6 +39,7 @@ pub type TracingHostDispatch<'host> = dyn FnMut(
 pub(super) enum Dispatch<'call, 'host> {
     Plain(&'call mut HostDispatch<'host>),
     Tracing(&'call mut TracingHostDispatch<'host>),
+    TracingExtended(&'call mut TracingHostDispatch<'host>),
 }
 
 /// A trap reported by an imported host function.
@@ -142,8 +143,10 @@ pub(super) fn for_dispatch(
         budget.spend(offset, 1)?;
         let type_index = match entry.value.ty {
             ImportType::Function(index) => index,
-            ImportType::Global(_) | ImportType::Memory(_) | ImportType::Table(_) => continue,
-            _ => return Err(error(offset, Fault::UnsupportedModule)),
+            ImportType::Global(_)
+            | ImportType::Memory(_)
+            | ImportType::Table(_)
+            | ImportType::Tag(_) => continue,
         };
         let signature = &declarations.types[type_index as usize].value;
         budget.spend(offset, signature.params.len() + signature.results.len())?;
@@ -152,7 +155,7 @@ pub(super) fn for_dispatch(
             .iter()
             .chain(&signature.results)
             .copied()
-            .all(|ty| is_numeric(ty) || (references && HostValue::supports(ty)))
+            .all(|ty| is_numeric(ty) || (references && HostValue::supports_extended(ty)))
         {
             return Err(error(offset, Fault::ImportTypeMismatch));
         }

@@ -171,7 +171,7 @@ enum ScriptTreeState {
 }
 
 #[derive(Debug)]
-struct ScriptTree {
+pub(crate) struct ScriptTree {
     state: RefCell<ScriptTreeState>,
     current_script: Cell<Option<NodeId>>,
     // Keep root checks in a deterministic order under the native work budget.
@@ -183,6 +183,10 @@ struct ScriptTree {
     /// Running CSS transitions, CSS animations and script animations,
     /// shared by the bindings and the renderer.
     animations: Rc<RefCell<rustic_style::AnimationController>>,
+    /// Nodes wrapped by each agent running over this document: the page's
+    /// (key 0) and each isolated world's (ADR 0102). An agent's
+    /// collection keeps the others' nodes.
+    pub(crate) shared_roots: RefCell<std::collections::BTreeMap<u64, Vec<NodeId>>>,
 }
 
 /// The document's scroll positions.
@@ -195,6 +199,41 @@ pub struct ScrollState {
 }
 
 impl ScriptTree {
+    /// The roots an agent's collection must keep: the parser's, and the
+    /// nodes wrapped by every other agent over this document (`agent` 0 is
+    /// the page, others are isolated worlds).
+    pub(crate) fn retained_for(&self, agent: u64) -> Result<Vec<NodeId>, OutOfMemory> {
+        let mut roots = Vec::new();
+        if let ScriptTreeState::Parsing(parser) =
+            &*self.state.try_borrow().map_err(|_| OutOfMemory)?
+        {
+            let pending = self
+                .pending_classics
+                .try_borrow()
+                .map_err(|_| OutOfMemory)?;
+            for node in self.parser_roots(parser, &pending) {
+                roots.try_reserve(1).map_err(|_| OutOfMemory)?;
+                roots.push(node);
+            }
+        }
+        let shared = self.shared_roots.try_borrow().map_err(|_| OutOfMemory)?;
+        if shared.keys().any(|owner| *owner != agent) {
+            // A published node may since have been destroyed by its own
+            // agent's collection; only live nodes are roots.
+            let document = self.read().ok_or(OutOfMemory)?;
+            for (_, nodes) in shared.iter().filter(|(owner, _)| **owner != agent) {
+                roots.try_reserve(nodes.len()).map_err(|_| OutOfMemory)?;
+                roots.extend(
+                    nodes
+                        .iter()
+                        .copied()
+                        .filter(|&node| document.node(node).is_ok()),
+                );
+            }
+        }
+        Ok(roots)
+    }
+
     /// `None` for the viewport: the document element in no-quirks mode
     /// stands for it (CSSOM View `scrollTop`); other targets stay.
     fn scroll_target(&self, node: Option<NodeId>) -> Option<NodeId> {
@@ -285,6 +324,14 @@ impl PageTree for ScriptTree {
         }
     }
 
+    fn media_environment(&self) -> rustic_css::MediaEnvironment {
+        self.layout
+            .try_borrow()
+            .ok()
+            .and_then(|layout| layout.media_environment())
+            .unwrap_or_default()
+    }
+
     fn read(&self) -> Option<Ref<'_, Document>> {
         Ref::filter_map(self.state.try_borrow().ok()?, |state| match state {
             ScriptTreeState::Parsing(parser) => parser.live_document(),
@@ -314,20 +361,7 @@ impl PageTree for ScriptTree {
     }
 
     fn retained_nodes(&self) -> Result<Vec<NodeId>, OutOfMemory> {
-        let mut roots = Vec::new();
-        if let ScriptTreeState::Parsing(parser) =
-            &*self.state.try_borrow().map_err(|_| OutOfMemory)?
-        {
-            let pending = self
-                .pending_classics
-                .try_borrow()
-                .map_err(|_| OutOfMemory)?;
-            for node in self.parser_roots(parser, &pending) {
-                roots.try_reserve(1).map_err(|_| OutOfMemory)?;
-                roots.push(node);
-            }
-        }
-        Ok(roots)
+        self.retained_for(0)
     }
 
     fn current_script(&self) -> Option<NodeId> {
@@ -555,6 +589,7 @@ impl<C: Clock> ScriptedDocument<C> {
             layout: RefCell::new(LayoutReads::with_animations(Rc::clone(&animations))),
             scroll: RefCell::default(),
             animations,
+            shared_roots: RefCell::default(),
         });
         let owner = document
             .read()
@@ -634,6 +669,60 @@ impl<C: Clock> ScriptedDocument<C> {
     ) -> Result<(), ScriptStop> {
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
         page::attach_fetch(agent, host).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Give the document `WebSocket` connections, backed by the host's
+    /// network. Their events arrive through [`Self::poll_host_sources`].
+    pub fn set_websocket_host(
+        &mut self,
+        host: std::rc::Rc<dyn crate::WebSocketHost>,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::attach_websockets(agent, host).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Queue tasks for events the host's sources (WebSockets) have ready;
+    /// the number queued. Call it before [`Self::run_next`]; it never runs
+    /// script and never blocks.
+    pub fn poll_host_sources(&mut self) -> Result<usize, ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        let polled = page::poll_websockets(agent).and_then(|sockets| {
+            page::poll_wasm_compilations(agent).and_then(|compiled| {
+                page::pump_workers(agent).map(|workers| sockets + compiled + workers)
+            })
+        });
+        match polled {
+            Ok(queued) => Ok(queued),
+            Err(Abrupt::Cancelled) => Err(self.stop_after_cancellation()),
+            Err(_) => Err(self.stop(ScriptStop::OutOfMemory)),
+        }
+    }
+
+    /// Let WebAssembly compile on helper threads that bump `signal` when
+    /// they finish; their results arrive through [`Self::poll_host_sources`].
+    pub fn set_compilation_signal(
+        &mut self,
+        signal: std::sync::Arc<rustic_bindings::page::CompilationSignal>,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::attach_compilation_signal(agent, signal).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Whether a helper compilation is still running or waiting to be
+    /// collected, so the host should wait for the compilation signal.
+    pub fn has_pending_compilations(&mut self) -> Result<bool, ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::has_pending_wasm_compilations(agent).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Whether a host source (a connecting, open or closing WebSocket) may
+    /// still deliver events, so the host should keep waiting for them.
+    pub fn has_live_host_sources(&mut self) -> Result<bool, ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::has_live_websockets(agent).map_err(|_| ScriptStop::OutOfMemory)
     }
 
     /// Give the document `localStorage` and `sessionStorage` (HTML §12.2)
@@ -950,6 +1039,16 @@ impl<C: Clock> ScriptedDocument<C> {
         Ok(outcome)
     }
 
+    /// Run a host-packaged script in the page world now, as its own turn
+    /// (a content blocker's scriptlets at document start, ADR 0102). A
+    /// throw is returned as text, not reported as a page error. Only
+    /// sources the browser packages may be passed: this runs with the
+    /// page's authority.
+    pub fn run_host_script(&mut self, source: &Source) -> Result<Result<(), String>, ScriptStop> {
+        self.evaluate_for_devtools(source)
+            .map(|outcome| outcome.map(drop))
+    }
+
     /// One element's computed style, client rectangle and box sizes from
     /// the current layout, for developer tools; laid out first if stale.
     pub fn node_layout(&mut self, node: NodeId) -> Result<NodeLayout, LayoutReadError> {
@@ -1004,6 +1103,23 @@ impl<C: Clock> ScriptedDocument<C> {
             );
         }
         live
+    }
+
+    /// The loaded binary `FontFace`s script added to `document.fonts`, in
+    /// set order, for the document's font database (TD-213). A stopped
+    /// page reports none.
+    pub fn script_fonts(&mut self) -> Vec<page::ScriptFontFace> {
+        self.agent
+            .as_mut()
+            .map_or_else(|_| Vec::new(), page::script_fonts)
+    }
+
+    /// The active `<canvas>` 2D backing stores in this document, for
+    /// `rustic_paint::Resources::images`. A stopped page reports none.
+    pub fn canvas_images(&mut self) -> HashMap<NodeId, std::sync::Arc<rustic_paint::Image>> {
+        self.agent
+            .as_mut()
+            .map_or_else(|_| HashMap::new(), page::collect_canvas_images)
     }
 
     /// The document's scroll positions, as script left them (ADR 0064).
@@ -1290,6 +1406,15 @@ impl<C: Clock> ScriptedDocument<C> {
                         page::deliver_input(agent, target, &event).map_err(EvalError::from)
                     }
                     Task::PromiseRejections(roots) => notify_rejections(agent, roots),
+                    Task::Native { run, datum } => {
+                        let value = agent.rooted(datum).expect("retained task datum");
+                        let result = agent
+                            .check_native_work()
+                            .and_then(|()| run(agent, value))
+                            .map_err(EvalError::from);
+                        agent.unroot(datum);
+                        result
+                    }
                     Task::ResourceCompletion(_) => unreachable!("handled above"),
                 };
                 self.finish_script_turn(result).map(Some)
@@ -1336,6 +1461,12 @@ impl<C: Clock> ScriptedDocument<C> {
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
         let fired = page::fire_scroll_events(agent);
         self.page_result(fired)?;
+        self.checkpoint()?;
+        // "Evaluate media queries and report changes" follows the scroll
+        // steps.
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        let evaluated = page::evaluate_media_queries(agent);
+        self.page_result(evaluated)?;
         self.checkpoint()?;
         // "Update animations and send events", before the callbacks;
         // scroll-driven timelines take this frame's scroll positions.
@@ -1518,6 +1649,22 @@ impl<C: Clock> ScriptedDocument<C> {
         // A page without a DOM host has no activation to time.
         let _ = page::set_time(agent, now);
         Ok(())
+    }
+
+    pub(crate) fn check_alive(&mut self) -> Result<(), ScriptStop> {
+        self.check_live()
+    }
+
+    pub(crate) fn script_tree(&self) -> Rc<ScriptTree> {
+        Rc::clone(&self.document)
+    }
+
+    pub(crate) fn cancellation_token(&self) -> CancellationToken {
+        self.cancellation.clone()
+    }
+
+    pub(crate) fn page_agent(&self) -> Result<&Agent, ScriptStop> {
+        self.agent.as_ref().map_err(|reason| *reason)
     }
 
     fn check_live(&mut self) -> Result<(), ScriptStop> {

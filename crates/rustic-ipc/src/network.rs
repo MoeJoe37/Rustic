@@ -64,9 +64,33 @@ pub struct Open {
     pub body: Vec<u8>,
     /// The socket address the broker's policy grants for the URL's origin.
     pub address: String,
+    /// The connection partition (top-level site): only requests with the
+    /// same partition share a pooled connection.
+    pub partition: String,
     /// Limits for this exchange.
     pub limits: ExchangeLimits,
 }
+
+/// A WebSocket the broker has already granted (ADR 0100): the handshake
+/// header fields (`Origin`, `Cookie`) are the broker's.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WsOpen {
+    /// The socket number, shared with exchange numbers.
+    pub id: u64,
+    /// The `ws`/`wss` URL.
+    pub url: String,
+    /// Offered subprotocols.
+    pub protocols: Vec<String>,
+    /// Extra handshake header fields.
+    pub headers: Vec<(String, Vec<u8>)>,
+    /// The socket address the broker's policy grants.
+    pub address: String,
+    /// Limits (message size, receive window, timeouts).
+    pub limits: ExchangeLimits,
+}
+
+/// Subprotocols one `WsOpen` may offer.
+const MAX_WS_PROTOCOLS: usize = 64;
 
 /// Broker to network process.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -84,6 +108,27 @@ pub enum NetworkCommand {
         /// The exchange.
         id: u64,
     },
+    /// Open a WebSocket; its events follow as `Ws*` events. `Cancel`
+    /// drops it and `Credit` returns message bytes the consumer took.
+    WsOpen(Box<WsOpen>),
+    /// Send a message on a WebSocket.
+    WsSend {
+        /// The socket.
+        id: u64,
+        /// Whether the message is binary (else UTF-8 text).
+        binary: bool,
+        /// The message.
+        data: Vec<u8>,
+    },
+    /// Start a WebSocket's closing handshake.
+    WsClose {
+        /// The socket.
+        id: u64,
+        /// The close code, if any.
+        code: Option<u16>,
+        /// The reason.
+        reason: String,
+    },
     /// The consumer read `bytes` more body bytes.
     Credit {
         /// The exchange.
@@ -98,8 +143,8 @@ pub enum NetworkCommand {
 pub struct Head {
     /// The exchange.
     pub id: u64,
-    /// `true` for HTTP/1.1, `false` for HTTP/1.0.
-    pub http11: bool,
+    /// The HTTP version: 10, 11, 20 or 30.
+    pub version: u16,
     /// The status code.
     pub status: u16,
     /// The reason phrase.
@@ -124,6 +169,56 @@ pub enum NetworkEvent {
     Finished {
         /// The exchange.
         id: u64,
+    },
+    /// A WebSocket's handshake succeeded.
+    WsOpened {
+        /// The socket.
+        id: u64,
+        /// The selected subprotocol.
+        protocol: String,
+        /// The extensions in use.
+        extensions: String,
+        /// The handshake response fields.
+        headers: Vec<(String, Vec<u8>)>,
+    },
+    /// A WebSocket message.
+    WsMessage {
+        /// The socket.
+        id: u64,
+        /// Whether it is binary (else UTF-8 text).
+        binary: bool,
+        /// The message.
+        data: Vec<u8>,
+    },
+    /// `bytes` more of what was sent on a WebSocket were written.
+    WsWritten {
+        /// The socket.
+        id: u64,
+        /// Bytes written.
+        bytes: u64,
+    },
+    /// A WebSocket failed: `kind` 0 is a transport error named by `code`
+    /// and `detail`; 1 handshake, 2 protocol, 3 invalid text, 4 too big.
+    WsFailed {
+        /// The socket.
+        id: u64,
+        /// The failure kind.
+        kind: u8,
+        /// The transport error kind.
+        code: u16,
+        /// Its sub-kind.
+        detail: u16,
+    },
+    /// A WebSocket closed; nothing follows.
+    WsClosed {
+        /// The socket.
+        id: u64,
+        /// The close code.
+        code: u16,
+        /// The reason.
+        reason: String,
+        /// Whether the closing handshake completed.
+        clean: bool,
     },
     /// The exchange failed; `code` and `detail` name the transport error.
     Failed {
@@ -197,6 +292,7 @@ impl Message for NetworkCommand {
                 put_headers(writer, &open.headers);
                 writer.bytes(&open.body);
                 writer.str(&open.address);
+                writer.str(&open.partition);
                 put_limits(writer, &open.limits);
             }
             Self::Cancel { id } => {
@@ -207,6 +303,33 @@ impl Message for NetworkCommand {
                 writer.u16(4);
                 writer.u64(*id);
                 writer.u64(*bytes);
+            }
+            Self::WsOpen(open) => {
+                writer.u16(5);
+                writer.u64(open.id);
+                writer.str(&open.url);
+                writer.strs(&open.protocols);
+                put_headers(writer, &open.headers);
+                writer.str(&open.address);
+                put_limits(writer, &open.limits);
+            }
+            Self::WsSend { id, binary, data } => {
+                writer.u16(6);
+                writer.u64(*id);
+                writer.bool(*binary);
+                writer.bytes(data);
+            }
+            Self::WsClose { id, code, reason } => {
+                writer.u16(7);
+                writer.u64(*id);
+                match code {
+                    Some(code) => {
+                        writer.u8(1);
+                        writer.u16(*code);
+                    }
+                    None => writer.u8(0),
+                }
+                writer.str(reason);
             }
         }
     }
@@ -227,12 +350,35 @@ impl Message for NetworkCommand {
                 headers: get_headers(reader)?,
                 body: reader.bytes()?,
                 address: reader.string()?,
+                partition: reader.string()?,
                 limits: get_limits(reader)?,
             }))),
             3 => Ok(Self::Cancel { id: reader.u64()? }),
             4 => Ok(Self::Credit {
                 id: reader.u64()?,
                 bytes: reader.u64()?,
+            }),
+            5 => Ok(Self::WsOpen(Box::new(WsOpen {
+                id: reader.u64()?,
+                url: reader.string()?,
+                protocols: reader.strings(MAX_WS_PROTOCOLS)?,
+                headers: get_headers(reader)?,
+                address: reader.string()?,
+                limits: get_limits(reader)?,
+            }))),
+            6 => Ok(Self::WsSend {
+                id: reader.u64()?,
+                binary: reader.bool()?,
+                data: reader.bytes()?,
+            }),
+            7 => Ok(Self::WsClose {
+                id: reader.u64()?,
+                code: match reader.u8()? {
+                    0 => None,
+                    1 => Some(reader.u16()?),
+                    _ => return Err(DecodeError::InvalidFlag),
+                },
+                reason: reader.string()?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
@@ -245,7 +391,7 @@ impl Message for NetworkEvent {
             Self::Head(head) => {
                 writer.u16(1);
                 writer.u64(head.id);
-                writer.bool(head.http11);
+                writer.u16(head.version);
                 writer.u16(head.status);
                 writer.bytes(&head.reason);
                 put_headers(writer, &head.headers);
@@ -265,6 +411,53 @@ impl Message for NetworkEvent {
                 writer.u16(*code);
                 writer.u16(*detail);
             }
+            Self::WsOpened {
+                id,
+                protocol,
+                extensions,
+                headers,
+            } => {
+                writer.u16(5);
+                writer.u64(*id);
+                writer.str(protocol);
+                writer.str(extensions);
+                put_headers(writer, headers);
+            }
+            Self::WsMessage { id, binary, data } => {
+                writer.u16(6);
+                writer.u64(*id);
+                writer.bool(*binary);
+                writer.bytes(data);
+            }
+            Self::WsWritten { id, bytes } => {
+                writer.u16(7);
+                writer.u64(*id);
+                writer.u64(*bytes);
+            }
+            Self::WsFailed {
+                id,
+                kind,
+                code,
+                detail,
+            } => {
+                writer.u16(8);
+                writer.u64(*id);
+                writer.u8(*kind);
+                writer.u16(*code);
+                writer.u16(*detail);
+            }
+            Self::WsClosed {
+                id,
+                code,
+                reason,
+                clean,
+            } => {
+                writer.u16(9);
+                writer.u64(*id);
+                writer.u16(*code);
+                writer.str(reason);
+                writer.bool(*clean);
+            }
         }
     }
 
@@ -272,7 +465,7 @@ impl Message for NetworkEvent {
         match reader.u16()? {
             1 => Ok(Self::Head(Box::new(Head {
                 id: reader.u64()?,
-                http11: reader.bool()?,
+                version: reader.u16()?,
                 status: reader.u16()?,
                 reason: reader.bytes()?,
                 headers: get_headers(reader)?,
@@ -286,6 +479,33 @@ impl Message for NetworkEvent {
                 id: reader.u64()?,
                 code: reader.u16()?,
                 detail: reader.u16()?,
+            }),
+            5 => Ok(Self::WsOpened {
+                id: reader.u64()?,
+                protocol: reader.string()?,
+                extensions: reader.string()?,
+                headers: get_headers(reader)?,
+            }),
+            6 => Ok(Self::WsMessage {
+                id: reader.u64()?,
+                binary: reader.bool()?,
+                data: reader.bytes()?,
+            }),
+            7 => Ok(Self::WsWritten {
+                id: reader.u64()?,
+                bytes: reader.u64()?,
+            }),
+            8 => Ok(Self::WsFailed {
+                id: reader.u64()?,
+                kind: reader.u8()?,
+                code: reader.u16()?,
+                detail: reader.u16()?,
+            }),
+            9 => Ok(Self::WsClosed {
+                id: reader.u64()?,
+                code: reader.u16()?,
+                reason: reader.string()?,
+                clean: reader.bool()?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
@@ -321,6 +541,7 @@ mod tests {
             headers: vec![("Accept".into(), b"*/*".to_vec())],
             body: b"body".to_vec(),
             address: "127.0.0.1:443".into(),
+            partition: "https://example.test".into(),
             limits: ExchangeLimits {
                 total_ms: Some(5),
                 window: 9,
@@ -331,7 +552,7 @@ mod tests {
         round_trip(NetworkCommand::Credit { id: 3, bytes: 99 });
         round_trip(NetworkEvent::Head(Box::new(Head {
             id: 1,
-            http11: true,
+            version: 11,
             status: 404,
             reason: b"Not Found".to_vec(),
             headers: vec![("A".into(), b"b".to_vec())],
@@ -341,6 +562,53 @@ mod tests {
             bytes: vec![0, 1, 2],
         });
         round_trip(NetworkEvent::Finished { id: 1 });
+        round_trip(NetworkCommand::WsOpen(Box::new(WsOpen {
+            id: 8,
+            url: "wss://a.test/chat".into(),
+            protocols: vec!["chat".into()],
+            headers: vec![("Origin".into(), b"https://a.test".to_vec())],
+            address: "127.0.0.1:443".into(),
+            limits: ExchangeLimits::default(),
+        })));
+        round_trip(NetworkCommand::WsSend {
+            id: 8,
+            binary: true,
+            data: vec![1],
+        });
+        round_trip(NetworkCommand::WsClose {
+            id: 8,
+            code: Some(1000),
+            reason: "done".into(),
+        });
+        round_trip(NetworkCommand::WsClose {
+            id: 8,
+            code: None,
+            reason: String::new(),
+        });
+        round_trip(NetworkEvent::WsOpened {
+            id: 8,
+            protocol: "chat".into(),
+            extensions: String::new(),
+            headers: vec![("Set-Cookie".into(), b"a=b".to_vec())],
+        });
+        round_trip(NetworkEvent::WsMessage {
+            id: 8,
+            binary: false,
+            data: b"hi".to_vec(),
+        });
+        round_trip(NetworkEvent::WsWritten { id: 8, bytes: 2 });
+        round_trip(NetworkEvent::WsFailed {
+            id: 8,
+            kind: 0,
+            code: 4,
+            detail: 0,
+        });
+        round_trip(NetworkEvent::WsClosed {
+            id: 8,
+            code: 1000,
+            reason: "done".into(),
+            clean: true,
+        });
         round_trip(NetworkEvent::Failed {
             id: 1,
             code: 4,

@@ -192,15 +192,11 @@ impl<'p> Run<'p> {
             return self.relative(input, base);
         };
         let scheme = scheme.to_ascii_lowercase();
-        match scheme.as_str() {
-            "file" => {
-                if !rest.starts_with("//") {
-                    self.report(ValidationError::SpecialSchemeMissingFollowingSolidus, rest);
-                }
-                return self.file(rest, base.filter(|base| base.scheme == "file"));
+        if scheme == "file" {
+            if !rest.starts_with("//") {
+                self.report(ValidationError::SpecialSchemeMissingFollowingSolidus, rest);
             }
-            "blob" => return Err(ParseError::UnsupportedBlob),
-            _ => {}
+            return self.file(rest, base.filter(|base| base.scheme == "file"));
         }
         if default_port(&scheme).is_some() {
             let same_scheme_base = base.filter(|base| base.scheme == scheme);

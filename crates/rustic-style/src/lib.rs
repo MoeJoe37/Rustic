@@ -45,6 +45,7 @@ mod containers;
 mod cssom;
 mod dom;
 mod font_face;
+mod font_palette;
 mod fonts;
 mod hints;
 mod html;
@@ -57,6 +58,7 @@ mod matching;
 mod scope;
 mod sheet;
 mod text;
+mod text_extras;
 mod transforms;
 mod variables;
 mod view;
@@ -79,6 +81,7 @@ pub use dom::{
     shadow_tree_context, style_tree, style_tree_animated, style_tree_with_sizes,
 };
 pub use font_face::{FontFaceRule, FontFaceSource, FontFaceStyle};
+pub use font_palette::{FontPaletteBase, FontPaletteValuesRule};
 pub use fonts::{FontMetricsSource, FontQuery};
 pub use html::{
     HTML_USER_AGENT_STYLESHEET, StyleElementSheet, StyleElementStatus, document_cascade,
@@ -101,6 +104,12 @@ pub use scope::{ScopeRule, ScopeStart};
 pub use sheet::{
     ImportRule, Keyframe, KeyframeSelector, KeyframesRule, Origin, StyleDiagnostic,
     StyleDiagnosticKind, StyleRule, StyleSheet, parse_style_attribute, resolve_declaration_urls,
+};
+pub use text_extras::{
+    ContentItem, ContentValue, EastAsianVariant, FontKerning, FontSizeAdjust, FontSynthesis,
+    FontVariantEastAsian, FontVariantLigatures, FontVariantNumeric, FontVariantPosition,
+    HyphenateCharacter, SizeAdjustMetric, TabSize, TextAlignLast, TextExtras, TextIndentFlags,
+    TextJustify, TextWrapMode, TextWrapStyle, WhiteSpaceCollapse,
 };
 pub use variables::{CustomProperties, PropertyRegistration};
 pub use view::{AttributeRef, ChildRef, ElementView};

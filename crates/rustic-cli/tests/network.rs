@@ -324,6 +324,51 @@ fn undeclared_encodings_fall_back_by_locale_and_late_declarations_reload() {
 }
 
 #[test]
+fn script_and_image_queries_use_document_encoding() {
+    let server = FixtureServer::start([
+        (
+            "/",
+            Reply::response(
+                200,
+                &[("Content-Type", "text/html; charset=windows-1252")],
+                b"<!doctype html><script src=\"/s?q=\xe9\"></script><img src=\"/i?q=\xe9\">",
+            ),
+        ),
+        (
+            "/s?q=%E9",
+            Reply::response(
+                200,
+                &[("Content-Type", "text/javascript")],
+                b"document.documentElement.setAttribute('data-script', 'ok');",
+            ),
+        ),
+        (
+            "/i?q=%E9",
+            Reply::response(200, &[("Content-Type", "image/png")], b""),
+        ),
+    ])
+    .unwrap();
+    let grant = format!("http://a.test={}", server.address());
+    let output = rustic(&[
+        "dump-layout",
+        "--run-scripts",
+        "--allow-origin",
+        &grant,
+        "http://a.test/",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let requests = server.requests();
+    assert!(
+        requests.iter().any(|r| r.target == "/s?q=%E9"),
+        "expected windows-1252 query for script src, got: {requests:?}"
+    );
+    assert!(
+        requests.iter().any(|r| r.target == "/i?q=%E9"),
+        "expected windows-1252 query for img src, got: {requests:?}"
+    );
+}
+
+#[test]
 fn profiles_keep_local_storage_and_persistent_cookies_and_private_writes_nothing() {
     let server = FixtureServer::start([(
         "/",
@@ -924,4 +969,59 @@ fn wasm_streaming_decodes_partial_network_bodies_in_both_renderer_modes() {
             stdout(&output)
         );
     }
+}
+
+#[test]
+fn page_websockets_echo_through_the_session() {
+    use rustic_net::fixture::WsScript;
+    let sockets = FixtureServer::start_websocket(WsScript {
+        protocol: Some("chat".into()),
+        headers: vec![("Set-Cookie".into(), "ws=1".into())],
+        ..WsScript::default()
+    })
+    .unwrap();
+    let page = FixtureServer::start([(
+        "/",
+        Reply::response(
+            200,
+            &[("Content-Type", "text/html"), ("Set-Cookie", "page=1")],
+            b"<!doctype html><script>\
+              var log = [];\
+              var ws = new WebSocket('ws://w.test/chat', ['chat']);\
+              ws.binaryType = 'arraybuffer';\
+              ws.onopen = function () { log.push('open ' + ws.protocol); ws.send('hi'); ws.send(new Uint8Array([7, 8])); };\
+              ws.onmessage = function (e) {\
+                log.push(typeof e.data === 'string' ? e.data : new Uint8Array(e.data).join('-'));\
+                if (typeof e.data !== 'string') ws.close(1000, 'done');\
+              };\
+              ws.onclose = function (e) {\
+                log.push('close ' + e.code + ' ' + e.wasClean);\
+                document.documentElement.setAttribute('data-log', log.join('|'));\
+              };\
+              </script>",
+        ),
+    )])
+    .unwrap();
+    let page_grant = format!("http://a.test={}", page.address());
+    let socket_grant = format!("http://w.test={}", sockets.address());
+    let output = rustic(&[
+        "dump-dom",
+        "--run-scripts",
+        "--allow-origin",
+        &page_grant,
+        "--allow-origin",
+        &socket_grant,
+        "http://a.test/",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("value=\"open chat|hi|7-8|close 1000 true\""),
+        "{}\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let handshake = &sockets.requests()[0];
+    assert_eq!(handshake.target, "/chat");
+    assert_eq!(handshake.header("origin"), Some("http://a.test"));
+    assert_eq!(handshake.header("sec-websocket-protocol"), Some("chat"));
 }

@@ -19,6 +19,7 @@ pub(super) fn install(agent: &mut Agent, prototype: ObjectId) -> JsResult<()> {
         ("hasAttributeNS", has_attribute_ns, 2),
         ("setAttributeNS", set_attribute_ns, 3),
         ("removeAttributeNS", remove_attribute_ns, 2),
+        ("getAttributeNames", get_attribute_names, 0),
     ] {
         let key = agent.heap.key(name)?;
         agent.define_method(prototype, key, operation, name, length)?;
@@ -73,6 +74,31 @@ fn reflect_set(agent: &mut Agent, receiver: Value, args: &[Value], local: &str) 
             .map_err(|error| dom_exception::from_dom_error(agent, error))?;
         Ok(Value::UNDEFINED)
     })
+}
+
+/// `Element.getAttributeNames()` ([DOM §4.9]): qualified names in order.
+///
+/// [DOM §4.9]: https://dom.spec.whatwg.org/#dom-element-getattributenames
+fn get_attribute_names(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {
+    element_receiver(agent, receiver)?;
+    let names: Vec<String> = read_node(agent, receiver, |agent, _, _, _, node| {
+        let NodeKind::Element(element) = node.kind() else {
+            return agent.type_error("expected an Element receiver");
+        };
+        Ok(element
+            .attributes()
+            .iter()
+            .map(|attribute| match attribute.name().prefix() {
+                Some(prefix) => format!("{prefix}:{}", attribute.name().local()),
+                None => attribute.name().local().to_owned(),
+            })
+            .collect())
+    })?;
+    let mut values = Vec::with_capacity(names.len());
+    for name in &names {
+        values.push(agent.string(name)?);
+    }
+    agent.create_array_from_list(&values).map(Value::object)
 }
 
 fn element_receiver(agent: &mut Agent, receiver: Value) -> JsResult<NodeId> {

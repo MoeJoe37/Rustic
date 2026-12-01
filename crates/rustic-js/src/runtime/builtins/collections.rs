@@ -70,6 +70,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
         .expect("%ArrayIteratorPrototype% inherits from %IteratorPrototype%");
 
     let map_prototype = agent.new_object_with(Some(object_prototype))?;
+    agent.intrinsics.clone_prototypes[crate::runtime::agent::CLONE_MAP] = map_prototype;
     let map = install_constructor(agent, "Map", map_constructor, 0, map_prototype)?;
     install_methods(agent, map_prototype, MAP_METHODS)?;
     install_methods(agent, map, &[method("groupBy", map_group_by, 2)])?;
@@ -84,6 +85,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     species_getter(agent, map)?;
 
     let set_prototype = agent.new_object_with(Some(object_prototype))?;
+    agent.intrinsics.clone_prototypes[crate::runtime::agent::CLONE_SET] = set_prototype;
     let set = install_constructor(agent, "Set", set_constructor, 0, set_prototype)?;
     install_methods(agent, set_prototype, SET_METHODS)?;
     size_getter(agent, set_prototype, set_size)?;
@@ -1176,17 +1178,22 @@ fn weak_ref_constructor(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult
 
 fn weak_ref_deref(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let o = weak_receiver(agent, this, Class::WeakRef, "WeakRef.prototype.deref")?;
-    Ok(agent.weak_ref_deref(o))
+    let target = agent.weak_ref_deref(o);
+    if target != Value::UNDEFINED {
+        agent.add_to_kept_objects(target);
+    }
+    Ok(target)
 }
 
 fn registry_constructor(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     require_new(agent, "FinalizationRegistry")?;
-    if !agent.is_callable(arg(args, 0)) {
+    let callback = arg(args, 0);
+    if !agent.is_callable(callback) {
         return agent.type_error("FinalizationRegistry: cleanup callback is not a function");
     }
     let default = own_prototype(agent)?;
     let prototype = prototype_from_new_target(agent, default)?;
-    let registry = agent.new_finalization_registry()?;
+    let registry = agent.new_finalization_registry_with_callback(callback)?;
     agent.set_prototype_of(registry, Some(prototype))?;
     Ok(Value::object(registry))
 }

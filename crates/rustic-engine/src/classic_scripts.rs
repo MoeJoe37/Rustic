@@ -10,7 +10,7 @@ use rustic_encoding::{Encoding, decode, utf8_decode};
 use rustic_html::{ParseError, ScriptBoundary};
 use rustic_js::module::ModuleRecord;
 use rustic_js::{ParseLimits, Source};
-use rustic_url::{Url, UrlPath};
+use rustic_url::{Url, UrlParser, UrlPath};
 
 use crate::inline_scripts::attribute;
 use crate::local_modules::{LocalModules, ModuleKey, ModuleState, resolve_import};
@@ -194,12 +194,13 @@ impl ExternalScripts {
         element: NodeId,
         src: &[u16],
         mode: ClassicScriptMode,
+        document_encoding: Encoding,
         encoding: Encoding,
     ) -> Result<bool, ScriptLoadError> {
         if self.attempts.charge(1).is_err() {
             return Ok(false);
         }
-        let Some(url) = self.resolve(document, src)? else {
+        let Some(url) = self.resolve(document, src, document_encoding)? else {
             return Ok(false);
         };
         let nonce = element_nonce(document, element);
@@ -249,6 +250,7 @@ impl ExternalScripts {
         boundary: &ScriptBoundary<'_>,
         mode: ClassicScriptMode,
         src: Option<&[u16]>,
+        document_encoding: Encoding,
         inline_source: impl FnOnce() -> Result<Option<Source>, ScriptLoadError>,
         cancellation: &CancellationToken,
     ) -> Result<bool, ScriptLoadError> {
@@ -257,14 +259,14 @@ impl ExternalScripts {
         }
         let owner = boundary.element.document();
         let key = if let Some(src) = src {
-            let Some(url) = self.resolve(boundary.document, src)? else {
+            let Some(url) = self.resolve(boundary.document, src, document_encoding)? else {
                 return Ok(false);
             };
             let nonce = element_nonce(boundary.document, boundary.element);
             self.fetch_module(owner, url, mode, nonce, true)?
         } else {
             let key = ModuleKey::Inline(boundary.element);
-            let base = document_base(boundary.document, &self.document_url)?;
+            let base = document_base(boundary.document, &self.document_url, document_encoding)?;
             let source = match inline_source() {
                 Ok(source) => source,
                 Err(ScriptLoadError::SourceLimit { .. }) => return Ok(false),
@@ -550,12 +552,18 @@ impl ExternalScripts {
         Source::from_str_limited(&source, limit).ok()
     }
 
-    fn resolve(&self, document: &Document, src: &[u16]) -> Result<Option<Url>, ParseError> {
+    fn resolve(
+        &self,
+        document: &Document,
+        src: &[u16],
+        document_encoding: Encoding,
+    ) -> Result<Option<Url>, ParseError> {
         if src.is_empty() {
             return Ok(None);
         }
-        let base = document_base(document, &self.document_url)?;
-        let Ok(url) = Url::parse(&String::from_utf16_lossy(src), Some(&base)) else {
+        let base = document_base(document, &self.document_url, document_encoding)?;
+        let parser = UrlParser::default().with_query_encoding(document_encoding);
+        let Ok(url) = parser.parse(&String::from_utf16_lossy(src), Some(&base)) else {
             return Ok(None);
         };
         Ok(self.in_grant(&url).then_some(url))
@@ -606,13 +614,19 @@ fn encoded_separator(triplet: &[u8]) -> bool {
     matches!(triplet, b"%00" | b"%2f" | b"%2F" | b"%5c" | b"%5C")
 }
 
-fn document_base(document: &Document, fallback: &Url) -> Result<Url, ParseError> {
+fn document_base(
+    document: &Document,
+    fallback: &Url,
+    document_encoding: Encoding,
+) -> Result<Url, ParseError> {
+    let parser = UrlParser::default().with_query_encoding(document_encoding);
     for (id, _) in document.walk(document.root())? {
         if let NodeKind::Element(element) = document.node(id)?.kind() {
             let name = element.name();
             if name.namespace() == Some(HTML_NAMESPACE) && name.local() == "base" {
                 if let Some(href) = attribute(element, "href") {
-                    if let Ok(base) = Url::parse(&String::from_utf16_lossy(href), Some(fallback)) {
+                    if let Ok(base) = parser.parse(&String::from_utf16_lossy(href), Some(fallback))
+                    {
                         if !matches!(base.scheme(), "data" | "javascript") {
                             return Ok(base);
                         }

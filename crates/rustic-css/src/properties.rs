@@ -95,7 +95,8 @@ macro_rules! keywords {
         }
 
         impl $name {
-            pub(crate) fn from_name(name: &str) -> Option<Self> {
+            /// Parse the keyword from its ASCII case-insensitive CSS name.
+            pub fn from_name(name: &str) -> Option<Self> {
                 match name.to_ascii_lowercase().as_str() {
                     $($text => Some(Self::$variant),)*
                     _ => None,
@@ -378,6 +379,50 @@ keywords! {
 }
 
 keywords! {
+    /// `break-before` and `break-after` values (CSS Fragmentation 3 §3.1).
+    BreakBetween {
+        Auto => "auto",
+        Avoid => "avoid",
+        AvoidPage => "avoid-page",
+        Page => "page",
+        Left => "left",
+        Right => "right",
+        Recto => "recto",
+        Verso => "verso",
+        AvoidColumn => "avoid-column",
+        Column => "column",
+        AvoidRegion => "avoid-region",
+        Region => "region",
+    }
+}
+
+impl BreakBetween {
+    /// Whether this value forces a page break.
+    pub fn forces_page(self) -> bool {
+        matches!(
+            self,
+            Self::Page | Self::Left | Self::Right | Self::Recto | Self::Verso
+        )
+    }
+
+    /// Whether this value avoids a page break.
+    pub fn avoids_page(self) -> bool {
+        matches!(self, Self::Avoid | Self::AvoidPage)
+    }
+}
+
+keywords! {
+    /// `break-inside` values (CSS Fragmentation 3 §3.2).
+    BreakInside {
+        Auto => "auto",
+        Avoid => "avoid",
+        AvoidPage => "avoid-page",
+        AvoidColumn => "avoid-column",
+        AvoidRegion => "avoid-region",
+    }
+}
+
+keywords! {
     /// `caption-side` values (CSS 2.2 §17.4.1).
     CaptionSide {
         Top => "top",
@@ -506,6 +551,7 @@ keywords! {
         Right => "right",
         Center => "center",
         Justify => "justify",
+        JustifyAll => "justify-all",
         MatchParent => "match-parent",
     }
 }
@@ -895,6 +941,10 @@ pub enum PropertyValue {
     TableLayout(TableLayout),
     /// `caption-side`.
     CaptionSide(CaptionSide),
+    /// `break-before`, `break-after`.
+    BreakBetween(BreakBetween),
+    /// `break-inside`.
+    BreakInside(BreakInside),
     /// `empty-cells`.
     EmptyCells(EmptyCells),
     /// `fill` and `stroke`.
@@ -974,6 +1024,18 @@ pub enum PropertyValue {
     BackgroundBox(Vec<VisualBox>),
     /// `container-type`.
     ContainerType(ContainerType),
+    /// `contain`.
+    Contain(crate::Containment),
+    /// `content-visibility`.
+    ContentVisibility(crate::ContentVisibility),
+    /// `font-variation-settings`; empty for `normal`.
+    FontVariationSettings(Vec<crate::VariationSetting>),
+    /// `font-feature-settings`; empty for `normal`.
+    FontFeatureSettings(Vec<crate::FeatureSetting>),
+    /// `font-optical-sizing`.
+    FontOpticalSizing(crate::FontOpticalSizing),
+    /// `font-palette`.
+    FontPalette(crate::FontPalette),
     /// `container-name`: case-sensitive names; empty for `none`.
     ContainerName(Vec<String>),
     /// `flex-direction`.
@@ -1073,6 +1135,10 @@ property_ids! {
     LineHeight => "line-height", true;
     FontVariantCaps => "font-variant-caps", true;
     FontStretch => "font-stretch", true;
+    FontVariationSettings => "font-variation-settings", true;
+    FontFeatureSettings => "font-feature-settings", true;
+    FontOpticalSizing => "font-optical-sizing", true;
+    FontPalette => "font-palette", true;
     Position => "position", false;
     Top => "top", false;
     Right => "right", false;
@@ -1090,6 +1156,11 @@ property_ids! {
     BorderSpacing => "border-spacing", true;
     TableLayout => "table-layout", false;
     CaptionSide => "caption-side", true;
+    BreakBefore => "break-before", false;
+    BreakAfter => "break-after", false;
+    BreakInside => "break-inside", false;
+    Orphans => "orphans", true;
+    Widows => "widows", true;
     EmptyCells => "empty-cells", true;
     ListStyleType => "list-style-type", true;
     Fill => "fill", true;
@@ -1127,6 +1198,10 @@ property_ids! {
     BackgroundOrigin => "background-origin", false;
     BackgroundClip => "background-clip", false;
     ContainerType => "container-type", false;
+    Contain => "contain", false;
+    ContentVisibility => "content-visibility", false;
+    ContainIntrinsicWidth => "contain-intrinsic-width", false;
+    ContainIntrinsicHeight => "contain-intrinsic-height", false;
     ContainerName => "container-name", false;
     FlexDirection => "flex-direction", false;
     FlexWrap => "flex-wrap", false;
@@ -1300,6 +1375,9 @@ impl PropertyId {
             P::BorderSpacing => PropertyValue::BorderSpacing(zero.clone(), zero.clone()),
             P::TableLayout => PropertyValue::TableLayout(TableLayout::Auto),
             P::CaptionSide => PropertyValue::CaptionSide(CaptionSide::Top),
+            P::BreakBefore | P::BreakAfter => PropertyValue::BreakBetween(BreakBetween::Auto),
+            P::BreakInside => PropertyValue::BreakInside(BreakInside::Auto),
+            P::Orphans | P::Widows => PropertyValue::ZIndex(ZIndex::Integer(2)),
             P::EmptyCells => PropertyValue::EmptyCells(EmptyCells::Show),
             P::ListStyleType => PropertyValue::ListStyleType(ListStyleType::Disc),
             P::Fill => PropertyValue::SvgPaint(SvgPaint::Color(Color::rgb(0, 0, 0))),
@@ -1411,6 +1489,19 @@ impl PropertyId {
             P::BackgroundOrigin => PropertyValue::BackgroundBox(vec![VisualBox::PaddingBox]),
             P::BackgroundClip => PropertyValue::BackgroundBox(vec![VisualBox::BorderBox]),
             P::ContainerType => PropertyValue::ContainerType(ContainerType::Normal),
+            P::Contain => PropertyValue::Contain(crate::Containment::default()),
+            P::FontVariationSettings => PropertyValue::FontVariationSettings(Vec::new()),
+            P::FontFeatureSettings => PropertyValue::FontFeatureSettings(Vec::new()),
+            P::FontOpticalSizing => {
+                PropertyValue::FontOpticalSizing(crate::FontOpticalSizing::Auto)
+            }
+            P::FontPalette => PropertyValue::FontPalette(crate::FontPalette::Normal),
+            P::ContentVisibility => {
+                PropertyValue::ContentVisibility(crate::ContentVisibility::Visible)
+            }
+            P::ContainIntrinsicWidth | P::ContainIntrinsicHeight => {
+                PropertyValue::LengthPercentageOrAuto(LengthPercentageOrAuto::Auto)
+            }
             P::ContainerName => PropertyValue::ContainerName(Vec::new()),
             P::FlexDirection => PropertyValue::FlexDirection(FlexDirection::Row),
             P::FlexWrap => PropertyValue::FlexWrap(FlexWrap::Nowrap),
@@ -1654,7 +1745,9 @@ pub fn parse_declaration(
     if parts.is_empty() {
         return Err(PropertyError::InvalidValue);
     }
-    let values = if longhands.len() == 1 {
+    // A one-longhand shorthand (the legacy `page-break-*` aliases) maps
+    // its own values.
+    let values = if longhands.len() == 1 && PropertyId::from_name(&name).is_some() {
         vec![longhand(longhands[0], &parts).ok_or(PropertyError::InvalidValue)?]
     } else {
         shorthand(&name, &parts).ok_or(PropertyError::InvalidValue)?
@@ -1723,6 +1816,7 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
     const INSET: &[P] = &[P::Top, P::Right, P::Bottom, P::Left];
     const OVERFLOW: &[P] = &[P::OverflowX, P::OverflowY];
     const CONTAINER: &[P] = &[P::ContainerName, P::ContainerType];
+    const CONTAIN_INTRINSIC_SIZE: &[P] = &[P::ContainIntrinsicWidth, P::ContainIntrinsicHeight];
     const FLEX: &[P] = &[P::FlexGrow, P::FlexShrink, P::FlexBasis];
     const FLEX_FLOW: &[P] = &[P::FlexDirection, P::FlexWrap];
     const GAP: &[P] = &[P::RowGap, P::ColumnGap];
@@ -1793,6 +1887,7 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
         "inset" => INSET,
         "overflow" => OVERFLOW,
         "container" => CONTAINER,
+        "contain-intrinsic-size" => CONTAIN_INTRINSIC_SIZE,
         "flex" => FLEX,
         "flex-flow" => FLEX_FLOW,
         "gap" | "grid-gap" => GAP,
@@ -1804,6 +1899,9 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
         "place-content" => &[P::AlignContent, P::JustifyContent],
         "list-style" => &[P::ListStyleType, P::ListStylePosition],
         "columns" => &[P::ColumnWidth, P::ColumnCount],
+        "page-break-before" => &[P::BreakBefore],
+        "page-break-after" => &[P::BreakAfter],
+        "page-break-inside" => &[P::BreakInside],
         "place-items" => &[P::AlignItems, P::JustifyItems],
         "place-self" => &[P::AlignSelf, P::JustifySelf],
         "text-decoration" => TEXT_DECORATION,
@@ -1892,7 +1990,7 @@ pub(crate) fn ident(value: &Value) -> Option<&str> {
     }
 }
 
-fn keyword(value: &Value, expected: &str) -> bool {
+pub(crate) fn keyword(value: &Value, expected: &str) -> bool {
     ident(value).is_some_and(|i| i.eq_ignore_ascii_case(expected))
 }
 
@@ -2458,6 +2556,13 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::TextDecorationLine => {
             return decoration_line(parts).map(PropertyValue::TextDecorationLine);
         }
+        P::Contain => return crate::contain::contain(parts),
+        P::FontVariationSettings => return crate::font_settings::variation_settings(parts),
+        P::FontFeatureSettings => return crate::font_settings::feature_settings(parts),
+        P::FontPalette => return crate::font_settings::palette(parts),
+        P::ContainIntrinsicWidth | P::ContainIntrinsicHeight => {
+            return crate::contain::intrinsic(parts);
+        }
         P::BackgroundImage => {
             return background::list(parts, |p| background::image(single(p)?))
                 .map(PropertyValue::BackgroundImage);
@@ -2583,6 +2688,12 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::FontFamily
         | P::TextTransform
         | P::TextDecorationLine
+        | P::Contain
+        | P::FontVariationSettings
+        | P::FontFeatureSettings
+        | P::FontPalette
+        | P::ContainIntrinsicWidth
+        | P::ContainIntrinsicHeight
         | P::BackgroundImage
         | P::BackgroundPosition
         | P::BackgroundSize
@@ -2645,6 +2756,12 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::Order => PropertyValue::Integer(integer(value)?),
         P::RowGap | P::ColumnGap => PropertyValue::Gap(flex::gap(value)?),
         P::ContainerType => PropertyValue::ContainerType(ContainerType::from_name(name()?)?),
+        P::FontOpticalSizing => {
+            PropertyValue::FontOpticalSizing(crate::FontOpticalSizing::from_name(name()?)?)
+        }
+        P::ContentVisibility => {
+            PropertyValue::ContentVisibility(crate::ContentVisibility::from_name(name()?)?)
+        }
         P::FontVariantCaps => PropertyValue::FontVariantCaps(FontVariantCaps::from_name(name()?)?),
         P::FontStretch => PropertyValue::FontStretch(font_stretch(value)?),
         P::Position => PropertyValue::Position(Position::from_name(name()?)?),
@@ -2667,6 +2784,15 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::BorderCollapse => PropertyValue::BorderCollapse(BorderCollapse::from_name(name()?)?),
         P::TableLayout => PropertyValue::TableLayout(TableLayout::from_name(name()?)?),
         P::CaptionSide => PropertyValue::CaptionSide(CaptionSide::from_name(name()?)?),
+        P::BreakBefore | P::BreakAfter => {
+            PropertyValue::BreakBetween(BreakBetween::from_name(name()?)?)
+        }
+        P::BreakInside => PropertyValue::BreakInside(BreakInside::from_name(name()?)?),
+        // `orphans`, `widows` (CSS Fragmentation 3 §4.4): positive integers.
+        P::Orphans | P::Widows => match z_index(value)? {
+            ZIndex::Integer(n) if n >= 1 => PropertyValue::ZIndex(ZIndex::Integer(n)),
+            _ => return None,
+        },
         P::EmptyCells => PropertyValue::EmptyCells(EmptyCells::from_name(name()?)?),
         P::ListStyleType => PropertyValue::ListStyleType(ListStyleType::from_name(name()?)?),
         P::Fill | P::Stroke => PropertyValue::SvgPaint(svg_paint(std::slice::from_ref(value))?),
@@ -2924,6 +3050,28 @@ pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValu
         "text-decoration" => text_decoration(parts),
         "list-style" => list_style(parts),
         "columns" => columns(parts),
+        // CSS Fragmentation 3 §3.4: legacy aliases; `always` is `page`.
+        "page-break-before" | "page-break-after" => match parts {
+            [one] => Some(vec![PropertyValue::BreakBetween(match ident(one)? {
+                n if n.eq_ignore_ascii_case("always") => BreakBetween::Page,
+                n if ["auto", "avoid", "left", "right"]
+                    .iter()
+                    .any(|k| n.eq_ignore_ascii_case(k)) =>
+                {
+                    BreakBetween::from_name(n)?
+                }
+                _ => return None,
+            })]),
+            _ => None,
+        },
+        "page-break-inside" => match parts {
+            [one] => Some(vec![PropertyValue::BreakInside(match ident(one)? {
+                n if n.eq_ignore_ascii_case("auto") => BreakInside::Auto,
+                n if n.eq_ignore_ascii_case("avoid") => BreakInside::Avoid,
+                _ => return None,
+            })]),
+            _ => None,
+        },
         "border-radius" => {
             let (horizontal, vertical) = match parts
                 .iter()
@@ -3001,6 +3149,7 @@ pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValu
                 PropertyValue::ContainerType(kind),
             ])
         }
+        "contain-intrinsic-size" => crate::contain::intrinsic_size(parts),
         "font" => font(parts),
         "flex" => flex(parts),
         "flex-flow" => flex_flow(parts),
@@ -3104,6 +3253,12 @@ impl fmt::Display for PropertyValue {
             Self::ZIndex(ZIndex::Integer(n)) => write!(f, "{n}"),
             Self::Float(v) => write!(f, "{v}"),
             Self::ContainerType(v) => write!(f, "{v}"),
+            Self::Contain(v) => write!(f, "{v}"),
+            Self::ContentVisibility(v) => write!(f, "{v}"),
+            Self::FontVariationSettings(v) => crate::font_settings::write_variations(f, v),
+            Self::FontFeatureSettings(v) => crate::font_settings::write_features(f, v),
+            Self::FontOpticalSizing(v) => write!(f, "{v}"),
+            Self::FontPalette(v) => write!(f, "{v}"),
             Self::ContainerName(names) => {
                 if names.is_empty() {
                     return f.write_str("none");
@@ -3124,6 +3279,8 @@ impl fmt::Display for PropertyValue {
             Self::BorderSpacing(h, v) => write!(f, "{h} {v}"),
             Self::TableLayout(v) => write!(f, "{v}"),
             Self::CaptionSide(v) => write!(f, "{v}"),
+            Self::BreakBetween(v) => write!(f, "{v}"),
+            Self::BreakInside(v) => write!(f, "{v}"),
             Self::EmptyCells(v) => write!(f, "{v}"),
             Self::ListStyleType(v) => write!(f, "{v}"),
             Self::SvgPaint(v) => write!(f, "{v}"),

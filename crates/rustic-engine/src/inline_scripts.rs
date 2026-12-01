@@ -358,6 +358,29 @@ impl<C: Clock> ClassicScriptLoad<C> {
         })
     }
 
+    /// Give the document `WebSocket` connections; call before feeding HTML.
+    pub fn set_websocket_host(
+        &mut self,
+        host: std::rc::Rc<dyn crate::WebSocketHost>,
+    ) -> Result<(), ScriptLoadError> {
+        self.inner.with_pending(|pending| {
+            pending.document.set_websocket_host(host)?;
+            Ok(())
+        })
+    }
+
+    /// Let WebAssembly compile on helper threads that bump `signal`; call
+    /// before feeding HTML.
+    pub fn set_compilation_signal(
+        &mut self,
+        signal: std::sync::Arc<rustic_bindings::page::CompilationSignal>,
+    ) -> Result<(), ScriptLoadError> {
+        self.inner.with_pending(|pending| {
+            pending.document.set_compilation_signal(signal)?;
+            Ok(())
+        })
+    }
+
     /// Give the document Web Storage areas; call before feeding HTML.
     pub fn set_storage_host(
         &mut self,
@@ -650,6 +673,7 @@ impl<C: Clock> Pending<C> {
                                 &boundary,
                                 mode,
                                 src,
+                                document_encoding,
                                 || {
                                     let source =
                                         inline_classic_source(&boundary, self.source_limit)?;
@@ -691,6 +715,7 @@ impl<C: Clock> Pending<C> {
                                 boundary.element,
                                 trim_ascii_space(src),
                                 external_mode(element),
+                                document_encoding,
                                 encoding,
                             )?;
                             let prepared = if admitted {

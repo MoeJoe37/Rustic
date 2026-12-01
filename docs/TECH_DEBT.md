@@ -58,12 +58,14 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | --- | --- | --- |
 | With hosted CI | TD-07, TD-12, TD-14, TD-22, TD-145 | Process and platform-evidence debt that cannot be paid from a sandbox. TD-12's desktop half is done; its Android and iOS device runs moved to M14 (ADR 0067) |
 | M9, DOM and HTML | TD-222 | Shadow DOM and custom element conformance |
-| M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
-| M9, text and codecs | TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
-| M9, language and web APIs | TD-203, TD-200, TD-187, TD-188, TD-189, TD-169, TD-167, TD-11, TD-89, TD-99, TD-105, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-110, TD-118, TD-135, TD-137, TD-138, TD-139, TD-140, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, `blob:` URLs, workers and DOM name storage |
-| M10 (beta) | TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
+| M9, usability and site compatibility | TD-230, TD-231, TD-232, TD-233, TD-249 | Editing hosts, undo, execCommand and DOM parsing limits, paid with layout-backed carets, clipboard access and an XML parser |
+| M9, CSS, layout and paint | TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59 | Declared-scope approximations of the M2/M3 subset, paid by the M9 CSS/layout workstream and its WPT reftests |
+| M9, text and codecs | TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
+| M9, language and web APIs | TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-89, TD-99, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-118, TD-135, TD-137, TD-138, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, workers and DOM name storage |
+| M9, extensions and content filtering | TD-237, TD-238, TD-239, TD-240, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-259 | Host APIs the Rustic MV2 platform and Rustic Block need beyond their first release (ADR 0102): streaming filters, world styles, string-interned filter memory and hardware energy telemetry |
+| M10 (beta) | TD-262, TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
-| M12 (performance leadership) | TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
+| M12 (performance leadership) | TD-235, TD-224, TD-261, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
 | M14 (Android and iOS devices, ADR 0067) | None yet; the device and simulator half of the hosted-CI row's mobile entry is paid here | Device, simulator and Apple-entitlement work deferred to the last milestone; mobile compile checks and the Android emulator job stay in CI meanwhile |
 | Standing (guarded by a rule or a test, no payoff date) | TD-04, TD-08, TD-13, TD-34, TD-35, TD-73, TD-90, TD-114, TD-144 | Reviewed whenever the guarded code changes |
 
@@ -92,7 +94,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-08 | Watch | Docs | Hard-coded corpus and test counts repeated across docs | Open, rule 8 |
 | TD-09 | Deliberate | Workspace | `rustic-engine` holds only `Viewport` | Paid |
 | TD-10 | Deliberate | HTML parser | Processing-instruction tree construction, scripting-on trees and `selectedcontent` are covered. | Paid |
-| TD-11 | Deliberate | URL | `blob:` URLs return unsupported (`file:` paid by DOC-02b, IDNA paid by `url.idna`) | Open, `url.blob` (M9) |
+| TD-11 | Deliberate | URL | `blob:` URLs returned unsupported (`file:` paid by DOC-02b, IDNA paid by `url.idna`, `blob:` paid by `url.blob`) | Paid |
 | TD-12 | Deliberate | CI / platforms | Hosted desktop tests run on x64 and ARM64. Android has compile checks and an isolation emulator job. iOS is compile-checked. Two cross-checks omit the crates that need `ring` | Open |
 | TD-13 | Deliberate | Tokenizer / tree builder | Five spec state-machine functions exceed 100 lines | Open |
 | TD-14 | Watch | CI | Branch pushes and pull requests both run the full CI | Open |
@@ -170,12 +172,12 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-102 | Watch | JS | The interpreter's value stack, frames and the AST being compiled are not charged to the heap budget | Paid |
 | TD-103 | Watch | JS | Inline caches hold one shape per site and share one epoch, so a prototype write or a collection flushes all of them | Open, `perf.interpreter` (M12) |
 | TD-104 | Watch | JS | Shape lookups walk the transition chain | Open, `perf.interpreter` (M12) |
-| TD-105 | Deliberate | JS | The Test262 module gate has known failures, its `$262` has no `gc` or `agent`, and it runs `test/language` plus the installed areas of `test/built-ins` | Open, `js.conformance` (M9) |
+| TD-105 | Deliberate | JS | The Test262 module gate has known failures, its `$262` has no `gc` or `agent`, and it runs `test/language` plus the installed areas of `test/built-ins` | Paid |
 | TD-106 | Deliberate | JS | `Function.prototype.toString` prints every function in the native form (eval paid) | Open, `js.conformance` (M9) |
 | TD-107 | Deliberate | JS | CLDR collation still needs full tailorings, implicit weights and conformance evidence | Open, `js.conformance` (M9) |
 | TD-108 | Deliberate | JS | `Date` local time is one fixed offset: no time zone database, no daylight saving time | Open, M9 language and web APIs |
 | TD-109 | Deliberate | JS | Unhandled promise rejections are not reported to the host (no HostPromiseRejectionTracker) | Paid |
-| TD-110 | Deliberate | JS | RegExp Unicode property escapes (`\p{…}`, `\P{…}`, v-mode string properties) parse but cannot run | Open, M9 language and web APIs |
+| TD-110 | Deliberate | JS | RegExp Unicode property escapes (`\p{…}`, `\P{…}`, v-mode string properties) parse but cannot run | Paid |
 | TD-111 | Deliberate | JS | The RegExp matcher backtracks, so some patterns take exponential time (bounded only by the step budget and cancellation) | Paid |
 | TD-112 | Deliberate | JS | BigInt results are capped at 2²⁰ bits and multiplication and division are schoolbook (quadratic) | Open, `perf.interpreter` (M12) |
 | TD-113 | Deliberate | JS | `for-in` over a proxy collects every key before the loop runs, so traps fire earlier than the specification's lazy enumeration | Open |
@@ -204,8 +206,8 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-136 | Bad | JS | The four URI functions and the omitted standard globals are covered by the pinned Test262 gate | Paid |
 | TD-137 | Deliberate | JS | Web-legacy library surface is missing: Annex B `escape`/`unescape` and String HTML methods, `__defineGetter__` and its siblings, legacy RegExp statics and `Error.prototype.stack`; `test/annexB` is not run | Open, M9 language and web APIs (`js.conformance`) |
 | TD-138 | Bad | JS | Some statement completion values are wrong, and parameter defaults and `for-in`/`for-of` heads miss their TDZ errors | Open, M9 language and web APIs (`js.conformance`) |
-| TD-139 | Bad | JS | Reference evaluation order deviates in compound, update and logical assignment, `with` over proxies, destructuring targets and `super` properties; `delete super.x` does not throw | Open, M9 language and web APIs (`js.conformance`) |
-| TD-140 | Bad | JS | Array destructuring assignment steps the iterator before evaluating a target and does not close it when the target reference throws (TD-100 paid the binding form only) | Open, M9 language and web APIs (`js.conformance`) |
+| TD-139 | Bad | JS | Reference evaluation order deviates in compound, update and logical assignment, `with` over proxies, destructuring targets and `super` properties; `delete super.x` does not throw | Paid |
+| TD-140 | Bad | JS | Array destructuring assignment steps the iterator before evaluating a target and does not close it when the target reference throws (TD-100 paid the binding form only) | Paid |
 | TD-141 | Bad | JS | Class, function and direct-eval edge semantics: derived-constructor return override in `catch`/`finally`, inferred names for symbol keys, private names on non-extensible objects, `super` and private names inside direct eval in class bodies | Open, `js.conformance` (M9) |
 | TD-142 | Bad | JS | Built-in edge bugs: weak keys, the String Iterator tag, `Object.fromEntries`, `Object.prototype`'s prototype, array `length` order and buffer checks | Paid |
 | TD-143 | Deliberate | JS | Recent-edition and stage 3 library features are missing (iterator chunking, zip, `includes` and `join`, immutable `ArrayBuffer`, `ShadowRealm`, Temporal) | Open, per ECMAScript edition (M9) |
@@ -221,7 +223,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-153 | Deliberate | Web bindings | Event handler content attributes compile in the global scope (no element, form owner or document scope) and a parser-set attribute joins the listener list when first looked at; body forwards only the Window handlers in the shared list; only a subset of handler names exists; cross-document `replaceChild` queues two records and `normalize()` can stop part-way at the data budget | Partly paid 2026-11-28 (content attributes with CSP `script-src-attr`, body forwarding); open, M9 HTML lifecycle |
 | TD-154 | Deliberate | Web bindings / style | Focus and validity are not style states, control values are not painted, and `select`, labels, selection, caret, `pattern`, `step` and `badInput` are missing | Open, M9 HTML lifecycle |
 | TD-155 | Deliberate | Web bindings | ResizeObserver keeps observers and targets alive while observing, uses one device pixel per CSS pixel and horizontal sizes, and IntersectionObserver is absent | Open, M9 |
-| TD-156 | Deliberate | Network | One thread and one connection per exchange, `Connection: close`, no pooling, HTTP/2 or HTTP/3, and a connect in progress cannot be cancelled | Open, M12 |
+| TD-156 | Deliberate | Network | HTTP/1.1 uses one thread and one connection per exchange with `Connection: close`, and a connect in progress cannot be cancelled (`https` HTTP/2 pooling paid 2026-11-29, ADR 0098) | Partly paid, M12 |
 | TD-157 | Deliberate | Network | No DNS: the transport reached only allowlisted loopback origins | Paid 2026-11-22 (TLS 2026-11-20; DNS and public addresses, ADR 0066) |
 | TD-158 | Deliberate | Network | No content-coding decoding: no `Accept-Encoding` is sent and `Content-Encoding` bodies are delivered still encoded | Paid 2026-11-20 |
 | TD-159 | Deliberate | Network | No Public Suffix List is bundled: without a host-supplied list every domain's last label is its public suffix, so `co.uk`-style suffixes count as registrable | Paid 2026-11-20 |
@@ -234,7 +236,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-166 | Deliberate | Storage | A persistent profile's `LOCK` file is not checked for a dead owner; after a crash the user removes it | Open, M10 |
 | TD-167 | Deliberate | Storage / web APIs | Web Storage changes fire no `storage` event in other documents with the same storage key | Open, M9 web APIs |
 | TD-168 | Deliberate | Network / storage | The HTTP cache is in memory only: persistent profiles do not keep it, and there is no `Cache-Control: immutable`, `stale-while-revalidate` or range caching | Open, M12 |
-| TD-169 | Deliberate | Web bindings / network | `fetch()` blocks the script thread until the whole response arrives. Bodies remain buffered. `ReadableStream`, `formData()` and `AbortSignal` are pending. The CLI's API base URL ignores `<base>`. | Partly paid, M9 web APIs |
+| TD-169 | Deliberate | Web bindings / network | `fetch()` blocks the script thread until the whole response arrives. Bodies remain buffered underneath (`ReadableStream` bodies and `AbortSignal` paid 2026-11-29, see TD-243). `formData()` and `fetch()` cancellation by signal are pending. The CLI's API base URL ignores `<base>`. | Partly paid, M9 web APIs |
 | TD-170 | Deliberate | IPC | Broker/renderer IPC copies every body through a pipe: no shared memory, one outstanding request per renderer | Open, M12 |
 | TD-171 | Deliberate | Isolation | The renderer was split but not confined, and `reftest` ran single-process | Paid 2026-11-22 (watchdog 2026-11-20, Linux and Windows sandboxes 2026-11-21, macOS and `reftest` 2026-11-22) |
 | TD-172 | Deliberate | Isolation | The Linux sandbox had no seccomp-bpf syscall filter | Paid |
@@ -265,21 +267,58 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-197 | Deliberate | Desktop host | **Partly paid 2026-11-23 (ADR 0074):** composition reaches the focused page field as well as the browser's own. Remaining: CI exercises it with synthetic events through the host's handler, not with the platforms' input methods (IBus, TSF, macOS text input) | Partly paid, M10 (beta input-method runs) |
 | TD-198 | Deliberate | Network / CLI | Frame and popup documents are read whole in the broker before their renderer parses them; only top-level documents stream | Open, M12 |
 | TD-199 | Deliberate | Dependencies / accessibility | The AT-SPI graph of AccessKit 0.25 carries quick-xml 0.38 (RUSTSEC-2026-0194/0195, reached only by atspi-common's own tests) and the unmaintained zvariant, zvariant_derive and zbus_names (RUSTSEC-2026-0370..0372); `deny.toml` ignores them with reasons | Open, M10 |
-| TD-200 | Deliberate | WebAssembly | The progressive decoder pulls response chunks and compiles in an agent promise reaction | Partly paid by ADR 0094, M9 |
+| TD-200 | Deliberate | WebAssembly | In brokered renderers, streamed responses are still read and decoded in an agent promise reaction | Partly paid by ADR 0094, 0101 and 0105, M9 |
+| TD-223 | Deliberate | WebAssembly | Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or traps, and Window SharedArrayBuffer views cannot be posted to workers | Open, M9 language and web APIs |
+| TD-234 | Deliberate | WebAssembly | `exnref` stays in the invocation that caught it (no table, global or host crossing), legacy try/catch/delegate are unsupported and `traceStack` records an empty stack | Open, M9 language and web APIs |
+| TD-254 | Deliberate | WebAssembly | GC objects live in an uncollected per-instance arena capped by `gc_slots`, stay out of JavaScript, and casts of foreign function references to concrete types fail | Paid |
+| TD-235 | Deliberate | Network | WebSockets offer no `permessage-deflate` extension, never run over HTTP/2 (RFC 8441) or proxies | Open, M12 |
+| TD-236 | Deliberate | Network / content filtering | WebSocket handshakes reach filters; the broker has no media or ping destinations, so `$media` and `$ping` filters and `no-large-media` only apply where a response's own type shows media | Paid |
+| TD-237 | Deliberate | Content filtering | Rustic Block refuses filters with the upstream options `cname`, `ipaddress=`, `permissions=`, `replace=`, `urlskip=` and `uritransform=`: lines that need them are skipped and counted, never applied without them | Open, M9 extensions and content filtering |
+| TD-238 | Deliberate | Content filtering | Procedural `:xpath()` and `:shadow()` are not ported, and hiding is visible to pages: the isolated world inserts a `<style data-rustic-block>` element and writes `style`/`data-rustic-block` attributes | Open, M9 extensions and content filtering |
+| TD-239 | Deliberate | Content filtering / shell | A strictly blocked navigation (`||site^$document`) is cancelled; there is no trusted warning page with a proceed-once button | Open, M9 extensions and content filtering |
+| TD-240 | Deliberate | Content filtering | Thirteen scriptlets and seven redirect resources are packaged; the rest of upstream's scriptlets (`abort-current-script`, `trusted-*` and others) and its media and script surrogates are not, so filters naming them are skipped (scriptlets) or block instead of redirecting (resources) | Open, M9 extensions and content filtering |
+| TD-241 | Deliberate | Content filtering / shell | The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing, and installed extensions get no content scripts, toolbar actions or popups in pages | Paid |
+| TD-245 | Deliberate | Content filtering | `##^` HTML filters run in the isolated world when the document is handed to the blocker, not on the response stream, so a removed inline script may already have run | Open, M9 extensions and content filtering |
+| TD-246 | Deliberate | Network / extensions | Interceptors see the initiator's origin, not the requesting document's URL, tab, frame or profile: the blocker uses `origin/` as the document URL, and private-profile state comes from one engine per profile | Open, M9 extensions and content filtering |
+| TD-247 | Deliberate | Extensions | Isolated worlds have no timers, content-script CSS is a DOM `<style>`, and page `MutationObserver`s are not told of world mutations as one batch | Open, M9 extensions and content filtering |
+| TD-248 | Deliberate | Extensions | `rustic.responseFilter` (StreamFilter) transforms whole bodies through `filter_body`; the fetcher does not stream bodies through it | Open, M9 extensions and content filtering |
+| TD-250 | Deliberate | Content filtering | Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts | Open, M9 extensions and content filtering |
+| TD-251 | Deliberate | Text | Variable fonts vary glyphs and advances only: font-wide metrics (`MVAR`: ascent, x-height, underline) and vertical `VVAR` metrics stay at the default instance, `font-variation-settings` and `font-weight` animate discretely, the `@font-face` `font-variation-settings` and `font-feature-settings` descriptors are not read | Open, `text.color` (M9) |
+| TD-252 | Deliberate | Text, paint | Color glyphs: `COLR` Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color bands (no dithering, two-circle radial gradients assume nested circles), `palette-mix()` mixes in premultiplied sRGB whatever its interpolation method, SVG glyphs ignore the root `viewBox` and use the text color for `context-stroke`, are parsed as HTML (not XML: entities and CDATA beyond HTML's are not read) and are not cached across display lists, a transparent text color hides color glyphs, and color glyphs are not cached across frames | Open, `text.color` (M9) |
+| TD-258 | Deliberate | Text | 494 of the 1,573 pinned css-text/css-fonts WPT reftests still fail (down from 839; 1,079 pass): vertical writing-mode text details, CSS Ruby, `text-autospace`, `hanging-punctuation`, `text-fit`, `text-spacing-trim`, `text-wrap: balance`, synthetic bold/oblique, and bundled monospace font metrics | Open, post-M9 text refinement |
+| TD-253 | Deliberate | Network | A `WebSocket` stays rooted until its `close` event whatever its listeners, `MessageEvent` accepts only the Window as `source` (no `MessagePort` yet), and the CLI's manual clock runs due timers before it waits for socket events | Open, `network.protocols` (M9) |
+| TD-261 | Deliberate | Network | HTTP/3 is tried before TCP instead of raced against it, so the first request to a blackholed `Alt-Svc` alternative waits `connect_timeout` before falling back; QUIC sessions are not resumed (no 0-RTT) and connection migration is off | Open, M12 |
+| TD-262 | Deliberate | Network | `Alt-Svc` alternatives and their broken marks live only in the transport's pool memory: they are not persisted with the profile, so each session rediscovers HTTP/3 over TCP | Open, M10 |
+| TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
 | TD-210 | Deliberate | Layout | css-grid WPT comparison: 65 of 168 static pages fail, every one reviewed (masonry, baselines across writing modes and subgrids, Ahem text) | Open, `layout.grid` (M9) |
 | TD-211 | Deliberate | Layout | Table subset: collapsed borders place cells by whole rather than half borders; column boxes get no geometry and table parts are not relatively positioned; css-tables WPT 20 of 35 static pages pass, the rest reviewed | Open, `layout.tables` (M9) |
 | TD-212 | Deliberate | Layout | Vertical writing modes lay out by transposition; no opposite-direction parallel children, cross-mode baselines, compressed `text-combine-upright` or orthogonal relayout after stretching | Open, `text.writing` (M9) |
-| TD-213 | Deliberate | Text | Web fonts load before the first layout (no `font-display` periods or relayout on arrival); `local()` matches family names; script-created `FontFace`s cannot fetch and do not reach layout | Open, `text.writing` (M9) |
+| TD-213 | Deliberate | Text | Web fonts load before the first layout (no `font-display` periods or relayout on arrival); `local()` matches family names; script-created `FontFace`s cannot fetch a `src` string, binary ones reach painted layout but not script layout reads (`offsetWidth`), and invalid descriptors drop the face from layout instead of rejecting in script | Open, `text.writing` (M9) |
 | TD-214 | Deliberate | CSSOM | `element.style` keeps declarations as written in the `style` attribute: shorthands are not expanded into longhands, values are not normalized, and only longhands have IDL attributes | Open, CSSOM (M9) |
 | TD-216 | Deliberate | HTML | Dialogs and popovers without `::backdrop` or real top-layer painting (a maximal `z-index`); Escape is the only close request (no close-watcher grouping or history-gesture protection); details content hidden by a UA rule, not a slot; `toggle`/`close` are microtasks | Partly paid 2026-11-28 (focus steps, inertness, light dismiss, Escape, attribute change steps); rest with CSS generated content (M9) |
 | TD-217 | Deliberate | HTML | Image source selection at layout only: no reselection on resize without a new layout, `sizes` lengths limited to `px`, `em`, `rem`, `vw`, `vh` (no `calc()` or `auto`), and `h` descriptors ignored | Partly paid 2026-11-28 (`currentSrc`); open, M9 CSS/layout |
 | TD-221 | Deliberate | CSS, MathML | Multi-column without `column-span`, column rules, nested multi-column containers or fragmented box decorations; ruby as paired inline flex columns (no `ruby-position`, `ruby-align`, `rtc`, overhang or line-height adjustment); MathML Core approximated with CSS boxes (no operator dictionary, stretchy operators, `math-depth`, script shifts from the MATH table or `mspace`/`mpadded` attributes) | Open, `layout.formats` (M9) |
+| TD-225 | Deliberate | CSS, layout | Containment without remembered sizes (`contain-intrinsic-* auto <length>` is the length, a bare `auto` parses as `none`), off-screen skipping for `content-visibility: auto`, style containment of counters and quotes, or size containment of flex, grid and table containers (their content still sizes them) | Open, `layout.incremental` (M9) |
+| TD-226 | Deliberate | Layout | Incremental relayout handles one changed range per update and only boundaries whose ancestors are all block containers in normal flow (changes under flex, grid, table, inline-block, float or absolutely positioned ancestors, multi-column or vertical writing modes relay out in full); a subtree relayout's work budget is the subtree's, not the document's | Open, `layout.incremental` (M9) |
 | TD-220 | Deliberate | SVG | Inline and image SVG without patterns (their fallback paints), filters, luminance masks (a mask clips to its shapes), `textPath`, per-glyph `x`/`y` lists, vertical or bidi SVG text, gradient `spreadMethod` repeat/reflect and focal points (gradients are 96 bands), SVG DOM interfaces or SVG in CSS `background-image`; SVG files parse with the HTML parser's foreign-content rules (no XML well-formedness errors); author CSS reaches SVG properties only where the computed value differs from the parent's | Open, `paint.formats` (M9) |
 | TD-219 | Deliberate | HTML, CSS | Form controls and lists by approximation: text fields and checkable inputs paint their live value and checkedness (since 2026-11-28), but there is no selectedness (no `HTMLSelectElement`/`HTMLOptionElement`), no caret and no text scrolling in fields, `select` shows one option even with `multiple`/`size`, `textarea` and `button` lay out their children as ordinary content; markers are text runs with no `::marker` styling, `list-style-image`, `@counter-style` or CSS counters; `groove`/`ridge` paint as `inset`/`outset` and `double`/`dashed`/`dotted` as `solid`; every first-child `legend` is rendered | Open, `html.elements` (M9) |
 | TD-218 | Deliberate | HTML | Embedded content subset: lazy images and iframes load once per render, near a fixed 1250px margin, with no intersection observer resuming them as the page scrolls in a live view; images without a box are not requested; `decode()` settles at once (rejecting unrequested images); no `iframe.contentWindow`/`contentDocument`, URL decomposition on `a`/`area`, or token lists besides `classList`, `sandbox` and `relList` | Partly paid 2026-11-28 (image request state, rendered size, CORS settings, `a`/`area`/`link` with `relList`); open, M9 |
-| TD-215 | Deliberate | DOM | Ranges without `Selection`, `getElementsByName` or `Range` geometry; live-range nodes stay roots one collection after their object dies; six heavy range WPT pages exceed the script turn budget | Open, `dom.ranges` (M9) |
+| TD-215 | Deliberate | DOM | Partly paid 2026-11-29 (`Selection` added): ranges without `getElementsByName` or `Range` geometry; live-range nodes stay roots one collection after their object dies; six heavy range WPT pages exceed the script turn budget | Open, `dom.ranges` (M9) |
+| TD-230 | Deliberate | Editing | Editing hosts decide blocks from element names, not computed `display`; without line geometry the caret moves by paragraph for ArrowUp/ArrowDown and `modify("…", "line")`, and a click puts no caret at the pointer (the caret goes to the host start on focus) | Open, M9 usability |
+| TD-231 | Deliberate | Editing | Undo restores a host from a flat snapshot, so node identity inside the host does not survive undo; the history keeps 100 entries and 4 Mi nodes and code units | Open, M9 usability |
+| TD-232 | Deliberate | Editing | `execCommand` formatting reads and writes elements only (`styleWithCSS` and computed font weights are ignored), a collapsed selection has no pending style, `beforeinput` has no `getTargetRanges()`, and there is no clipboard (copy, cut and paste commands and events) | Open, M9 usability |
+| TD-233 | Deliberate | DOM parsing | XML documents serialize and parse as HTML, `DOMParser` has no XML parser (XML types return a `parsererror` document), `setHTMLUnsafe`/`parseHTMLUnsafe` do not attach declarative shadow roots, and `getHTML()` ignores the `shadowRoots` list | Open, M9 usability |
+| TD-242 | Deliberate | Web bindings | `AbortSignal.any()` keeps every dependent signal alive from its sources until they abort, so a long-lived source signal that never aborts retains all signals combined from it | Open, M9 web APIs |
+| TD-243 | Deliberate | Web bindings / network | `Request` bodies cannot be a `ReadableStream` (no `duplex: "half"` streaming upload), and a network `Response.body` buffers the whole body before its stream yields the first chunk | Open, M9 web APIs |
+| TD-244 | Deliberate | Web bindings | Streams that need structured clone are missing: transferable streams (`postMessage` of a stream), `Response.clone()` teeing with cloned chunks, and the tentative `type: "owning"` streams | Paid |
+| TD-255 | Deliberate | Web bindings | Messaging reaches only this page: a port object waiting for its transferred peer can be collected, BroadcastChannel spans one page, and a listening channel or port pair stays alive until closed | Open, M9 workers |
+| TD-257 | Deliberate | Web bindings | Events fired from native tasks run every listener before the microtask checkpoint; HTML checks microtasks after each callback when the stack is empty | Open, M9 web APIs |
+| TD-260 | Deliberate | Web bindings | Blob URLs resolve at fetch time in `fetch()` only: a `Request` does not bind its entry, the document loader, subresources and workers cannot load `blob:` URLs, and Range requests are not served | Open, M9 web APIs |
+| TD-256 | Deliberate | Extensions | The `webNavigation`, `contextMenus`, `notifications`, `dns` and `privacy` permissions are granted but their `rustic.*` namespaces are not provided, so an extension that asks for them finds the namespace absent | Open, M9 extensions and content filtering |
+| TD-259 | Deliberate | Content filtering | A 100,000-filter list costs about 140 MiB of resident memory (each filter keeps its parsed form, raw text and compiled pattern as separate heap values), more than uBlock Origin needs for the same lists | Open, M9 extensions and content filtering |
+| TD-249 | Deliberate | Printing | Pagination breaks only between lines and leaf blocks: no `break-before/after: avoid`, no left/right blank pages, no `@page` rules (size, margins, margin boxes), boxes split across pages keep one box (no `box-decoration-break`), and `rustic print` writes one raster image per page instead of PDF text and vectors | Open, M9 usability |
 | TD-222 | Deliberate | DOM | Shadow DOM and custom element integration | Partly paid, web parity |
 
 ### TD-01 — Diagnostic count limits made error-heavy pages fail (Paid)
@@ -414,18 +453,14 @@ four exact changes to legacy expectations for the current HTML tokenizer.
 
 ### TD-11 — `blob:` URLs return unsupported
 
-The URL parser returns explicit unsupported errors rather than guessing
-([URL.md](URL.md)). Honest failure, tracked in the M1 queue. The `file:` part
-was paid by DOC-02b, which implements the standard's file states; converting a
-file URL to a native path is loader/platform work, not URL debt.
-
-The Unicode IDNA half is paid: `url.idna` implements UTS #46 over generated,
-pinned Unicode data and `ParseError::UnsupportedIdna` is gone. What remains
-there is deliberate and documented in [URL.md](URL.md): strict (`beStrict`)
-domain validation is only needed by conformance checkers, and Punycode labels
-past 2,000 bytes / 1,000 code points fail to bound quadratic work. The pinned
-WPT `urltestdata.json` subset now includes all non-ASCII records (887 of 899;
-only blob cases are excluded).
+**Paid.** `file:` was paid by DOC-02b, UTS #46 IDNA was paid by `url.idna`,
+and `blob:` parsing, origins and the blob URL store were paid by `url.blob`.
+The pinned WPT `urltestdata.json` suite runs all 899 records with zero
+exclusions; `url.conformance` adds the pinned WPT `percent-encoding.json`
+(16/16) and `setters_tests.json` (278/278) suites. What remains in IDNA is
+deliberate and documented in [URL.md](URL.md): strict (`beStrict`) domain
+validation is only needed by conformance checkers, and Punycode labels past
+2,000 bytes / 1,000 code points fail to bound quadratic work.
 
 ### TD-12 — Mobile is check-only; hosted CI is intermittent
 
@@ -2637,6 +2672,9 @@ There is no connection pool, no keep-alive reuse, no HTTP/2 or HTTP/3, and
 `TcpStream::connect_timeout` cannot be interrupted, so cancelling during a
 connect waits up to `connect_timeout`. This is correct and bounded, but
 costs a handshake and a thread per request.
+**Update 2026-11-29:** `https` origins that offer HTTP/2 now share one
+pooled, partitioned connection per origin with multiplexed streams
+([ADR 0098](adr/0098-http2.md)); HTTP/1.1 keeps the old model.
 **Pay:** a bounded per-origin pool with keep-alive (after the parser has
 proved message-boundary handling under reuse), a readiness-based I/O loop
 or reviewed runtime if thread count shows in measurements, and HTTP/2 via a
@@ -2841,8 +2879,19 @@ the promise queue. The file reading task source and Blob streams await
 Streams integration. `Headers` iterators read the current list on each step.
 The static `Response.json()` factory uses intrinsic JSON serialization.
 
+**Partly paid 2026-11-29 (M9 platform APIs):** WHATWG Streams exist in
+Window (`page/streams/`), with `AbortController` and `AbortSignal`
+(`page/abort.rs`). `Request.body` and `Response.body` are byte streams
+created on first access, `bodyUsed` and the "unusable" checks see a
+disturbed or locked stream, `new Response(readableStream)` reads the
+stream when the body is consumed (Streams "read all bytes", no default
+`Content-Type`), `Response.clone()` tees a stream body, and
+`Blob.stream()`, `TextEncoderStream` and `TextDecoderStream` exist. A
+`ReadableStream` request body and incremental network bodies moved to
+TD-243; `fetch()` still ignores `signal`.
+
 **Pay:** the event-driven fetch controller of TD-161 queuing response and
-body tasks on the networking task source, Streams and FormData body
+body tasks on the networking task source, FormData body
 support (including streaming request bodies, moved here from TD-161 on
 2026-11-23), `AbortSignal`, upload progress and `<base>`.
 **Trigger:** the M9 web platform APIs work (Streams, Blob, FormData).
@@ -3342,16 +3391,130 @@ Scripted window tests (`crates/rustic-cli/tests/view.rs`) run on native
 Windows and macOS (x64, ARM64) and on Linux under Xvfb and headless Weston.
 IME composition into pages is TD-197.
 
-### TD-200 — WebAssembly compilation runs on the agent
+### TD-200 — Brokered renderers read streamed WebAssembly on the agent
 
-[ADR 0080](adr/0080-window-wasm-module-compilation.md) first compiled
-admitted response bodies in a promise job. [ADR 0094](adr/0094-wasm-progressive-response-decoding.md)
-adds cancellable, incremental response decoding in both renderer modes.
-The promise reaction still performs pulls and compilation on the agent.
+[ADR 0101](adr/0101-wasm-helper-thread-compilation.md) and
+[ADR 0105](adr/0105-wasm-compilation-completion-source.md) compile bytes
+and single-process streamed responses on helper threads, settled by a task
+the host queues when the helper signals. A brokered renderer's response
+reader requests each chunk over the renderer's IPC link and cannot leave
+the agent, so in that mode streaming compilation still reads and decodes
+in a promise reaction on the agent.
 
-**Pay the rest:** move response reading and compilation off the agent and
-settle the promise from the networking task source. Keep cancellation,
-MIME/CSP policy and result ownership checked at that boundary.
+**Pay the rest:** have the broker push body chunks to the renderer on a
+channel a helper can read, then detach that reader too.
+
+### TD-230 — Editing caret model without layout
+
+Editing hosts (`crates/rustic-bindings/src/page/editing/ops.rs`) treat an
+element as a block from its name (`div`, `p`, `li`, headings, table parts
+and so on), not from its computed `display`, so `display: block` spans or
+inline `div`s edit by name. The caret model has no line boxes: ArrowUp and
+ArrowDown move to the edge of the paragraph and then into the neighboring
+one, `Selection.modify()` with line granularities uses the paragraph, and a
+click focuses the host and puts the caret at its start rather than at the
+pointer. **Pay:** take caret positions and line boundaries from layout (a
+`PageTree` hit test from point to boundary point and line boxes per block),
+and decide blocks from computed `display`.
+
+### TD-231 — Snapshot undo
+
+Undo records each host as a flat preorder snapshot before an edit
+(`editing/undo.rs`) and rebuilds the host's children from it, so nodes
+inside the host are new after undo or redo, and script references to them
+go stale (the host element survives). The history keeps 100 entries and
+4 Mi nodes plus code units, dropping the oldest. **Pay:** record DOM
+transactions (inverse operations on the same nodes), as the UndoManager
+proposal and the engines do.
+
+### TD-232 — execCommand formatting and clipboard
+
+Formatting commands wrap and unwrap elements (`b`, `i`, `u`, `s`, `sub`,
+`sup`, `a`, `font`, `span style`) and decide state from ancestor elements:
+`styleWithCSS`, computed `font-weight`/`font-style` and CSS-only formatting
+are not considered. A collapsed selection has no pending style, so Ctrl+B
+before typing does nothing. `beforeinput` events lack `getTargetRanges()`
+and `dataTransfer`. There is no clipboard: `copy`, `cut` and `paste`
+return false and no clipboard events fire. **Pay:** compute state from
+styles, keep a pending style for the caret, add target ranges, and route a
+host clipboard through the broker with user activation.
+
+### TD-249 — Printing scope
+
+`rustic_layout::paginate` lays the document out once in the page area and
+chooses page starts between line boxes and leaf blocks, honoring forced
+`break-before`/`break-after` (and the legacy `page-break-*` aliases),
+`break-inside: avoid` for boxes that fit a page, and `orphans`/`widows`.
+Unforced `avoid` between boxes, left/right page parity (blank pages),
+`@page` rules (page size, margins, margin boxes, `:first`/`:left`/`:right`),
+fragmented box decorations (a split block's borders and backgrounds are
+cut at the page edge rather than repeated or closed) and content below a
+break that belongs to the next page being clipped together with the
+canvas background are not done. `rustic print` writes each page as a
+stored-deflate RGB image in a PDF, so the text is not selectable and the
+file is large. **Pay:** fragmentation inside layout (fragmentainers that
+re-lay out content per page), `@page` parsing and margin boxes, and a PDF
+backend that writes text runs, vector paths and compressed images.
+
+### TD-233 — DOM parsing scope
+
+`innerHTML`, `outerHTML`, `insertAdjacentHTML()`, `getHTML()` and
+`createContextualFragment()` use the HTML fragment parser and serializer
+even in XML documents. `DOMParser` parses `text/html`; XML MIME types
+return a document holding a `parsererror` element because Rustic has no
+XML parser. `setHTMLUnsafe()` and `Document.parseHTMLUnsafe()` do not
+attach declarative shadow roots, and `getHTML()` ignores its `shadowRoots`
+option. **Pay:** an original XML parser and the XML serialization
+algorithm, declarative shadow roots in fragment parsing, and the
+`shadowRoots` option.
+
+### TD-223 — Agent-local shared WebAssembly memory
+
+The interpreter decodes shared memory types and executes every threads
+instruction, but a shared memory never leaves the agent that allocated it,
+like the JavaScript runtime's SharedArrayBuffer. No other agent can notify a
+waiter, so a matching `memory.atomic.wait` with a finite timeout reports a
+timeout at once, and an infinite one traps instead of blocking forever. A
+Window agent cannot suspend, so every matching wait traps there.
+
+Window constructs and exports shared `WebAssembly.Memory` with frozen
+SharedArrayBuffer views that never detach, but the views cannot be posted
+to a worker.
+
+**Pay:** back shared memories with storage that worker agents can map,
+park waiters per address, and let `postMessage` share the memory and its
+views with workers.
+
+### TD-234 — WebAssembly exception references stay in one invocation
+
+[ADR 0103](adr/0103-wasm-exceptions-at-the-host-boundary.md) gives tags
+identity, adds the Window `Tag`, `Exception` and `JSTag` interfaces and
+translates exceptions at import calls. An `exnref` value still names a
+slot in the invocation that caught it: it cannot be stored in tables or
+globals or passed to or from the host, and a raised payload cannot
+contain one. The legacy `try`, `catch`, `rethrow` and `delegate`
+instructions are unsupported, and `traceStack` records an empty `stack`.
+
+**Pay:** give exceptions a traced heap identity (with the GC proposal's
+references), allow `exnref` storage and crossing, decode the legacy
+instructions if real content needs them, and capture Wasm and JS frames
+for `stack`.
+
+### TD-254 — WebAssembly GC heap is per instance and uncollected
+
+[ADR 0104](adr/0104-wasm-gc-heap-per-instance.md) runs GC modules with one
+arena per instance. Objects are never freed while the instance lives, so a
+program that allocates more than `InstanceLimits::gc_slots` traps with
+`LimitExceeded` even when most objects are dead. GC values cannot cross
+into JavaScript: Window rejects exports with `anyref`-hierarchy types and
+throws a `TypeError` for a GC value that leaves through `externref`. An
+object that reaches another instance is opaque there. `ref.test` and
+`ref.cast` to a concrete function type fail for functions defined in
+another instance.
+
+**Pay:** collect unreachable objects (roots in machine stacks, tables,
+globals and exceptions), give GC values a JavaScript wrapper per the
+js-api GC rules, and compare foreign function types canonically.
 
 ### TD-201 — Transform interpolation edge cases
 
@@ -3541,11 +3704,18 @@ name, collections use their first face, and oblique angles, `font-feature-settin
 descriptors are not applied. Font-relative units (`ex`, `ch`, `cap`, `ic`)
 still use the installed fonts. In script, a `FontFace` with binary data is
 judged by its signature rather than decoded, a `FontFace` with a `src`
-string rejects `load()` with a `NetworkError`, `document.fonts` has no
-`loading` events or iterators, and faces added to it do not reach layout.
+string rejects `load()` with a `NetworkError`, and `document.fonts` has no
+`loading` events or iterators. Loaded binary faces added to
+`document.fonts` reach the document's font database after its
+`@font-face` rules (the CLI loader turns each into an `@font-face` rule
+whose descriptors are parsed as written; a face with an invalid
+descriptor is left out, while script still sees it `loaded`), but layout
+reads from script (`offsetWidth`, `getBoundingClientRect`) use the
+`@font-face` faces only.
 **Pay:** load fonts through the renderer's resource scheduler with
 `font-display` periods and relayout, decode script fonts with
-`rustic-text`, and feed `document.fonts` into the document font database.
+`rustic-text` (rejecting invalid descriptors with a `SyntaxError`), and
+give script layout reads the page's `document.fonts`.
 
 ### TD-214 — Inline style declarations subset
 `element.style` (SCRIPTING.md, Inline style) parses the `style` attribute on
@@ -3572,8 +3742,9 @@ the collection after its script object dies. Six range WPT pages
 budget and are left out of the pinned selection, as are the five
 iframe-based content pages. Cross-document `replaceChild` queues two
 records (TD-153), and two NodeIterator removal-during-filtering cases fail.
-**Pay:** add `Selection` with the range it owns, `getElementsByName`, range
-geometry, and trace live ranges as host edges of their objects.
+**Pay:** add `getElementsByName`, range geometry, and trace live ranges as
+host edges of their objects. `Selection` (with the range it owns) was added
+on 2026-11-29 (SCRIPTING.md, Selection and editing).
 
 ### TD-216 — Interactive elements subset
 `details`, `dialog` and popovers (SCRIPTING.md, Interactive elements) follow
@@ -3716,3 +3887,340 @@ survive adoption when both endpoints move together.
 
 **Pay:** implement the remaining algorithms and verify them with pinned shadow
 DOM and custom element Web Platform Tests.
+
+### TD-224 — HTTP/2 encoder, priorities and connection coalescing
+
+The HTTP/2 client ([ADR 0098](adr/0098-http2.md)) encodes request headers
+with static-table indexes and literals only, so repeated headers are resent
+in full instead of from the dynamic table. It sends no priority signals
+(RFC 9218), so the server schedules streams on its own. Exchanges that
+start at the same moment before the first connection to an origin is up each
+open their own connection; only later ones share it. Connections are not
+reused for other origins covered by the same certificate.
+**Pay:** a dynamic-table encoder tracking the peer's table size, RFC 9218
+priorities from Fetch destinations, a pending-connection entry in the pool,
+and coalescing where the certificate and partition allow it.
+**Trigger:** M12 page-load measurements.
+
+
+### TD-225 — Containment approximations
+`contain`, `content-visibility` and `contain-intrinsic-width`/`-height`
+parse and serialize (the css-contain parsing cases are in the WPT gate).
+Layout applies size containment to block and inline-block boxes (sized as
+if empty, plus `contain-intrinsic-*`), layout and paint containment
+(independent formatting context, containing block of absolute and fixed
+descendants, stacking context; paint clips to the padding box), and
+`content-visibility: hidden` (no boxes for the contents). Missing: the
+remembered size of `contain-intrinsic-* auto <length>` (it computes to the
+length), so the stored value serializes as `auto` and a bare `auto` is
+accepted as `none`; skipping off-screen `content-visibility: auto`
+content (it only adds layout, style and paint containment); style
+containment of counters and quotes; and size containment of flex, grid
+and table containers, whose own algorithms still size them from content.
+**Pay:** a dedicated computed value for `contain-intrinsic-*` with
+remembered sizes from ResizeObserver timing, viewport-relative skipping
+for `auto`, counter scoping, and empty-content sizing in the flex, grid
+and table algorithms.
+
+### TD-226 — Incremental relayout scope
+`IncrementalLayout` (`flow/incremental.rs`) relays out one layout
+boundary's subtree when every change of an update is inside it, and
+splices the result so that it equals a full layout exactly (tests and the
+`layout-incremental` fuzz target compare them). A change outside every
+boundary relays out the whole tree. Boundaries are limited to block
+containers whose every ancestor is a block container in normal flow, so
+changes inside flex, grid, table, inline-block, float or absolutely
+positioned ancestors fall back to a full layout, as do trees with
+multi-column or vertical writing-mode boxes; two separate changes form one
+range whose boundary is their common ancestor. A subtree relayout is
+metered by its own work, so it can succeed where a full layout would hit
+`max_flow_work`.
+**Pay:** boundaries inside flex and grid items with definite sizes,
+several boundaries per update, and incremental runs of the writing-mode
+and multi-column passes.
+
+### TD-236 — Media and ping destinations for filters
+
+WebSocket handshakes reach the interceptor with `Destination::WebSocket` (paid 2026-11-29), so `$websocket` filters apply. The broker still has no media or ping destinations, so `$media` and `$ping` filters and `no-large-media` only apply where a response's own type shows media.
+
+**Pay:** Media elements and beacons get their own `Destination` and reach the interceptor with it.
+
+### TD-237 — Unported network filter options
+
+Rustic Block refuses filters with the upstream options `cname`, `ipaddress=`, `permissions=`, `replace=`, `urlskip=` and `uritransform=`: lines that need them are skipped and counted, never applied without them.
+
+**Pay:** Port each with its host support: CNAME uncloaking through the broker's resolver, address matching after resolution, Permissions-Policy injection, response-body replacement through a reviewed streaming filter, and URL rewriting.
+
+### TD-238 — XPath, shadow and page-visible hiding
+
+Procedural `:xpath()` and `:shadow()` are not ported, and hiding is visible to pages: the isolated world inserts a `<style data-rustic-block>` element and writes `style`/`data-rustic-block` attributes.
+
+**Pay:** Give isolated worlds a user-origin style sheet the cascade applies without DOM nodes, and add XPath evaluation and shadow-root traversal to the evaluator.
+
+### TD-239 — Strict-blocking warning page
+
+A strictly blocked navigation (`||site^$document`) is cancelled; there is no trusted warning page with a proceed-once button.
+
+**Pay:** Render the browser's own blocked-page interstitial with proceed and allow-site actions.
+
+### TD-240 — Remaining scriptlets and surrogate resources
+
+Thirteen scriptlets and seven redirect resources are packaged; the rest of upstream's scriptlets (`abort-current-script`, `trusted-*` and others) and its media and script surrogates are not, so filters naming them are skipped (scriptlets) or block instead of redirecting (resources).
+
+**Pay:** Author and review the remaining scriptlets and surrogates against the feature matrix.
+
+### TD-241 — Native panels for the blocker's UI and extensions in pages
+
+The popup, dashboard, logger, element picker and zapper are models with a trusted HTML rendering; the desktop shell does not yet show them as native panels or drive the picker from hit testing. Extensions installed with `--extension` run their background pages and request hooks in the broker, but their content scripts are not injected into renderer pages and their toolbar actions and popups are not shown.
+
+**Pay:** Wire the models into the shell's toolbar, panels and hit testing; inject content scripts in the renderer through the broker (as the cosmetic plan is) with messaging back to the extension host.
+
+### TD-245 — HTML filters on the response stream
+
+`##^` HTML filters run in the isolated world when the document is handed to the blocker, not on the response stream, so a removed inline script may already have run.
+
+**Pay:** Apply HTML filters in the broker's document stream through a reviewed streaming HTML filter.
+
+### TD-246 — Document attribution for interceptors
+
+Interceptors see the initiator's origin, not the requesting document's URL, tab, frame or profile: the blocker uses `origin/` as the document URL, and private-profile state comes from one engine per profile.
+
+**Pay:** Carry document URL, tab, frame and profile in `InterceptRequest` from the renderer's fetch attribution.
+
+### TD-247 — Isolated world timers, styles and mutation records
+
+Isolated worlds have no timers, content-script CSS is a DOM `<style>`, and page `MutationObserver`s are not told of world mutations as one batch.
+
+**Pay:** Give worlds the page's task scheduler, a user-origin style sheet, and shared mutation-record delivery.
+
+### TD-248 — Streaming response filters
+
+`rustic.responseFilter` (StreamFilter) transforms whole bodies through `filter_body`; the fetcher does not stream bodies through it.
+
+**Pay:** Hook the filter into the fetcher's body pipe chunk by chunk with the same 8 MiB bound.
+
+### TD-259 — Filter memory
+
+`crates/rustic-block/tests/budgets.rs` measures an EasyList-plus-EasyPrivacy-sized generated list (100,500 filters): resident memory grows about 140 MiB across compiling and publishing it (budget 160 MiB), with a p99 decision of 17 µs in release and 81 µs in debug. Every filter keeps its `NetworkFilter` (raw text, options, domain lists as owned strings), its compiled pattern and its index entry separately.
+
+**Pay:** Intern domain and token strings, store raw text only for the logger on demand (from the list's bytes), pack pattern elements as bytes, and share the cosmetic index's selector strings; lower the budget with each step.
+**Trigger:** M12 memory measurements against uBO on real EasyList, or a mobile memory budget.
+
+### TD-256 — Granted permissions without their namespaces
+
+The supported-API corpus (`crates/rustic-extensions/tests/api_corpus.rs`, EXT-10) checks the installed `rustic.*` surface against `api_surface::SUPPORTED` and lists what is not provided in `api_surface::NOT_PROVIDED`. Five permissions are accepted at install but have no namespace yet: `webNavigation`, `contextMenus`, `notifications`, `dns` and `privacy`.
+
+**Pay:** Add each namespace with its host side (navigation events from the shell, menu items in the shell's context menu, notifications through the platform, broker resolution for `dns`, and the blocker's privacy settings), add them to `SUPPORTED` with reference cases, or refuse the permission until then.
+
+### TD-250 — Scriptlet timing at document start
+
+Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser-inserted scripts.
+
+**Pay:** Run them from the document loader before the first script executes.
+
+### TD-235 — WebSocket extensions, HTTP/2 and proxies
+
+The WebSocket client ([ADR 0100](adr/0100-websockets.md)) offers no
+extensions, so messages are never compressed with `permessage-deflate`
+(RFC 7692). Every WebSocket uses its own HTTP/1.1 connection; Extended
+CONNECT over HTTP/2 (RFC 8441) is not offered, and there is no proxy support.
+**Pay:** `permessage-deflate` over the bounded inflater with context
+takeover limits, RFC 8441 on pooled HTTP/2 connections, and proxy tunnels
+with the proxy work.
+**Trigger:** M12 measurements, or a compatibility report from an
+HTTP/2-only WebSocket server.
+
+### TD-253 — WebSocket interface lifetime, filtering and message sources
+
+`WebSocket` objects ([ADR 0100](adr/0100-websockets.md)) are rooted from
+construction until their `close` event fires. The Standard keeps a socket
+alive only while it is connecting, open or closing *and* has listeners for
+the events that can still fire; rooting regardless keeps an unobserved
+socket open until the server closes it or the page goes away. (The broker's
+request interceptor now sees handshakes as `Destination::WebSocket`, so
+`$websocket` filters apply; paid 2026-11-29.) `MessageEvent` accepts
+only the Window as `source` and no `ports`, since `MessagePort` does not
+exist yet. The CLI drives pages on a manual clock: when a page has both a
+pending timer and an open socket, the timer runs first and the CLI waits
+for socket events (up to 30 s) only when nothing else is due.
+**Pay:** listener-aware liveness on the collector's host-root sweep, the `MessagePort` brand check in `events/message.rs` (`is_message_port`),
+and a wall-clock event loop for live pages.
+**Trigger:** `MessagePort` landing, `$websocket` filter coverage in Rustic
+Block, or a page that leaks unobserved sockets.
+
+### TD-261 — HTTP/3 is tried before TCP, not raced
+
+`Transport::start` sends a request to a known `h3` alternative first
+([ADR 0106](adr/0106-http3-over-quinn-proto.md)) and falls back to TCP
+only when the QUIC handshake has not completed within `connect_timeout`.
+A network that silently drops UDP therefore delays the first request to
+each origin by that timeout; later requests skip the broken alternative
+(5 minutes, doubling to 48 hours). Chromium and Firefox race QUIC against
+TCP with a short head start for QUIC. Sessions are not resumed, so every
+connection pays a full handshake, and connection migration is off.
+**Pay:** race a TCP attempt after a QUIC head start (about 300 ms) and use
+the first connection that completes; keep TLS session tickets per
+partition for resumption.
+**Trigger:** M12 page-load work, or a report of slow first loads on
+networks that block UDP.
+
+### TD-262 — Alt-Svc alternatives are not persisted
+
+The `Alt-Svc` cache and broken marks live in the transport's `Pool`, so
+they last as long as the process (the network process in split runs). A
+new session learns each origin's HTTP/3 alternative again from its first
+TCP response. Browsers persist alternatives with the profile, partitioned
+like the HTTP cache.
+**Pay:** store alternatives in the profile next to the HTTP cache, keyed
+by origin and network partition, cleared with site data and never written
+in private mode.
+**Trigger:** profile persistence work in M10.
+
+### TD-242 — AbortSignal.any() dependents are held strongly
+
+DOM §3.2 lets an implementation drop a dependent signal created by
+`AbortSignal.any()` once nothing observes it: it has no `abort` listener
+and no algorithm. `page/abort.rs` keeps each dependent in its sources'
+lists until the sources abort, because the collector has no weak lists
+with liveness callbacks. A page that repeatedly combines a long-lived
+signal (for example, a controller kept for the page's life) with
+short-lived ones grows that list without bound. Signals stay correct; only
+memory is retained.
+
+**Pay:** hold dependents through a weak list (`Agent` weak references or
+an ephemeron table) and remove the entry when the dependent is collected,
+matching Blink's `AbortSignal::DetachFromController` behavior.
+**Trigger:** the M9 web platform APIs work or a memory report naming
+`AbortSignal`.
+
+### TD-243 — Streaming request bodies and incremental response bodies
+
+`new Request(url, {body: readableStream, duplex: "half"})` throws a
+`TypeError`: the network process takes whole request bodies (TD-161's
+streaming half). A response from the network keeps its existing private
+reader, and the first `response.body` access drains it into memory before
+the stream yields its first chunk, so a large or endless response is not
+streamed to script. Body methods without `body` access are unaffected.
+
+**Pay:** a native `ReadableSource` that pulls one chunk from the
+`ScriptBodyReader` per `pull()` on the networking task source, and
+request-body streaming through the broker with `duplex: "half"`.
+**Trigger:** the event-driven fetch controller (TD-161, TD-169).
+
+### TD-244 — Streams that need structured clone
+
+Transferable streams (Streams §8, `postMessage` of a `ReadableStream`,
+`WritableStream` or `TransformStream`), the Fetch "clone a body" step that
+tees with `cloneForBranch2` and structured-clones each chunk (WPT
+`response-clone.any.js` checks that the clone's buffer is distinct), and
+the tentative `type: "owning"` streams with a `transfer` list need
+`structuredClone` and `MessagePort`, which arrive next in the M9 platform
+APIs work. `ReadableStreamTee` copies only byte-stream chunks today.
+
+**Pay:** structured serialize/transfer, then the transfer-receiving and
+cloning steps.
+**Trigger:** `structuredClone` and `MessageChannel` landing.
+
+### TD-255 — Messaging within one page
+
+`MessagePort` cores (`page/messaging.rs`) are agent-independent, but
+delivery schedules a task only for a port object in the same page. While a
+port's entangled peer is in flight as a transfer data holder, nothing
+references the waiting port's object, so a port with only an `onmessage`
+closure can be collected before the peer arrives. `BroadcastChannel`
+reaches channels of the same page only (no other documents or workers),
+and a channel with listeners is held until `close()`, as is a port pair
+whose objects reference each other.
+
+**Pay:** route deliveries through the agent cluster's event loops, keep a
+port alive while its entangled core is live and it has listeners, and
+share broadcast channels per storage key.
+**Trigger:** dedicated and shared workers (storage.workers).
+
+### TD-257 — No microtask checkpoint between native-dispatched listeners
+
+HTML "clean up after running a callback" performs a microtask checkpoint
+when the JavaScript stack empties, so between two listeners of one event,
+and between two events fired in one task, the promise jobs the first
+queued run. Rustic's event dispatch from a native task (FileReader,
+MessagePort, WebSocket) calls each listener and returns to the host, which
+checkpoints once at the end of the task: `Agent::run_jobs` collects garbage
+and cannot run while dispatch holds unrooted handles. FileReader queues
+`loadend` as its own task so `EventWatcher`-style tests pass.
+
+**Pay:** root the dispatch state and checkpoint after each callback when
+no script is on the stack.
+**Trigger:** the next event-loop pass or a WPT gap that needs it.
+
+### TD-260 — Blob URLs outside fetch()
+
+The page's blob URL store (`page/blob_url.rs`) answers `fetch()` when the
+fetch starts. The URL parser does not bind the store entry, so a `Request`
+made before `revokeObjectURL()` fails afterwards (two WPT
+`url-with-fetch.any.js` subtests). Navigation, `<img>`, `<script>`, CSS and
+worker loads go through the network process, which has no `blob:` scheme
+handler, and `Range` headers are ignored.
+
+**Pay:** carry the resolved entry in URL records the bindings create, and
+give the loader a blob scheme fetch backed by the page's store.
+**Trigger:** workers (storage.workers) or a site that loads `blob:`
+subresources.
+
+### TD-251 — Variable fonts beyond glyph outlines and advances
+
+`Face::coords` applies to shaping (advances, `HVAR`, feature variations)
+and to glyph outlines in paint. Line metrics come from the default
+instance's `hhea`/`OS/2`, so a font whose `MVAR` moves its ascent or
+x-height lays out lines as the default instance would; vertical text keeps
+default `vmtx`/`VORG`. Animations of `font-weight` or
+`font-variation-settings` step at 50% instead of interpolating axis values.
+`@font-face` rules cannot set their own variation or feature settings.
+
+**Pay:** varied `MVAR` metrics in `font_of`, per-axis interpolation in the
+animation engine, and the two descriptors in `@font-face` parsing.
+**Trigger:** the COLR and palette steps of `text.color`, or a site that
+depends on varied metrics.
+
+### TD-252 — Color glyph compositing and gradients
+
+`rustic-paint` maps `COLR` layers onto display-list clip layers and blend
+groups. The display list has no Porter-Duff operators, so `src-in`,
+`dest-out`, `xor` and the others paint as source-over; fonts that cut
+holes with them draw the cut parts. Gradients are bands of one color, as
+for inline SVG: smooth at text sizes but visibly stepped across very
+large glyphs, and two-circle radial gradients whose circles do not nest
+take the band of the outer circle. `palette-mix()` mixes palette entries
+in premultiplied sRGB; its `in <colorspace>` method (Oklab by default) is
+parsed but not honored, so mixes of distant colors differ slightly from
+other engines. SVG glyph documents go through the HTML parser, which
+reads well-formed SVG the same way but not XML-only syntax (internal DTD
+entities, non-HTML CDATA rules); the root `viewBox` is ignored,
+`context-stroke` is the text color instead of its stroke, and documents
+are parsed again for each display list. Text whose `color` is fully
+transparent paints nothing, color glyphs included.
+
+**Pay:** Porter-Duff group compositing in `rustic-raster`, a gradient
+display item, and palette mixing through the `color-mix()` interpolation
+in `rustic-css`.
+**Trigger:** an emoji font that relies on Porter-Duff layers, or a
+`palette-mix()` test in the WPT `css/css-fonts` corpus.
+
+### TD-258 — css-text and css-fonts reftest failures
+
+`crates/rustic-cli/tests/wpt_text.rs` runs the 1,573 static reftests under
+`css/css-text` and `css/css-fonts` of the pinned WPT revision (imported
+by `tools/import_wpt_text_reftests.py`). Pass count rose from 734 at import
+(2026-11-29) to **1,079 / 1,573** (68.6%, +345 net) with M9 `text.conformance`.
+`fixtures/wpt-text/expected_failures.txt` lists the remaining 494 failures with
+reasoned causes: vertical writing-mode text details, CSS Ruby layout,
+unimplemented `text-autospace`, `hanging-punctuation`, `text-fit`,
+`text-spacing-trim` and `text-wrap: balance`, synthetic bold/oblique rendering,
+and bundled proportional vs monospace test font metrics. Tests with scripts
+(154) and tests that need files outside the sparse checkout (118) are not
+imported. XHTML tests are not imported because the HTML parser does not read
+XML syntax.
+
+**Pay:** implement the remaining CSS Text 4 / Ruby / synthetic-font features
+and remove passing tests from the list (the test fails until they are removed);
+import the scripted tests once the WPT runner drives reftests.
+**Trigger:** post-M9 text/font refinement.

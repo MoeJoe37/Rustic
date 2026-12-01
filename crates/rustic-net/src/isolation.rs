@@ -248,7 +248,13 @@ pub fn opaque_response_blocked(
             let essence = mime.essence();
             let fits = match destination {
                 Destination::Image => mime.kind() == "image",
-                Destination::Script => mime.is_javascript(),
+                Destination::Audio => mime.kind() == "audio",
+                Destination::Video => mime.kind() == "video",
+                Destination::Track => essence == "text/vtt",
+                Destination::Script
+                | Destination::Worker
+                | Destination::SharedWorker
+                | Destination::ServiceWorker => mime.is_javascript(),
                 Destination::Style => essence == "text/css",
                 _ => true,
             };

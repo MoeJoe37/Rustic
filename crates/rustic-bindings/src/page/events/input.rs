@@ -181,9 +181,15 @@ pub(in crate::page) fn deliver(agent: &mut Agent, id: NodeId, input: &InputEvent
                 Ok(())
             }
             AssistiveAction::SetValue(text) => {
+                if crate::page::editing::assistive_set_value(agent, id, text.as_units())? {
+                    return Ok(());
+                }
                 super::editing::replace_value(agent, target, text.as_units()).map(drop)
             }
             AssistiveAction::SetSelection { anchor, focus } => {
+                if crate::page::editing::assistive_select(agent, id, *anchor, *focus)? {
+                    return Ok(());
+                }
                 super::editing::select_range(agent, target, *anchor, *focus).map(drop)
             }
         },
@@ -207,6 +213,10 @@ fn key_default(
     down: bool,
     released: Option<NodeId>,
 ) -> JsResult<()> {
+    // Editing hosts (contenteditable, design mode) take editing keys.
+    if down && crate::page::editing::key(agent, id, key)? {
+        return Ok(());
+    }
     if down
         && (key.modifiers.control || key.modifiers.meta)
         && !key.modifiers.alt
@@ -261,7 +271,11 @@ fn key_default(
     Ok(())
 }
 
-pub(super) fn fire_trusted(agent: &mut Agent, target: Value, event: Value) -> JsResult<bool> {
+pub(in crate::page) fn fire_trusted(
+    agent: &mut Agent,
+    target: Value,
+    event: Value,
+) -> JsResult<bool> {
     with_root(agent, event, |agent| {
         let state = Event::receiver(agent, event)?;
         fire(

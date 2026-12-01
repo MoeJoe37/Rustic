@@ -13,6 +13,7 @@ use crate::error::FontError;
 use crate::face::{Face, GlyphId};
 use crate::segment::grapheme_boundaries;
 use crate::unicode::mirrored;
+use crate::variation::{Coords, FeatureSetting, Variations};
 use rustic_base::CancellationToken;
 
 /// One glyph of a cluster, with its advance in CSS pixels.
@@ -42,13 +43,15 @@ pub struct ShapedCluster {
     pub face: usize,
     /// Glyphs in visual order within the cluster; invisible characters have none.
     pub glyphs: Vec<ShapedGlyph>,
+    /// The instance of the face the glyphs come from (variable fonts).
+    pub coords: Coords,
     /// Total advance in CSS pixels, spacing included.
     pub advance: f64,
 }
 
 /// How to shape one run.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ShapeOptions {
+pub struct ShapeOptions<'a> {
     /// Font size in CSS pixels.
     pub size: f64,
     /// The run is at an odd bidi level, so mirrored characters use their
@@ -62,14 +65,21 @@ pub struct ShapeOptions {
     /// (`vmtx`, else the ascent plus descent) and the `vert`/`vrt2`
     /// alternates. `rtl` is ignored.
     pub vertical: bool,
+    /// The variable-font instance the style asks for; each face of the
+    /// chain resolves it against its own axes.
+    pub variations: Variations<'a>,
+    /// `font-feature-settings`, applied after every other feature.
+    pub features: &'a [FeatureSetting],
 }
 
-/// Default-ignorable and control characters that draw nothing.
+/// Default-ignorable characters and the white space controls (tab, line
+/// feed, carriage return) that draw nothing. Other control characters
+/// (category Cc) are visible: CSS Text 3 §4.1.1 requires a visible glyph,
+/// which shaping borrows from the font's `.notdef`.
 pub fn is_invisible(c: char) -> bool {
     matches!(
         u32::from(c),
-        0x00..=0x1F
-            | 0x7F..=0x9F
+        0x09 | 0x0A | 0x0D
             | 0xAD
             | 0x34F
             | 0x61C
@@ -88,6 +98,12 @@ pub fn is_invisible(c: char) -> bool {
             | 0x1D173..=0x1D17A
             | 0xE0000..=0xE0FFF
     )
+}
+
+/// Control characters (category Cc) other than tab, line feed and carriage
+/// return, which CSS Text 3 §4.1.1 makes visible.
+fn is_visible_control(c: char) -> bool {
+    c.is_control() && !matches!(c, '\t' | '\n' | '\r')
 }
 
 /// CSS Text 3 word-separator characters, which receive `word-spacing`.
@@ -235,6 +251,27 @@ pub fn shape_with_context(
     limits: &ShapeLimits,
     cancel: &CancellationToken,
 ) -> Result<Vec<ShapedCluster>, ShapeError> {
+    shape_with_context_and_language(
+        database, chain, text, options, None, context, limits, cancel,
+    )
+}
+
+/// Shape with neighboring context and an optional BCP-47 language tag (or
+/// OpenType language override) for script-specific OpenType localization.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "shaping entry point with language"
+)]
+pub fn shape_with_context_and_language(
+    database: &FontDatabase,
+    chain: &[usize],
+    text: &[char],
+    options: &ShapeOptions,
+    language: Option<&str>,
+    context: ShapeContext<'_>,
+    limits: &ShapeLimits,
+    cancel: &CancellationToken,
+) -> Result<Vec<ShapedCluster>, ShapeError> {
     cancel.check().map_err(|_| ShapeError::Cancelled)?;
     if text.len() > limits.max_chars {
         return Err(ShapeError::LimitExceeded);
@@ -308,6 +345,7 @@ pub fn shape_with_context(
     let mut result = Vec::new();
     let mut a = 0;
     let mut glyph_count = 0usize;
+    let parsed_lang = language.and_then(|tag| tag.parse::<harfrust::Language>().ok());
     while a < assignments.len() {
         cancel.check().map_err(|_| ShapeError::Cancelled)?;
         let (start, _, index, script) = assignments[a];
@@ -332,6 +370,7 @@ pub fn shape_with_context(
                     range: s..e,
                     face: index,
                     glyphs: Vec::new(),
+                    coords: Coords::DEFAULT,
                     advance: 0.0,
                 });
             }
@@ -339,8 +378,9 @@ pub fn shape_with_context(
             continue;
         }
         let face = database.face(index).ok_or(ShapeError::NoFont)?;
-        let font = face.shaping_font().ok_or(ShapeError::OpenType)?;
-        let shaper = harfrust::ShaperFont::new(font);
+        let coords = face.coords(&options.variations);
+        let font = face.shaping_instance(&coords).ok_or(ShapeError::OpenType)?;
+        let shaper = harfrust::ShaperFont::new(&font);
         let mut buffer = harfrust::Buffer::new();
         for (i, &c) in text[start..end].iter().enumerate() {
             // C0/C1 and paragraph separators have no glyph in the public
@@ -360,6 +400,9 @@ pub fn shape_with_context(
             harfrust::Direction::LeftToRight
         });
         buffer.set_script(Some(script));
+        if let Some(lang) = parsed_lang.clone() {
+            buffer.set_language(Some(lang));
+        }
         buffer.set_flags(harfrust::BufferFlags::REMOVE_DEFAULT_IGNORABLES);
         let pre = if start == 0 {
             context.before
@@ -383,14 +426,30 @@ pub fn shape_with_context(
                 .map(|&c| u32::from(c))
                 .collect::<Vec<_>>(),
         );
-        let features: Vec<_> = if options.letter_spacing != 0.0 {
-            [b"liga", b"clig", b"dlig", b"hlig"]
+        // CSS Fonts 4 §7.1 feature precedence:
+        // 1. `@font-face` `font-feature-settings` descriptor
+        // 2. Nonzero `letter-spacing` disables optional ligatures
+        // 3. Element high-level & `font-feature-settings` (in `options.features`)
+        let mut features: Vec<_> = face
+            .face_features()
+            .iter()
+            .take(256)
+            .map(|f| harfrust::Feature::new(harfrust::Tag::new(&f.tag), f.value, ..))
+            .collect();
+        if options.letter_spacing != 0.0 {
+            features.extend(
+                [b"liga", b"clig", b"dlig", b"hlig"]
+                    .iter()
+                    .map(|t| harfrust::Feature::new(harfrust::Tag::new(t), 0, ..)),
+            );
+        }
+        features.extend(
+            options
+                .features
                 .iter()
-                .map(|t| harfrust::Feature::new(harfrust::Tag::new(t), 0, ..))
-                .collect()
-        } else {
-            Vec::new()
-        };
+                .take(256)
+                .map(|f| harfrust::Feature::new(harfrust::Tag::new(&f.tag), f.value, ..)),
+        );
         harfrust::shape(
             &shaper,
             &mut buffer,
@@ -409,7 +468,24 @@ pub fn shape_with_context(
                 grouped.entry(s).or_default();
             }
         }
-        let scale = options.size / f64::from(face.units_per_em());
+        let scale = (options.size * face.size_adjust()) / f64::from(face.units_per_em());
+        // Visible control characters (CSS Text 3 §4.1.1) draw `.notdef`
+        // whatever the shaper made of them.
+        for &(s, e, _, _) in &assignments[a..b] {
+            if e == s + 1 && is_visible_control(text[s]) {
+                let units = if options.vertical {
+                    f64::from(face.units_per_em())
+                } else {
+                    f64::from(face.advance(GlyphId(0)).unwrap_or(0))
+                };
+                grouped.entry(s).or_default().push(ShapedGlyph {
+                    glyph: GlyphId(0),
+                    advance: units * scale,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                });
+            }
+        }
         for (g, pos) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
             if g.glyph_id >= u32::from(face.glyph_count()) {
                 return Err(ShapeError::OpenType);
@@ -418,20 +494,20 @@ pub fn shape_with_context(
             if source >= end {
                 return Err(ShapeError::OpenType);
             }
+            if is_visible_control(text[source]) {
+                continue;
+            }
             if is_invisible(text[source]) {
                 source = (source..end)
                     .find(|&i| !is_invisible(text[i]))
                     .unwrap_or(source);
             }
             let source = owner[source];
-            let mut advance = if options.vertical {
+            let advance = if options.vertical {
                 -f64::from(pos.y_advance) * scale
             } else {
                 f64::from(pos.x_advance) * scale
             };
-            if is_word_separator(text[source]) {
-                advance += options.word_spacing;
-            }
             let glyph = ShapedGlyph {
                 glyph: GlyphId(g.glyph_id as u16),
                 advance,
@@ -447,8 +523,15 @@ pub fn shape_with_context(
             grouped.entry(source).or_default().push(glyph);
         }
         let keys: Vec<_> = grouped.keys().copied().collect();
-        for (i, (&source, glyphs)) in grouped.iter().enumerate() {
+        for (i, (&source, glyphs)) in grouped.iter_mut().enumerate() {
             let end = keys.get(i + 1).copied().unwrap_or(end);
+            // Apply word-spacing once per word-separator cluster (not per
+            // glyph when a combining mark attaches to a space).
+            if is_word_separator(text[source]) {
+                if let Some(last_glyph) = glyphs.last_mut() {
+                    last_glyph.advance += options.word_spacing;
+                }
+            }
             let advance = glyphs.iter().map(|g| g.advance).sum::<f64>()
                 + if glyphs.is_empty() {
                     0.0
@@ -462,6 +545,7 @@ pub fn shape_with_context(
                 range: source..end,
                 face: index,
                 glyphs: glyphs.clone(),
+                coords: coords.clone(),
                 advance,
             });
         }

@@ -1,10 +1,14 @@
 //! Window WebAssembly byte compilation and module metadata.
 
+mod background;
+mod exception;
 mod global;
 mod host;
 mod instance;
 mod memory;
 mod table;
+
+pub(super) use background::{Jobs, poll_jobs};
 
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
@@ -57,7 +61,7 @@ struct Custom {
     contents: Range<usize>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Options {
     builtins: Vec<String>,
     strings: Option<String>,
@@ -103,6 +107,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     memory::install(agent, namespace)?;
     table::install(agent, namespace)?;
     instance::install(agent, namespace)?;
+    exception::install(agent, namespace)?;
 
     let module = agent.new_object_with(Some(agent.intrinsics.object_prototype))?;
     tag(agent, module, MODULE)?;
@@ -228,6 +233,8 @@ fn to_wasm(agent: &mut Agent, value: Value, ty: ValueType) -> JsResult<WasmValue
         ValueType::I64 => WasmValue::I64(agent.to_bigint64(value)?),
         ValueType::F32 => WasmValue::F32((agent.to_number(value)? as f32).to_bits()),
         ValueType::F64 => WasmValue::F64(agent.to_number(value)?.to_bits()),
+        // ToWebAssemblyValue has no conversion for vectors.
+        ValueType::V128 => return agent.type_error("v128 values cannot cross into WebAssembly"),
         _ => unreachable!("numeric Wasm host value"),
     })
 }
@@ -238,6 +245,7 @@ fn to_js(agent: &mut Agent, value: WasmValue) -> JsResult<Value> {
         WasmValue::I64(value) => agent.bigint_value(BigInt::from_i64(value)),
         WasmValue::F32(value) => Ok(Value::number(f64::from(f32::from_bits(value)))),
         WasmValue::F64(value) => Ok(Value::number(f64::from_bits(value))),
+        WasmValue::V128(_) => agent.type_error("v128 values cannot cross into JavaScript"),
     }
 }
 
@@ -465,6 +473,10 @@ fn compile(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
         let source = agent.web_resizable_buffer_source(arg(args, 0))?;
         let options = options(agent, arg(args, 1))?;
         let bytes = snapshot(agent, source)?;
+        let (bytes, options) = match background::start(agent, bytes, options)? {
+            Ok(promise) => return Ok(promise),
+            Err(input) => input,
+        };
         let footprint = bytes.capacity() + options.footprint();
         let record = Input {
             bytes: RefCell::new(Some(bytes)),
@@ -519,7 +531,13 @@ fn stream_job(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let options: Rc<Options> = agent
         .host_state(context, STREAM_OPTIONS)
         .expect("stream options");
-    let body = wasm_response_body(agent, arg(args, 0))?;
+    let mut body = wasm_response_body(agent, arg(args, 0))?;
+    if let WasmResponseBody::Reader(reader) = body {
+        match background::start_stream(agent, reader, Rc::clone(&options))? {
+            Ok(promise) => return Ok(promise),
+            Err(reader) => body = WasmResponseBody::Reader(reader),
+        }
+    }
     let proto = prototype(agent, MODULE)?;
     require_compilation(agent)?;
     let token = agent.cancellation().unwrap_or_default();

@@ -65,6 +65,8 @@ impl Target for ShapingTarget {
         let chain: Vec<_> = (0..db.faces().len()).collect();
         let bits = crate::fingerprint(input);
         let options = ShapeOptions {
+            variations: Default::default(),
+            features: &[],
             size: 16.0,
             rtl: bits & 1 != 0,
             letter_spacing: if bits & 2 != 0 { 1.0 } else { 0.0 },

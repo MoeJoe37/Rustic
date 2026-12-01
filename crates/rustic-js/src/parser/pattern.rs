@@ -181,6 +181,17 @@ impl Parser<'_> {
                         span,
                     });
                 }
+                // Annex B: a call is a run-time ReferenceError in sloppy
+                // code, except as the target of `&&=`, `||=` and `??=`.
+                kind @ ExpressionKind::Call { .. } if !self.ctx.strict => {
+                    return Ok(Pattern {
+                        kind: PatternKind::Member(Box::new(Expression {
+                            kind,
+                            span: inner_span,
+                        })),
+                        span,
+                    });
+                }
                 _ => return Err(self.error(span, message)),
             }
         }

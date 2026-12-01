@@ -1,9 +1,14 @@
 {
   "license": "Unicode License v3 (crates/rustic-js/UNICODE-LICENSE.md)",
   "outputs": {
+    "crates/rustic-js/src/unicode/properties.rs": "8ed950da5ed4b185e5f3154c755e5b0cb3b32295e43422dd1b3333a15754ba88",
     "crates/rustic-js/src/unicode/tables.rs": "f9b4bd95b16e21d845d388988537493f3e93712b36c48adc61c16f35fc34cc82"
   },
   "sources": {
+    "DerivedBinaryProperties.txt": {
+      "sha256": "13dd09d35a9377e33eb388a01e6581d4bfec6b2685316078c341982fa444071a",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/extracted/DerivedBinaryProperties.txt"
+    },
     "DerivedCoreProperties.txt": {
       "sha256": "24c7fed1195c482faaefd5c1e7eb821c5ee1fb6de07ecdbaa64b56a99da22c08",
       "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/DerivedCoreProperties.txt"
@@ -11,6 +16,42 @@
     "DerivedGeneralCategory.txt": {
       "sha256": "d62e5bab70ca74f099343f71224fa051cb1fdd61a1ab45c0488c44cfc0b6102e",
       "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/extracted/DerivedGeneralCategory.txt"
+    },
+    "DerivedNormalizationProps.txt": {
+      "sha256": "71fd6a206a2c0cdd41feb6b7f656aa31091db45e9cedc926985d718397f9e488",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/DerivedNormalizationProps.txt"
+    },
+    "PropList.txt": {
+      "sha256": "130dcddcaadaf071008bdfce1e7743e04fdfbc910886f017d9f9ac931d8c64dd",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/PropList.txt"
+    },
+    "PropertyAliases.txt": {
+      "sha256": "4441f573caf952ffece1d7c892e7715bd7136dfc26f96eb6f268bf1e474715fb",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/PropertyAliases.txt"
+    },
+    "PropertyValueAliases.txt": {
+      "sha256": "64e9a5f76f7a1e8b5a47d6a1f9a26522a251208f5276bdfa1559dac7cf2e827a",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/PropertyValueAliases.txt"
+    },
+    "ScriptExtensions.txt": {
+      "sha256": "ec2107e58825a1586acee8e0911ce18260394ac8b87e535ca325f1ccbeb06bc6",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/ScriptExtensions.txt"
+    },
+    "Scripts.txt": {
+      "sha256": "9f5e50d3abaee7d6ce09480f325c706f485ae3240912527e651954d2d6b035bf",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/Scripts.txt"
+    },
+    "emoji-data.txt": {
+      "sha256": "2cb2bb9455cda83e8481541ecf5b6dfda66a3bb89efa3fa7c5297eccf607b72b",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/ucd/17.0.0/emoji/emoji-data.txt"
+    },
+    "emoji-sequences.txt": {
+      "sha256": "12cc8267dc33cbd11ed32bcf6fc5dc2ad9c7a77bae1bdfba2f41b1b9b3ead8dd",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/emoji/17.0/emoji-sequences.txt"
+    },
+    "emoji-zwj-sequences.txt": {
+      "sha256": "5b25441daed2322b068c5e70cda522946a4f0274df864445a1965a92e5fc5cad",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/63aff0ca8dea894a057d04e7aef7ae1241757680/unicodetools/data/emoji/17.0/emoji-zwj-sequences.txt"
     }
   },
   "unicodetools_revision": "63aff0ca8dea894a057d04e7aef7ae1241757680"

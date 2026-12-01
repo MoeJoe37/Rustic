@@ -195,6 +195,10 @@ pub struct Heap {
     pub(crate) roots: HostRoots,
     /// Interface prototypes owned by their host realm, independent of globals.
     pub(crate) host_interfaces: HashMap<(u16, &'static str), ObjectId>,
+    /// Objects with `[[IsHTMLDDA]]` (§B.3.6, `document.all`): kept alive,
+    /// and few, so the checks in `ToBoolean`, `typeof` and `==` cost a
+    /// length test when there are none.
+    pub(crate) html_dda: Vec<ObjectId>,
     pub(crate) budget: Budget,
     /// Collect once `bytes_used` reaches this (see `gc.rs`).
     pub(crate) gc_threshold: usize,
@@ -240,6 +244,12 @@ pub(crate) const ROPE_BYTES: usize = 40;
 const ROPE_MIN_UNITS: usize = 256;
 
 impl Heap {
+    /// Whether `o` has `[[IsHTMLDDA]]`.
+    #[inline]
+    pub(crate) fn is_html_dda(&self, o: ObjectId) -> bool {
+        !self.html_dda.is_empty() && self.html_dda.contains(&o)
+    }
+
     /// A heap that may hold `limit` bytes.
     pub fn new(limit: usize) -> Self {
         Self {
@@ -268,6 +278,7 @@ impl Heap {
             codes: Arena::default(),
             roots: HostRoots::default(),
             host_interfaces: HashMap::new(),
+            html_dda: Vec::new(),
             budget: Budget::new(limit),
             gc_threshold: super::gc::initial_threshold(limit),
             collections: 0,

@@ -187,6 +187,9 @@ const ALLOWED: &[(&str, Option<u32>, Option<u32>)] = &[
 /// `socket` itself is handled separately (address families).
 const NETWORK_ALLOWED: &[(&str, Option<u32>, Option<u32>)] = &[
     ("connect", Some(42), Some(203)),
+    // HTTP/3 binds a UDP socket to an ephemeral port before connecting it
+    // (ADR 0106). `listen` and `accept` stay refused.
+    ("bind", Some(49), Some(200)),
     ("getsockopt", Some(55), Some(209)),
     ("setsockopt", Some(54), Some(208)),
     ("getsockname", Some(51), Some(204)),

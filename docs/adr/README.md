@@ -104,6 +104,21 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0092](0092-wasm-function-table-imports.md) | Shared Wasm function tables, function addresses and indirect calls | Accepted for M9 |
 | [0093](0093-wasm-reference-interop.md) | Traced Wasm reference-valued calls and shared globals | Accepted for M9 |
 | [0094](0094-wasm-progressive-response-decoding.md) | Progressive Wasm Fetch decoding and bounded body pulls | Accepted for M9 |
+| [0095](0095-browser-harness-crate.md) | Browser application model in its own std-only `rustic-harness` crate: tokens, settings, keymap, address field; the broker performs its effects | Accepted for M13 (HAR-01) |
+| [0096](0096-wasm-threads-in-one-agent.md) | WebAssembly threads instructions on agent-local shared memories; Window cannot block | Accepted for M9 |
+| [0097](0097-wasm-simd-interpreter.md) | WebAssembly fixed-width and relaxed SIMD in the interpreter with the deterministic relaxed profile | Accepted for M9 |
+| [0098](0098-http2.md) | HTTP/2 and HPACK as Rustic code; pooled connections keyed by origin, address, TLS configuration and top-level-site partition | Accepted for M9 |
+| [0099](0099-wasm-exceptions-in-one-invocation.md) | WebAssembly exception handling inside one invocation; exnref never leaves its frames | Accepted for M9 |
+| [0100](0100-websockets.md) | WebSockets as Rustic code over the transport's policy, TLS (HTTP/1.1 ALPN) and limits, with backpressure | Accepted for M9 |
+| [0101](0101-wasm-helper-thread-compilation.md) | WebAssembly byte compilation on a bounded helper thread, settled by a Window task | Accepted for M9 |
+| [0102](0102-extensions-and-content-filtering.md) | Signed Rustic MV2 packages, isolated worlds, broker request interceptors (cancel wins) and the Rustic Block filter engine with authenticated, transactional lists | Accepted for M9 |
+| [0103](0103-wasm-exceptions-at-the-host-boundary.md) | WebAssembly tag identity and exceptions across import calls; Window Tag, Exception and JSTag | Accepted for M9 |
+| [0104](0104-wasm-gc-heap-per-instance.md) | WebAssembly GC types, iso-recursive canonicalization and an uncollected heap per instance | Accepted for M9 |
+| [0105](0105-wasm-compilation-completion-source.md) | WebAssembly helper completion through a host signal; streamed bodies read off the agent where the reader can move | Accepted for M9 |
+| [0106](0106-http3-over-quinn-proto.md) | HTTP/3 over reviewed quinn-proto with Rustic QPACK, Alt-Svc discovery and TCP fallback | Accepted for M9 |
+| [0107](0107-indexeddb-wal-cache-and-sw-storage.md) | Profile storage format (`RUSTICPF` v1), IndexedDB `RUSTICWL` v1 WAL, Cache API, Service Worker store and unified quota | Accepted for M9 |
+| [0108](0108-worker-agents-and-platform-env.md) | Isolated per-worker agents with bounded budgets, cross-agent messaging/transferables (TD-255), SharedWorker fan-out and partitioned `blob:` URL resolution (TD-260) | Accepted for M9 |
+| [0109](0109-service-worker-lifecycle-and-fetch-interception.md) | Service Worker registration persistence, 6-state lifecycle (`install`/`activate`/`waitUntil`/`skipWaiting`/`clients.claim`), brokered `FetchEvent.respondWith` and `Clear-Site-Data`/partition isolation | Accepted for M9 |
 
 ## Records by area
 
@@ -126,7 +141,10 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Compositor and desktop host (M8) | 0064, 0065, 0068, 0069, 0071, 0074, 0078 |
 | Developer tools and automation (M8) | 0072 |
 | Accessibility and editing (M8) | 0073 |
-| WebAssembly (M9) | 0077, 0079, 0080, 0081 |
+| WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099, 0101, 0103, 0104, 0105 |
+| Network protocols (M9) | 0098, 0100, 0106 |
+| Storage, workers and offline (M9) | 0107, 0108, 0109 |
+| Extensions and content filtering (M9) | 0102 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 
@@ -138,7 +156,6 @@ authority boundary or `unsafe` code.
 
 | Decision | Needed before | Why it needs a record |
 | --- | --- | --- |
-| Profile and storage format, partition keys and schema versions | The next change to the on-disk format (NET-06 shipped format version 1 without a record; its contract is in [IMPLEMENTATION.md](../IMPLEMENTATION.md#net-06--profiles-storage-keys-and-web-storage)) | Persistent on-disk compatibility promise |
 | Android and iOS sandbox acceptance ([0059](0059-mobile-renderer-isolation.md) is Proposed; Android implemented and green on the emulator) | Accepting ISO-08/MOB-07 (M14, ADR 0067) | Platform security boundary verified only on a device, emulator or simulator |
 | Mobile input and accessibility bridges; mobile windowing (desktop: [0065](0065-desktop-window-host.md), [0073](0073-accessibility.md)) | UI-02/03 (mobile in M14) | Platform dependencies on five OS families |
 | Confined `unsafe` code-memory crate for the JIT | PERF-03 (M12) | New `unsafe` outside `rustic-sandbox` |

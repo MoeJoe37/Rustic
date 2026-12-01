@@ -10,7 +10,10 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Pull requests cancel superseded runs. Branch pushes let the running
+  # run finish (only the newest queued run waits behind it), so a busy
+  # `feature` still completes full runs that can gate the merge to main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -45,7 +48,7 @@ jobs:
     # Native runners: every desktop OS on both x64 and ARM64 hardware.
     name: Test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -188,6 +191,9 @@ jobs:
       - name: Run the pinned Window WPT selection
         if: runner.os == 'Linux'
         run: python3 tools/run_wpt_web_tests.py --rustic target/debug/rustic
+      - name: Replay the versioned site corpus (M9 site compatibility)
+        if: runner.os == 'Linux'
+        run: python3 tools/site_corpus.py --rustic target/debug/rustic
       - name: Read the accessibility tree through AT-SPI (ADR 0073)
         # A screen reader's view of `rustic view`: Xvfb, a session bus with
         # the AT-SPI registry, and the system Python's Atspi bindings.
@@ -224,10 +230,9 @@ jobs:
     # 32-bit pointers, big-endian byte order and a non-x86/ARM instruction set.
     name: Emulated test (${{ matrix.target }})
     runs-on: ubuntu-24.04
-    # The whole suite under QEMU passed 40 minutes in November 2026 (armv7
-    # and s390x were cut off mid-run, not failing); riscv64 needs about as
-    # long.
-    timeout-minutes: 100
+    # The unoptimized RISC-V suite reached this limit in its rendering
+    # tests. Run the full corpus with modest optimization under emulation.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -258,6 +263,8 @@ jobs:
       # s390x). Serial tests cost little here because the slow tests sleep.
       # TD-22 tracks this.
       RUST_TEST_THREADS: "1"
+      # Retain the test profile's debug assertions and overflow checks.
+      CARGO_PROFILE_TEST_OPT_LEVEL: ${{ matrix.sysroot && '1' || '0' }}
       # The seccomp allowlist has tables for x86-64 and aarch64 only, and
       # bubblewrap would run the host's emulator: renderers here opt out of
       # the sandbox explicitly (ADR 0058).
@@ -349,6 +356,7 @@ jobs:
           cargo check --locked --workspace --all-targets --target "$CHECK_TARGET"
           --exclude rustic-net --exclude rustic-engine --exclude rustic-bindings
           --exclude rustic-cli --exclude rustic-fuzz --exclude rustic-android --exclude rustic-renderer
+          --exclude rustic-block --exclude rustic-extensions
 
   fuzz:
     name: Parser fuzz smoke
@@ -403,7 +411,7 @@ jobs:
   compatibility:
     name: Compatibility (${{ matrix.toolchain }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

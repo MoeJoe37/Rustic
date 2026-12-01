@@ -243,6 +243,19 @@ const LONGHAND_GETTERS: [NativeFn; PropertyId::ALL.len()] = [
     get_longhand::<198> as NativeFn,
     get_longhand::<199> as NativeFn,
     get_longhand::<200> as NativeFn,
+    get_longhand::<201> as NativeFn,
+    get_longhand::<202> as NativeFn,
+    get_longhand::<203> as NativeFn,
+    get_longhand::<204> as NativeFn,
+    get_longhand::<205> as NativeFn,
+    get_longhand::<206> as NativeFn,
+    get_longhand::<207> as NativeFn,
+    get_longhand::<208> as NativeFn,
+    get_longhand::<209> as NativeFn,
+    get_longhand::<210> as NativeFn,
+    get_longhand::<211> as NativeFn,
+    get_longhand::<212> as NativeFn,
+    get_longhand::<213> as NativeFn,
 ];
 
 const LONGHAND_SETTERS: [NativeFn; PropertyId::ALL.len()] = [
@@ -447,6 +460,19 @@ const LONGHAND_SETTERS: [NativeFn; PropertyId::ALL.len()] = [
     set_longhand::<198> as NativeFn,
     set_longhand::<199> as NativeFn,
     set_longhand::<200> as NativeFn,
+    set_longhand::<201> as NativeFn,
+    set_longhand::<202> as NativeFn,
+    set_longhand::<203> as NativeFn,
+    set_longhand::<204> as NativeFn,
+    set_longhand::<205> as NativeFn,
+    set_longhand::<206> as NativeFn,
+    set_longhand::<207> as NativeFn,
+    set_longhand::<208> as NativeFn,
+    set_longhand::<209> as NativeFn,
+    set_longhand::<210> as NativeFn,
+    set_longhand::<211> as NativeFn,
+    set_longhand::<212> as NativeFn,
+    set_longhand::<213> as NativeFn,
 ];
 
 /// The inline declarations' setter for one longhand; computed declarations

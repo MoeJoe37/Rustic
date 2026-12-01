@@ -139,20 +139,25 @@ cargo run --release -p rustic-js --example test262 -- /path/to/test262 \
 The example prints pass, fail and skip counts per directory, and `--list`
 writes the verdict and reason for every file. At the pinned revision:
 
-| | `test/language` | `test/built-ins` (gated areas) |
-| --- | ---: | ---: |
-| Pass | 21,939 | 17,739 |
-| Fail | 488 | 1,122 |
-| Skipped (modules, proposals) | 1,405 | 111 |
-| Pass rate of the files that run | 97.8% | 94.1% |
+| | `test/language` | `test/language` (`--modules`) | `test/built-ins` (58 gated dirs) | `test/intl402` (20 gated dirs) | Combined gated total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pass | 22,330 | 696 | 18,587 | 1,240 | 42,853 |
+| Fail (justified exceptions) | 97 | 0 | 274 | 86 | 457 |
+| Skipped (modules, proposals) | 1,405 | 121 | 111 | 0 | 1,637 |
+| Pass rate of the files that run | 99.57% | 100.00% | 98.55% | 93.51% | 98.94% |
+| Pass rate excl. Stage 3 proposals & TCO | 99.72% | 100.00% | 99.97% | 98.65% | 99.81% |
 
 Async tests run since promises landed: after the script the runner drains
-the job queue, and the test passes when `$DONE` printed
+the job queue, flushes cross-thread `Atomics.waitAsync` / worker reports, fires
+host timers, runs `FinalizationRegistry` cleanups with `ClearKeptObjects`
+between turns, and the test passes when `$DONE` printed
 `Test262:AsyncTestComplete`. That moved about 4,650 `test/language` files
 from skipped to run, most of which needed async generators or `for await`
 (about 4,350); before it, 16,150 of 17,773 run files passed (90.9%), and
-16,723 of 22,427 after it until async generators landed, and 20,966
-until RegExp landed.
+16,723 of 22,427 after it until async generators landed, 20,966 until RegExp
+landed, and 21,939 until M9 closed reference evaluation order (TD-139),
+destructuring assignment iterator closing (TD-140), and `eval`-in-parameter
+defaults.
 
 The `test/language` files that pass were 7,708 on the first run, 7,895 after
 four interpreter bugs it found were fixed, and 10,726 after JS-05 part 1.
@@ -179,35 +184,58 @@ intrinsic). A sparse checkout must include them:
 `git sparse-checkout add test/built-ins/Array ...`.
 
 These runs take longer than the workspace smoke tests. The files that pass are listed
-in `tests/fixtures/test262_language_passing.txt` and
-`tests/fixtures/test262_built_ins_passing.txt`. The gate compares exactly: a
+in `tests/fixtures/test262_language_passing.txt`,
+`tests/fixtures/test262_built_ins_passing.txt`,
+`tests/fixtures/test262_modules.txt`, and
+`tests/fixtures/test262_intl_passing.txt`. The gate compares exactly: a
 file that stops passing fails the gate, and so does one that starts passing
-until the lists are regenerated with `RUSTIC_TEST262_BLESS=1`. Run the gate in
-release mode on a 64-bit host; the lists are not checked on other targets.
+until the lists are regenerated with `RUSTIC_TEST262_BLESS=1`. Every remaining
+failing file across all gated suites is recorded in the reviewed exceptions
+manifest `tests/fixtures/test262_exceptions.txt` with its category, tracking
+entry (`TD-NN` or bounded gate), and specification rationale; offline CI
+verifies that the manifest is sorted, unique, pinned to the same Test262
+revision, and disjoint from all passing lists
+(`test262_exceptions_manifest_is_valid_and_disjoint_from_passing_lists`), and
+the online gate rejects any unexplained failure. Run the gate in release mode
+on a 64-bit host; the lists are not checked on other targets.
 
-The `test/language` failures (488 at the pinned revision) are recorded in
-the debt ledger:
+The 457 justified exceptions across the 43,310 gated files break down as:
 
-- About 140 `eval-code` files still fail: most declare `arguments` from an
-  `eval` in parameter defaults, or are async (TD-106).
-- Statement completion values and missing TDZ errors (TD-138), reference
-  evaluation order (TD-139), destructuring assignment that does not close
-  its iterator (TD-140), class and direct-eval edge cases (TD-141), and 34
-  proper tail call files (TD-144).
+- **Stage 3 proposals (340 files, TD-143)**: 206 `Iterator` helper proposals
+  (`chunks`, `windows`, `zip`, `zipKeyed`, `includes`, `join`, `concat`), 79
+  `Temporal` integration files (8 `Date.prototype.toTemporalInstant` and 71
+  `intl402` Temporal formatting/duration tests), and 55 `immutable-arraybuffer`
+  files across `ArrayBuffer`, `Atomics`, `DataView`, `TypedArray`,
+  `TypedArrayConstructors`, and `Uint8Array`.
+- **Proper tail calls (34 files, TD-144)**: unimplemented by design, matching
+  V8 and SpiderMonkey.
+- **Direct `eval` in class bodies and class/language edge semantics (63 files,
+  TD-141)**: 54 direct-`eval` tests for `super`, `arguments`, private names,
+  and `new.target` in class field initializers/methods, 2 private fields on
+  non-extensible objects, 1 cover-grammar `fn-name` inference test, and 6
+  arguments-object / global-binding edge cases.
+- **Intl calendars and collation tailorings (15 files)**: 13 non-Gregorian /
+  lunisolar calendar and `relatedYear` / `era` tests (TD-122) and 2 `Collator`
+  locale tailoring tests (TD-107).
+- **`Function.prototype.toString` (2 files, TD-106)**: source-text fidelity
+  edge cases.
+- **Deterministic gate budgets (3 files)**: 2 exhaustive URI supplementary
+  Unicode scalar tests (`decodeURI/S15.1.3.1_A2.5_T1.js` and
+  `decodeURIComponent/S15.1.3.2_A2.5_T1.js`) that pass in the dedicated
+  400-million-step gate `test262_uri_decoders_cover_supplementary_scalars`, and
+  1 large-array allocation (`Array/S15.4_A1.1_T10.js`) that exceeds the 64 MiB
+  deterministic gate heap cap.
 
-In the built-ins, the failures are mostly proposals not implemented yet
-(about 170 of the 217 `Iterator` failures), Unicode property escapes
-(about 570 of the 655 `RegExp` failures, TD-110), or tests that reach for
-Temporal or `$262.agent` (112 `Atomics` files). The rest are recorded as TD-142 (built-in edge
-bugs) and TD-143 (recent-edition library features). The URI directories have
-171 passes at the standard five-million-step limit. Two exhaustive tests
-enumerate supplementary Unicode scalars and pass in the dedicated
-`test262_uri_decoders_cover_supplementary_scalars` gate at 400 million steps.
+Every `RegExp` directory passes 100% (1,879 / 1,879, including all 613
+`property-escapes` tests), every `Atomics` ES2025 directory passes 100%
+(380 / 380, including 77/77 `wait` and 101/101 `waitAsync`), and all 47
+`FinalizationRegistry` and 29 `WeakRef` tests pass 100%. The URI directories
+have 171 passes at the standard five-million-step limit.
 The four global function objects and the intrinsic `URIError` objects add
 822 bytes to the charged size of an agent with the standard library.
 Skipped files are excluded from the pass count. The script gate reports module files as
-skipped. Their execution classifications are recorded by the separate module
-gate below.
+skipped; their execution classifications are recorded by the separate module
+gate (`test262_module_execution_matches_classifications`, 696 / 696 pass).
 
 The four URI functions convert arguments with `ToString`, encode complete
 Unicode scalars as uppercase UTF-8 escapes and preserve the reserved escapes
@@ -216,11 +244,57 @@ the realm's intrinsic `URIError`. The functions charge native steps and
 preserve raw UTF-16 units while decoding.
 [ECMAScript URI handling](https://tc39.es/ecma262/multipage/global-object.html#sec-uri-handling-functions)
 
-`$262.evalScript` runs UTF-16 script source in the current global environment
-and preserves completion values and thrown objects. Its global declaration
-tests cover lexical collisions, non-configurable properties, function
-replacement and atomic rejection before any bindings are installed (§16.1.7).
-Realm creation, explicit collection and test agents remain in TD-105.
+#### `$262` Test262 host object
+
+The runner installs the full Test262 `$262` host object (`INTERPRETING.md`,
+paying TD-105) on every realm's global object:
+
+- `$262.global`: the realm's global object.
+- `$262.evalScript(source)`: runs UTF-16 script source in the current global
+  environment, preserving completion values and thrown objects, with atomic
+  global declaration checks (§16.1.7).
+- `$262.createRealm()`: creates a fresh realm with its own intrinsics and its
+  own `$262` host object.
+- `$262.detachArrayBuffer(buffer)`: detaches a non-shared `ArrayBuffer` (or
+  throws `TypeError` for non-buffers and `SharedArrayBuffer`).
+- `$262.gc()`: invokes `Agent::request_gc()`, running a full mark/sweep
+  collection immediately when called from a collectable host or bytecode site
+  (including timer callbacks invoked via `call_from_host`) or deferring to the
+  next safe point when nested inside native code. Between turns the runner
+  calls `Agent::clear_kept_objects()` and `Agent::run_finalization_cleanups()`.
+- `$262.IsHTMLDDA`: callable exotic object emulating `undefined` (`[[IsHTMLDDA]]`,
+  Annex B §B.3.6).
+- `$262.agent`: multi-threaded worker cluster supporting `start`, `broadcast`
+  (sharing `SharedArrayBuffer` with `Int32` or `BigInt` payloads), `getReport`,
+  `sleep`, `leaving`, `monotonicNow`, `receiveBroadcast`, `report`, and
+  `setTimeout`, backed by real OS threads and condition-variable wakeups for
+  `Atomics.wait`, `Atomics.waitAsync`, and `Atomics.notify`.
+
+Offline regression coverage lives in `tests/conformance.rs`.
+
+### Structured clone binary wire format (M9)
+
+`rustic_js::runtime::Serialized` provides a canonical, bounded, endian-safe
+binary wire codec (`src/runtime/builtins/structured_wire.rs`, re-exporting
+`WireError` and `WireHostCodec` from `rustic_js::runtime`) for persistent
+storage (IndexedDB) and cross-agent messaging (Workers):
+
+- **Header**: 4-byte magic `b"RSCL"` followed by version byte `1`.
+- **Encoding**: iterative depth-first pre-order traversal bounded by
+  `MAX_CLONE_DEPTH` and an explicit caller `max_bytes` budget, with all
+  multi-byte integers and IEEE-754 floats in little-endian byte order.
+- **Coverage**: primitives (`undefined`, `null`, booleans, numbers, `BigInt`,
+  UTF-16 strings), cyclic/shared `Reference` indices, boxed primitives, `Date`,
+  `RegExp`, `ArrayBuffer`, typed array / `DataView` / `WebView` views, `Map`,
+  `Set`, `Error` (with `name`, `message`, `stack`, and `cause`), `Array`,
+  plain `Object`, and extensible `HostRecord` payloads via `WireHostCodec`.
+- **Public methods**: `Serialized::encode_binary`,
+  `Serialized::encode_binary_with`, `Serialized::decode_binary`, and
+  `Serialized::decode_binary_with`. Malformed headers, truncated inputs,
+  trailing bytes, unknown tags, invalid boolean/enum values, depth overflow,
+  and byte-budget overflow all return structured `WireError` variants without
+  panicking.
+
 
 ### Math.sumPrecise (M9)
 

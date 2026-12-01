@@ -1,8 +1,15 @@
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    ops::Range,
+    rc::Rc,
+};
 
+use super::exception;
+use super::gc::{self, Heap};
 use super::memory::MemoryPool;
 use super::table::{ActiveElements, Tables};
 use super::*;
+use crate::types::CanonicalTypeId;
 use crate::validate::numeric::memory_access;
 use crate::{Declarations, Immediate, ImportType};
 
@@ -13,6 +20,12 @@ pub(super) struct State<'bytes> {
     pub(super) has_host_references: Cell<bool>,
     pub(super) function_owner: Option<NonZeroU32>,
     pub(super) memories: Vec<LinearMemory>,
+    /// Tag identities in the tag index space: imports, then local tags.
+    pub(super) tags: Vec<ExceptionTag>,
+    /// An uncaught exception for the host, or one the host raised.
+    pub(super) pending: RefCell<Option<ThrownException>>,
+    /// Structs and arrays this instance allocated.
+    pub(super) heap: Rc<RefCell<Heap>>,
     data: Vec<Cow<'bytes, [u8]>>,
 }
 
@@ -24,15 +37,40 @@ pub struct SharedGlobal(Rc<GlobalCell>);
 #[derive(Debug)]
 struct GlobalCell {
     value: Cell<HostValue>,
-    mutable: bool,
+    ty: GlobalType,
+    canonical_heap: Option<CanonicalTypeId>,
+}
+
+impl Drop for GlobalCell {
+    fn drop(&mut self) {
+        exception::unpin_slot(self.value.get());
+    }
 }
 
 impl SharedGlobal {
     /// Allocate an independent global with the type of its initial value.
     pub fn new(value: HostValue, mutable: bool) -> Self {
+        exception::pin_slot(value);
         Self(Rc::new(GlobalCell {
             value: Cell::new(value),
-            mutable,
+            ty: GlobalType {
+                value_type: value.value_type(),
+                mutable,
+            },
+            canonical_heap: None,
+        }))
+    }
+
+    pub(super) fn new_typed(
+        value: HostValue,
+        ty: GlobalType,
+        canonical_heap: Option<CanonicalTypeId>,
+    ) -> Self {
+        exception::pin_slot(value);
+        Self(Rc::new(GlobalCell {
+            value: Cell::new(value),
+            ty,
+            canonical_heap,
         }))
     }
 
@@ -43,10 +81,13 @@ impl SharedGlobal {
 
     /// Read the type and mutability of the cell.
     pub fn ty(&self) -> GlobalType {
-        GlobalType {
-            value_type: self.get().value_type(),
-            mutable: self.0.mutable,
-        }
+        self.0.ty
+    }
+
+    /// The canonical heap type identity when this global holds a concrete
+    /// reference type.
+    pub fn canonical_heap_type(&self) -> Option<CanonicalTypeId> {
+        self.0.canonical_heap
     }
 
     /// Read the current value.
@@ -60,8 +101,15 @@ impl SharedGlobal {
         if !ty.mutable || ty.value_type != value.value_type() {
             return false;
         }
-        self.0.value.set(value);
+        self.write_validated(value);
         true
+    }
+
+    /// Write a guest-validated value, updating exception reference pins.
+    pub(super) fn write_validated(&self, value: HostValue) {
+        let previous = self.0.value.replace(value);
+        exception::pin_slot(value);
+        exception::unpin_slot(previous);
     }
 }
 
@@ -119,26 +167,29 @@ impl GlobalSlot {
     pub(super) fn write_guest(&mut self, value: Slot) {
         match self {
             Self::Local { value: slot, .. } => *slot = value,
-            Self::Shared(global) => {
-                let updated = global.set(value);
-                debug_assert!(updated, "validated global write");
-            }
+            Self::Shared(global) => global.write_validated(value),
         }
     }
 
-    pub(super) fn share(&mut self) -> SharedGlobal {
+    pub(super) fn share(&mut self, heap: &Heap) -> SharedGlobal {
         match self {
             Self::Shared(global) => global.clone(),
             Self::Local { ty, value } => {
-                let global = SharedGlobal::new(*value, ty.mutable);
+                let canon = match ty.value_type {
+                    ValueType::Ref {
+                        heap_type: h @ 0.., ..
+                    } => heap.types().canonical_id(h as u32),
+                    _ => None,
+                };
+                let global = SharedGlobal::new_typed(*value, *ty, canon);
                 *self = Self::Shared(global.clone());
                 global
             }
         }
     }
 
-    pub(super) fn share_numeric(&mut self) -> Option<NumericGlobal> {
-        is_numeric(self.ty().value_type).then(|| NumericGlobal(self.share()))
+    pub(super) fn share_numeric(&mut self, heap: &Heap) -> Option<NumericGlobal> {
+        is_numeric(self.ty().value_type).then(|| NumericGlobal(self.share(heap)))
     }
 }
 
@@ -174,6 +225,78 @@ impl Initializers<'_> {
 }
 
 impl<'bytes> State<'bytes> {
+    /// Run bounded iterative mark-sweep collection over this instance's GC
+    /// heap using all persistent state roots plus active frame slots.
+    pub(super) fn collect_garbage(&self, locals: &[Slot], operands: &[Slot]) -> usize {
+        self.collect_garbage_with_hooks(locals, operands, |_| {}, |_| {})
+    }
+
+    /// Run bounded iterative mark-sweep collection with extra host-supplied
+    /// roots and a sweep finalizer hook.
+    pub(super) fn collect_garbage_with_hooks(
+        &self,
+        locals: &[Slot],
+        operands: &[Slot],
+        extra_roots: impl FnOnce(&mut dyn FnMut(HostValue)),
+        on_sweep: impl FnMut(GcObject),
+    ) -> usize {
+        let mut heap = self.heap.borrow_mut();
+        heap.collect_garbage_with(
+            |roots| {
+                for &slot in locals {
+                    roots.mark_slot(slot);
+                }
+                for &slot in operands {
+                    roots.mark_slot(slot);
+                }
+                for global in &self.globals {
+                    roots.mark_slot(global.value());
+                }
+                self.tables.mark_gc_roots(roots);
+                if let Some(pending) = self.pending.borrow().as_ref() {
+                    for &slot in &pending.values {
+                        roots.mark_slot(slot);
+                    }
+                }
+                extra_roots(&mut |slot| roots.mark_slot(slot));
+            },
+            on_sweep,
+        )
+    }
+
+    pub(super) fn register_function_types(
+        &self,
+        imports: &[BoundFunction<'_>],
+        functions: &[PreparedFunction<'_>],
+    ) -> Result<(), ExecutionError> {
+        let Some(owner) = self.function_owner else {
+            return Ok(());
+        };
+        let heap = self.heap.borrow();
+        let Some(heap_id) = heap.id() else {
+            return Ok(());
+        };
+        let total = imports.len() + functions.len();
+        let mut canons = Vec::new();
+        canons
+            .try_reserve_exact(total)
+            .map_err(|_| error(0, Fault::LimitExceeded))?;
+        for import in imports {
+            if let Some(canon) = heap.types().canonical_id(import.type_index) {
+                canons.push(canon);
+            }
+        }
+        for func in functions {
+            if let Some(canon) = heap.types().canonical_id(func.function.type_index) {
+                canons.push(canon);
+            }
+        }
+        if canons.len() == total {
+            gc::register_function_owner(owner, heap_id, canons);
+        }
+        Ok(())
+    }
+
     pub(super) fn new<'input>(
         declarations: &Declarations<'input>,
         imports: InstanceImports<'_>,
@@ -191,14 +314,18 @@ impl<'bytes> State<'bytes> {
             memories: mut imported_memories,
             tables,
             function_owner,
+            tags: mut imported_tags,
         } = imports;
         if !globals.is_empty() && !shared_globals.is_empty() {
             return Err(error(0, Fault::ImportTypeMismatch));
         }
+        let heap = Heap::new_shared(declarations, function_owner, limits.gc_slots, budget)?;
         let mut state = Self {
             function_owner,
+            heap,
             ..Default::default()
         };
+        let stack_limit = limits.execution.values;
         for entry in &declarations.imports {
             let ImportType::Global(ty) = entry.value.ty else {
                 continue;
@@ -213,7 +340,15 @@ impl<'bytes> State<'bytes> {
             } else {
                 return Err(error(entry.offset, Fault::MissingImport));
             };
-            if ty != global.ty() {
+            let actual_ty = global.ty();
+            let matched = actual_ty.mutable == ty.mutable
+                && state.heap.borrow().types().matches_external(
+                    actual_ty.value_type,
+                    global.canonical_heap_type(),
+                    ty.value_type,
+                    ty.mutable,
+                );
+            if !matched {
                 return Err(error(entry.offset, Fault::ImportTypeMismatch));
             }
             append(&mut state.globals, GlobalSlot::Shared(global), entry.offset)?;
@@ -224,10 +359,13 @@ impl<'bytes> State<'bytes> {
         for entry in &declarations.globals {
             budget.spend(entry.offset, 1)?;
             let value = constant(
-                &state.globals,
-                function_owner,
+                &Constants {
+                    globals: &state.globals,
+                    function_owner,
+                    heap: &state.heap,
+                    stack_limit,
+                },
                 &entry.value.initializer,
-                limits.execution.values,
                 budget,
             )?;
             append(
@@ -256,6 +394,39 @@ impl<'bytes> State<'bytes> {
         if !imported_memories.is_empty() {
             return Err(error(0, Fault::ImportTypeMismatch));
         }
+        for entry in &declarations.imports {
+            let ImportType::Tag(ty) = entry.value.ty else {
+                continue;
+            };
+            let signature = &declarations.types[ty as usize].value;
+            budget.spend(entry.offset, 1 + signature.params.len())?;
+            let Some((tag, remaining)) = imported_tags.split_first() else {
+                return Err(error(entry.offset, Fault::MissingImport));
+            };
+            let expected_canon = state.heap.borrow().types().canonical_id(ty);
+            let matches = match (tag.canonical_type(), expected_canon) {
+                (Some(actual), Some(expected)) => actual == expected,
+                _ => tag.params() == signature.params.as_slice() && signature.results.is_empty(),
+            };
+            if !matches {
+                return Err(error(entry.offset, Fault::ImportTypeMismatch));
+            }
+            append(&mut state.tags, tag.clone(), entry.offset)?;
+            imported_tags = remaining;
+        }
+        if !imported_tags.is_empty() {
+            return Err(error(0, Fault::ImportTypeMismatch));
+        }
+        for entry in &declarations.tags {
+            let signature = &declarations.types[entry.value as usize].value;
+            let canon = state.heap.borrow().types().canonical_id(entry.value);
+            budget.spend(entry.offset, 1 + signature.params.len())?;
+            append(
+                &mut state.tags,
+                ExceptionTag::with_canonical_type(&signature.params, canon),
+                entry.offset,
+            )?;
+        }
         let pool = MemoryPool::new(limits.memory_bytes);
         for entry in &declarations.memories {
             let memory = LinearMemory::local(entry.value, &pool, entry.offset, budget)?;
@@ -263,9 +434,13 @@ impl<'bytes> State<'bytes> {
         }
         let (allocated_tables, active_elements) = Tables::new(
             declarations,
-            &state.globals,
+            &Constants {
+                globals: &state.globals,
+                function_owner,
+                heap: &state.heap,
+                stack_limit,
+            },
             tables,
-            function_owner,
             limits,
             budget,
         )?;
@@ -289,10 +464,13 @@ impl<'bytes> State<'bytes> {
             let bytes = entry.value.bytes;
             let passive = if let Some(active) = &entry.value.active {
                 let address = constant(
-                    &state.globals,
-                    function_owner,
+                    &Constants {
+                        globals: &state.globals,
+                        function_owner,
+                        heap: &state.heap,
+                        stack_limit,
+                    },
                     &active.offset,
-                    limits.execution.values,
                     budget,
                 )?
                 .address();
@@ -375,6 +553,7 @@ impl<'bytes> State<'bytes> {
                 Value::I64(value) => value as u64,
                 Value::F32(bits) => u64::from(bits),
                 Value::F64(bits) => bits,
+                Value::V128(_) => unreachable!("scalar store"),
             };
             memory.write(|bytes| bytes[range].copy_from_slice(&bits.to_le_bytes()[..len]));
             return Ok(None);
@@ -415,6 +594,11 @@ impl<'bytes> State<'bytes> {
         budget.spend(offset, dst.len())?;
         destination.write(|bytes| bytes[dst].copy_from_slice(&source[src]));
         Ok(())
+    }
+
+    /// The bytes of a data segment; empty once dropped.
+    pub(super) fn data_bytes(&self, data: u32) -> &[u8] {
+        &self.data[data as usize]
     }
 
     pub(super) fn drop_data(&mut self, data: u32) {
@@ -469,23 +653,33 @@ impl<'bytes> State<'bytes> {
     }
 }
 
+/// What a constant expression may read and allocate in.
+pub(super) struct Constants<'a> {
+    pub(super) globals: &'a [GlobalSlot],
+    pub(super) function_owner: Option<NonZeroU32>,
+    pub(super) heap: &'a RefCell<Heap>,
+    pub(super) stack_limit: usize,
+}
+
 pub(super) fn constant(
-    globals: &[GlobalSlot],
-    function_owner: Option<NonZeroU32>,
+    scope: &Constants<'_>,
     instructions: &[Instruction],
-    stack_limit: usize,
     budget: &mut Budget<'_>,
 ) -> Result<Slot, ExecutionError> {
+    let stack_limit = scope.stack_limit;
     let mut values = Vec::new();
     for instruction in instructions {
         let offset = instruction.offset;
         budget.spend(offset, 1)?;
         let value = match (instruction.opcode, &instruction.immediate) {
             (Opcode::Core(0x0b), _) => break,
-            (Opcode::Core(0x23), Immediate::Index(index)) => globals[*index as usize].value(),
+            (Opcode::Core(0x23), Immediate::Index(index)) => scope.globals[*index as usize].value(),
             (Opcode::Core(0xd0), Immediate::HeapType(ty)) => Slot::Ref(Reference::null(*ty)),
             (Opcode::Core(0xd2), Immediate::Index(index)) => {
-                Slot::Ref(FunctionAddress::reference(function_owner, *index))
+                Slot::Ref(FunctionAddress::reference(scope.function_owner, *index))
+            }
+            (Opcode::Gc(code), immediate) => {
+                constant_gc(code, immediate, &mut values, scope.heap, offset, budget)?
             }
             (op, immediate) => Slot::Number(
                 numeric::apply(op, immediate, &mut values).map_err(|kind| error(offset, kind))?,
@@ -497,6 +691,74 @@ pub(super) fn constant(
         append(&mut values, value, offset)?;
     }
     Ok(values.pop().expect("validated constant expression"))
+}
+
+fn constant_gc(
+    code: u32,
+    immediate: &Immediate,
+    values: &mut Vec<Slot>,
+    heap: &RefCell<Heap>,
+    offset: usize,
+    budget: &mut Budget<'_>,
+) -> Result<Slot, ExecutionError> {
+    let mut pop = || values.pop().expect("validated constant operand");
+    let mut heap = heap.borrow_mut();
+    let reference = match (code, immediate) {
+        (0 | 1, Immediate::Index(ty)) => {
+            let fields = heap.struct_fields(*ty);
+            budget.spend(offset, fields.len())?;
+            heap.admit(fields.len() as u64, offset)?;
+            let mut slots = Vec::new();
+            slots
+                .try_reserve_exact(fields.len())
+                .map_err(|_| error(offset, Fault::LimitExceeded))?;
+            if code == 0 {
+                for field in fields.iter().rev() {
+                    slots.push(gc::pack(field.storage, pop()));
+                }
+                slots.reverse();
+            } else {
+                slots.extend(fields.iter().map(|&field| gc::default(field)));
+            }
+            heap.allocate(*ty, slots, offset)?
+        }
+        (6 | 7, Immediate::Index(ty)) => {
+            let count = u64::from(pop().i32() as u32);
+            let field = heap.array_field(*ty);
+            let value = if code == 6 {
+                gc::pack(field.storage, pop())
+            } else {
+                gc::default(field)
+            };
+            let count = heap.admit(count, offset)?;
+            budget.spend(offset, count)?;
+            let mut slots = Vec::new();
+            slots
+                .try_reserve_exact(count)
+                .map_err(|_| error(offset, Fault::LimitExceeded))?;
+            slots.resize(count, value);
+            heap.allocate(*ty, slots, offset)?
+        }
+        (8, Immediate::Indices(ty, count)) => {
+            let field = heap.array_field(*ty);
+            let count = heap.admit(u64::from(*count), offset)?;
+            budget.spend(offset, count)?;
+            let mut slots = Vec::new();
+            slots
+                .try_reserve_exact(count)
+                .map_err(|_| error(offset, Fault::LimitExceeded))?;
+            for _ in 0..count {
+                slots.push(gc::pack(field.storage, pop()));
+            }
+            slots.reverse();
+            heap.allocate(*ty, slots, offset)?
+        }
+        (26, _) => gc::internalize(pop().reference()),
+        (27, _) => gc::externalize(pop().reference()),
+        (28, _) => gc::i31(pop().i32()),
+        _ => unreachable!("validated constant instruction"),
+    };
+    Ok(Slot::Ref(reference))
 }
 
 impl Transfer {
@@ -514,7 +776,7 @@ impl Transfer {
     }
 }
 
-pub(super) fn checked_range(
+pub(in crate::execute) fn checked_range(
     len: usize,
     address: u64,
     bytes: u64,

@@ -212,6 +212,21 @@ fn secure_http_only_and_shadowing() {
         ),
         Err(CookieRejection::ShadowsSecure)
     );
+    // A non-secure cookie on an ancestor path cannot shadow a secure cookie on a subpath.
+    set(
+        &mut jar,
+        "https://a.example.com/app/deep",
+        "nested=1; Secure; Path=/app/deep",
+    )
+    .unwrap();
+    assert_eq!(
+        set(&mut jar, "http://a.example.com/", "nested=2; Path=/app"),
+        Err(CookieRejection::ShadowsSecure)
+    );
+    assert_eq!(
+        set(&mut jar, "http://a.example.com/", "nested=2; Path=/"),
+        Err(CookieRejection::ShadowsSecure)
+    );
     set(&mut jar, "https://a.example.com/", "h=1; HttpOnly").unwrap();
     let target = url("https://a.example.com/");
     let script = CookieContext {
@@ -249,6 +264,11 @@ fn prefixes() {
     set(&mut jar, secure, "__Secure-a=1; Secure; Domain=example.com").unwrap();
     assert_eq!(
         set(&mut jar, secure, "__Host-a=1; Secure"),
+        Err(CookieRejection::Prefix)
+    );
+    // Even from "/", __Host- requires an explicit Path=/ attribute.
+    assert_eq!(
+        set(&mut jar, "https://a.example.com/", "__Host-root=1; Secure"),
         Err(CookieRejection::Prefix)
     );
     assert_eq!(

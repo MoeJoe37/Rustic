@@ -373,9 +373,10 @@ pub(crate) enum Internal {
     /// `[[WeakMapData]]` or `[[WeakSetData]]` keyed by the key's bits. An
     /// entry is an ephemeron: its value is live only while its key is.
     WeakMap(HashMap<u64, Value>),
-    /// `[[Cells]]`, and held values of collected targets waiting for the
-    /// host to run the cleanup callback.
+    /// `[[CleanupCallback]]`, `[[Cells]]`, and held values of collected
+    /// targets waiting for the host to run the cleanup callback.
     Registry {
+        callback: Value,
         cells: Vec<RegistryCell>,
         pending: Vec<Value>,
     },
@@ -393,6 +394,9 @@ pub(crate) enum Internal {
         matcher: std::rc::Rc<crate::regexp::Regex>,
         source: Value,
         flags: Value,
+        /// `[[LegacyFeaturesEnabled]]` (legacy RegExp features, Annex B):
+        /// made by `%RegExp%` itself rather than a subclass.
+        legacy: bool,
     },
     /// A `%RegExpStringIteratorPrototype%` object (§22.2.9).
     RegExpStringIterator {

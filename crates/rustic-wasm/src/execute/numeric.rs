@@ -137,7 +137,7 @@ pub(super) fn apply(
 ) -> Result<Value, Fault> {
     let (params, _) = effect(op).ok_or(Fault::UnsupportedInstruction)?;
     let start = operands.len() - params.len();
-    let mut args = [Value::I32(0); 2];
+    let mut args = [Value::I32(0); 3];
     for (argument, &slot) in args.iter_mut().zip(&operands[start..]) {
         *argument = slot.number();
     }
@@ -239,6 +239,7 @@ fn evaluate(op: Opcode, imm: &Immediate, args: &[Value]) -> Result<Value, Fault>
         (Opcode::Core(0xc2), _) => I64(i64::from(i64_value(args[0]) as i8)),
         (Opcode::Core(0xc3), _) => I64(i64::from(i64_value(args[0]) as i16)),
         (Opcode::Core(0xc4), _) => I64(i64::from(i64_value(args[0]) as i32)),
+        (Opcode::Simd(code), immediate) => super::simd::evaluate(code, immediate, args)?,
         _ => unreachable!("prepared numeric instruction and immediate"),
     };
     Ok(value)

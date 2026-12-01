@@ -93,6 +93,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     let prototype = agent.new_object_with(Some(object_prototype))?;
     // Date's methods exceed the shape limit. Populate the dictionary directly.
     agent.make_dictionary(prototype);
+    agent.intrinsics.clone_prototypes[crate::runtime::agent::CLONE_DATE] = prototype;
     let date = install_constructor(agent, "Date", date_constructor, 7, prototype)?;
     install_methods(agent, date, STATIC_METHODS)?;
     install_methods(agent, prototype, PROTOTYPE_METHODS)?;

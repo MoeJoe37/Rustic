@@ -27,6 +27,9 @@ use crate::cors::{
     is_forbidden_method, is_forbidden_response_header_name, normalize_method, preflight_headers,
     validate_preflight,
 };
+use crate::intercept::{
+    BeforeRequest, Completion, HeadersReceived, InterceptRequest, RequestInterceptor,
+};
 use crate::redirect::{
     MAX_REDIRECTS, RedirectError, RedirectMode, location_url, rewrite_for_redirect,
 };
@@ -95,19 +98,45 @@ pub enum Destination {
     Image,
     /// A web font.
     Font,
+    /// An audio resource (`<audio>`).
+    Audio,
+    /// A video resource (`<video>`).
+    Video,
+    /// A text track (`<track>`).
+    Track,
+    /// A dedicated worker script (`new Worker(...)`).
+    Worker,
+    /// A shared worker script (`new SharedWorker(...)`).
+    SharedWorker,
+    /// A service worker script (`navigator.serviceWorker.register(...)`).
+    ServiceWorker,
+    /// A ping or beacon request (`navigator.sendBeacon(...)`, `<a ping>`).
+    /// Sends `Sec-Fetch-Dest: empty` per Fetch §2.2.5 while preserving
+    /// ping/beacon classification for content filters and `webRequest`.
+    Ping,
+    /// A WebSocket handshake (consulted by interceptors only; the
+    /// handshake itself is not a fetch).
+    WebSocket,
 }
 
 impl Destination {
-    /// The `Sec-Fetch-Dest` token.
+    /// The `Sec-Fetch-Dest` token (Fetch §2.2.5 / Fetch Metadata §2.1).
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Empty => "empty",
+            Self::Empty | Self::Ping => "empty",
             Self::Document => "document",
             Self::Iframe => "iframe",
             Self::Style => "style",
             Self::Script => "script",
             Self::Image => "image",
             Self::Font => "font",
+            Self::Audio => "audio",
+            Self::Video => "video",
+            Self::Track => "track",
+            Self::Worker => "worker",
+            Self::SharedWorker => "sharedworker",
+            Self::ServiceWorker => "serviceworker",
+            Self::WebSocket => "websocket",
         }
     }
 }
@@ -218,6 +247,9 @@ pub enum NetworkError {
     BlockedByResourcePolicy,
     /// The client's policy (CSP or mixed content) refused a hop.
     BlockedByClientPolicy,
+    /// A content blocker or extension cancelled the request
+    /// ([`crate::intercept`]).
+    BlockedByClient,
 }
 
 impl fmt::Display for NetworkError {
@@ -246,6 +278,7 @@ impl fmt::Display for NetworkError {
             Self::BlockedByClientPolicy => {
                 formatter.write_str("blocked by the document's content policy")
             }
+            Self::BlockedByClient => formatter.write_str("blocked by a content filter"),
         }
     }
 }
@@ -368,6 +401,8 @@ pub struct Fetcher {
     /// Bodies that finished streaming to their consumer, for the HTTP
     /// cache to store at the next chance (TD-165).
     fills: Arc<Mutex<Vec<CompletedFill>>>,
+    /// The broker's content filters and extension hooks (ADR 0102).
+    interceptor: Option<Arc<dyn RequestInterceptor>>,
 }
 
 /// A storable response whose body has been read to the end.
@@ -398,6 +433,42 @@ fn system_seconds() -> i64 {
         })
 }
 
+/// The facts an interceptor sees about the hop for `current`.
+fn intercept_facts<'a>(
+    request: &'a FetchRequest,
+    hop: &'a Hop,
+    current: &'a Url,
+    suffixes: &PublicSuffixList,
+) -> InterceptRequest<'a> {
+    let browser_initiated = matches!(request.origin.serialize().as_str(), "null")
+        && request.mode == RequestMode::Navigate;
+    InterceptRequest {
+        url: current,
+        method: &hop.method,
+        destination: request.destination,
+        navigation: request.mode == RequestMode::Navigate,
+        initiator: &request.origin,
+        third_party: !browser_initiated
+            && !suffixes.is_same_site(&request.origin, &current.origin()),
+        redirect_count: hop.url_list.len() - 1,
+        headers: &hop.headers,
+    }
+}
+
+/// An interceptor's redirect: the next hop requests `target`, counted
+/// toward the redirect limit like a network redirect, so redirect cycles
+/// between filters end.
+fn internal_redirect(hop: &mut Hop, target: Url) -> Result<(), NetworkError> {
+    if !matches!(target.scheme(), "http" | "https") {
+        return Err(NetworkError::Redirect(RedirectError::UnsupportedScheme));
+    }
+    if hop.url_list.len() > MAX_REDIRECTS {
+        return Err(NetworkError::Redirect(RedirectError::TooManyRedirects));
+    }
+    hop.url_list.push(target);
+    Ok(())
+}
+
 /// State that changes along a redirect chain.
 struct Hop {
     method: String,
@@ -423,7 +494,20 @@ impl Fetcher {
             clock: Box::new(system_seconds),
             accept_language: "en-US,en".to_owned(),
             fills: Arc::default(),
+            interceptor: None,
         }
+    }
+
+    /// Consult `interceptor` on every hop and response head of later
+    /// fetches (content filters and extension request hooks, ADR 0102), or
+    /// stop consulting one with `None`.
+    pub fn set_interceptor(&mut self, interceptor: Option<Arc<dyn RequestInterceptor>>) {
+        self.interceptor = interceptor;
+    }
+
+    /// The interceptor consulted on every hop, if any.
+    pub fn interceptor(&self) -> Option<&Arc<dyn RequestInterceptor>> {
+        self.interceptor.as_ref()
     }
 
     /// Store the bodies that finished streaming since the last call.
@@ -485,6 +569,91 @@ impl Fetcher {
 
     fn suffixes(&self) -> &PublicSuffixList {
         self.cookies.suffixes()
+    }
+
+    /// The cookie request facts of a WebSocket handshake from a client with
+    /// `site_for_cookies` (WebSockets §4: a `GET` with credentials
+    /// `include`, never a navigation).
+    fn websocket_cookies(
+        &self,
+        http_url: &Url,
+        site_for_cookies: Option<&Origin>,
+        top_level_site: Option<Site>,
+    ) -> CookieFacts {
+        CookieFacts {
+            same_site: site_for_cookies
+                .is_none_or(|site| self.suffixes().is_same_site(site, &http_url.origin())),
+            top_level_navigation: false,
+            safe_method: true,
+            top_level_site,
+        }
+    }
+
+    /// Open a WebSocket for a client (WebSockets §4 "establish a WebSocket
+    /// connection"): `Origin` is the client's origin and the jar's cookies
+    /// for the `http`/`https` equivalent of the URL are attached. Pass the
+    /// handshake's response fields to [`Self::store_websocket_cookies`].
+    pub fn open_websocket(
+        &mut self,
+        mut request: crate::websocket::WebSocketRequest,
+        origin: &Origin,
+        site_for_cookies: Option<&Origin>,
+        top_level_site: Option<Site>,
+    ) -> Result<crate::websocket::WebSocket, crate::TransportError> {
+        let http_url = request.http_url();
+        if let Some(interceptor) = self.interceptor.clone() {
+            // A content blocker or extension sees the handshake like any
+            // hop; only `Continue` (or header changes, which a handshake
+            // does not take) lets it through: a socket cannot be redirected
+            // or answered with a packaged body.
+            let headers = Headers::new();
+            let verdict = interceptor.before_request(&InterceptRequest {
+                url: request.url(),
+                method: "GET",
+                destination: Destination::WebSocket,
+                navigation: false,
+                initiator: origin,
+                third_party: !self.suffixes().is_same_site(origin, &http_url.origin()),
+                redirect_count: 0,
+                headers: &headers,
+            });
+            if !matches!(
+                verdict,
+                BeforeRequest::Continue | BeforeRequest::SetHeaders(_)
+            ) {
+                return Err(crate::TransportError::Blocked);
+            }
+        }
+        let facts = self.websocket_cookies(&http_url, site_for_cookies, top_level_site);
+        let now = (self.clock)();
+        request
+            .header("Origin", origin.serialize().as_bytes())
+            .map_err(|_| crate::TransportError::Blocked)?;
+        if let Some(cookie) = self.cookies.cookie_header(&facts.context(&http_url), now) {
+            request
+                .header("Cookie", cookie.as_bytes())
+                .map_err(|_| crate::TransportError::Blocked)?;
+        }
+        self.transport.open_websocket(request)
+    }
+
+    /// Store the `Set-Cookie` fields of a WebSocket handshake response for
+    /// `url` (the `ws`/`wss` URL), as [`Self::open_websocket`] sent it.
+    pub fn store_websocket_cookies(
+        &mut self,
+        url: &Url,
+        headers: &Headers,
+        site_for_cookies: Option<&Origin>,
+        top_level_site: Option<Site>,
+    ) {
+        let http_url = crate::websocket::http_equivalent(url);
+        let facts = self.websocket_cookies(&http_url, site_for_cookies, top_level_site);
+        let now = (self.clock)();
+        let context = facts.context(&http_url);
+        for value in headers.get_all("set-cookie") {
+            let text: String = value.iter().map(|&byte| char::from(byte)).collect();
+            let _ = self.cookies.set_cookie(&text, &context, now);
+        }
     }
 
     /// Run `request` (Fetch "main fetch" and what it calls).
@@ -586,6 +755,37 @@ impl Fetcher {
                 RequestMode::Cors => hop.tainting = ResponseTainting::Cors,
             }
         }
+        if let Some(interceptor) = self.interceptor.clone() {
+            let verdict = interceptor.before_request(&intercept_facts(
+                request,
+                hop,
+                &current,
+                self.suffixes(),
+            ));
+            match verdict {
+                BeforeRequest::Continue => {}
+                BeforeRequest::Cancel => return Err(NetworkError::BlockedByClient),
+                BeforeRequest::Redirect(target) => {
+                    internal_redirect(hop, target)?;
+                    return Ok(Stage::NextHop);
+                }
+                BeforeRequest::Substitute { content_type, body } => {
+                    return Ok(Stage::Ready {
+                        head: crate::intercept::substitute_head(&content_type),
+                        exchange: Exchange::from_body(body),
+                        origin: request.origin.serialize(),
+                        current,
+                    });
+                }
+                BeforeRequest::SetHeaders(headers) => {
+                    hop.headers = crate::intercept::merge_headers(
+                        &hop.headers,
+                        &headers,
+                        crate::intercept::is_protected_request_header,
+                    );
+                }
+            }
+        }
         let serialized_origin = if hop.tainted_origin {
             "null".to_owned()
         } else {
@@ -646,6 +846,30 @@ impl Fetcher {
         current: &Url,
         serialized_origin: &str,
     ) -> Result<Option<FetchResponse>, NetworkError> {
+        let mut head = head;
+        if let Some(interceptor) = self.interceptor.clone() {
+            let hop = pending.hop.as_mut().expect("a running fetch");
+            let verdict = interceptor.headers_received(
+                &intercept_facts(&pending.request, hop, current, self.suffixes()),
+                &head,
+            );
+            match verdict {
+                HeadersReceived::Continue => {}
+                HeadersReceived::Cancel => return Err(NetworkError::BlockedByClient),
+                HeadersReceived::Redirect(target) => {
+                    drop(exchange);
+                    internal_redirect(hop, target)?;
+                    return Ok(None);
+                }
+                HeadersReceived::SetHeaders(headers) => {
+                    head = head.with_headers(crate::intercept::merge_headers(
+                        head.headers(),
+                        &headers,
+                        crate::intercept::is_protected_response_header,
+                    ));
+                }
+            }
+        }
         let request = &pending.request;
         let tainting = pending.hop.as_ref().expect("a running fetch").tainting;
         if tainting == ResponseTainting::Cors {
@@ -776,6 +1000,7 @@ impl Fetcher {
         preflight
             .header("Origin", origin.as_bytes())
             .map_err(NetworkError::Request)?;
+        preflight.set_connection_partition(&self.partition_key(request));
         Ok(Some(preflight))
     }
 
@@ -840,6 +1065,8 @@ impl Fetcher {
         serialized_origin: &str,
     ) -> Result<Prepared, NetworkError> {
         let mut wire = Request::new(&hop.method, current.clone()).map_err(NetworkError::Request)?;
+        // Connections are partitioned like the HTTP cache (ADR 0098).
+        wire.set_connection_partition(&self.cache_partition(request, current));
         for (name, value) in hop.headers.iter() {
             wire.header(name, value).map_err(NetworkError::Request)?;
         }
@@ -906,11 +1133,22 @@ impl Fetcher {
         // revalidated from the partitioned cache.
         let cacheable = hop.method == "GET" && hop.body.is_empty();
         let partition = self.cache_partition(request, current);
+        let wire_headers = wire.headers().clone();
         let mut revalidating = false;
         if cacheable {
-            match self.cache.lookup(&partition, current, &hop.headers, now) {
+            match self.cache.lookup(&partition, current, &wire_headers, now) {
                 crate::http_cache::Lookup::Fresh(head, body) => {
                     return Ok(Prepared::CachedBody(head, body));
+                }
+                crate::http_cache::Lookup::GatewayTimeout => {
+                    let head = ResponseHead::from_parts(
+                        crate::HttpVersion::Http11,
+                        504,
+                        b"Gateway Timeout".to_vec(),
+                        Headers::new(),
+                    )
+                    .expect("504 head is valid");
+                    return Ok(Prepared::CachedBody(head, Vec::new()));
                 }
                 crate::http_cache::Lookup::Revalidate(conditional) => {
                     for (name, value) in conditional {
@@ -931,6 +1169,7 @@ impl Fetcher {
                 now,
                 cacheable,
                 partition,
+                wire_headers,
                 revalidating,
             },
         ))
@@ -958,28 +1197,44 @@ impl Fetcher {
             }
         }
         if sent.revalidating && head.status() == 304 {
-            if let Some((head, body)) = self.cache.freshen(partition, current, &head, now) {
+            if let Some((head, body)) =
+                self.cache
+                    .freshen(partition, current, &sent.wire_headers, &head, now)
+            {
                 return Ok(HeadOutcome::Ready(head, Exchange::from_body(body)));
             }
         }
         if !matches!(hop.method.as_str(), "GET" | "HEAD" | "OPTIONS" | "TRACE")
-            && head.status() < 400
+            && (200..400).contains(&head.status())
         {
             self.cache.invalidate(current);
+            // RFC 9111 §4.4: also invalidate same-origin Location and
+            // Content-Location targets.
+            for field in ["location", "content-location"] {
+                if let Some(raw) = head.headers().get(field) {
+                    if let Ok(text) = std::str::from_utf8(raw) {
+                        if let Ok(target) = Url::parse(text.trim(), Some(current)) {
+                            if target.origin().is_same_origin(&current.origin()) {
+                                self.cache.invalidate(&target);
+                            }
+                        }
+                    }
+                }
+            }
         }
         if sent.cacheable {
-            if let Some(max_bytes) = self.cache.may_store(&hop.headers, &head) {
+            if let Some(max_bytes) = self.cache.may_store(&sent.wire_headers, &head) {
                 // A redirect is read whole before it is followed; any
                 // other body streams to its consumer, and the cache keeps
                 // a copy once it has all been read.
                 if (300..400).contains(&head.status()) {
-                    return Ok(HeadOutcome::Fill(head, exchange));
+                    return Ok(HeadOutcome::Fill(head, exchange, max_bytes));
                 }
                 let fills = Arc::clone(&self.fills);
                 let fill = CompletedFill {
                     partition: sent.partition.clone(),
                     url: current.clone(),
-                    request: hop.headers.clone(),
+                    request: sent.wire_headers.clone(),
                     head: head.clone(),
                     body: Vec::new(),
                     now,
@@ -1224,6 +1479,7 @@ struct Sent {
     now: i64,
     cacheable: bool,
     partition: String,
+    wire_headers: Headers,
     revalidating: bool,
 }
 
@@ -1240,7 +1496,7 @@ enum HeadOutcome {
     /// The response, to check and deliver or redirect.
     Ready(ResponseHead, Exchange),
     /// A storable redirect: its body is read into the cache first.
-    Fill(ResponseHead, Exchange),
+    Fill(ResponseHead, Exchange, usize),
 }
 
 /// Where a running fetch is.
@@ -1269,6 +1525,9 @@ enum Stage {
         current: Url,
         origin: String,
         partition: String,
+        wire_headers: Headers,
+        max_bytes: usize,
+        overflowed: bool,
         now: i64,
         body: Vec<u8>,
         deadline: Instant,
@@ -1348,17 +1607,36 @@ impl PendingFetch<'_> {
         if matches!(self.stage, Stage::Done) {
             return None;
         }
-        match self.advance(fetcher) {
-            Ok(None) => None,
-            Ok(Some(response)) => {
-                self.stage = Stage::Done;
-                Some(Ok(response))
-            }
-            Err(error) => {
-                self.stage = Stage::Done;
-                Some(Err(error))
-            }
+        let result = match self.advance(fetcher) {
+            Ok(None) => return None,
+            Ok(response) => response.map(Ok),
+            Err(error) => Some(Err(error)),
+        };
+        self.stage = Stage::Done;
+        if let (Some(interceptor), Some(result)) = (fetcher.interceptor.clone(), &result) {
+            let outcome = match result {
+                Ok(response) => Completion::Delivered(response.status()),
+                Err(_) => Completion::Failed,
+            };
+            let request = &self.request;
+            interceptor.completed(
+                &InterceptRequest {
+                    url: &request.url,
+                    method: &request.method,
+                    destination: request.destination,
+                    navigation: request.mode == RequestMode::Navigate,
+                    initiator: &request.origin,
+                    third_party: request.mode != RequestMode::Navigate
+                        && !fetcher
+                            .suffixes()
+                            .is_same_site(&request.origin, &request.url.origin()),
+                    redirect_count: 0,
+                    headers: &request.headers,
+                },
+                outcome,
+            );
         }
+        result
     }
 
     fn advance(&mut self, fetcher: &mut Fetcher) -> Result<Option<FetchResponse>, NetworkError> {
@@ -1410,12 +1688,15 @@ impl PendingFetch<'_> {
                                 current,
                                 origin,
                             },
-                            HeadOutcome::Fill(head, exchange) => Stage::Fill {
+                            HeadOutcome::Fill(head, exchange, max_bytes) => Stage::Fill {
                                 head,
                                 exchange,
                                 current,
                                 origin,
                                 partition: sent.partition,
+                                wire_headers: sent.wire_headers,
+                                max_bytes,
+                                overflowed: false,
                                 now: sent.now,
                                 body: Vec::new(),
                                 deadline: Instant::now() + fetcher.head_timeout,
@@ -1444,6 +1725,9 @@ impl PendingFetch<'_> {
                     current,
                     origin,
                     partition,
+                    wire_headers,
+                    max_bytes,
+                    mut overflowed,
                     now,
                     mut body,
                     mut deadline,
@@ -1452,7 +1736,14 @@ impl PendingFetch<'_> {
                     while let Some(event) = exchange.next_event(Some(Duration::ZERO)) {
                         match event {
                             NetEvent::Body(bytes) => {
-                                body.extend_from_slice(&bytes);
+                                if !overflowed {
+                                    if bytes.len() > max_bytes.saturating_sub(body.len()) {
+                                        overflowed = true;
+                                        body.clear();
+                                    } else {
+                                        body.extend_from_slice(&bytes);
+                                    }
+                                }
                                 // As `read_all`: the timeout is per piece.
                                 deadline = Instant::now() + fetcher.head_timeout;
                             }
@@ -1467,15 +1758,16 @@ impl PendingFetch<'_> {
                         }
                     }
                     if finished {
-                        let hop = self.hop.as_ref().expect("a running fetch");
-                        fetcher.cache.store(
-                            &partition,
-                            &current,
-                            &hop.headers,
-                            head.clone(),
-                            body.clone(),
-                            now,
-                        );
+                        if !overflowed {
+                            fetcher.cache.store(
+                                &partition,
+                                &current,
+                                &wire_headers,
+                                head.clone(),
+                                body.clone(),
+                                now,
+                            );
+                        }
                         Stage::Ready {
                             head,
                             exchange: Exchange::from_body(body),
@@ -1491,6 +1783,9 @@ impl PendingFetch<'_> {
                             current,
                             origin,
                             partition,
+                            wire_headers,
+                            max_bytes,
+                            overflowed,
                             now,
                             body,
                             deadline,

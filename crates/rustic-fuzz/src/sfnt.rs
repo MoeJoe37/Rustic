@@ -20,6 +20,8 @@ pub(crate) fn seeds() -> impl Iterator<Item = Vec<u8>> {
         include_bytes!("../../rustic-text/tests/fonts/shaping/RusticCFF2Test.otf").to_vec(),
         include_bytes!("../../rustic-text/tests/fonts/shaping/RusticCFFTest.woff").to_vec(),
         include_bytes!("../../rustic-text/tests/fonts/shaping/RusticCFFTest.woff2").to_vec(),
+        include_bytes!("../../rustic-text/tests/fonts/color/RusticVariableTest.ttf").to_vec(),
+        include_bytes!("../../rustic-text/tests/fonts/color/RusticColorTest.ttf").to_vec(),
     ])
 }
 
@@ -38,6 +40,13 @@ impl Target for SfntTarget {
             b"head",
             b"hhea",
             b"maxp",
+            b"fvar",
+            b"gvar",
+            b"avar",
+            b"HVAR",
+            b"COLR",
+            b"CPAL",
+            b"SVG ",
             b"cmap",
             b"hmtx",
             b"loca",
@@ -113,10 +122,86 @@ impl Target for SfntTarget {
                 }
             }
         }
+        // Variable instances: extreme and default coordinates on every axis.
+        let settings: Vec<rustic_text::AxisSetting> = face
+            .axes()
+            .iter()
+            .map(|a| rustic_text::AxisSetting {
+                tag: a.tag,
+                value: a.max,
+            })
+            .collect();
+        let variations = rustic_text::Variations {
+            weight: Some(1000.0),
+            optical_size: Some(1.0),
+            settings: &settings,
+            ..Default::default()
+        };
+        let coords = face.coords(&variations);
+        for g in 0..face.glyph_count().min(16) {
+            if let Ok(outline) = face.outline_at(GlyphId(g), &coords) {
+                let points: usize = outline.contours().iter().map(Vec::len).sum();
+                if points > limits.max_glyph_points
+                    || outline
+                        .contours()
+                        .iter()
+                        .flatten()
+                        .any(|p| !p.x.is_finite() || !p.y.is_finite())
+                {
+                    return Err(format!("varied glyph {g} breaks the outline budget"));
+                }
+            }
+        }
+        // Color glyphs: bounded operations, balanced clips and layers.
+        let palette = face
+            .palettes()
+            .into_iter()
+            .next()
+            .map(|p| p.colors)
+            .unwrap_or_default();
+        for g in 0..face.glyph_count().min(16) {
+            if let Ok(Some(ops)) = face.color_glyph(GlyphId(g), &coords, &palette, [0, 0, 0, 255]) {
+                let mut depth = 0i64;
+                for op in &ops {
+                    match op {
+                        rustic_text::ColorOp::PushClip(_) | rustic_text::ColorOp::PushLayer(_) => {
+                            depth += 1;
+                        }
+                        rustic_text::ColorOp::PopClip | rustic_text::ColorOp::PopLayer => {
+                            depth -= 1
+                        }
+                        rustic_text::ColorOp::Fill { transform, .. } => {
+                            if transform.iter().any(|v| !v.is_finite()) {
+                                return Err(format!("glyph {g} has a non-finite brush transform"));
+                            }
+                        }
+                    }
+                    if depth < 0 {
+                        return Err(format!("glyph {g} pops more than it pushes"));
+                    }
+                }
+            }
+        }
+        // SVG glyph documents stay within their size bound.
+        for g in 0..face.glyph_count().min(16) {
+            if let Some(index) = face.svg_glyph_document(GlyphId(g)) {
+                if let Ok(doc) = face.svg_document(index) {
+                    if doc.len() > rustic_text::MAX_SVG_DOCUMENT_BYTES {
+                        return Err(format!("glyph {g} has an oversized SVG document"));
+                    }
+                }
+            }
+        }
         // Exercise layout tables from accepted mutated fonts as well.
         let mut database = rustic_text::FontDatabase::new();
         if database.load(input.to_vec(), &limits).is_ok() {
+            let features = [rustic_text::FeatureSetting {
+                tag: *b"ss01",
+                value: 1,
+            }];
             let options = rustic_text::shape::ShapeOptions {
+                variations,
+                features: &features,
                 size: 16.0,
                 rtl: false,
                 letter_spacing: 0.0,

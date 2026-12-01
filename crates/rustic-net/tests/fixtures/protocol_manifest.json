@@ -1,0 +1,320 @@
+{
+  "upstream_repository": "web-platform-tests/wpt",
+  "upstream_revision": "cb97c571c3b1947e08b8615eeb4028a2794b23a4",
+  "license": "BSD-3-Clause; WPT-LICENSE.md",
+  "generator": "tools/import_wpt_protocol_fixtures.py",
+  "notes": "At this pinned WPT revision, upstream cookies/http-state test files were ported into cookies/{attributes,name,value,ordering,size}/; all ported suites plus prefix, SameSite, and partitioned-cookie suites are vendored.",
+  "sources": [
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/expires.html",
+      "upstream_path": "cookies/attributes/expires.html",
+      "sha256": "0c237f0247b1c1c59b74e832ece358b77c70173f3594dd4faa83351dda95a451",
+      "selected_cases": 23,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/max-age.html",
+      "upstream_path": "cookies/attributes/max-age.html",
+      "sha256": "9a6fe4fd1edb9a8cd094a99b4a6fc191a31fbb698fcc8890e87bdbc7ae487af5",
+      "selected_cases": 10,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/invalid.html",
+      "upstream_path": "cookies/attributes/invalid.html",
+      "sha256": "d0f32bb78e706b51fc2e6fb7a3ddce2e8f1add43631c6aff25a324ceec99aa30",
+      "selected_cases": 26,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/path.html",
+      "upstream_path": "cookies/attributes/path.html",
+      "sha256": "68902e72051ee0e165af2c7ab31d3b989be373d6cc6ef2e08887b86923cb4c85",
+      "selected_cases": 21,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/path-redirect.html",
+      "upstream_path": "cookies/attributes/path-redirect.html",
+      "sha256": "d82ffaac0d23eaf1a4991beab5db65363239b005310a141ed5f2ccb83339a498",
+      "selected_cases": 18,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/resources/domain-child.sub.html",
+      "upstream_path": "cookies/attributes/resources/domain-child.sub.html",
+      "sha256": "a83028d4c41bc6d1b81213d33208e651351ab62c425a320939e1b474648d4673",
+      "selected_cases": 54,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/secure.https.html",
+      "upstream_path": "cookies/attributes/secure.https.html",
+      "sha256": "4bad68106b6e0b3ad999ba4e28a85fa7ef1f2c6fb1151ed178906c8935889d05",
+      "selected_cases": 9,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/resources/secure-non-secure-child.html",
+      "upstream_path": "cookies/attributes/resources/secure-non-secure-child.html",
+      "sha256": "6789edba2b10963db487651008a289be43ed560a1120a80370c3da1b1f32c36a",
+      "selected_cases": 11,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/name/name.html",
+      "upstream_path": "cookies/name/name.html",
+      "sha256": "d3fca366a5390de24634890d07f5dc74649c3cdb1c5e053352168b5cae87a2af",
+      "selected_cases": 45,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/name/name-ctl.html",
+      "upstream_path": "cookies/name/name-ctl.html",
+      "sha256": "5bb3177a46400ed831e797d81bc8252b4f2fc733b94bf550fd9c4a7e4e79a519",
+      "selected_cases": 63,
+      "excluded_cases": 3,
+      "exclusion_reasons": {
+        "http-header-framing-ctl-nul-cr-lf": 3
+      }
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/value/value.html",
+      "upstream_path": "cookies/value/value.html",
+      "sha256": "b4c4df4845a3d4c23e519ccc0d58c411d37d8610e21aab70531139567e649486",
+      "selected_cases": 27,
+      "excluded_cases": 1,
+      "exclusion_reasons": {
+        "http-header-line-split-on-raw-lf": 1
+      }
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/value/value-ctl.html",
+      "upstream_path": "cookies/value/value-ctl.html",
+      "sha256": "9378461c8e8ff915215b7fe0c32cb2c905087a7f722dbc101eba99969f2b80d8",
+      "selected_cases": 63,
+      "excluded_cases": 3,
+      "exclusion_reasons": {
+        "http-header-framing-ctl-nul-cr-lf": 3
+      }
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/attributes/attributes-ctl.sub.html",
+      "upstream_path": "cookies/attributes/attributes-ctl.sub.html",
+      "sha256": "07747320eaa420d9273c5d92e02a80ab89e9b2951ee777f3da8064a2bdb06f7d",
+      "selected_cases": 429,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/ordering/resources/ordering-child.sub.html",
+      "upstream_path": "cookies/ordering/resources/ordering-child.sub.html",
+      "sha256": "899572f04126ee6cdb0c695b6975829b1ac37232eff9e58efc07370f4ee5dda1",
+      "selected_cases": 4,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/size/name-and-value.html",
+      "upstream_path": "cookies/size/name-and-value.html",
+      "sha256": "6ee5feac2958578f871bf7762adeac0e4431a4456ec13d8f28e5f3b7c3d42262",
+      "selected_cases": 11,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/size/attributes.www.sub.html",
+      "upstream_path": "cookies/size/attributes.www.sub.html",
+      "sha256": "618ab9bbfb1ea28db70f41de63b0f2c853cffb3d96180de775d84192d9ae6b4f",
+      "selected_cases": 14,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/prefix/__secure.header.https.html",
+      "upstream_path": "cookies/prefix/__secure.header.https.html",
+      "sha256": "4f9147d695b6a00ed2536227cb1fcf1ea40d20642b279c0e043bff127b2aaa5a",
+      "selected_cases": 16,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/prefix/__secure.header.html",
+      "upstream_path": "cookies/prefix/__secure.header.html",
+      "sha256": "b34dcf7f4944c3bc531f7b9e4230b7130bc74357703110ae3fdd08f1c9b79019",
+      "selected_cases": 16,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/prefix/__host.header.https.html",
+      "upstream_path": "cookies/prefix/__host.header.https.html",
+      "sha256": "31d0e8431f6f4fc7ff7abe1995770c2191074f67c818373bba952c49651ef52d",
+      "selected_cases": 20,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/prefix/__host.header.html",
+      "upstream_path": "cookies/prefix/__host.header.html",
+      "sha256": "a23189897fd66b03c9216e234ff3ab0858a956c57a11d7771cf30abe9ea109fc",
+      "selected_cases": 26,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/prefix/__host.explicit-path.https.window.js",
+      "upstream_path": "cookies/prefix/__host.explicit-path.https.window.js",
+      "sha256": "6ad9d442ba022ea5dbae70cb1bcf6c7fbda174fa0ec760643b3c67c2f840f29e",
+      "selected_cases": 4,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/resources/setSameSiteMultiAttribute.py",
+      "upstream_path": "cookies/resources/setSameSiteMultiAttribute.py",
+      "sha256": "6ea9303e7a5ed5a3bf124b378e20d2a8e83a1348e3bf25d76a3287f1be26ef54",
+      "selected_cases": 1,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/samesite/multiple-samesite-attributes.https.html",
+      "upstream_path": "cookies/samesite/multiple-samesite-attributes.https.html",
+      "sha256": "5f81b3c182313dbe1b251f6d035e946318fb617aac82b4a593ec650f00e55d22",
+      "selected_cases": 10,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html",
+      "upstream_path": "cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html",
+      "sha256": "333392b2394be159588a2e35b8754522f9d1ebd83d5887cebf0d4ae665f804d0",
+      "selected_cases": 5,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "cookies",
+      "path": "crates/rustic-net/tests/fixtures/wpt/cookies/partitioned-cookies/resources/partitioned-cookies-samesite-attributes-embed.html",
+      "upstream_path": "cookies/partitioned-cookies/resources/partitioned-cookies-samesite-attributes-embed.html",
+      "sha256": "7dfb91feb541b92b6306fbf137e9ef1f4282106deccb9f07adaad1077fce1c8a",
+      "selected_cases": 4,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "http-cache",
+      "path": "crates/rustic-net/tests/fixtures/wpt/http-cache/freshness.any.js",
+      "upstream_path": "fetch/http-cache/freshness.any.js",
+      "sha256": "7a20cae2177a413b6cdceab33b8abbb22a8c00f33f3b4705a90d9e2720571b4c",
+      "selected_cases": 17,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "http-cache",
+      "path": "crates/rustic-net/tests/fixtures/wpt/http-cache/vary.any.js",
+      "upstream_path": "fetch/http-cache/vary.any.js",
+      "sha256": "7e8b541c8ddb45db7c095716af785db78dfd11a16351261e01721623545dac2f",
+      "selected_cases": 14,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "http-cache",
+      "path": "crates/rustic-net/tests/fixtures/wpt/http-cache/304-update.any.js",
+      "upstream_path": "fetch/http-cache/304-update.any.js",
+      "sha256": "c48d9a4feb02925bcdc1c9b82c7abab79d837fa58aa1b8bb6cfc6f6694d9e33c",
+      "selected_cases": 5,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "http-cache",
+      "path": "crates/rustic-net/tests/fixtures/wpt/http-cache/cc-request.any.js",
+      "upstream_path": "fetch/http-cache/cc-request.any.js",
+      "sha256": "9938314e76fd33e87e57e19a6464227494f5b21ee86fa2f1d3933c1bba48a118",
+      "selected_cases": 12,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "http-cache",
+      "path": "crates/rustic-net/tests/fixtures/wpt/http-cache/heuristic.any.js",
+      "upstream_path": "fetch/http-cache/heuristic.any.js",
+      "sha256": "e32e0a37531ebcdafc6d758d5b4fb73de0822eb401e13f4f28d38b6c34a279fe",
+      "selected_cases": 17,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "http-cache",
+      "path": "crates/rustic-net/tests/fixtures/wpt/http-cache/invalidate.any.js",
+      "upstream_path": "fetch/http-cache/invalidate.any.js",
+      "sha256": "6c65ca248428e3dcb81fc7fd012d38ab07253f9426e10dbc13a8ad923a497c3a",
+      "selected_cases": 15,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    },
+    {
+      "group": "http-cache",
+      "path": "crates/rustic-net/tests/fixtures/wpt/http-cache/status.any.js",
+      "upstream_path": "fetch/http-cache/status.any.js",
+      "sha256": "1f1de5fd8541df17f28fd1b2ceada3ff688dcb4fc5c5c9b2a1855b902d153c99",
+      "selected_cases": 26,
+      "excluded_cases": 0,
+      "exclusion_reasons": {}
+    }
+  ],
+  "excluded_upstream_files": {
+    "fetch/http-cache/cache-mode.any.js": "Tests Fetch Request.cache mode header synthesis ('no-cache'/'no-store'), not yet modeled on FetchRequest.",
+    "fetch/http-cache/credentials.tentative.any.js": "Tentative test (whatwg/fetch#1253) for splitting HTTP cache by credentials mode.",
+    "fetch/http-cache/no-vary-search.tentative.any.js": "Tentative No-Vary-Search header draft not yet implemented.",
+    "fetch/http-cache/partial.any.js": "HTTP 206 Partial Content / Range request cache assembly not yet implemented.",
+    "fetch/http-cache/post-patch.any.js": "Optional RFC 9111 caching of POST/PATCH responses via Content-Location; browsers and rustic-net only cache GET."
+  },
+  "cases": {
+    "COOKIE_CASES": 930,
+    "HTTP_CACHE_CASES": 106,
+    "excluded_cookie_cases": 7,
+    "excluded_http_cache_cases": 0
+  },
+  "outputs": {
+    "crates/rustic-net/tests/fixtures/cookie_cases.rs": "6fe43c134d2bf1cf157be668f065ca9b89b81be44ef388f582347ffe4c0b3751",
+    "crates/rustic-net/tests/fixtures/http_cache_cases.rs": "e332b82a0f3d2f1b9f316d9be1af449fc5b0f06f15e208069a05ee755415918a"
+  }
+}

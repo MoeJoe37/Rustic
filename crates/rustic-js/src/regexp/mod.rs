@@ -106,12 +106,6 @@ impl Regex {
     /// Parse and compile `pattern` (UTF-16 code units).
     pub fn new(pattern: &[u16], flags: Flags) -> Result<Regex, PatternError> {
         let parsed = parse::parse(pattern, flags)?;
-        if parsed.uses_properties {
-            return Err(PatternError {
-                message: "Unicode property escapes are not supported yet",
-                unsupported: true,
-            });
-        }
         let program = vm::compile(&parsed.node, parsed.groups, flags);
         let pike = vm::compile_pike(&parsed.node, parsed.groups, flags);
         Ok(Regex {
@@ -137,14 +131,7 @@ impl Regex {
 
     /// Check that `pattern` is valid and uses nothing unsupported.
     pub fn validate_supported(pattern: &[u16], flags: Flags) -> Result<(), PatternError> {
-        let parsed = parse::parse(pattern, flags)?;
-        if parsed.uses_properties {
-            return Err(PatternError {
-                message: "Unicode property escapes",
-                unsupported: true,
-            });
-        }
-        Ok(())
+        parse::parse(pattern, flags).map(drop)
     }
 
     /// The first match at `start` or after it (only at `start` when

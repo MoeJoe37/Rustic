@@ -21,6 +21,15 @@ const BUTTONS: u32 = 8;
 const POINTER_ID: u32 = 9;
 const POINTER_TYPE: u32 = 10;
 const PRIMARY: u32 = 11;
+const WIDTH: u32 = 12;
+const HEIGHT: u32 = 13;
+const PRESSURE: u32 = 14;
+const TANGENTIAL_PRESSURE: u32 = 15;
+const TILT_X: u32 = 16;
+const TILT_Y: u32 = 17;
+const TWIST: u32 = 18;
+const ALTITUDE_ANGLE: u32 = 19;
+const AZIMUTH_ANGLE: u32 = 20;
 const KEY: u32 = 5;
 const CODE: u32 = 6;
 const REPEAT: u32 = 7;
@@ -92,8 +101,36 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
                 "get isPrimary",
                 field::<PRIMARY, { Event::POINTER }>,
             ),
+            ("width", "get width", field::<WIDTH, { Event::POINTER }>),
+            ("height", "get height", field::<HEIGHT, { Event::POINTER }>),
+            (
+                "pressure",
+                "get pressure",
+                field::<PRESSURE, { Event::POINTER }>,
+            ),
+            (
+                "tangentialPressure",
+                "get tangentialPressure",
+                field::<TANGENTIAL_PRESSURE, { Event::POINTER }>,
+            ),
+            ("tiltX", "get tiltX", field::<TILT_X, { Event::POINTER }>),
+            ("tiltY", "get tiltY", field::<TILT_Y, { Event::POINTER }>),
+            ("twist", "get twist", field::<TWIST, { Event::POINTER }>),
+            (
+                "altitudeAngle",
+                "get altitudeAngle",
+                field::<ALTITUDE_ANGLE, { Event::POINTER }>,
+            ),
+            (
+                "azimuthAngle",
+                "get azimuthAngle",
+                field::<AZIMUTH_ANGLE, { Event::POINTER }>,
+            ),
         ],
-        |_, _| Ok(()),
+        |agent, proto| {
+            super::define_method(agent, proto, "getCoalescedEvents", pointer_empty_list, 0)?;
+            super::define_method(agent, proto, "getPredictedEvents", pointer_empty_list, 0)
+        },
     )?;
     install_interface(
         agent,
@@ -244,6 +281,16 @@ fn create<const KIND: u16>(
                     let primary = boolean(agent, options, "isPrimary")?;
                     let id = long(agent, options, "pointerId")?;
                     let kind = string(agent, options, "pointerType")?;
+                    let width = double_or(agent, options, "width", 1.0)?;
+                    let height = double_or(agent, options, "height", 1.0)?;
+                    let pressure = double_or(agent, options, "pressure", 0.0)?;
+                    let tangential = double_or(agent, options, "tangentialPressure", 0.0)?;
+                    let tilt_x = long(agent, options, "tiltX")?;
+                    let tilt_y = long(agent, options, "tiltY")?;
+                    let twist = long(agent, options, "twist")?;
+                    let altitude =
+                        double_or(agent, options, "altitudeAngle", std::f64::consts::FRAC_PI_2)?;
+                    let azimuth = double_or(agent, options, "azimuthAngle", 0.0)?;
                     PrivateArray::new(
                         agent,
                         &[
@@ -259,6 +306,15 @@ fn create<const KIND: u16>(
                             number(id),
                             kind,
                             Value::boolean(primary),
+                            number(width),
+                            number(height),
+                            number(pressure),
+                            number(tangential),
+                            number(tilt_x),
+                            number(tilt_y),
+                            number(twist),
+                            number(altitude),
+                            number(azimuth),
                         ],
                     )?
                 } else {
@@ -403,6 +459,73 @@ pub(super) fn key_event(agent: &mut Agent, kind: &str, input: &KeyInput) -> JsRe
     )
 }
 
+fn pointer_empty_list(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {
+    ui_receiver::<{ Event::POINTER }>(agent, receiver)?;
+    let array = agent.create_array_from_list(&[])?;
+    Ok(Value::object(array))
+}
+
+fn double_or(
+    agent: &mut Agent,
+    options: Option<ObjectId>,
+    name: &str,
+    default: f64,
+) -> JsResult<f64> {
+    let val = value(agent, options, name)?;
+    if val == Value::UNDEFINED {
+        return Ok(default);
+    }
+    let n = agent.to_number(val)?;
+    if !n.is_finite() {
+        return agent.type_error(&format!("{name} must be a finite number"));
+    }
+    Ok(n)
+}
+
+pub(in crate::page) fn pointer_capture_event(
+    agent: &mut Agent,
+    kind: &str,
+    pointer_id: i32,
+) -> JsResult<Value> {
+    let view = with_page(agent, |_, page| Ok(page.window))?;
+    let base = fields(view, Modifiers::default());
+    let pointer_type = agent.string("mouse")?;
+    let record = PrivateArray::new(
+        agent,
+        &[
+            base[0],
+            base[1],
+            base[2],
+            base[3],
+            base[4],
+            number(0),
+            number(0),
+            number(0),
+            number(0),
+            number(pointer_id),
+            pointer_type,
+            Value::boolean(true),
+            number(1.0),
+            number(1.0),
+            number(0.0),
+            number(0.0),
+            number(0),
+            number(0),
+            number(0),
+            number(std::f64::consts::FRAC_PI_2),
+            number(0.0),
+        ],
+    )?;
+    state::trusted_event(
+        agent,
+        "PointerEvent",
+        kind,
+        Event::BUBBLES | Event::COMPOSED | POINTER,
+        number(0),
+        record.value(),
+    )
+}
+
 pub(super) fn click_event(
     agent: &mut Agent,
     coordinates: Option<(i32, i32)>,
@@ -428,6 +551,15 @@ pub(super) fn click_event(
             number(if pointer { 1 } else { -1 }),
             pointer_type,
             Value::boolean(pointer),
+            number(1.0),
+            number(1.0),
+            number(0.0),
+            number(0.0),
+            number(0),
+            number(0),
+            number(0),
+            number(std::f64::consts::FRAC_PI_2),
+            number(0.0),
         ],
     )?;
     state::trusted_event(

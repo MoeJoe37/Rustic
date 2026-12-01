@@ -63,7 +63,9 @@ same name, offers the point of its weight and width ranges nearest the
 request, and maps only the code points of its `unicode-range`, so a family
 split into subsets acts as one composite face. Web faces never join the
 fallback chain of other families. `FontFace` and `document.fonts`
-(CSS Font Loading 3) are in `rustic-bindings` (`page/fonts.rs`). Limits are
+(CSS Font Loading 3) are in `rustic-bindings` (`page/fonts.rs`); loaded binary
+faces script adds to `document.fonts` join the document's font database
+after its `@font-face` rules (CLI loader, `script_font_rules`). Limits are
 TD-213.
 
 ## Segmentation and CSS wrapping
@@ -135,6 +137,130 @@ preserves joining across source-node boundaries using eight neighboring scalars.
 Cross-source optional ligatures, reshaping at selected breaks and carets remain
 TD-86. Backend temporary/cache memory remains TD-85.
 
+## Variable fonts and feature settings (`text.color`, M9)
+
+`Face::axes` lists a face's `fvar` axes. A style's request is a
+`Variations` value (CSS Fonts 4 §7.2): `font-weight` sets `wght`,
+`font-stretch` sets `wdth`, `font-style: italic` sets `ital` to 1 and
+`oblique` sets `slnt` to -14, `font-optical-sizing: auto` sets `opsz` to the
+font size in CSS pixels, and `font-variation-settings` comes last and wins.
+Automatic `wght` and `wdth` are clamped to a web face's descriptor ranges;
+every value is clamped to its axis and normalized through `avar`
+(`Face::coords`). The default instance has `Coords::DEFAULT`, so static
+fonts and default locations take the old paths unchanged.
+
+Shaping uses a HarfRust instance at those coordinates, so `HVAR` (or
+`gvar` phantom points) varies advances and feature variations apply; each
+`ShapedCluster` records its `coords`. Layout keeps them on `TextFragment`
+(`coords()`), lines never join text of different instances, and paint
+draws `Face::outline_at`, which applies `gvar` or `CFF2` deltas through
+skrifa under the same point budget. An installed variable face matches any
+weight or width inside its axis range. `font-feature-settings` features are
+appended after the letter-spacing ligature switches, at most 256 per run.
+
+Fixtures come from `tools/generate_color_fonts.py` (FontTools, run from a
+scratch virtual environment) into `crates/rustic-text/tests/fonts/color/`.
+What is left out is TD-251.
+
+### Color glyphs and palettes
+
+`Face::palettes` reads `CPAL` (colors and the light/dark background
+flags). `Face::color_glyph` walks a glyph's `COLR` paint graph with skrifa
+(v1 preferred over v0; skrifa rejects cycles and deep graphs) at the
+face's instance and returns `ColorOp`s in font units: clip outlines
+already transformed (`PaintGlyph` clips, clip boxes), fills with a solid,
+linear, radial or sweep `ColorBrush` and the brush-to-font transform,
+and layers with their composite mode. Palette entry 0xFFFF and missing
+entries are the text color; colors interpolate premultiplied. A glyph is
+capped at 4,096 operations and 262,144 clip points.
+
+Paint (`rustic-paint/src/colr.rs`) draws each color glyph after the
+fragment's plain glyphs: clips become clip layers of flattened polygons,
+solid fills cover the clip's bounds, gradients paint as one-color bands
+(64 per unit of offset, at most 512; slabs, discs painted so each point
+keeps the circle through it, two-degree sweep wedges) cut by the clip
+layers, and blend composites become blend groups. Approximations are
+TD-252.
+
+`font-palette: light` and `dark` pick the first flagged palette, `normal`
+the default one. A `<dashed-ident>` names an `@font-palette-values` rule
+(`rustic-style/src/font_palette.rs`: `font-family`, `base-palette` and
+`override-colors` with absolute colors). The cascade lists the rules from
+lowest to highest precedence (`Cascade::font_palette_values`), the CLI
+loader converts their colors to sRGB and stores them in the document's
+`FontDatabase` (`set_palette_values`), and paint takes the last rule for
+the name whose families include the face's family: its base palette with
+the overrides applied. An unknown name, or one for other families, keeps
+the default palette. `palette-mix()` mixes its items' resolved palettes
+entry by entry with the normalized weights, premultiplied in sRGB.
+
+### SVG glyphs
+
+`Face::svg_glyph_document` finds the `SVG ` table record covering a
+glyph and `Face::svg_document` returns its text, gzip-decoded when
+compressed (at most `MAX_SVG_DOCUMENT_BYTES`, 8 MiB). A glyph with both
+`COLR` and SVG data paints from `COLR`. Paint parses each document once
+per display list with the HTML parser (SVG documents are well-formed
+markup, and the parser puts `<svg>` content in the SVG namespace with its
+camel-case names), then draws the element `id="glyph<N>"` through the
+inline SVG painter (`svg::paint_glyph`): user space is font units with y
+down and the origin at the glyph origin, ancestors give their styles and
+transforms, `currentColor`, `context-fill` and `context-stroke` are the
+text color, and everything the inline SVG painter supports (gradients,
+clips, strokes, `use`, opacity groups) applies. Limits are TD-252.
+
+## WPT reftests and M9 conformance (`text.conformance`)
+
+`tools/import_wpt_text_reftests.py` imports the static reftests under
+`css/css-text` and `css/css-fonts` of the pinned WPT revision (HTML tests
+without scripts whose files are all in the checkout: 1,573 tests) into
+`crates/rustic-cli/tests/fixtures/wpt-text/files`, flattened so that
+`rustic reftest` finds every reference, stylesheet and font beside the
+test. `tests/wpt_text.rs` runs each through `rustic reftest` at 800×600
+with the bundled test fonts installed (so results do not depend on the
+machine's fonts) and compares the outcomes with the reasoned list
+`expected_failures.txt`: a listed test that passes, or an unlisted test
+that fails, fails the gate. `tools/check_repository.py` verifies the fixture
+digests.
+
+Pass counts grew from **734 / 1,573** at import (2026-11-29) to
+**1,079 / 1,573** (+345 net; remaining 494 tracked with per-test reasons in
+`expected_failures.txt` under TD-258):
+
+- **White-space processing & wrapping** (`css-text/white-space`: 100 → 277/399,
+  `css-text/tab-size`: 1 → 12/15): `white-space-collapse`, `text-wrap-mode`,
+  `white-space: break-spaces`, `tab-size` (numbers and lengths with the 0.5ch
+  tab-stop threshold), U+000D treated as U+0020 per CSS Text 3 §4.1, and RTL
+  hanging trailing spaces positioned off the visual line-end edge (§4.1.2).
+- **Line/word breaking & overflow-wrap** (`css-text/line-break`: 17 → 53/56,
+  `css-text/overflow-wrap`: 27 → 42/49, `css-text/word-break`: 22 → 36/71):
+  `line-break: anywhere` overriding UAX #14 non-breaking rules, refined
+  `word-break: break-all`/`keep-all`, `overflow-wrap: anywhere`/`break-word`
+  interaction with `white-space`, and `hyphenate-character`.
+- **Alignment, indentation, justification & spacing** (`css-text/text-align`:
+  48 → 82/88, `css-text/text-indent`: 8 → 10/18, `css-text/word-spacing`:
+  2 → 4/7, `css-text/text-justify`: 2 → 3/13): `text-align-last`,
+  `text-justify` (`auto`/`none`/`inter-word`/`inter-character`), `text-indent`
+  `hanging` and `each-line` modifiers, trailing `letter-spacing` trimmed at
+  line end, optional ligatures disabled under `text-justify: inter-character`,
+  and single-application `word-spacing` per word-separator cluster.
+- **Font matching, synthesis & features** (`css-fonts`: 147 → 196/283):
+  first-available-font selection requiring U+0020 coverage (CSS Fonts 4 §5.2),
+  `@font-face` `size-adjust`, `ascent-override`/`descent-override`/
+  `line-gap-override`, `font-feature-settings`/`font-variation-settings`
+  descriptors and `auto` weight/stretch ranges, `font-kerning`,
+  `font-variant-ligatures`, `font-variant-numeric`, `font-variant-east-asian`,
+  `font-variant-position`, `font-size-adjust`, `font-language-override`,
+  `font-synthesis-*`, and BCP-47 language tag propagation to HarfRust.
+- **Platform parity** (`crates/rustic-text/tests/platform_parity.rs`):
+  `bundled_and_discovered_fonts_match_across_reference_scripts` verifies
+  identical cluster ranges, glyph IDs, advances and offsets between bundled
+  in-memory loading and `FontDatabase::discover` across Latin, Arabic, Hebrew
+  bidi, Devanagari, CJK and emoji reference strings;
+  `native_host_font_discovery_matches_bundled_shaping_invariants` validates
+  native host font discovery (when system fonts are present) against the same
+  grapheme-cluster, finite-advance, UAX #14 and UAX #9 invariants.
+
 ## CLI and evidence
 
 `--font FILE` grants a local TTF/OTF/WOFF/WOFF2 file to rendering and computed
@@ -151,10 +277,11 @@ python3 tools/compare_shaping.py
 
 Tests cover format/outline equivalence, ligatures/kerning/marks, Arabic/Indic,
 fallback, limits/cancellation, wrapper/CFF mutations, discovery atomicity, CSS
-policies, language inheritance, source scopes and paint positions. Thirty pinned
-independent native HarfBuzz 10.2.0 cases compare glyph IDs/advances/offsets offline;
-Unicode-version-sensitive cluster ownership is checked against Rustic's Unicode
-17 grapheme data separately. Native HarfBuzz is test tooling only.
+policies, language inheritance, source scopes, paint positions and platform
+parity. Thirty pinned independent native HarfBuzz 10.2.0 cases compare glyph
+IDs/advances/offsets offline; Unicode-version-sensitive cluster ownership is
+checked against Rustic's Unicode 17 grapheme data separately. Native HarfBuzz
+is test tooling only.
 
 All 19,338 committed line-break and 766 grapheme cases remain covered, together
 with the unchanged 5,732 bidi character and 7,670 bidi class samples. Full bidi
@@ -167,5 +294,6 @@ them alongside the reviewed dependency graph.
 
 Specification basis: Unicode 17 UAX #9/#14/#29; CSS Writing Modes 3 §2;
 [CSS Text 3 CR draft, 14 August 2026](https://www.w3.org/TR/2026/CRD-css-text-3-20260814/)
-§5 and shaping-boundary rules. M3 catalog completion covers the declared static
-pipeline; native host acceptance is M8 and broader text conformance is M9.
+§4–§9; CSS Text 4 §3–§5; CSS Fonts 4 §4–§7; CSS Fonts 5 §4.6. M3 catalog
+completion covers the declared static pipeline; native host acceptance is M8
+and broader text conformance is M9.

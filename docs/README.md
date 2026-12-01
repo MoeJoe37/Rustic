@@ -21,7 +21,7 @@ guide with the code and add a decision record when a boundary changes.
 | M8 Desktop alpha | Complete for the declared scope. The native shell runs on Windows, macOS and Linux. The desktop alpha includes long-lived page renderers, confined GPU compositing with CPU fallback, accessibility bridges and automation | [ROADMAP §11](ROADMAP.md#11-m8--reference-desktop-alpha), [M8 completion review](reviews/2026-11-23-m8-completion.md) |
 | M9 Compatibility expansion | Current. CSS-09, grid layout (in progress), live URL setters and the initial Window encoding surface are delivered. JavaScript additions, buffered Fetch bodies and a bounded WebAssembly profile are also available. See the roadmap for compatibility work still in progress | [ROADMAP §12](ROADMAP.md#12-m9--compatibility-expansion-program), [Window APIs](SCRIPTING.md#window-encoding-url-fetch-and-webassembly), [CSS-09](CSS.md#transitions-and-animations) |
 | M10 Embedding and beta | Planned. Independent security review, hardware GPU timing and energy measurements, and screen-reader acceptance remain external gates | [ROADMAP §13](ROADMAP.md#13-m10--embedding-releases-and-maintenance) |
-| M11–M13 | Feature parity with Blink/Gecko/WebKit, performance leadership and desktop 1.0 remain open. Early compatibility and performance evidence is tracked in the catalog | [ROADMAP §14–16](ROADMAP.md#14-m11--web-platform-parity), [PERFORMANCE.md](PERFORMANCE.md#cross-engine-gates) |
+| M11–M13 | Feature parity with Blink/Gecko/WebKit, performance leadership and desktop 1.0 remain open. Early compatibility and performance evidence is tracked in the catalog. The M13 browser harness started with HAR-01 | [ROADMAP §14–16](ROADMAP.md#14-m11--web-platform-parity), [PERFORMANCE.md](PERFORMANCE.md#cross-engine-gates), [HARNESS.md](HARNESS.md) |
 | M14 Mobile devices | Deferred to the end (ADR 0067): Android and iOS on real devices, iOS entitlement, mobile shipping and the final five-platform 1.0. Mobile compile checks and the Android emulator job stay in CI | [ROADMAP §17](ROADMAP.md#17-m14--mobile-devices-and-five-platform-10), [MOBILE.md](MOBILE.md) |
 
 The [progress summary](progress/summary.md) carries the exact capability counts
@@ -96,7 +96,7 @@ an earlier one's "remaining" notes.
 
 | Area | Evidence |
 | --- | --- |
-| URL | 887 pinned WPT URL records; all 6,389 Unicode IdnaTestV2 cases |
+| URL | All 899 pinned WPT URL records; all 6,389 Unicode IdnaTestV2 cases |
 | Encodings | All 40 Encoding Standard encodings from pinned indexes; 44.5 million decoder and encoder cases compared with Chromium 157, differing only where Chromium departs from the standard (242 cases, [documented](ENCODING.md#reference-comparison)) |
 | HTML | 1,079 declaration, 4,626 character-reference and 282 text-mode tokenizer cases, plus all 1,792 html5lib tree records at every two-chunk split with four expectations adapted to current HTML |
 | Scripted Window | Pinned upstream `testharness.js` selection covering DOM, CSSOM, encoding, URL, Blob/Fetch and Wasm. [Exact Window baseline](SCRIPTING.md#pinned-window-web-platform-tests) |

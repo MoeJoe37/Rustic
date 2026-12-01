@@ -787,7 +787,12 @@ impl Agent {
             let desc = PropertyDescriptor::data_with(Value::UNDEFINED, true, true, deletable);
             self.define_property_or_throw(object, key, desc)?;
         }
-        self.record_global_var_name(env, name);
+        // A deletable var comes from sloppy `eval`, which a later script's
+        // lexical declaration may shadow (ECMA-262 2025 dropped
+        // [[VarNames]]; non-configurable vars stay restricted).
+        if !deletable {
+            self.record_global_var_name(env, name);
+        }
         Ok(())
     }
 
@@ -798,6 +803,18 @@ impl Agent {
         name: StringId,
         value: Value,
     ) -> JsResult<()> {
+        self.create_global_function_binding_with(env, name, value, false)
+    }
+
+    /// `CreateGlobalFunctionBinding(N, V, D)`: `deletable` for sloppy
+    /// `eval` code.
+    pub(crate) fn create_global_function_binding_with(
+        &mut self,
+        env: EnvId,
+        name: StringId,
+        value: Value,
+        deletable: bool,
+    ) -> JsResult<()> {
         let Environment::Global { object, .. } = *self.env(env) else {
             return self.type_error("not a global environment");
         };
@@ -807,10 +824,12 @@ impl Agent {
                 value: Some(value),
                 ..PropertyDescriptor::default()
             },
-            _ => PropertyDescriptor::data_with(value, true, true, false),
+            _ => PropertyDescriptor::data_with(value, true, true, deletable),
         };
         self.define_property_or_throw(object, key, descriptor)?;
-        self.record_global_var_name(env, name);
+        if !deletable {
+            self.record_global_var_name(env, name);
+        }
         Ok(())
     }
 
@@ -1061,6 +1080,11 @@ impl Agent {
         Ok(self.heap.alloc_env(copy)?)
     }
 
+    /// Whether `env` is a declarative record (not an object or global one).
+    pub(crate) fn is_declarative_environment(&self, env: EnvId) -> bool {
+        self.heap.env(env).declarative().is_some()
+    }
+
     /// Whether `env` is a declarative record holding a lexical binding
     /// named `name` (see [`BINDING_LEXICAL`]).
     pub(crate) fn has_lexical_binding(&self, env: EnvId, name: StringId) -> bool {
@@ -1068,6 +1092,17 @@ impl Agent {
             d.names
                 .iter()
                 .any(|&(n, flags)| n == name && flags & LEXICAL != 0)
+        })
+    }
+
+    /// Whether `env` is a declarative record holding a non-deletable binding
+    /// named `name` (such as a formal parameter, as distinct from a deletable
+    /// `eval`-created `var`).
+    pub(crate) fn has_non_deletable_binding(&self, env: EnvId, name: StringId) -> bool {
+        self.heap.env(env).declarative().is_some_and(|d| {
+            d.names
+                .iter()
+                .any(|&(n, flags)| n == name && flags & DELETABLE == 0)
         })
     }
 

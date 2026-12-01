@@ -35,6 +35,11 @@ pub trait LayoutSource: Debug {
         let _ = animations;
         self.measure_layout(document, mode)
     }
+    /// The media features the renderer evaluates media queries against,
+    /// for `matchMedia()`. `None` uses the default desktop screen.
+    fn media_environment(&self) -> Option<rustic_css::MediaEnvironment> {
+        None
+    }
 }
 
 /// Geometry captured at one DOM and rendering-input revision.
@@ -89,6 +94,10 @@ impl LayoutReads {
             animations: Some(animations),
             ..Self::default()
         }
+    }
+
+    pub(crate) fn media_environment(&self) -> Option<rustic_css::MediaEnvironment> {
+        self.source.as_ref()?.media_environment()
     }
 
     pub(crate) fn has_source(&self) -> bool {

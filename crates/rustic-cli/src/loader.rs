@@ -1,7 +1,7 @@
 //! Bounded HTML loading for development commands.
 //!
 //! The command line grants exactly one file path, or one `http(s)` URL when
-//! origins are granted with `--allow-origin` (see [`crate::network`]). Page
+//! origins are granted with `--allow-origin` (see `crate::network`). Page
 //! content may name other local subresources only inside that file's
 //! directory tree; a network document's subresources go through its
 //! network session and policies. Scripts run only when the caller opts in.
@@ -96,6 +96,8 @@ pub struct LoaderLimits {
     /// page and answer the broker's input and frame requests until it
     /// closes the channel.
     pub live: bool,
+    /// `rustic print`: style for print media (`@media print`).
+    pub print: bool,
     /// `--devtools-allow LIST`: what an automation session may do
     /// (ADR 0072); `None` unless given.
     pub devtools: Option<rustic_devtools::Grants>,
@@ -128,6 +130,7 @@ impl Default for LoaderLimits {
             report_scroll: false,
             report_a11y: false,
             live: false,
+            print: false,
             devtools: None,
         }
     }
@@ -304,6 +307,10 @@ pub struct LoadedDocument {
     live: rustic_a11y::LiveState,
     /// The same control state, for painting.
     controls: ControlStates,
+    /// The binary `FontFace`s the page's scripts added (TD-213).
+    script_fonts: Vec<rustic_engine::ScriptFontFace>,
+    /// Active `<canvas>` 2D backing stores painted by script.
+    canvas_images: HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>,
 }
 
 /// How one `--frames` frame was painted.
@@ -329,6 +336,11 @@ impl LoadedDocument {
         &self.frames
     }
 
+    /// Consume the loaded document and return its underlying [`EngineDocument`].
+    pub fn into_document(self) -> EngineDocument {
+        self.document
+    }
+
     fn layout_input<'a>(
         &'a self,
         path: &'a Path,
@@ -338,6 +350,8 @@ impl LoadedDocument {
         LayoutInput {
             scroll: Some(&self.scroll),
             controls: Some(&self.controls),
+            script_fonts: &self.script_fonts,
+            canvas_images: Some(&self.canvas_images),
             ..LayoutInput::new(
                 &self.document,
                 path,
@@ -395,6 +409,8 @@ pub fn load_document(
         scroll: rustic_engine::ScrollState::default(),
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
+        script_fonts: Vec::new(),
+        canvas_images: HashMap::new(),
         frames: Vec::new(),
     })
 }
@@ -463,7 +479,7 @@ pub fn load_network_document(
 /// Load a document whose bytes and subresources come through `network`'s
 /// session: a network response in this process, or, in a renderer, any
 /// document the broker granted (a local file included).
-pub fn load_session_document(
+pub(crate) fn load_session_document(
     engine: &mut Engine,
     network: &SessionDocument,
     limits: LoaderLimits,
@@ -539,6 +555,8 @@ fn load_unscripted_network_document(
         scroll: rustic_engine::ScrollState::default(),
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
+        script_fonts: Vec::new(),
+        canvas_images: HashMap::new(),
         frames: Vec::new(),
     };
     Ok((document, selected))
@@ -698,6 +716,7 @@ fn load_scripted_document(
         ManualClock::default(),
     )?;
     load.set_fetch_host(Rc::new(crate::network::LocalFetch(url.clone())))?;
+    load.set_compilation_signal(std::sync::Arc::clone(crate::network::websocket_signal()))?;
     let cancellation = load.cancellation().expect("admitted load").clone();
     let root = path
         .parent()
@@ -751,6 +770,10 @@ fn load_scripted_network_document(
         load.set_wasm_compilation_policy(session.csp().check_wasm_compilation())?;
     }
     load.set_fetch_host(Rc::new(crate::network::SessionFetch(Rc::clone(&session))))?;
+    load.set_compilation_signal(std::sync::Arc::clone(crate::network::websocket_signal()))?;
+    load.set_websocket_host(Rc::new(crate::network::SessionWebSockets(Rc::clone(
+        &session,
+    ))))?;
     if let Some(storage) = session.storage_host().map_err(LoadError::Broker)? {
         load.set_storage_host(storage)?;
     }
@@ -818,6 +841,7 @@ fn run_scripted_load(
                 encoding,
                 applied_files: applied_files.clone(),
                 network: source.network.clone(),
+                relayout: Rc::default(),
             }))?;
         }
         if let Some(session) = &devtools {
@@ -843,6 +867,32 @@ fn run_scripted_load(
         advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
         load.run_next()?;
     };
+    // Rustic Block (ADR 0102): scriptlets in the page world, then hiding
+    // and procedural rules in an isolated world that lives as long as the
+    // page here, re-running on mutations. A failure leaves the page as is.
+    let mut block_world = crate::network::block_cosmetics(&source.url).and_then(|plan| {
+        rustic_block::content::apply_transport(&mut document, &plan).unwrap_or_else(|error| {
+            eprintln!("rustic: content filtering: {error}");
+            None
+        })
+    });
+    // Installed extensions' content scripts (ADR 0102, TD-241): each extension
+    // gets its own isolated world sharing the DOM without exposing page globals.
+    let ext_bundles = crate::network::extension_content_scripts(&source.url, 1, true);
+    let mut ext_worlds = std::collections::BTreeMap::new();
+    for run_at in [
+        rustic_extensions::manifest::RunAt::DocumentStart,
+        rustic_extensions::manifest::RunAt::DocumentEnd,
+    ] {
+        if let Err(error) = rustic_extensions::host::apply_content_scripts(
+            &mut document,
+            &mut ext_worlds,
+            &ext_bundles,
+            run_at,
+        ) {
+            eprintln!("rustic: extension content script: {error}");
+        }
+    }
     // The parser is now complete. Local resource discovery and delivery
     // happen in bounded host turns without a second pending-byte buffer.
     queue_discovered_local_resources(
@@ -871,6 +921,14 @@ fn run_scripted_load(
         }
     };
     settle_now(&mut document, &mut queued_turns, &mut turns)?;
+    if let Err(error) = rustic_extensions::host::apply_content_scripts(
+        &mut document,
+        &mut ext_worlds,
+        &ext_bundles,
+        rustic_extensions::manifest::RunAt::DocumentIdle,
+    ) {
+        eprintln!("rustic: extension content script: {error}");
+    }
     // Trusted host input: each `--click` hits the topmost box at its point
     // and gives the page transient activation (HTML §6.4.3).
     for &(x, y) in limits.clicks.iter().flatten() {
@@ -927,6 +985,13 @@ fn run_scripted_load(
     }
     // Popups open in renderers of their own, through the broker (ADR 0062).
     for popup in document.take_popups() {
+        if !crate::network::block_allow_popup(&source.url, &popup.url) {
+            eprintln!(
+                "rustic: popup {}: blocked by content filter",
+                EscapedText(&popup.url.serialize())
+            );
+            continue;
+        }
         let opened = match &source.network {
             Some(session) => session.open_popup(&popup),
             None => Err("popups open only in a split run (TD-178)".to_owned()),
@@ -938,8 +1003,21 @@ fn run_scripted_load(
             );
         }
     }
+    if let Some(world) = block_world.as_mut() {
+        // Once more for what the page's own scripts added since.
+        if let Err(error) = rustic_block::content::reapply(&mut document, world) {
+            eprintln!("rustic: content filtering: {error}");
+        }
+    }
     if limits.live {
-        return Err(live_page(document, &source, limits, &applied_files));
+        return Err(live_page(
+            document,
+            &source,
+            limits,
+            &applied_files,
+            block_world,
+            ext_worlds,
+        ));
     }
     let mut frames = Vec::new();
     if animated {
@@ -954,6 +1032,8 @@ fn run_scripted_load(
             rustic_raster::RasterLimits::default(),
         );
         let mut bytes = 0usize;
+        // Frames relay out only what scripts changed since the last one.
+        let frame_layout = RelayoutCache::default();
         for index in 0..limits.frames {
             if index > 0 {
                 document
@@ -968,11 +1048,16 @@ fn run_scripted_load(
             let state = document.scroll_state();
             let animations = document.animations();
             let controls = control_states(&document.accessibility_state());
+            let script_fonts = document.script_fonts();
+            let canvas_images = document.canvas_images();
             let engine_document = document.document();
             let input = LayoutInput {
                 scroll: Some(&state),
                 animations: Some(&*animations),
                 controls: Some(&controls),
+                script_fonts: &script_fonts,
+                canvas_images: Some(&canvas_images),
+                relayout: Some(&frame_layout),
                 ..LayoutInput::new(
                     &engine_document,
                     &source.path,
@@ -1013,9 +1098,14 @@ fn run_scripted_load(
             frames.push((surface, report));
         }
     }
+    // The isolated worlds share the document tree; they end with the page.
+    drop(ext_worlds);
+    drop(block_world);
     print_console(&document);
     let scroll = document.scroll_state();
     let live = document.accessibility_state();
+    let script_fonts = document.script_fonts();
+    let canvas_images = document.canvas_images();
     Ok(LoadedDocument {
         document: document.into_document(),
         applied_files: Some(applied_files),
@@ -1024,6 +1114,8 @@ fn run_scripted_load(
         frames,
         controls: control_states(&live),
         live,
+        script_fonts,
+        canvas_images,
     })
 }
 
@@ -1044,6 +1136,14 @@ fn live_page(
     source: &ScriptedSource,
     limits: LoaderLimits,
     applied_files: &AppliedLocalFiles,
+    _block_world: Option<rustic_block::content::CosmeticWorld>,
+    _ext_worlds: std::collections::BTreeMap<
+        rustic_extensions::package::ExtensionId,
+        (
+            rustic_engine::IsolatedWorld,
+            rustic_extensions::runtime::ApiBridge,
+        ),
+    >,
 ) -> LoadError {
     use rustic_ipc::protocol::{
         AssistiveRequest, CompositionPhase, MODIFIER_ALT, MODIFIER_CONTROL, MODIFIER_META,
@@ -1092,6 +1192,7 @@ fn live_page(
     };
     let (crash_at, hang_at) = (fault_at("crash-on-frame:"), fault_at("hang-on-frame:"));
     let mut frames = 0usize;
+    let frame_layout = RelayoutCache::default();
     let result = (|| -> Result<(), LoadError> {
         loop {
             let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
@@ -1262,6 +1363,7 @@ fn live_page(
                             encoding,
                             applied_files: applied_files.clone(),
                             network: source.network.clone(),
+                            relayout: Rc::default(),
                         }))?;
                         document.rendering_inputs_changed()?;
                     }
@@ -1293,11 +1395,16 @@ fn live_page(
                     let animations = document.animations();
                     let live = document.accessibility_state();
                     let controls = control_states(&live);
+                    let script_fonts = document.script_fonts();
+                    let canvas_images = document.canvas_images();
                     let engine_document = document.document();
                     let input = LayoutInput {
                         scroll: Some(&state),
                         animations: Some(&*animations),
                         controls: Some(&controls),
+                        script_fonts: &script_fonts,
+                        canvas_images: Some(&canvas_images),
+                        relayout: Some(&frame_layout),
                         ..LayoutInput::new(
                             &engine_document,
                             &source.path,
@@ -1508,7 +1615,9 @@ fn run_ready(
     document: &mut rustic_engine::ScriptedDocument<ManualClock>,
     queued_turns: &mut usize,
 ) -> Result<(), LoadError> {
+    document.poll_host_sources()?;
     while document.run_next()?.is_some() {
+        document.poll_host_sources()?;
         *queued_turns += 1;
         if *queued_turns == MAX_SCRIPT_TIMER_TURNS {
             return Err(LoadError::ScriptTurnLimit);
@@ -1517,6 +1626,13 @@ fn run_ready(
     Ok(())
 }
 
+/// The longest wait for a helper compilation before polling again: a
+/// renderer's WebSockets wake the broker, not this process's signal.
+const HELPER_POLL: Duration = Duration::from_millis(20);
+
+/// How long one settle waits, in real time, for open WebSockets' events.
+const MAX_HOST_SOURCE_WAIT: Duration = Duration::from_secs(30);
+
 /// Run queued tasks and due timers until none remain, within the load's
 /// task and timer-turn budgets.
 fn settle(
@@ -1524,19 +1640,38 @@ fn settle(
     queued_turns: &mut usize,
     turns: &mut usize,
 ) -> Result<(), LoadError> {
+    let signal = crate::network::websocket_signal();
+    let waiting_until = std::time::Instant::now() + MAX_HOST_SOURCE_WAIT;
     loop {
         if *queued_turns == MAX_SCRIPT_TIMER_TURNS {
             return Err(LoadError::ScriptTurnLimit);
         }
+        let seen = signal.count();
+        document.poll_host_sources()?;
         if document.run_next()?.is_some() {
             *queued_turns += 1;
             continue;
         }
-        let Some(delay) = document.time_until_next_timer()? else {
+        if let Some(delay) = document.time_until_next_timer()? {
+            advance_script_timer(document.clock(), delay, turns)?;
+            document.run_next()?;
+            continue;
+        }
+        // Helper compilations signal this process when they finish.
+        if document.has_pending_compilations()? {
+            let slice = std::time::Instant::now() + HELPER_POLL;
+            if std::time::Instant::now() >= waiting_until {
+                return Ok(());
+            }
+            signal.wait(seen, slice.min(waiting_until));
+            continue;
+        }
+        // Open WebSockets: wait (in real time) for their next event.
+        if !document.has_live_host_sources()?
+            || !crate::network::wait_for_websocket(seen, waiting_until)
+        {
             return Ok(());
-        };
-        advance_script_timer(document.clock(), delay, turns)?;
-        document.run_next()?;
+        }
     }
 }
 
@@ -2070,7 +2205,7 @@ fn push_diagnostics(out: &mut String, indent: &str, diagnostics: &[rustic_style:
 /// HTML user-agent sheet and a 1280×720 viewport.
 ///
 /// External stylesheets load only from files inside the directory that
-/// contains `path` (see [`LocalStylesheetFetcher`]), within
+/// contains `path` (see `LocalStylesheetFetcher`), within
 /// [`LoaderLimits::stylesheets`]. Hrefs and import URLs are printed as
 /// written, escaped, so the dump never depends on where the files live.
 pub fn dump_style(
@@ -2119,8 +2254,111 @@ pub fn dump_style(
 type Styles = (
     Vec<rustic_style::ElementStyle>,
     Vec<rustic_style::StyleElementSheet>,
-    Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
+    FontRules,
 );
+
+/// The document's `@font-face` and `@font-palette-values` rules.
+#[derive(Default)]
+struct FontRules {
+    faces: Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
+    palettes: Vec<rustic_text::PaletteValues>,
+    /// The bytes of script-added faces, by the index in their
+    /// `rustic-script-font:<index>` source URL.
+    script_data: Vec<Vec<u8>>,
+}
+
+/// The URL scheme script-added faces' bytes are read under.
+const SCRIPT_FONT_SCHEME: &str = "rustic-script-font";
+
+/// `@font-face` rules for the binary `FontFace`s script added, with their
+/// descriptors parsed as `@font-face` descriptors; a face whose family or
+/// descriptors do not parse is left out (TD-213).
+fn script_font_rules(faces: &[rustic_engine::ScriptFontFace], rules: &mut FontRules) {
+    let parser = rustic_css::CssParser::default();
+    for face in faces {
+        let family: String = face
+            .family
+            .chars()
+            .map(|c| match c {
+                '"' | '\\' | '\n' | '\r' | '\u{c}' => format!("\\{:x} ", u32::from(c)),
+                c => c.to_string(),
+            })
+            .collect();
+        let descriptors = [
+            ("font-style", &face.style),
+            ("font-weight", &face.weight),
+            ("font-stretch", &face.stretch),
+            ("unicode-range", &face.unicode_range),
+        ];
+        if descriptors
+            .iter()
+            .any(|(_, v)| v.contains([';', '{', '}', '"', '\'', '\\']))
+        {
+            continue;
+        }
+        // Each descriptor is written after one of two different valid
+        // values: an invalid one is ignored, so the two parses differ.
+        let parse = |second: bool| {
+            let mut css = format!("@font-face {{ font-family: \"{family}\"; src: local(x);");
+            for (name, value) in descriptors {
+                let (a, b) = match name {
+                    "font-style" => ("normal", "italic"),
+                    "font-weight" => ("1", "2"),
+                    "font-stretch" => ("50%", "200%"),
+                    _ => ("U+0", "U+1"),
+                };
+                let first = if second { b } else { a };
+                css.push_str(&format!(" {name}: {first}; {name}: {value};"));
+            }
+            css.push_str(" }");
+            let (sheet, _) =
+                rustic_style::StyleSheet::parse(&parser, &css, rustic_style::Origin::Author)
+                    .ok()?;
+            sheet.font_faces.first().map(|rule| (**rule).clone())
+        };
+        let (Some(mut rule), Some(other)) = (parse(false), parse(true)) else {
+            continue;
+        };
+        if rule != other {
+            continue;
+        }
+        let index = rules.script_data.len();
+        let href = format!("{SCRIPT_FONT_SCHEME}:{index}");
+        rule.sources = vec![rustic_style::FontFaceSource::Url {
+            url: rustic_url::Url::parse(&href, None).ok(),
+            href: href.into(),
+        }];
+        rules.faces.push(std::sync::Arc::new(rule));
+        rules.script_data.push(face.data.clone());
+    }
+}
+
+/// `@font-palette-values` rules as the font database keeps them, with
+/// their override colors converted to sRGB.
+fn palette_values(
+    rules: &[&std::sync::Arc<rustic_style::FontPaletteValuesRule>],
+) -> Vec<rustic_text::PaletteValues> {
+    rules
+        .iter()
+        .map(|rule| rustic_text::PaletteValues {
+            name: rule.name.to_string(),
+            families: rule.families.iter().map(|f| f.to_string()).collect(),
+            base: rule.base.map(|base| match base {
+                rustic_style::FontPaletteBase::Light => rustic_text::BasePalette::Light,
+                rustic_style::FontPaletteBase::Dark => rustic_text::BasePalette::Dark,
+                rustic_style::FontPaletteBase::Index(i) => rustic_text::BasePalette::Index(i),
+            }),
+            overrides: rule
+                .overrides
+                .iter()
+                .filter_map(|(i, color)| {
+                    let c = rustic_paint::srgba(color)?;
+                    Some((*i, [c.r, c.g, c.b, c.a]))
+                })
+                .collect(),
+        })
+        .collect()
+}
 
 /// Share the same local stylesheet policy and M2 reference cascade in all dumps.
 fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
@@ -2188,21 +2426,50 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     let (mut cascade, sheets) =
         document_cascade_with(document, &parser, document_url.as_ref(), &mut loader)
             .map_err(node_error)?;
+    let font_path = if network.is_none() {
+        fs::canonicalize(path).map_err(LoadError::Io)?
+    } else {
+        path.to_path_buf()
+    };
     // Media queries and viewport units see the view's layout viewport.
     let viewport = view.viewport();
     let (width, height) = (viewport.width().get(), viewport.height().get());
-    let compute = ComputeContext {
+    let base_fonts = crate::fonts::explicit().unwrap_or_else(|| {
+        static DEFAULT: std::sync::OnceLock<std::sync::Arc<rustic_text::FontDatabase>> =
+            std::sync::OnceLock::new();
+        std::sync::Arc::clone(DEFAULT.get_or_init(|| std::sync::Arc::new(fonts().clone())))
+    });
+    let base_compute = ComputeContext {
         viewport_width: width,
         viewport_height: height,
-        ..crate::fonts::explicit().map_or_else(ComputeContext::default, |fonts| {
-            ComputeContext::with_fonts(fonts)
-        })
+        ..ComputeContext::with_fonts(base_fonts)
     };
-    let mut environment = MediaEnvironment::screen(width, height);
-    environment.resolution = view.scale().get();
+    let mut environment = media_environment(view, limits.print);
     // Font-relative units in media queries use the same granted fonts.
-    environment.initial_font = compute.initial_font_ratios();
+    environment.initial_font = base_compute.initial_font_ratios();
     cascade.set_environment(environment);
+    let mut font_faces = FontRules {
+        faces: cascade.font_faces().into_iter().cloned().collect(),
+        palettes: palette_values(&cascade.font_palette_values()),
+        script_data: Vec::new(),
+    };
+    script_font_rules(input.script_fonts, &mut font_faces);
+    let compute = if !font_faces.faces.is_empty() {
+        let loaded = document_fonts(
+            &font_faces,
+            &font_path,
+            limits,
+            cancellation,
+            applied_files.map(|applied| (applied, network.map(|session| &**session))),
+        );
+        ComputeContext {
+            viewport_width: width,
+            viewport_height: height,
+            ..ComputeContext::with_fonts(std::sync::Arc::new(loaded.into_owned()))
+        }
+    } else {
+        base_compute
+    };
     let mut cx = MatchContext::html();
     cx.quirks = mode == DocumentMode::Quirks;
     let styles = match input.animations {
@@ -2220,7 +2487,6 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     }
     .map_err(node_error)?;
     check_cancelled(cancellation)?;
-    let font_faces = cascade.font_faces().into_iter().cloned().collect();
     Ok((styles, sheets, font_faces))
 }
 
@@ -2255,7 +2521,7 @@ fn box_tree(input: LayoutInput<'_>) -> Result<rustic_layout::BoxTree, LoadError>
 type StyledTree = (
     rustic_layout::BoxTree,
     Vec<rustic_style::ElementStyle>,
-    Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
+    FontRules,
 );
 
 fn box_tree_with_styles(input: LayoutInput<'_>) -> Result<StyledTree, LoadError> {
@@ -2425,13 +2691,28 @@ type DocumentFonts = std::borrow::Cow<'static, rustic_text::FontDatabase>;
 /// through the applied snapshot (and network session) when there is one,
 /// else as local files in the document's directory.
 fn document_fonts(
-    rules: &[std::sync::Arc<rustic_style::FontFaceRule>],
+    font_rules: &FontRules,
+    path: &Path,
+    limits: LoaderLimits,
+    cancellation: &CancellationToken,
+    applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
+) -> DocumentFonts {
+    let mut db = document_face_fonts(font_rules, path, limits, cancellation, applied);
+    if !font_rules.palettes.is_empty() {
+        db.to_mut().set_palette_values(font_rules.palettes.clone());
+    }
+    db
+}
+
+fn document_face_fonts(
+    font_rules: &FontRules,
     path: &Path,
     limits: LoaderLimits,
     cancellation: &CancellationToken,
     applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
 ) -> DocumentFonts {
     use std::borrow::Cow;
+    let rules = &font_rules.faces;
     if rules.is_empty() {
         return Cow::Borrowed(fonts());
     }
@@ -2449,6 +2730,14 @@ fn document_fonts(
         |url, max| {
             if cancellation.check().is_err() {
                 return None;
+            }
+            if url.scheme() == SCRIPT_FONT_SCHEME {
+                let serialized = url.serialize();
+                let index = serialized
+                    .strip_prefix(SCRIPT_FONT_SCHEME)?
+                    .strip_prefix(':')?;
+                let data = font_rules.script_data.get(index.parse::<usize>().ok()?)?;
+                return (data.len() <= max).then(|| data.clone());
             }
             match applied {
                 Some((applied, network)) => applied
@@ -2484,6 +2773,78 @@ struct LayoutInput<'a> {
     animations: Option<&'a RefCell<rustic_style::AnimationController>>,
     /// Form controls' live values and checkedness, for a scripted page.
     controls: Option<&'a ControlStates>,
+    /// Binary `FontFace`s the page's scripts added to `document.fonts`.
+    script_fonts: &'a [rustic_engine::ScriptFontFace],
+    /// Active `<canvas>` 2D backing stores painted by script.
+    canvas_images: Option<&'a HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>>,
+    /// The previous layout of this document, updated incrementally.
+    relayout: Option<&'a RelayoutCache>,
+}
+
+/// A document's layout kept between flushes or frames: the next layout
+/// relays out only what changed (`rustic_layout::IncrementalLayout`) while
+/// the fonts stay the same.
+#[derive(Default)]
+pub(crate) struct RelayoutCache {
+    state: RefCell<Option<(rustic_text::FontDatabase, rustic_layout::IncrementalLayout)>>,
+    /// Updates that reused the layout, relaid out one subtree or all.
+    counts: std::cell::Cell<[u64; 3]>,
+}
+
+impl std::fmt::Debug for RelayoutCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RelayoutCache")
+            .field("counts", &self.counts.get())
+            .finish_non_exhaustive()
+    }
+}
+
+impl RelayoutCache {
+    /// Lay out `tree`, reusing the previous layout where nothing changed.
+    fn layout(
+        &self,
+        tree: &rustic_layout::BoxTree,
+        viewport: rustic_layout::CssSize,
+        limits: rustic_layout::LayoutLimits,
+        fonts: &rustic_text::FontDatabase,
+        cancellation: &CancellationToken,
+    ) -> Result<rustic_layout::BlockLayout, rustic_layout::FlowError> {
+        let mut state = self.state.borrow_mut();
+        let kept = state.take().filter(|(kept, _)| kept.same_faces_as(fonts));
+        let (fonts, layout, how) = match kept {
+            Some((kept, mut layout)) => {
+                let how =
+                    layout.update(tree.clone(), viewport, limits, Some(&kept), cancellation)?;
+                (kept, layout, how)
+            }
+            None => {
+                let layout = rustic_layout::IncrementalLayout::new(
+                    tree.clone(),
+                    viewport,
+                    limits,
+                    Some(fonts),
+                    cancellation,
+                )?;
+                (fonts.clone(), layout, rustic_layout::Relayout::Full)
+            }
+        };
+        let mut counts = self.counts.get();
+        counts[match how {
+            rustic_layout::Relayout::Reused => 0,
+            rustic_layout::Relayout::Subtree { .. } => 1,
+            rustic_layout::Relayout::Full => 2,
+        }] += 1;
+        self.counts.set(counts);
+        let result = layout.layout().clone();
+        *state = Some((fonts, layout));
+        Ok(result)
+    }
+
+    /// How many layouts were reused, relaid out in one subtree, or in full.
+    #[cfg(test)]
+    pub(crate) fn counts(&self) -> [u64; 3] {
+        self.counts.get()
+    }
 }
 
 /// Form controls' live state by element (TD-219).
@@ -2530,6 +2891,9 @@ impl<'a> LayoutInput<'a> {
             scroll: None,
             animations: None,
             controls: None,
+            script_fonts: &[],
+            canvas_images: None,
+            relayout: None,
         }
     }
 }
@@ -2542,6 +2906,8 @@ struct LocalLayout {
     encoding: Encoding,
     applied_files: AppliedLocalFiles,
     network: Option<Rc<dyn Session>>,
+    /// Layout kept between flushes (`layout.incremental`).
+    relayout: Rc<RelayoutCache>,
 }
 
 // CSSOM lists supported longhands in lexicographical order before custom properties.
@@ -2619,6 +2985,18 @@ fn cssom_value(
     computed.to_string()
 }
 
+/// The media features of `view`: its layout viewport, scale and media
+/// type, shared by the cascade and `matchMedia()`.
+fn media_environment(view: rustic_layout::View, print: bool) -> MediaEnvironment {
+    let viewport = view.viewport();
+    let mut environment = MediaEnvironment::screen(viewport.width().get(), viewport.height().get());
+    if print {
+        environment.media_type = rustic_css::MediaType::Print;
+    }
+    environment.resolution = view.scale().get();
+    environment
+}
+
 impl LayoutSource for LocalLayout {
     fn measure_layout(
         &self,
@@ -2636,6 +3014,16 @@ impl LayoutSource for LocalLayout {
     ) -> Result<LayoutGeometry, LayoutReadError> {
         self.measure(document, mode, Some(animations))
     }
+
+    fn media_environment(&self) -> Option<MediaEnvironment> {
+        let mut environment = media_environment(self.limits.script_view, self.limits.print);
+        environment.initial_font = crate::fonts::explicit()
+            .map_or_else(ComputeContext::default, |fonts| {
+                ComputeContext::with_fonts(fonts)
+            })
+            .initial_font_ratios();
+        Some(environment)
+    }
 }
 
 impl LocalLayout {
@@ -2646,6 +3034,7 @@ impl LocalLayout {
         animations: Option<&RefCell<rustic_style::AnimationController>>,
     ) -> Result<LayoutGeometry, LayoutReadError> {
         let (tree, layout, viewport, loaded, styles, _) = block_layout(LayoutInput {
+            relayout: Some(&self.relayout),
             document,
             mode,
             encoding: self.encoding,
@@ -2658,6 +3047,9 @@ impl LocalLayout {
             scroll: None,
             animations,
             controls: None,
+            // Layout reads from script see `@font-face` faces only (TD-213).
+            script_fonts: &[],
+            canvas_images: None,
         })
         .map_err(|_| LayoutReadError::Unavailable)?;
         // Public block fragments omit anonymous wrappers and include atomic
@@ -2827,12 +3219,14 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
     let (mut tree, styles, font_faces) = box_tree_with_styles(input)?;
     let LayoutInput {
         document,
+        encoding,
         path,
         limits,
         view,
         cancellation,
         applied_files,
         network,
+        relayout,
         ..
     } = input;
     let canonical = match network {
@@ -2855,6 +3249,7 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
                 limits.images,
                 crate::images::ImageRead {
                     chunk_bytes: limits.read_chunk_bytes,
+                    encoding,
                     view: view_info,
                     deferred,
                 },
@@ -2868,6 +3263,7 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
                 limits.images,
                 crate::images::ImageRead {
                     chunk_bytes: limits.read_chunk_bytes,
+                    encoding,
                     view: view_info,
                     deferred,
                 },
@@ -2887,6 +3283,11 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
         applied_files.map(|applied| (applied, network.map(|session| &**session))),
     );
     let compute = |tree: &rustic_layout::BoxTree| {
+        if let Some(cache) = relayout {
+            return cache
+                .layout(tree, viewport, layout_limits(limits), &fonts, cancellation)
+                .map_err(LoadError::Flow);
+        }
         rustic_layout::BlockLayout::compute_with_fonts(
             tree,
             viewport,
@@ -2924,6 +3325,11 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
         })
         .map(|style| (style.node, std::sync::Arc::new(style.computed.clone())))
         .collect();
+    if let Some(canvas_images) = input.canvas_images {
+        for (&node, image) in canvas_images {
+            images.images.insert(node, std::sync::Arc::clone(image));
+        }
+    }
     Ok((tree, layout, viewport, images, styles, fonts))
 }
 
@@ -3446,6 +3852,67 @@ fn display_list(input: LayoutInput<'_>) -> Result<rustic_paint::DisplayList, Loa
         input.cancellation,
     )
     .map_err(LoadError::Paint)
+}
+
+/// Lay the document out in the view's viewport (the page area) and
+/// rasterize each page [`rustic_layout::paginate`] finds, as tall as its
+/// content up to the break (so the next page's content never shows).
+/// Frames paint white (TD-178).
+pub(crate) fn print_pages(
+    parsed: &LoadedDocument,
+    path: &Path,
+    limits: LoaderLimits,
+    view: rustic_layout::View,
+) -> Result<Vec<rustic_raster::Surface>, LoadError> {
+    let input = parsed.layout_input(path, limits, view);
+    let (tree, layout, viewport, images, _, fonts) = block_layout(input)?;
+    let height = viewport.height().get();
+    let starts = rustic_layout::paginate(&tree, &layout, height);
+    let resources = rustic_paint::Resources {
+        fonts: Some(&fonts),
+        images: images.images,
+        svg_styles: images.svg_styles,
+    };
+    let mut pages = Vec::with_capacity(starts.len());
+    for (k, &start) in starts.iter().enumerate() {
+        check_cancelled(input.cancellation)?;
+        let paged = layout.page(viewport, start).map_err(LoadError::Flow)?;
+        let list = rustic_paint::DisplayList::build_with(
+            input.document,
+            &tree,
+            &paged,
+            viewport,
+            &resources,
+            rustic_paint::PaintLimits::default(),
+            input.cancellation,
+        )
+        .map_err(LoadError::Paint)?;
+        let (width, full) =
+            rustic_raster::surface_size(&list, view.scale()).map_err(LoadError::Raster)?;
+        let used = starts
+            .get(k + 1)
+            .map_or(height, |&next| (next - start).min(height));
+        let rows = rustic_layout::CssPx::new(used.max(1.0))
+            .map(|v| v.to_device(view.scale()).get().ceil())
+            .unwrap_or(f64::from(full));
+        let region = rustic_raster::DeviceRect {
+            x: 0,
+            y: 0,
+            width,
+            height: (rows as u32).clamp(1, full),
+        };
+        pages.push(
+            rustic_raster::rasterize_region(
+                &list,
+                view.scale(),
+                region,
+                rustic_raster::RasterLimits::default(),
+                input.cancellation,
+            )
+            .map_err(LoadError::Raster)?,
+        );
+    }
+    Ok(pages)
 }
 
 /// Dump the display list for the block-only layout reference.
@@ -4494,6 +4961,7 @@ mod tests {
                 encoding,
                 applied_files: applied,
                 network: None,
+                relayout: Rc::default(),
             }))
             .unwrap();
         scripted
@@ -4513,6 +4981,74 @@ mod tests {
             scripted.run_next(),
             Ok(Some(rustic_engine::ScriptTurn::Completed))
         );
+    }
+
+    #[test]
+    fn layout_reads_relay_out_only_the_changed_layout_boundary() {
+        let html = b"<!doctype html><style>#card { contain: strict; \
+            contain-intrinsic-height: 40px; margin: 3px 7px; } #t { display: inline-block }</style>\
+            <p>before</p><div id=card><span id=t>card</span></div><p id=after>after</p>";
+        let page = TempFile::new(html);
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let parsed = load_document(&mut engine, &page.0, limits).unwrap();
+        let mode = parsed.parsed().mode();
+        let encoding = parsed.parsed().encoding();
+        let token = parsed.cancellation().clone();
+        let applied = AppliedLocalFiles::new(1, 1);
+        let source = |relayout| LocalLayout {
+            path: page.0.clone(),
+            limits,
+            cancellation: token.clone(),
+            encoding,
+            applied_files: applied.clone(),
+            network: None,
+            relayout,
+        };
+        let cache: Rc<RelayoutCache> = Rc::default();
+        let layout = source(Rc::clone(&cache));
+        layout
+            .measure_layout(parsed.parsed().document(), mode)
+            .unwrap();
+        assert_eq!(cache.counts(), [0, 0, 1]);
+        let mut scripted = parsed
+            .document
+            .into_scripted_with_clock(TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        let run = |scripted: &mut rustic_engine::ScriptedDocument<ManualClock>, code: &str| {
+            scripted
+                .queue_script(rustic_js::Source::from_str_limited(code, 4096).unwrap())
+                .unwrap();
+            assert_eq!(
+                scripted.run_next(),
+                Ok(Some(rustic_engine::ScriptTurn::Completed))
+            );
+        };
+        let measure = |scripted: &rustic_engine::ScriptedDocument<ManualClock>,
+                       layout: &LocalLayout| {
+            layout
+                .measure_layout(scripted.document().parsed().document(), mode)
+                .unwrap()
+        };
+        let reused = measure(&scripted, &layout);
+        assert_eq!(cache.counts(), [1, 0, 1]);
+        run(
+            &mut scripted,
+            "document.getElementById('t').textContent = 'a much longer card text';",
+        );
+        let incremental = measure(&scripted, &layout);
+        assert_eq!(cache.counts(), [1, 1, 1]);
+        // The same geometry as a layout without the cache.
+        let full = measure(&scripted, &source(Rc::default()));
+        assert_eq!(incremental.offset_widths, full.offset_widths);
+        assert_eq!(incremental.client_rects, full.client_rects);
+        assert_ne!(reused.offset_widths, incremental.offset_widths);
+        run(
+            &mut scripted,
+            "document.getElementById('after').textContent = 'changed outside';",
+        );
+        measure(&scripted, &layout);
+        assert_eq!(cache.counts(), [1, 1, 2]);
     }
 
     #[test]
@@ -4568,6 +5104,7 @@ mod tests {
             encoding,
             applied_files: applied.clone(),
             network: None,
+            relayout: Rc::default(),
         };
         let get_width = |geometry: &LayoutGeometry, node| {
             geometry
@@ -4797,6 +5334,7 @@ mod tests {
             encoding: parsed.encoding(),
             applied_files: applied,
             network: None,
+            relayout: Rc::default(),
         };
         let width = |snapshot: &LayoutGeometry| {
             snapshot

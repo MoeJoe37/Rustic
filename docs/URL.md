@@ -38,7 +38,10 @@ origin derivation. This is a partial implementation, not full URL conformance.
 
 ## Boundaries and pending work
 
-`blob:` returns an explicit unsupported error. A special URL whose host fails
+`blob:` URLs parse as non-special URLs; their origin is the origin of the
+http(s) URL their path names, otherwise opaque. The page's blob URL store
+(`URL.createObjectURL()`, `revokeObjectURL()` and `fetch()` of `blob:` URLs)
+lives in `rustic-bindings/src/page/blob_url.rs`. A special URL whose host fails
 the domain parser is rejected with `InvalidHost`; there is no guessed host or
 fallback authority. ASCII domains, including malformed A-labels such as `xn--a`,
 follow the standard's non-strict rule and are only lowercased. Unicode
@@ -46,7 +49,8 @@ paths/queries/fragments use UTF-8 percent encoding; non-special opaque hosts do
 not use IDNA.
 
 Pending: strict (`beStrict`) domain validation for conformance checkers, the
-`domain-to-ASCII` validation error, and blob URL registries and origin rules.
+`domain-to-ASCII` validation error, binding a blob URL entry when a URL is
+parsed (TD-260) and `blob:` URLs in the document loader.
 Queries of special URLs can be encoded in a legacy document encoding with
 `UrlParser::with_query_encoding` ([ENCODING.md](ENCODING.md)).
 Parsing produces a URL record. The broker and network host separately decide
@@ -183,28 +187,28 @@ cargo run --locked -p rustic-url --example resolve
 
 ## Pinned upstream evidence
 
-The offline integration test runs **887 selected cases** from the 899 test records
+The offline integration test runs **all 899 test records**
 in WPT's `url/resources/urltestdata.json` at
 [revision 8c17bfeb3e66a2986be16b0e004f85ace68db647](https://github.com/web-platform-tests/wpt/blob/8c17bfeb3e66a2986be16b0e004f85ace68db647/url/resources/urltestdata.json).
 The fixed selection rule is defined before running Rustic: every record except
-blob-scheme cases and any record with a lone surrogate (which a Rust string
-cannot hold; none exist at this revision). File cases joined with DOC-02b
+any record with a lone surrogate (which a Rust string cannot hold; none exist
+at this revision). File cases joined with DOC-02b
 (policy v2) and the 72 non-ASCII and percent-encoded non-ASCII cases joined once
-IDNA landed (policy v3); all pass. Fixture literals escape every non-ASCII code
+IDNA landed (policy v3), and the 12 blob-scheme cases with blob origins
+(policy v4); all pass. Fixture literals escape every non-ASCII code
 point as `\u{...}` so no bidi or invisible text enters the source.
 
 | Count | Meaning |
 | --- | --- |
 | 899 | All upstream test records; section-description strings are not cases |
-| 887 | Selected and executed with no unexpected failures |
-| 617 | Expected successful parses checked field by field and reparsed for record stability |
+| 899 | Selected and executed with no unexpected failures |
+| 629 | Expected successful parses checked field by field and reparsed for record stability |
 | 270 | Expected parse rejections, each also checked to produce a diagnostic |
-| 12 | Excluded: blob scheme (registry not implemented) |
 
 Every successful selected case checks href, protocol, username/password, host,
 hostname, port, pathname, search and hash, plus origin where supplied upstream.
 This does not execute URLSearchParams expectations, setters, legacy encodings,
-other WPT files or a full browser WPT harness. The 887-case result is a declared
+other WPT files or a full browser WPT harness. The 899-case result is a declared
 subset, not a whole-suite pass percentage. Crashes or unexpected errors fail it;
 cases are not dynamically skipped based on Rustic's results.
 
@@ -216,8 +220,27 @@ them from an exact downloaded source file with:
 
 ```sh
 python3 tools/import_url_tests.py --source /path/to/urltestdata.json --revision 8c17bfeb3e66a2986be16b0e004f85ace68db647 --check
-cargo test --locked -p rustic-url --test wpt -- --nocapture
+python3 tools/import_url_tests.py --check
+cargo test --locked -p rustic-url --test wpt --test query_encoding -- --nocapture
 ```
+
+Two additional pinned WPT resources at revision
+[cb97c571c3b1947e08b8615eeb4028a2794b23a4](https://github.com/web-platform-tests/wpt/tree/cb97c571c3b1947e08b8615eeb4028a2794b23a4/url/resources)
+complete the URL Standard conformance gate (`url.conformance`):
+
+- `url/resources/percent-encoding.json` (`percent_encoding_cases.rs` +
+  `percent_encoding_manifest.json`): all 16 non-UTF-8 query and fragment
+  percent-encoding cases pass (`pinned_wpt_percent_encoding_cases_pass`).
+  HTML subresource loaders (`<link rel=stylesheet>`, `<script src>`, `<img src>`
+  and `<base href>`) pass the document character encoding into
+  `UrlParser::with_query_encoding` per HTML §2.5.1.
+- `url/resources/setters_tests.json` (`setters_cases.rs` +
+  `setters_manifest.json`): all 278 component-setter cases across `href`,
+  `protocol`, `username`, `password`, `host`, `hostname`, `port`, `pathname`,
+  `search`, and `hash` pass (`pinned_wpt_url_setters_have_no_unexpected_failures`).
+
+`tools/check_repository.py` verifies all three fixture manifests against their
+generated Rust files and `WPT-LICENSE.md`.
 
 Omit `--check` only for a deliberate fixture update. Review revision, selection,
 digest, denominator and behavior changes together; do not shrink the selection

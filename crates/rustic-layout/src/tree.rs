@@ -10,7 +10,7 @@ use crate::CssPx;
 use crate::replaced::{NaturalSize, canvas_size};
 
 /// Independent work, box and depth limits. These are not total process memory.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct LayoutLimits {
     /// Maximum visited DOM nodes and indexed element styles.
@@ -192,6 +192,43 @@ impl BoxSnapshot {
         copy
     }
 
+    /// Whether `self`, with its parent index replaced by `parent`, equals
+    /// `other` (incremental layout's comparison of shifted subtrees).
+    /// Shared styles compare by pointer first.
+    pub(crate) fn same_with_parent(&self, other: &Self, parent: Option<usize>) -> bool {
+        let Self {
+            node,
+            parent: _,
+            kind,
+            style,
+            text,
+            special_layout,
+            html_tag,
+            natural,
+            language,
+            span,
+            outside_marker,
+            column_wrapper,
+        } = self;
+        let same_style = match (style, &other.style) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        parent == other.parent
+            && *node == other.node
+            && *kind == other.kind
+            && same_style
+            && *text == other.text
+            && *special_layout == other.special_layout
+            && *html_tag == other.html_tag
+            && *natural == other.natural
+            && *language == other.language
+            && *span == other.span
+            && *outside_marker == other.outside_marker
+            && *column_wrapper == other.column_wrapper
+    }
+
     /// Whether this is the anonymous block holding a multi-column
     /// container's content.
     pub(crate) const fn is_column_wrapper(&self) -> bool {
@@ -307,13 +344,21 @@ impl BoxTree {
         for style in styles {
             cancellation.check().map_err(|_| LayoutError::Cancelled)?;
             if !matches!(document.node(style.node)?.kind(), NodeKind::Element(_))
-                || index.insert(style.node, &style.computed).is_some()
+                || index.insert(style.node, style).is_some()
             {
                 return Err(LayoutError::InvalidStyles);
             }
         }
+        struct PendingAfter<'a> {
+            depth: usize,
+            node: NodeId,
+            parent: Option<usize>,
+            language: Option<Arc<str>>,
+            style: &'a ComputedStyle,
+        }
         let mut boxes = Vec::new();
         let mut parents: Vec<(usize, Option<usize>, Option<Arc<ComputedStyle>>)> = Vec::new();
+        let mut pending_after: Vec<PendingAfter<'_>> = Vec::new();
         let initial = Arc::new(ComputedStyle::initial());
         let mut hidden = None;
         let mut text_units = 0usize;
@@ -349,6 +394,20 @@ impl BoxTree {
                 continue;
             }
             hidden = None;
+            while pending_after.last().is_some_and(|p| p.depth >= depth) {
+                if let Some(after) = pending_after.pop() {
+                    emit_pseudo(
+                        &mut boxes,
+                        &mut text_units,
+                        limits,
+                        document,
+                        after.node,
+                        after.parent,
+                        after.language,
+                        after.style,
+                    )?;
+                }
+            }
             while parents.last().is_some_and(|&(d, _, _)| d >= depth) {
                 parents.pop();
             }
@@ -489,9 +548,12 @@ impl BoxTree {
                 }
                 _ => HtmlTag::Other,
             };
+            let mut element_style: Option<&ElementStyle> = None;
             let (kind, style, text) = match node.kind() {
                 NodeKind::Element(_) => {
-                    let style = *index.get(&id).ok_or(LayoutError::MissingStyle(id))?;
+                    let entry = *index.get(&id).ok_or(LayoutError::MissingStyle(id))?;
+                    element_style = Some(entry);
+                    let style = &entry.computed;
                     let PropertyValue::Display(display) = style.get(PropertyId::Display) else {
                         return Err(LayoutError::InvalidStyles);
                     };
@@ -500,6 +562,27 @@ impl BoxTree {
                         continue;
                     }
                     if *display == Display::Contents {
+                        if let Some(before) = entry.before() {
+                            emit_pseudo(
+                                &mut boxes,
+                                &mut text_units,
+                                limits,
+                                document,
+                                id,
+                                parent,
+                                language.clone(),
+                                before,
+                            )?;
+                        }
+                        if let Some(after) = entry.after() {
+                            pending_after.push(PendingAfter {
+                                depth,
+                                node: id,
+                                parent,
+                                language: language.clone(),
+                                style: after,
+                            });
+                        }
                         parents.push((depth, parent, Some(Arc::new(style.clone()))));
                         continue;
                     }
@@ -606,6 +689,17 @@ impl BoxTree {
                 outside_marker: false,
                 column_wrapper: false,
             });
+            if matches!(kind, BoxKind::Element(_))
+                && matches!(
+                    style.get(PropertyId::ContentVisibility),
+                    PropertyValue::ContentVisibility(rustic_css::ContentVisibility::Hidden)
+                )
+            {
+                // `content-visibility: hidden` skips the element's contents
+                // (CSS Containment 2 §4.1): no boxes, so no layout or paint.
+                hidden = Some(depth);
+                continue;
+            }
             if matches!(node.kind(), NodeKind::Element(e)
                 if e.name().namespace() == Some(rustic_dom::HTML_NAMESPACE) && e.name().local() == "ruby")
                 && kind == BoxKind::Element(Display::Inline)
@@ -743,33 +837,71 @@ impl BoxTree {
                 }
                 continue;
             }
-            if let BoxKind::Element(Display::Block | Display::FlowRoot | Display::InlineBlock) =
-                kind
+            let content_parent = if matches!(
+                kind,
+                BoxKind::Element(Display::Block | Display::FlowRoot | Display::InlineBlock)
+            ) && is_multicol(&style)
             {
-                if is_multicol(&style) {
-                    if boxes.len() >= limits.max_boxes {
-                        return Err(LayoutError::BoxLimit);
+                if boxes.len() >= limits.max_boxes {
+                    return Err(LayoutError::BoxLimit);
+                }
+                let wrapper = boxes.len();
+                boxes.push(BoxSnapshot {
+                    node: id,
+                    language: language.clone(),
+                    parent: Some(current),
+                    kind: BoxKind::Element(Display::Block),
+                    style: Some(Arc::new(style.anonymous_flow(Display::Block))),
+                    text: Vec::new(),
+                    special_layout: false,
+                    html_tag: HtmlTag::Other,
+                    natural: None,
+                    span: (1, 1),
+                    outside_marker: false,
+                    column_wrapper: true,
+                });
+                wrapper
+            } else {
+                current
+            };
+            if let Some(entry) = element_style {
+                if !special_layout && natural.is_none() {
+                    if let Some(before) = entry.before() {
+                        emit_pseudo(
+                            &mut boxes,
+                            &mut text_units,
+                            limits,
+                            document,
+                            id,
+                            Some(content_parent),
+                            language.clone(),
+                            before,
+                        )?;
                     }
-                    let wrapper = boxes.len();
-                    boxes.push(BoxSnapshot {
-                        node: id,
-                        language,
-                        parent: Some(current),
-                        kind: BoxKind::Element(Display::Block),
-                        style: Some(Arc::new(style.anonymous_flow(Display::Block))),
-                        text: Vec::new(),
-                        special_layout: false,
-                        html_tag: HtmlTag::Other,
-                        natural: None,
-                        span: (1, 1),
-                        outside_marker: false,
-                        column_wrapper: true,
-                    });
-                    parents.push((depth, Some(wrapper), shared));
-                    continue;
+                    if let Some(after) = entry.after() {
+                        pending_after.push(PendingAfter {
+                            depth,
+                            node: id,
+                            parent: Some(content_parent),
+                            language,
+                            style: after,
+                        });
+                    }
                 }
             }
-            parents.push((depth, Some(current), shared));
+            parents.push((depth, Some(content_parent), shared));
+        }
+        while let Some(after) = pending_after.pop() {
+            emit_pseudo(
+                &mut boxes,
+                &mut text_units,
+                limits,
+                document,
+                after.node,
+                after.parent,
+                after.language,
+                after.style,
+            )?;
         }
         let checked = controls
             .iter()
@@ -1293,6 +1425,101 @@ fn explicit_language(kind: &NodeKind) -> Option<Option<Arc<str>>> {
         return Some(None);
     }
     Some(Some(Arc::from(s.to_ascii_lowercase())))
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "pseudo-element box generation shares BoxTree build state"
+)]
+fn emit_pseudo(
+    boxes: &mut Vec<BoxSnapshot>,
+    text_units: &mut usize,
+    limits: LayoutLimits,
+    document: &Document,
+    id: NodeId,
+    parent: Option<usize>,
+    language: Option<Arc<str>>,
+    pseudo_style: &ComputedStyle,
+) -> Result<(), LayoutError> {
+    let PropertyValue::Display(display) = pseudo_style.get(PropertyId::Display) else {
+        return Err(LayoutError::InvalidStyles);
+    };
+    if *display == Display::None {
+        return Ok(());
+    }
+    let resolved = pseudo_style
+        .effective_text_extras()
+        .content
+        .resolve_text(|attr_name| {
+            let node = document.node(id).ok()?;
+            let NodeKind::Element(element) = node.kind() else {
+                return None;
+            };
+            element
+                .attributes()
+                .iter()
+                .find(|a| {
+                    a.name().namespace().is_none()
+                        && a.name().local().eq_ignore_ascii_case(attr_name)
+                })
+                .map(|a| String::from_utf16_lossy(a.value().as_units()))
+        });
+    let Some(text) = resolved else {
+        return Ok(());
+    };
+    let style_arc = Arc::new(pseudo_style.clone());
+    let text_parent = if *display == Display::Contents {
+        parent
+    } else {
+        if boxes.len() >= limits.max_boxes {
+            return Err(LayoutError::BoxLimit);
+        }
+        let box_display = match *display {
+            Display::ListItem => Display::Block,
+            other => other,
+        };
+        let pseudo_index = boxes.len();
+        boxes.push(BoxSnapshot {
+            node: id,
+            language: language.clone(),
+            parent,
+            kind: BoxKind::Element(box_display),
+            style: Some(Arc::clone(&style_arc)),
+            text: Vec::new(),
+            special_layout: false,
+            html_tag: HtmlTag::Other,
+            natural: None,
+            span: (1, 1),
+            outside_marker: false,
+            column_wrapper: false,
+        });
+        Some(pseudo_index)
+    };
+    if !text.is_empty() {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        if boxes.len() >= limits.max_boxes {
+            return Err(LayoutError::BoxLimit);
+        }
+        *text_units = text_units
+            .checked_add(units.len())
+            .filter(|&n| n <= limits.max_text_units)
+            .ok_or(LayoutError::TextLimit)?;
+        boxes.push(BoxSnapshot {
+            node: id,
+            language,
+            parent: text_parent,
+            kind: BoxKind::Text,
+            style: Some(style_arc),
+            text: units,
+            special_layout: false,
+            html_tag: HtmlTag::Other,
+            natural: None,
+            span: (1, 1),
+            outside_marker: false,
+            column_wrapper: false,
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]

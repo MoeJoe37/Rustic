@@ -12,6 +12,7 @@ publish.workspace = true
 rustic-base = { path = "../rustic-base" }
 rustic-css = { path = "../rustic-css" }
 rustic-dom = { path = "../rustic-dom" }
+rustic-html = { path = "../rustic-html" }
 rustic-layout = { path = "../rustic-layout" }
 rustic-style = { path = "../rustic-style" }
 rustic-text = { path = "../rustic-text" }

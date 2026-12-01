@@ -42,6 +42,17 @@ impl Signal {
     }
 
     fn bump(&self) {
+        self.bump_now();
+    }
+
+    /// Count an event from outside the network, such as finished work on a
+    /// helper thread, and wake waiters.
+    pub fn notify(&self) {
+        self.bump_now();
+    }
+
+    /// Wake waiters now.
+    pub(crate) fn bump_now(&self) {
         *self.count.lock().unwrap_or_else(PoisonError::into_inner) += 1;
         self.bumped.notify_all();
     }
@@ -155,6 +166,38 @@ impl Producer {
     pub(crate) fn buffered(&self) -> (usize, usize) {
         let state = self.0.lock();
         (state.buffered, state.peak)
+    }
+
+    /// Queue an event without waiting: a body event that does not fit the
+    /// window comes back as `Err(Some(event))`; `Err(None)` means the
+    /// consumer is gone. Used by connection threads that serve many
+    /// exchanges and must never block on one of them.
+    pub(crate) fn try_push(&self, event: NetEvent) -> Result<(), Option<NetEvent>> {
+        let size = match &event {
+            NetEvent::Body(bytes) => bytes.len(),
+            _ => 0,
+        };
+        let mut state = self.0.lock();
+        if state.consumer_gone {
+            return Err(None);
+        }
+        if size != 0 && state.buffered != 0 && state.buffered + size > self.0.window {
+            return Err(Some(event));
+        }
+        state.buffered += size;
+        state.peak = state.peak.max(state.buffered);
+        state.queue.push_back(event);
+        drop(state);
+        self.0.changed.notify_all();
+        if let Some(signal) = &*self.0.signal.lock().unwrap_or_else(PoisonError::into_inner) {
+            signal.bump();
+        }
+        Ok(())
+    }
+
+    /// Another handle to the same pipe.
+    pub(crate) fn clone_handle(&self) -> Self {
+        Self(Arc::clone(&self.0))
     }
 
     /// Whether the consumer is gone.

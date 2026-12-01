@@ -7,6 +7,7 @@
 
 #![warn(missing_docs)]
 
+pub mod canvas;
 mod compare;
 mod damage;
 mod frames;

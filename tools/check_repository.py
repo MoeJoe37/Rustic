@@ -12,11 +12,14 @@ import generate_dom_idl
 import import_html_entities
 import import_html_tests
 import import_html_tree_tests
+import import_wasm_core_tests
 import import_css_tests
 import import_wpt_css_tests
 import import_wpt_flexbox_tests
 import import_wpt_grid_tests
+import import_wpt_protocol_fixtures
 import import_wpt_tables_tests
+import import_wpt_text_reftests
 import run_wpt_web_tests
 
 
@@ -282,6 +285,24 @@ def main() -> int:
         except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
             error(url_manifest, f"invalid WPT fixture metadata: {exc}")
 
+    for name in ("percent_encoding_manifest.json", "setters_manifest.json"):
+        extra_manifest = ROOT / "crates/rustic-url/tests/fixtures" / name
+        try:
+            manifest = json.loads(extra_manifest.read_text(encoding="utf-8"))
+            fixture = ROOT / manifest["fixture"]
+            if hashlib.sha256(fixture.read_bytes()).hexdigest() != manifest["fixture_sha256"]:
+                error(fixture, "generated URL fixture digest differs from its manifest; rerun tools/import_url_tests.py")
+            if not re.fullmatch(r"[0-9a-f]{40}", manifest["upstream_revision"]):
+                error(extra_manifest, "upstream_revision must be a full commit SHA")
+            if not (extra_manifest.parent / "WPT-LICENSE.md").is_file():
+                error(extra_manifest, "missing upstream WPT license")
+            if manifest["selected_cases"] + manifest["excluded_cases"] != manifest["upstream_cases"]:
+                error(extra_manifest, "inconsistent WPT URL fixture counts")
+            if "cases_by_setter" in manifest and sum(manifest["cases_by_setter"].values()) != manifest["selected_cases"]:
+                error(extra_manifest, "inconsistent WPT URL setter counts")
+        except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            error(extra_manifest, f"invalid WPT URL fixture metadata: {exc}")
+
     net_manifest = ROOT / "crates/rustic-net/tests/fixtures/manifest.json"
     try:
         manifest = json.loads(net_manifest.read_text(encoding="utf-8"))
@@ -395,6 +416,21 @@ def main() -> int:
         import_wpt_tables_tests.check()
     except (OSError, ValueError, KeyError) as exc:
         error(import_wpt_tables_tests.MANIFEST, str(exc))
+
+    try:
+        import_wpt_protocol_fixtures.check()
+    except (OSError, ValueError, KeyError) as exc:
+        error(import_wpt_protocol_fixtures.MANIFEST, str(exc))
+
+    try:
+        import_wasm_core_tests.check()
+    except (OSError, ValueError, KeyError) as exc:
+        error(import_wasm_core_tests.MANIFEST, str(exc))
+
+    try:
+        import_wpt_text_reftests.check()
+    except (OSError, ValueError, KeyError) as exc:
+        error(import_wpt_text_reftests.MANIFEST, str(exc))
 
     try:
         run_wpt_web_tests.read_expectations(run_wpt_web_tests.pinned_cases())

@@ -1967,6 +1967,199 @@ fn wasm_resizable_buffers_follow_guest_and_host_growth_and_detach_on_mode_switch
 }
 
 #[test]
+fn wasm_shared_memory_exposes_shared_array_buffers_that_never_detach() {
+    let document = Document::new(DocumentLimits::default()).unwrap();
+    let mut agent = Agent::new().unwrap();
+    page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
+    agent.heap.set_gc_stress(true);
+    let outcome = agent.evaluate(r#"
+        function assert(ok, message) { if (!ok) throw message; }
+        function rejects(type, call) {
+            try { call(); } catch (error) { return error instanceof type; }
+            return false;
+        }
+        const pageSize = 65536;
+        const section = (id, bytes) => [id, bytes.length, ...bytes];
+        const body = (code) => [code.length + 1, 0, ...code];
+        const types = section(1, [2, 0x60,1,0x7f,1,0x7f, 0x60,0,1,0x7f]);
+        const functions = section(3, [3, 0,1,0]);
+        const exports = section(7, [4, 3,109,101,109,2,0, 4,103,114,111,119,0,0,
+            4,115,105,122,101,0,1, 3,97,100,100,0,2]);
+        const code = section(10, [3,
+            ...body([0x20,0,0x40,0,0x0b]),
+            ...body([0x3f,0,0x0b]),
+            ...body([0x41,0,0x20,0,0xfe,0x1e,2,0,0x0b])]);
+        const header = [0,97,115,109,1,0,0,0];
+        const imported = new WebAssembly.Module(Uint8Array.from([...header, ...types,
+            ...section(2, [1, 1,109, 3,109,101,109, 2, 3,1,4]), ...functions, ...exports, ...code]));
+
+        assert(rejects(TypeError, () => new WebAssembly.Memory({initial:1, shared:true})), 'maximum required');
+        const mem = new WebAssembly.Memory({initial:1, maximum:4, shared:true});
+        const fixed = mem.buffer;
+        assert(fixed instanceof SharedArrayBuffer && !fixed.growable && mem.buffer === fixed && Object.isFrozen(fixed), 'fixed shared view');
+        assert(fixed.byteLength === pageSize && fixed.maxByteLength === pageSize, 'fixed length');
+        Atomics.add(new Int32Array(fixed), 0, 5);
+        const guest = new WebAssembly.Instance(imported, {m:{mem}}).exports;
+        assert(guest.mem === mem && guest.add(2) === 5 && Atomics.load(new Int32Array(fixed), 0) === 7, 'atomics shared');
+        assert(rejects(WebAssembly.LinkError, () => new WebAssembly.Instance(imported,
+            {m:{mem:new WebAssembly.Memory({initial:1, maximum:4})}})), 'sharing must match');
+
+        assert(guest.grow(1) === 1 && fixed.byteLength === pageSize, 'old view keeps its length');
+        const refreshed = mem.buffer;
+        assert(refreshed !== fixed && refreshed.byteLength === 2 * pageSize && mem.buffer === refreshed, 'refreshed view');
+        assert(new Int32Array(refreshed)[0] === 7 && new Int32Array(fixed)[0] === 7, 'same bytes');
+
+        const growable = mem.toResizableBuffer();
+        assert(growable instanceof SharedArrayBuffer && growable.growable && Object.isFrozen(growable), 'growable view');
+        assert(growable.maxByteLength === 4 * pageSize && mem.buffer === growable && mem.toResizableBuffer() === growable, 'growable identity');
+        growable.grow(3 * pageSize);
+        assert(guest.size() === 3 && growable.byteLength === 3 * pageSize, 'host grow reaches guest');
+        assert(rejects(RangeError, () => growable.grow(3 * pageSize + 1)), 'whole pages');
+        assert(rejects(RangeError, () => growable.grow(pageSize)), 'no shrink');
+        assert(rejects(RangeError, () => growable.grow(5 * pageSize)), 'declared max');
+        assert(mem.grow(1) === 3 && growable.byteLength === 4 * pageSize && mem.buffer === growable, 'guest growth tracked');
+        const last = mem.toFixedLengthBuffer();
+        assert(!last.growable && last.byteLength === 4 * pageSize && mem.buffer === last, 'back to fixed');
+        assert(growable.byteLength === 4 * pageSize && new Uint8Array(growable)[0] === 7, 'never detached');
+        assert(fixed.byteLength === pageSize && refreshed.byteLength === 2 * pageSize, 'old views intact');
+
+        const local = new WebAssembly.Module(Uint8Array.from([...header,
+            ...section(5, [1, 3,1,2]), ...section(7, [1, 3,109,101,109,2,0])]));
+        const exported = new WebAssembly.Instance(local).exports.mem;
+        assert(exported.buffer instanceof SharedArrayBuffer && exported.buffer.byteLength === pageSize, 'local export');
+        assert(exported.grow(1) === 1 && rejects(RangeError, () => exported.grow(1)), 'local maximum');
+        true
+    "#);
+    if let Err(rustic_js::EvalError::Throw(value)) = outcome {
+        panic!("{}", agent.describe_value(value));
+    }
+    assert_eq!(outcome.unwrap(), Value::TRUE);
+}
+
+#[test]
+fn wasm_gc_objects_run_inside_an_instance_and_stay_out_of_javascript() {
+    let document = Document::new(DocumentLimits::default()).unwrap();
+    let mut agent = Agent::new().unwrap();
+    page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
+    agent.heap.set_gc_stress(true);
+    let outcome = agent.evaluate(r#"
+        function assert(ok, message) { if (!ok) throw message; }
+        function thrown(call) {
+            try { call(); } catch (error) { return error; }
+            throw "nothing thrown";
+        }
+        const section = (id, bytes) => [id, bytes.length, ...bytes];
+        const body = (code) => [code.length + 1, 0, ...code];
+        const name = (text) => [text.length, ...[...text].map(c => c.charCodeAt(0))];
+        const exported = [["sum",0,0], ["leak",0,1], ["keep",0,2]];
+        const bytes = Uint8Array.from([0,97,115,109,1,0,0,0,
+            ...section(1, [4, 0x5f,1,0x7f,1, 0x60,1,0x7f,1,0x7f, 0x60,0,1,0x6f, 0x60,1,0x6f,1,0x6f]),
+            ...section(3, [3, 1,2,3]),
+            ...section(7, [exported.length, ...exported.flatMap(([n, kind, index]) => [...name(n), kind, index])]),
+            ...section(10, [3,
+                ...body([0x20,0, 0xfb,0,0, 0xfb,2,0,0, 0x41,1, 0x6a, 0x0b]),
+                ...body([0x41,1, 0xfb,28, 0xfb,27, 0x0b]),
+                ...body([0x20,0, 0xfb,26, 0xfb,27, 0x0b])])]);
+        assert(WebAssembly.validate(bytes), 'GC module validates');
+        const e = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+        assert(e.sum(41) === 42, 'struct round trip');
+        assert(e.leak() === 1, 'i31 externalized to JS');
+        const value = {};
+        assert(e.keep(value) === value, 'host value through anyref keeps identity');
+        assert(e.keep(null) === null, 'null through anyref');
+        true
+    "#);
+    if let Err(rustic_js::EvalError::Throw(value)) = outcome {
+        panic!("{}", agent.describe_value(value));
+    }
+    outcome.unwrap();
+}
+
+#[test]
+fn wasm_exceptions_cross_javascript_with_tags_identity_and_js_tag() {
+    let document = Document::new(DocumentLimits::default()).unwrap();
+    let mut agent = Agent::new().unwrap();
+    page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
+    agent.heap.set_gc_stress(true);
+    let outcome = agent.evaluate(r#"
+        function assert(ok, message) { if (!ok) throw message; }
+        function thrown(call) {
+            try { call(); } catch (error) { return error; }
+            throw "nothing thrown";
+        }
+        const rejects = (type, call) => thrown(call) instanceof type;
+        const section = (id, bytes) => [id, bytes.length, ...bytes];
+        const body = (code) => [code.length + 1, 0, ...code];
+        const name = (text) => [text.length, ...[...text].map(c => c.charCodeAt(0))];
+        const exported = [["local",4,1], ["imported",4,0], ["throw_local",0,1], ["throw_imported",0,2],
+            ["catch_call",0,3], ["catch_all",0,4], ["throw_const",0,5]];
+        const module = new WebAssembly.Module(Uint8Array.from([0,97,115,109,1,0,0,0,
+            ...section(1, [3, 0x60,1,0x7f,0, 0x60,0,1,0x7f, 0x60,1,0x7f,1,0x7f]),
+            ...section(2, [2, ...name("m"), ...name("call"), 0,1, ...name("m"), ...name("tag"), 4,0,0]),
+            ...section(3, [5, 2,2,1,1,1]),
+            ...section(13, [1, 0,0]),
+            ...section(7, [exported.length, ...exported.flatMap(([n, kind, index]) => [...name(n), kind, index])]),
+            ...section(10, [5,
+                ...body([0x20,0, 0x08,1, 0x0b]),
+                ...body([0x20,0, 0x08,0, 0x0b]),
+                ...body([0x02,0x7f, 0x1f,0x40,1,0,0,0, 0x10,0, 0x0f, 0x0b, 0x41,0x7f, 0x0f, 0x0b, 0x0b]),
+                ...body([0x02,0x40, 0x1f,0x40,1,2,0, 0x10,0, 0x0f, 0x0b, 0x0b, 0x41,0x7e, 0x0b]),
+                ...body([0x41,9, 0x08,0, 0x0b])])]));
+        assert(WebAssembly.Module.exports(module)[0].kind === "tag", 'tag export kind');
+
+        const tag = new WebAssembly.Tag({parameters: ["i32"]});
+        assert(tag instanceof WebAssembly.Tag && WebAssembly.JSTag instanceof WebAssembly.Tag, 'Tag objects');
+        assert(rejects(TypeError, () => WebAssembly.Tag({parameters: []})), 'Tag requires new');
+        assert(rejects(TypeError, () => new WebAssembly.Tag({parameters: ["i8"]})), 'Tag value types');
+        let behavior = () => 3;
+        const e = new WebAssembly.Instance(module, {m: {tag, call: () => behavior()}}).exports;
+        assert(e.imported === tag && e.local instanceof WebAssembly.Tag && e.local !== tag, 'tag exports');
+        assert(e.catch_call() === 3, 'no exception');
+
+        const fromWasm = thrown(() => e.throw_local(5));
+        assert(fromWasm instanceof WebAssembly.Exception && !(fromWasm instanceof Error), 'Exception object');
+        assert(fromWasm.is(e.local) && !fromWasm.is(tag) && fromWasm.getArg(e.local, 0) === 5, 'payload');
+        assert(rejects(TypeError, () => fromWasm.getArg(tag, 0)), 'getArg checks the tag');
+        assert(rejects(RangeError, () => fromWasm.getArg(e.local, 1)), 'getArg checks the index');
+        assert(thrown(() => e.throw_imported(6)).getArg(tag, 0) === 6, 'imported tag payload');
+
+        behavior = () => { throw new WebAssembly.Exception(tag, [42]); };
+        assert(e.catch_call() === 42, 'JS exception caught by tag');
+        const other = new WebAssembly.Exception(e.local, [1]);
+        behavior = () => { throw other; };
+        assert(thrown(() => e.catch_call()) === other, 'uncaught JS exception keeps identity');
+        assert(e.catch_all() === -2, 'catch_all accepts any tag');
+        const error = new RangeError("r");
+        behavior = () => { throw error; };
+        assert(thrown(() => e.catch_call()) === error && e.catch_all() === -2, 'JS values travel under JSTag');
+        behavior = () => { throw 7; };
+        assert(thrown(() => e.catch_call()) === 7, 'primitive JS throw');
+
+        const nested = new WebAssembly.Instance(module, {m: {tag, call: e.throw_const}}).exports;
+        assert(nested.catch_call() === 9, 'exception crosses two instances');
+        const unrelated = new WebAssembly.Tag({parameters: ["i32"]});
+        const apart = new WebAssembly.Instance(module, {m: {tag: unrelated, call: e.throw_const}}).exports;
+        const escaped = thrown(() => apart.catch_call());
+        assert(escaped.is(tag) && escaped.getArg(tag, 0) === 9, 'same-typed tags stay distinct');
+
+        assert(rejects(WebAssembly.LinkError, () => new WebAssembly.Instance(module,
+            {m: {tag: new WebAssembly.Tag({parameters: ["i64"]}), call() {}}})), 'tag type mismatch');
+        assert(rejects(WebAssembly.LinkError, () => new WebAssembly.Instance(module,
+            {m: {tag: {}, call() {}}})), 'tag import must be a Tag');
+        assert(rejects(TypeError, () => new WebAssembly.Exception(tag, [1, 2])), 'payload length');
+        assert(rejects(TypeError, () => new WebAssembly.Exception(WebAssembly.JSTag, [1])), 'JSTag construction');
+        assert(rejects(TypeError, () => WebAssembly.Exception(tag, [1])), 'Exception requires new');
+        assert(typeof new WebAssembly.Exception(tag, [1], {traceStack: true}).stack === "string", 'traceStack');
+        assert(!("stack" in new WebAssembly.Exception(tag, [1])), 'no stack by default');
+        true
+    "#);
+    if let Err(rustic_js::EvalError::Throw(value)) = outcome {
+        panic!("{}", agent.describe_value(value));
+    }
+    assert_eq!(outcome.unwrap(), Value::TRUE);
+}
+
+#[test]
 fn wasm_window_executes_indirect_calls_with_local_table64_indices() {
     let document = Document::new(DocumentLimits::default()).unwrap();
     let mut agent = Agent::new().unwrap();
@@ -2089,7 +2282,7 @@ fn wasm_standalone_table64_checks_full_indices_and_growth_after_reentry() {
 fn wasm_standalone_table_growth_respects_the_heap_budget() {
     let document = Document::new(DocumentLimits::default()).unwrap();
     // Leave room to install the Window interfaces and compile the test script.
-    let mut agent = Agent::with_heap_limit(640 * 1024).unwrap();
+    let mut agent = Agent::with_heap_limit(896 * 1024).unwrap();
     page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
     let outcome = agent.evaluate(
         r#"
@@ -2294,6 +2487,7 @@ fn install_wasm_collector(agent: &mut Agent) {
     let collect = agent
         .new_native_function(
             |agent, _, _| {
+                agent.clear_kept_objects();
                 let host = agent.execution_host().expect("page collector");
                 host.collect(agent)?;
                 Ok(Value::UNDEFINED)

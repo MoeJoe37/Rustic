@@ -48,8 +48,8 @@ enum Step {
 ///
 /// Feed input with [`Decoder::decode`] in any number of chunks; pass
 /// `last = true` with the final chunk (which may be empty) so incomplete
-/// sequences at the end are reported. A decoder that finished or failed is
-/// reset and may decode a new stream.
+/// sequences at the end are reported. A decoder that finished or failed on a
+/// final chunk (`last = true`) is reset and may decode a new stream.
 #[derive(Clone, Debug)]
 pub struct Decoder {
     encoding: Encoding,
@@ -686,8 +686,10 @@ impl Decoder {
     }
 
     /// Decode `input`, appending to `output`. Pass `last = true` with the
-    /// final chunk. In fatal mode the first error returns `Err`, the text
-    /// decoded before it stays in `output`, and the decoder resets.
+    /// final chunk. In fatal mode the first error returns `Err` and the text
+    /// decoded before it stays in `output`; the decoder resets when `last` is
+    /// true (or via [`Decoder::reset`]), and preserves its streaming state and
+    /// any restored bytes when `last` is false.
     pub fn decode(
         &mut self,
         input: &[u8],
@@ -722,7 +724,9 @@ impl Decoder {
                         output.push('\u{FFFD}');
                     }
                     DecoderErrorMode::Fatal => {
-                        self.reset();
+                        if last {
+                            self.reset();
+                        }
                         return Err(DecodeError {
                             encoding: self.encoding,
                         });
@@ -757,7 +761,8 @@ impl Decoder {
         length
     }
 
-    fn reset(&mut self) {
+    /// Reset the decoder's streaming state and buffered queue for a new stream.
+    pub fn reset(&mut self) {
         self.state = State::new(self.encoding);
         self.queue.clear();
     }

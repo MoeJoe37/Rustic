@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corpus: editor</title>
+<link rel="stylesheet" href="corpus.css">
+<style>
+.toolbar { display: flex; gap: 4px; padding: 8px; background: #eee; }
+.toolbar button { width: 32px; height: 28px; }
+#doc { margin: 8px; padding: 8px; min-height: 120px; border: 1px solid #999; }
+</style>
+</head>
+<body>
+<div class="toolbar"><button id="bold">B</button><button id="list">&bull;</button><button id="undo">&#8630;</button></div>
+<div id="doc" contenteditable="true"><p>Draft the quarterly note.</p></div>
+<div id="status"></div>
+<script src="corpus.js"></script>
+<script>
+// A rich-text editor: selection, execCommand formatting and lists, undo,
+// input events and serialization, the way web mail and note apps edit.
+var doc = document.getElementById('doc');
+var inputs = [];
+doc.addEventListener('input', function (e) { inputs.push(e.inputType); });
+corpus.check(doc.isContentEditable && doc.contentEditable === 'true', 'editing host');
+var text = doc.querySelector('p').firstChild;
+getSelection().setBaseAndExtent(text, 0, text, 5);
+corpus.check(getSelection().toString() === 'Draft', 'selection ' + getSelection().toString());
+corpus.check(document.queryCommandEnabled('bold'), 'bold enabled');
+document.execCommand('bold');
+corpus.check(doc.innerHTML === '<p><b>Draft</b> the quarterly note.</p>', 'bold ' + doc.innerHTML);
+corpus.check(document.queryCommandState('bold'), 'bold state');
+document.execCommand('insertUnorderedList');
+corpus.check(doc.querySelector('ul > li > b') !== null, 'list ' + doc.innerHTML);
+document.execCommand('undo');
+corpus.check(doc.querySelector('ul') === null && doc.querySelector('b') !== null, 'undo ' + doc.innerHTML);
+getSelection().selectAllChildren(doc);
+getSelection().collapseToEnd();
+document.execCommand('insertText', false, ' Done');
+corpus.check(doc.textContent === 'Draft the quarterly note. Done', 'insert ' + doc.textContent);
+corpus.check(inputs.join() === 'formatBold,insertUnorderedList,historyUndo,insertText', 'input events ' + inputs.join());
+var copy = new DOMParser().parseFromString(doc.innerHTML, 'text/html');
+corpus.check(copy.body.textContent === doc.textContent, 'round trip');
+corpus.pass();
+</script>
+</body>
+</html>

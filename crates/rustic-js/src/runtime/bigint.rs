@@ -654,6 +654,18 @@ impl BigInt {
         self.negative
     }
 
+    /// The base-2³² magnitude limbs, least significant first, with no
+    /// leading zero limbs.
+    pub fn limbs(&self) -> &[u32] {
+        &self.magnitude
+    }
+
+    /// Construct a BigInt from its sign and base-2³² magnitude limbs
+    /// (least significant first), rejecting magnitudes over [`MAX_BITS`].
+    pub fn from_limbs(negative: bool, limbs: Vec<u32>) -> Result<Self, TooBig> {
+        Self::from_magnitude(limbs, negative).checked()
+    }
+
     /// Bytes of limb storage.
     pub fn storage_bytes(&self) -> usize {
         self.magnitude.len() * 4

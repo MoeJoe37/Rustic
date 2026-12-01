@@ -1165,10 +1165,14 @@ skipped (219), never guessed. `tools/check_repository.py` verifies the digests.
   implemented.
 * `.tentative` files test proposals and are never in scope.
 
-Of 4,099 cases, 2,750 are in scope and **2,379 pass** (invalid-selector
-102/104, invalid-value 1,099/1,100, valid-selector 108/199, valid-value
-1,070/1,347; M9 added the css-grid, css-align and css-tables directories).
-The other 1,349 are out of scope: properties `rustic-css` does not support yet,
+Of 4,438 cases, 3,223 are in scope and **2,850 pass** (invalid-selector
+102/104, invalid-value 1,318/1,319, valid-selector 108/199, valid-value
+1,322/1,601; M9 added the css-grid, css-align and css-tables directories,
+`contain`, `content-visibility` and `contain-intrinsic-*` brought the
+css-contain parsing cases into scope, and `font-variation-settings`,
+`font-feature-settings`, `font-optical-sizing` and `font-palette` with
+`palette-mix()` the matching css-fonts cases).
+The other 1,215 are out of scope: properties `rustic-css` does not support yet,
 and tentative files. Both counts are pinned in the gate, so supporting or
 dropping a property changes them deliberately. Every other in-scope case is
 listed in `expected_failures.json` with a reason,

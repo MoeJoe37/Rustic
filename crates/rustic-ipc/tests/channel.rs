@@ -8,7 +8,7 @@ use rustic_ipc::protocol::{
     AssistiveRequest, BrokerMessage, CompositionPhase, DocumentFailure, DocumentGrant,
     FetchRequest, FetchResponse, FrameAsk, FrameLayer, FrameRequest, MODIFIER_SHIFT, PageInput,
     Painted, RendererMessage, ResourceBody, ResourceFailure, ResourceKind, Start, StorageArea,
-    StorageOp, StorageValue, Surface,
+    StorageOp, StorageValue, Surface, WebSocketOp, WebSocketReply, WebSocketWireEvent,
 };
 use rustic_ipc::{
     Channel, DecodeError, IpcError, Limits, MAGIC, PROTOCOL_VERSION, Role, decode_frame,
@@ -193,6 +193,60 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             line: Some("{\"id\":1,\"method\":\"page.info\"}".into()),
         },
         BrokerMessage::AutomationCommand { id: 18, line: None },
+        BrokerMessage::WebSocket {
+            id: 19,
+            reply: WebSocketReply::Opened(Some(4)),
+        },
+        BrokerMessage::WebSocket {
+            id: 20,
+            reply: WebSocketReply::Opened(None),
+        },
+        BrokerMessage::WebSocket {
+            id: 21,
+            reply: WebSocketReply::State {
+                buffered: 9,
+                event: Some(WebSocketWireEvent::Open {
+                    protocol: "chat".into(),
+                    extensions: String::new(),
+                }),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 22,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Binary(vec![1, 2])),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 23,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Closed {
+                    code: 4000,
+                    reason: "bye".into(),
+                    clean: true,
+                }),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 24,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Text("é".into())),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 25,
+            reply: WebSocketReply::State {
+                buffered: 0,
+                event: Some(WebSocketWireEvent::Failed),
+            },
+        },
+        BrokerMessage::WebSocket {
+            id: 26,
+            reply: WebSocketReply::Woke(true),
+        },
     ];
     let renderer = vec![
         RendererMessage::DocumentChunk { id: 3 },
@@ -263,6 +317,49 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
         },
         RendererMessage::AutomationOutput("{\"id\":1,\"result\":null}".into()),
         RendererMessage::AutomationRead { id: 8 },
+        RendererMessage::WebSocket {
+            id: 9,
+            op: WebSocketOp::Open {
+                url: "wss://a.test/".into(),
+                protocols: vec!["chat".into()],
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 10,
+            op: WebSocketOp::Send {
+                socket: 4,
+                binary: true,
+                data: vec![0, 255],
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 11,
+            op: WebSocketOp::Close {
+                socket: 4,
+                code: Some(1000),
+                reason: "done".into(),
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 12,
+            op: WebSocketOp::Close {
+                socket: 4,
+                code: None,
+                reason: String::new(),
+            },
+        },
+        RendererMessage::WebSocket {
+            id: 13,
+            op: WebSocketOp::Poll { socket: 4 },
+        },
+        RendererMessage::WebSocket {
+            id: 14,
+            op: WebSocketOp::Wait { timeout_ms: 500 },
+        },
+        RendererMessage::WebSocket {
+            id: 15,
+            op: WebSocketOp::Release { socket: 4 },
+        },
         RendererMessage::Surface(Surface {
             width: 2,
             height: 1,
@@ -566,4 +663,140 @@ fn page_input_with_bad_numbers_or_long_keys_is_refused() {
         ..Painted::default()
     }));
     assert!(decode_frame::<RendererMessage>(&painted).is_err());
+}
+
+#[test]
+fn storage_rpc_v4_round_trip_and_bounds() {
+    use rustic_ipc::storage_rpc::{
+        CacheOp, CacheReply, CacheResponseWire, IdbOp, IdbReply, QuotaOp, QuotaReply,
+        ServiceWorkerOp, ServiceWorkerRegistrationWire, ServiceWorkerReply,
+    };
+
+    assert_eq!(PROTOCOL_VERSION, 4);
+
+    let (mut broker, mut renderer) = pair(Limits::default());
+    let reqs = vec![
+        RendererMessage::Idb {
+            id: 101,
+            op: IdbOp::Open {
+                name: "mydb".encode_utf16().collect(),
+                version: Some(3),
+            },
+        },
+        RendererMessage::Idb {
+            id: 102,
+            op: IdbOp::CreateObjectStore {
+                tx: 7,
+                name: "items".encode_utf16().collect(),
+                key_path: Some(vec!["id".encode_utf16().collect()]),
+                auto_increment: true,
+            },
+        },
+        RendererMessage::Idb {
+            id: 103,
+            op: IdbOp::Put {
+                tx: 7,
+                store: "items".encode_utf16().collect(),
+                key: Some(vec![1, 2, 3]),
+                value: b"RSCL\x01\x00".to_vec(),
+                no_overwrite: false,
+            },
+        },
+        RendererMessage::Cache {
+            id: 201,
+            op: CacheOp::Put {
+                cache_name: "v1".into(),
+                request_url: "https://example.test/a".into(),
+                request_method: "GET".into(),
+                request_headers: vec![("accept".into(), b"text/plain".to_vec())],
+                response: CacheResponseWire {
+                    url: "https://example.test/a".into(),
+                    status: 200,
+                    status_text: "OK".into(),
+                    headers: vec![("vary".into(), b"accept".to_vec())],
+                    body: b"hello".to_vec(),
+                },
+            },
+        },
+        RendererMessage::ServiceWorker {
+            id: 301,
+            op: ServiceWorkerOp::Register {
+                script_url: "https://example.test/sw.js".into(),
+                scope_url: Some("https://example.test/".into()),
+                worker_type: 0,
+                update_via_cache: 0,
+                script_bytes: b"self.onfetch = () => {};".to_vec(),
+                service_worker_allowed: None,
+            },
+        },
+        RendererMessage::Quota {
+            id: 401,
+            op: QuotaOp::Estimate,
+        },
+    ];
+    let replies = vec![
+        BrokerMessage::Idb {
+            id: 101,
+            reply: IdbReply::Opened {
+                connection: 1,
+                version: 3,
+                upgrade_tx: Some(7),
+            },
+        },
+        BrokerMessage::Idb {
+            id: 102,
+            reply: IdbReply::Databases(vec![("mydb".encode_utf16().collect(), 3)]),
+        },
+        BrokerMessage::Cache {
+            id: 201,
+            reply: CacheReply::Response(Some(CacheResponseWire {
+                url: "https://example.test/a".into(),
+                status: 200,
+                status_text: "OK".into(),
+                headers: vec![("content-type".into(), b"text/plain".to_vec())],
+                body: b"hello".to_vec(),
+            })),
+        },
+        BrokerMessage::ServiceWorker {
+            id: 301,
+            reply: ServiceWorkerReply::Registration(Some(ServiceWorkerRegistrationWire {
+                scope_url: "https://example.test/".into(),
+                script_url: "https://example.test/sw.js".into(),
+                worker_type: 0,
+                update_via_cache: 0,
+                installing: None,
+                waiting: None,
+                active: Some(("https://example.test/sw.js".into(), 4)),
+            })),
+        },
+        BrokerMessage::Quota {
+            id: 401,
+            reply: QuotaReply::Estimate {
+                usage: 4096,
+                quota: 64 * 1024 * 1024,
+                local_storage: 128,
+                indexed_db: 2048,
+                caches: 1024,
+                service_workers: 896,
+            },
+        },
+    ];
+
+    for req in &reqs {
+        renderer.send(req).unwrap();
+        let got: RendererMessage = broker.recv().unwrap();
+        assert_eq!(&got, req);
+    }
+    for rep in &replies {
+        broker.send(rep).unwrap();
+        let got: BrokerMessage = renderer.recv().unwrap();
+        assert_eq!(&got, rep);
+    }
+
+    // Hostile unknown sub-tags are rejected cleanly.
+    let bad_quota = vec![19, 0, 1, 0, 0, 0, 99];
+    assert!(matches!(
+        decode_frame::<RendererMessage>(&bad_quota),
+        Err(IpcError::Malformed(DecodeError::UnknownTag(99)))
+    ));
 }

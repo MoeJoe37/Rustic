@@ -1,0 +1,498 @@
+# Reviewed css-text/css-fonts reftest failures: <path><TAB><reason>.
+# A listed test that passes, or an unlisted test that fails, fails the test (TD-258).
+# Reasons name the feature area and the observed difference; the per-test
+# root cause is triaged as failures are fixed.
+css__css-fonts__alternates-order.html	css-fonts alternates-order: renders differently from its reference
+css__css-fonts__ascent-descent-override.html	css-fonts ascent-descent-override: renders differently from its reference
+css__css-fonts__first-available-font-001.html	css-fonts first-available-font: subpixel anti-aliasing seam between two 0.5ex stacked boxes vs single 1ex reference
+css__css-fonts__first-available-font-002.html	css-fonts first-available-font: subpixel anti-aliasing seam between two 0.5ex stacked boxes vs single 1ex reference
+css__css-fonts__first-available-font-005.html	css-fonts first-available-font: renders differently from its reference
+css__css-fonts__first-available-font-006.html	css-fonts first-available-font: renders differently from its reference
+css__css-fonts__first-available-font-007.html	css-fonts first-available-font: renders differently from its reference
+css__css-fonts__font-default-04.html	css-fonts font-default: renders differently from its reference
+css__css-fonts__font-face-unicode-range-2.html	css-fonts unicode-range: line-height uses first-available font (U+0020) differing from unrestricted reference face
+css__css-fonts__font-face-unicode-range-nbsp.html	css-fonts font-face-unicode-range-nbsp: renders differently from its reference
+css__css-fonts__font-feature-resolution-001.html	css-fonts font-feature-resolution: renders differently from its reference
+css__css-fonts__font-feature-resolution-002.html	css-fonts font-feature-resolution: renders differently from its reference
+css__css-fonts__font-feature-settings-descriptor-01.html	css-fonts font-feature-settings-descriptor: renders differently from its reference
+css__css-fonts__font-feature-settings-descriptor-02.html	css-fonts font-feature-settings-descriptor: renders differently from its reference
+css__css-fonts__font-features-across-space-1.html	css-fonts font-features-across-space: renders differently from its reference
+css__css-fonts__font-features-across-space-2.html	css-fonts font-features-across-space: renders differently from its reference
+css__css-fonts__font-features-across-space-3.html	css-fonts font-features-across-space: renders differently from its reference
+css__css-fonts__font-kerning-01.html	css-fonts font-kerning: renders differently from its reference
+css__css-fonts__font-kerning-03.html	css-fonts font-kerning: renders differently from its reference
+css__css-fonts__font-palette-23b.html	css-fonts font-palette-23b: renders differently from its reference
+css__css-fonts__font-palette-empty-font-family.html	css-fonts font-palette-empty-font-family: renders differently from its reference
+css__css-fonts__font-palette-values-relative-colors.html	css-fonts font-palette-values-relative-colors: renders differently from its reference
+css__css-fonts__font-size-adjust-009.html	css-fonts font-size-adjust: renders differently from its reference
+css__css-fonts__font-size-adjust-010.html	css-fonts font-size-adjust: renders differently from its reference
+css__css-fonts__font-size-adjust-012.html	css-fonts font-size-adjust: renders differently from its reference
+css__css-fonts__font-size-adjust-013.html	css-fonts font-size-adjust: renders differently from its reference
+css__css-fonts__font-size-adjust-014.html	css-fonts font-size-adjust: renders differently from its reference
+css__css-fonts__font-size-adjust-metrics-override.html	css-fonts font-size-adjust-metrics-override: renders differently from its reference
+css__css-fonts__font-size-adjust-order-001.html	css-fonts font-size-adjust-order: renders differently from its reference
+css__css-fonts__font-size-adjust-units-001.html	css-fonts font-size-adjust-units: renders differently from its reference
+css__css-fonts__font-synthesis-style-binary.html	css-fonts font-synthesis-style-binary: renders differently from its reference
+css__css-fonts__font-synthesis-style-oblique-only.html	css-fonts font-synthesis-style-oblique-only: renders differently from its reference
+css__css-fonts__font-synthesis-weight-binary.html	css-fonts font-synthesis-weight-binary: renders differently from its reference
+css__css-fonts__font-variant-alternates-02.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-03.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-04.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-05.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-06.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-07.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-08.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-09.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-10.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-11.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-12.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-13.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-14.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-15.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-16.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-17.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-18.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-19.html	css-fonts font-variant-alternates: renders differently from its reference
+css__css-fonts__font-variant-alternates-layers.html	css-fonts font-variant-alternates-layers: renders differently from its reference
+css__css-fonts__font-variant-emoji-003.html	css-fonts font-variant-emoji: renders differently from its reference
+css__css-fonts__font-variant-emoji-004.html	css-fonts font-variant-emoji: renders differently from its reference
+css__css-fonts__font-variant-emoji-005.html	css-fonts font-variant-emoji: renders differently from its reference
+css__css-fonts__font-variant-emoji-1.html	css-fonts font-variant-emoji: renders the same as its mismatch reference
+css__css-fonts__font-variant-position-04.html	css-fonts font-variant-position: renders the same as its mismatch reference
+css__css-fonts__font-variant-position-05.html	css-fonts font-variant-position: renders the same as its mismatch reference
+css__css-fonts__font-variation-settings-descriptor-01.html	css-fonts font-variation-settings-descriptor: renders differently from its reference
+css__css-fonts__font-variation-settings-descriptor-03.html	css-fonts font-variation-settings-descriptor: renders differently from its reference
+css__css-fonts__font-variation-settings-descriptor-04.html	css-fonts font-variation-settings-descriptor: renders differently from its reference
+css__css-fonts__generic-family-lang-attr-cascade.html	css-fonts generic-family-lang-attr-cascade: renders differently from its reference
+css__css-fonts__hiragana-katakana-kerning.html	css-fonts hiragana-katakana-kerning: renders the same as its mismatch reference
+css__css-fonts__line-gap-override.html	css-fonts line-gap-override: renders differently from its reference
+css__css-fonts__matching__font-unicode-PUA-primary-font.html	font matching: renders the same as its mismatch reference
+css__css-fonts__math-script-level-and-math-style__math-script-level-auto-and-math-style-002.tentative.html	css-fonts math-script-level-and-math-style: renders differently from its reference
+css__css-fonts__metrics-override-small-lineheight.html	css-fonts metrics-override-small-lineheight: renders differently from its reference
+css__css-fonts__separators.html	css-fonts separators: renders differently from its reference
+css__css-fonts__size-adjust-01.html	css-fonts size-adjust: renders differently from its reference
+css__css-fonts__size-adjust-03.html	css-fonts size-adjust: renders differently from its reference
+css__css-fonts__size-adjust-text-decoration.tentative.html	css-fonts size-adjust-text-decoration.tentative: renders differently from its reference
+css__css-fonts__size-adjust-unicode-range-system-fallback.html	css-fonts size-adjust-unicode-range-system-fallback: renders differently from its reference
+css__css-fonts__size-adjust.tentative.html	css-fonts size-adjust.tentative: renders differently from its reference
+css__css-fonts__small-caps-letter-spacing-001.html	css-fonts small-caps-letter-spacing: renders differently from its reference
+css__css-fonts__small-caps-letter-spacing-002.html	css-fonts small-caps-letter-spacing: renders differently from its reference
+css__css-fonts__standard-font-family-11.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__standard-font-family-12.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__standard-font-family-13.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__standard-font-family-14.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__standard-font-family-15.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__standard-font-family-16.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__standard-font-family-19.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__standard-font-family-20.html	css-fonts standard-font-family: renders the same as its mismatch reference
+css__css-fonts__system-ui-ja-vs-zh.html	css-fonts system-ui-ja-vs-zh: renders the same as its mismatch reference
+css__css-fonts__system-ui-ja.html	css-fonts system-ui-ja: renders the same as its mismatch reference
+css__css-fonts__system-ui-zh.html	css-fonts system-ui-zh: renders the same as its mismatch reference
+css__css-fonts__system-ui.html	css-fonts system-ui: renders the same as its mismatch reference
+css__css-fonts__test-synthetic-italic-2.html	css-fonts test-synthetic-italic: renders differently from its reference
+css__css-fonts__test-synthetic-italic-3.html	css-fonts test-synthetic-italic: renders differently from its reference
+css__css-fonts__variations__font-slant-1.html	font variations: renders differently from its reference
+css__css-fonts__variations__font-slant-2b.html	font variations: renders differently from its reference
+css__css-fonts__variations__font-slant-2c.html	font variations: renders differently from its reference
+css__css-fonts__variations__font-slant-3.html	css-fonts font-synthesis-style: synthetic oblique rendering and font-style:normal slnt-axis clamping not yet wired
+css__css-fonts__variations__font-weight-metrics.html	font variations: renders differently from its reference
+css__css-fonts__variations__ital-variable.html	font variations: renders differently from its reference
+css__css-fonts__variations__slnt-backslant-variable.html	font variations: renders differently from its reference
+css__css-fonts__variations__slnt-variable.html	font variations: renders differently from its reference
+css__css-fonts__variations__variable-gpos-avar2.html	font variations: renders differently from its reference
+css__css-text__bidi__bidi-lines-002.html	bidi: renders differently from its reference
+css__css-text__boundary-shaping__boundary-shaping-001.html	shaping across inline boundaries: renders differently from its reference
+css__css-text__boundary-shaping__boundary-shaping-003.html	shaping across inline boundaries: renders differently from its reference
+css__css-text__boundary-shaping__boundary-shaping-004.html	shaping across inline boundaries: renders differently from its reference
+css__css-text__boundary-shaping__boundary-shaping-005.html	shaping across inline boundaries: renders differently from its reference
+css__css-text__boundary-shaping__boundary-shaping-009.html	shaping across inline boundaries: renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-allow-end-basic.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-allow-end-inlines.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-allow-end.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-block-bound-001.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-first-002.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-first-and-last-together.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-first-rtl.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-first-whitespace.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-first.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-inline-bound-001.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-last-ascii-quote.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hanging-punctuation__hanging-punctuation-variable-font-size.html	hanging-punctuation (not implemented): renders differently from its reference
+css__css-text__hyphens__hyphenate-character-003.html	hyphenation: bundled monospace fallback is proportional (1ch = 0.55em != letter advance)
+css__css-text__hyphens__hyphenate-character-004.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphenate-character-005.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphenate-limit-chars-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphenate-limit-lines-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-auto-004.html	hyphenation: bundled monospace fallback is proportional (1ch = 0.55em != letter advance)
+css__css-text__hyphens__hyphens-auto-last-word-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-auto-min-content.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-manual-inline-012.html	hyphenation: bundled monospace fallback is proportional (1ch = 0.55em != letter advance)
+css__css-text__hyphens__hyphens-out-of-flow-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-out-of-flow-002.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-overflow-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-shaping-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-vertical-002.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__hyphens-vertical-004.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-auto-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-auto-002.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-auto-003.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-auto-004.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-auto-005.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-auto-006.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-manual-001.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-manual-002.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-manual-003.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-manual-004.html	hyphenation: renders differently from its reference
+css__css-text__hyphens__i18n__hyphens-i18n-manual-005.html	hyphenation: renders differently from its reference
+css__css-text__i18n__css3-text-line-break-opclns-201.html	language-specific line breaking: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-201.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-202.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-203.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-204.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-205.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-206.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-212.html	letter-spacing: CSS Ruby layout not implemented
+css__css-text__letter-spacing__letter-spacing-bengali-yaphala-001.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-bidi-001.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-bidi-002.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-cursive-001.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-cursive-002.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-end-of-line-001.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-ligatures-003.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-ligatures-005.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-nesting-001.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-nesting-002.html	letter-spacing: renders differently from its reference
+css__css-text__letter-spacing__letter-spacing-trim-start-001.html	letter-spacing: renders differently from its reference
+css__css-text__line-break__line-break-loose-hyphens-001.html	line-break strictness or anywhere: renders differently from its reference
+css__css-text__line-break__line-break-normal-hyphens-001.html	line-break strictness or anywhere: renders differently from its reference
+css__css-text__line-break__line-break-strict-hyphens-001.html	line-break strictness or anywhere: renders differently from its reference
+css__css-text__line-breaking__line-breaking-012.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-016.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-017.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-018.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-019.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-022.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-024.html	line breaking: renders the same as its mismatch reference
+css__css-text__line-breaking__line-breaking-025.html	line breaking: renders the same as its mismatch reference
+css__css-text__line-breaking__line-breaking-026.html	line breaking: renders the same as its mismatch reference
+css__css-text__line-breaking__line-breaking-027.html	line breaking: renders the same as its mismatch reference
+css__css-text__line-breaking__line-breaking-atomic-009.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-ic-001.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-ic-002.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-ic-003.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-replaced-002.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-replaced-003.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-replaced-006.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-text-001.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-currency-001.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-ignorable-1.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-punctuation-001.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-punctuation-002.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-punctuation-003.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-removable-1.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-removable-2.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-removable-3.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-removable-4.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-001.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-002.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-003.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-008.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-009.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-010.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-015.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-016.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__segment-break-transformation-rules-017.html	line breaking: renders differently from its reference
+css__css-text__overflow-wrap__overflow-wrap-anywhere-002.html	overflow-wrap: renders differently from its reference
+css__css-text__overflow-wrap__overflow-wrap-anywhere-inline-002.tentative.html	overflow-wrap: renders differently from its reference
+css__css-text__overflow-wrap__overflow-wrap-anywhere-inline-003.tentative.html	overflow-wrap: renders differently from its reference
+css__css-text__overflow-wrap__overflow-wrap-anywhere-inline-004.tentative.html	overflow-wrap: renders differently from its reference
+css__css-text__overflow-wrap__overflow-wrap-break-word-002.html	overflow-wrap: renders differently from its reference
+css__css-text__overflow-wrap__overflow-wrap-min-content-size-009.html	overflow-wrap: renders differently from its reference
+css__css-text__overflow-wrap__overflow-wrap-normal-keep-all-001.html	overflow-wrap: renders differently from its reference
+css__css-text__shaping__shaping-000.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-004.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-005.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-006.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-007.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-009.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-010.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-011.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-012.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-013.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping-arabic-diacritics-002.html	shaping across elements: renders differently from its reference
+css__css-text__shaping__shaping_lig-000.html	shaping across elements: renders differently from its reference
+css__css-text__tab-size__tab-size-spacing-001.html	tab-size: renders differently from its reference
+css__css-text__tab-size__tab-size-spacing-002.html	tab-size: renders differently from its reference
+css__css-text__tab-size__tab-size-spacing-003.html	tab-size: renders differently from its reference
+css__css-text__text-align__text-align-justify-tabs-001.html	text-align or text-align-last: renders differently from its reference
+css__css-text__text-align__text-align-justify-tabs-002.html	text-align or text-align-last: renders differently from its reference
+css__css-text__text-align__text-align-justify-tabs-003.html	text-align or text-align-last: renders differently from its reference
+css__css-text__text-align__text-align-justify-tabs-004.html	text-align or text-align-last: renders differently from its reference
+css__css-text__text-align__text-align-match-parent-05.html	text-align or text-align-last: renders differently from its reference
+css__css-text__text-align__text-align-match-parent-root-rtl.html	text-align or text-align-last: renders differently from its reference
+css__css-text__text-autospace__text-autospace-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-002.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-003.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-004.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-break-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-combining-marks.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-002.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-003.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-004.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-005.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-005b.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-006.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-elements-007.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-first-line-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-ideogram-alpha-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-ideograph-numeric-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-ligature-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-mixed-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-no-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-preformatted-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-size-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-supplementary-ideograph.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-vs-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-autospace__text-autospace-zh-001.html	text-autospace (not implemented): renders differently from its reference
+css__css-text__text-encoding__shaping-no-join-003.html	text encoding: renders differently from its reference
+css__css-text__text-fit__grow-consistent.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__grow-per-line-all-line-height.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__grow-per-line-all.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__grow-per-line.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__shrink-consistent.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__shrink-per-line-all.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__spacing.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__text-align.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__text-box.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-fit__writing-mode.html	text-fit (not implemented): renders differently from its reference
+css__css-text__text-indent__text-indent-abspos-hanging-001.html	text-indent: renders differently from its reference
+css__css-text__text-indent__text-indent-length-002.html	text-indent: renders differently from its reference
+css__css-text__text-indent__text-indent-list-001.html	text-indent: renders differently from its reference
+css__css-text__text-indent__text-indent-percentage-002.html	text-indent: renders differently from its reference
+css__css-text__text-indent__text-indent-percentage-003.html	text-indent: renders differently from its reference
+css__css-text__text-indent__text-indent-percentage-004.html	text-indent: renders differently from its reference
+css__css-text__text-indent__text-indent-tab-positions-001.html	text-indent: renders differently from its reference
+css__css-text__text-indent__text-indent-with-absolute-pos-child.html	text-indent: renders differently from its reference
+css__css-text__text-justify__text-justify-006.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-and-trailing-spaces-001.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-and-trailing-spaces-002.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-and-trailing-spaces-003.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-and-trailing-spaces-004.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-and-trailing-spaces-005.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-and-trailing-spaces-006.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-distribute-001.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-inter-character-001.html	text-justify: renders differently from its reference
+css__css-text__text-justify__text-justify-inter-word-001.html	text-justify: renders differently from its reference
+css__css-text__text-spacing-trim__text-spacing-trim-end-span-001.html	text-spacing-trim (not implemented): renders differently from its reference
+css__css-text__text-spacing-trim__text-spacing-trim-start-002.html	text-spacing-trim (not implemented): renders differently from its reference
+css__css-text__text-stroke-width-subpixel.html	text-stroke-width-subpixel.html: renders the same as its mismatch reference
+css__css-text__text-transform__math__text-transform-math-auto-001.html	text-transform: renders differently from its reference
+css__css-text__text-transform__math__text-transform-math-auto-002.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-capitalize-016.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-capitalize-033.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-capitalize-034.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-capitalize-035.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-fullwidth-009.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-fullwidth-010.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-multiple-001.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-tailoring-003.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-upperlower-016.html	text-transform: renders differently from its reference
+css__css-text__text-transform__text-transform-upperlower-038.html	text-transform: renders differently from its reference
+css__css-text__white-space__break-spaces-with-ideographic-space-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__break-spaces-with-ideographic-space-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__break-spaces-with-ideographic-space-010.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__eol-spaces-bidi-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__eol-spaces-bidi-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__line-edge-white-space-collapse-001.html	white-space processing: bundled monospace fallback is proportional (1ch = 0.55em != letter advance)
+css__css-text__white-space__pre-float-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__pre-wrap-017.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__pre-wrap-018.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__pre-wrap-019.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__pre-wrap-tab-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__pre-wrap-tab-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__pre-wrap-tab-006.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__tab-bidi-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__tab-stop-threshold-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__tab-stop-threshold-002.html	tab-size: bundled monospace fallback is proportional (1ch = 0.55em != space advance)
+css__css-text__white-space__tab-stop-threshold-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__tab-stop-threshold-004.html	tab-size: bundled monospace fallback is proportional (1ch = 0.55em != space advance)
+css__css-text__white-space__tab-stop-threshold-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__tab-stop-threshold-006.html	tab-size: bundled monospace fallback is proportional (1ch = 0.55em != space advance)
+css__css-text__white-space__text-wrap-balance-002.html	white-space processing or wrapping: renders the same as its mismatch reference
+css__css-text__white-space__text-wrap-balance-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-004.html	white-space processing or wrapping: renders the same as its mismatch reference
+css__css-text__white-space__text-wrap-balance-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-before-after-001.html	white-space processing or wrapping: unsupported: OutlineStyle
+css__css-text__white-space__text-wrap-balance-before-after-002.html	white-space processing or wrapping: unsupported: OutlineStyle
+css__css-text__white-space__text-wrap-balance-float-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-float-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-float-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-float-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-float-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-line-clamp-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-line-clamp-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-line-clamp-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-line-clamp-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-line-clamp-006.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-line-clamp-007.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-overflow-001.html	text-wrap-style: balance line balancing not implemented
+css__css-text__white-space__text-wrap-balance-text-indent-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__text-wrap-balance-word-spacing-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__textarea-always-preserves-spaces-001.tentative.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-006.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-008.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-009.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-010.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-011.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-012.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-013.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-014.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-015.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-016.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-break-spaces-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-break-spaces-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-break-spaces-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-break-spaces-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-break-spaces-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-break-spaces-006.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ideographic-space-break-spaces-007.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ogham-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ogham-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-ogham-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-other-space-separators-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-other-space-separators-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-other-space-separators-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-other-space-separators-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-space-align-start.tentative.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__trailing-space-and-text-alignment-rtl-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-intrinsic-size-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-intrinsic-size-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-intrinsic-size-022.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-intrinsic-size-023.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-normal-011.html	white-space processing: bundled monospace fallback is proportional (1ch = 0.55em != letter advance)
+css__css-text__white-space__white-space-pre-011.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-031.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-032.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-034.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-035.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-justify-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-justify-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-004.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-006.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-010.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-012.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-013.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-014.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-015.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-pre-wrap-trailing-spaces-021.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-atomic-inline.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-block-in-inline.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-content.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-discard-after.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-discard-before-after.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-discard-before.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-discard-inner.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-generated-content.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-inline-block.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-interaction.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-nested.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-rtl.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-white-space.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-trim-wrap.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-vs-joiners-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__white-space-wrap-after-nowrap-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-001.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-002.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-003.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-005.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-006.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-007.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-008.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-009.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-010.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-011.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-014.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__white-space__ws-break-spaces-applies-to-015.html	white-space processing or wrapping: renders differently from its reference
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-001.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-002.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-003.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-004.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-005.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-006.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-007.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-008.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-009.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-fallback-001.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-fallback-002.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-fallback-003.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-intrinsic-001.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-overflow-001.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-wbr-nobr-001.html	word-break: unsupported: TextLayout
+css__css-text__word-break__auto-phrase__word-break-auto-phrase-wbr-nobr-002.html	word-break: unsupported: TextLayout
+css__css-text__word-break__word-break-break-all-020.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-break-all-023.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-break-all-062.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-break-all-inline-002.html	word-break: bundled monospace fallback is proportional (1ch = 0.55em != letter advance)
+css__css-text__word-break__word-break-break-all-inline-004.tentative.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-break-all-inline-005.html	word-break: bundled monospace fallback is proportional (1ch = 0.55em != letter advance)
+css__css-text__word-break__word-break-break-all-inline-006.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-break-all-inline-007.tentative.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-break-all-inline-009.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-break-all-inline-010.tentative.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-keep-all-005.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-keep-all-006.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-keep-all-007.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-keep-all-008.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-keep-all-063.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-min-content-007.html	word-break: renders differently from its reference
+css__css-text__word-break__word-break-normal-002.html	word-break: renders the same as its mismatch reference
+css__css-text__word-break__word-break-normal-003.html	word-break: renders the same as its mismatch reference
+css__css-text__word-break__word-break-normal-th-001.html	word-break: renders the same as its mismatch reference
+css__css-text__word-space-transform__word-space-transform-001.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-002.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-003.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-004.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-005.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-006.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-007.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-008.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-009.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-010.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-011.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-012.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-013.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-014.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-016.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-017.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-018.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-019.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-023.html	text-transform spacing: renders differently from its reference
+css__css-text__word-space-transform__word-space-transform-030.html	text-transform spacing: renders differently from its reference
+css__css-text__word-spacing__word-spacing-combining-mark-001.html	word-spacing: renders differently from its reference
+css__css-text__word-spacing__word-spacing-combining-mark-002.html	word-spacing: renders differently from its reference
+css__css-text__word-spacing__word-spacing-negative-value-001.html	word-spacing: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-block-child.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-break-all.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-break-before-then-inside.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-inline-block-child.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-inline-flex-child.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-inline-grid-child.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-inline-table-child.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-keeps-box-together.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-line-break-anywhere.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-nested-auto.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-nested-deep.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-nested-only.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-nested.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__wrap-inside__wrap-inside-avoid-siblings.html	text-wrap inside inline boxes: renders differently from its reference
+css__css-text__writing-system__writing-system-line-break-001.html	writing-system language features: renders differently from its reference
+css__css-text__writing-system__writing-system-line-break-002.html	writing-system language features: renders differently from its reference
+css__css-text__writing-system__writing-system-segment-break-001.html	writing-system language features: renders differently from its reference

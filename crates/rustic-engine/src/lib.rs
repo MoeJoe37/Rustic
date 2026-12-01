@@ -14,6 +14,7 @@ mod scripting;
 mod tasks;
 mod timelines;
 mod window_tasks;
+mod worlds;
 
 pub use classic_scripts::{
     ClassicFetchError, ClassicRequestId, ClassicScriptLimits, ClassicScriptMode,
@@ -26,16 +27,17 @@ pub use layout_reads::{LayoutGeometry, LayoutSource, MAX_LAYOUT_FLUSHES_PER_TURN
 pub use lifecycle::{DocumentLoad, DocumentStartError, Engine, EngineDocument};
 pub use rustic_bindings::page::{
     AssistiveAction, BoxSizes, Composition, ComputedStyleRecord, ComputedStyleSnapshot,
-    ConsoleLevel, ConsoleLog, ConsoleMessage, FetchHost, FormSubmission, FormSubmissions,
-    ImageState, InputEvent, KeyInput, LayoutReadError, Modifiers, NetworkFailure, POPUP_CAPACITY,
-    PopupRequest, QuotaExceeded, ScriptBodyReader, ScriptRequest, ScriptResponse, StorageHost,
-    StorageKind, read_script_body,
+    ConsoleLevel, ConsoleLog, ConsoleMessage, DetachedBodyReader, FetchHost, FormSubmission,
+    FormSubmissions, ImageState, InputEvent, KeyInput, LayoutReadError, Modifiers, NetworkFailure,
+    POPUP_CAPACITY, PopupRequest, QuotaExceeded, ScriptBodyReader, ScriptFontFace, ScriptRequest,
+    ScriptResponse, ScriptWebSocket, StorageHost, StorageKind, WebSocketHost, read_script_body,
 };
 pub use scripting::{
     DocumentTurn, NodeLayout, ScriptFailure, ScriptQueueError, ScriptStop, ScriptTurn,
     ScriptedDocument, ScrollState, TaskLimits,
 };
 pub use tasks::TimerId;
+pub use worlds::IsolatedWorld;
 
 /// Initial allocation budget for a headless viewport, in device pixels.
 pub const MAX_VIEWPORT_PIXELS: u64 = 16_777_216;

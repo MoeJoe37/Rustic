@@ -63,6 +63,61 @@ implementations to raise the number.
   the overall percentage). An outlined cell is in progress; its blue fill is its
   verified step fraction.
 
+## engine-v6 M9 usability and site compatibility (2026-11-29)
+
+ROADMAP §12 lists two M9 workstreams that had no capability of their own:
+**Usability** (full editing and contenteditable, IME, accessibility parity,
+printing) and **Site compatibility** (a versioned representative site
+corpus and regression triage). Printing was already `layout.fragmentation`.
+Every engine-v5 capability ID, size, step and evidence entry is kept. The
+change adds four M9 capabilities, all complete with source and test
+evidence:
+
+- `dom.parsing` (size 2): HTML fragment serialization and parsing
+  (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `getHTML`,
+  `setHTMLUnsafe`, `createContextualFragment`, `DOMParser`);
+- `web.editing` (size 5): the Selection API, `contenteditable` and
+  `designMode` editing hosts with keyboard editing, `execCommand`, undo and
+  redo, and IME composition into editing hosts;
+- `a11y.parity` (size 3): editing hosts exposed as multiline text boxes with
+  their text, selection and assistive set-value and set-selection actions;
+- `release.sites` (size 3): the `sites-v1` corpus in `tests/corpus` and
+  `tools/site_corpus.py` triage, run in CI.
+
+The same work also completes `layout.fragmentation` (CSS Fragmentation
+properties, pagination, `rustic print` to PDF and `window.print()`; scope
+limits are TD-249). Subsystem weights are unchanged. On the same tree,
+engine-v5 measures **57.10%** (127/242) and engine-v6 **58.10%** (132/246);
+M9 moves from 13/54 (37.08%) to 18/58 (42.88%).
+
+## engine-v5 browser harness (2026-11-28)
+
+[ADR 0095](adr/0095-browser-harness-crate.md) and [HARNESS.md](HARNESS.md)
+plan the complete browser around the engine for M13 (HAR-01–HAR-14). The
+maintainer decided that this work counts toward progress. Every engine-v4
+capability ID, size, status, step and evidence entry is kept. The change
+adds:
+
+- the subsystem **Browser harness** (`harness`, 14 capabilities, sizes summing
+  to 33, all M13): `harness.foundation` (HAR-01, complete with source and
+  test evidence in `crates/rustic-harness`), then `model`, `strip`,
+  `settings`, `permissions`, `history`, `bookmarks`, `downloads`,
+  `sessions`, `tools`, `integration`, `languages`, `performance` and
+  `acceptance`, one per HAR task;
+- `harness.acceptance` joins the mandatory gates the generator requires.
+
+The harness gets 2% of the engine: 1 point from **Platform hosts** (4% → 3%),
+whose UI-01 shell scope the harness now carries to a full browser, and
+1 point from **Embedding & release** (3% → 2%), whose `release.complete`
+browser acceptance is now measured by `harness.acceptance`. Both points
+come from existing scope, so the new subsystem cannot raise the total on
+its own. With the same work, engine-v4 measured **56.41%** (125/228)
+and engine-v5 measures **55.86%** (126/242). The drop is the larger target:
+Platform hosts was two-thirds done, and the harness is 6.06% done. M13 moves
+from 0/1 to 1/15 (5.26%). Other milestones' shares shift with the weights
+(M8 7.00% → 6.38% of the engine, M10 18.40% → 20.80% progress, M14
+7.09% → 8.14%); no capability's status changed.
+
 ## engine-v4 mobile deferral (2026-11-22)
 
 [ADR 0067](adr/0067-mobile-devices-last.md) puts Android and iOS device work
@@ -328,3 +383,13 @@ progress **32.72%** (32.50% verified + 0.22% partial). See the
 TD-85/86/87. Native acceptance and broader standards conformance remain in their
 existing later catalog gates. Generated outputs still come only from
 `tools/progress.py --write`.
+
+## M9 filtering.acceptance label clarification (2026-12-01)
+
+`filtering.acceptance` (`size: 3`, `milestone: M9`) was clarified in label to
+reflect desktop feature and security acceptance, because mobile extension and
+blocker acceptance is already tracked separately in M14 (`extensions.mobile`,
+ADR 0067). No capability was removed, no size or weight changed, and the
+246-capability denominator is unchanged. Hardware power/energy telemetry for
+`filtering.optimize` remains tracked in TD-259 because a headless Linux VM
+cannot read hardware energy counters.

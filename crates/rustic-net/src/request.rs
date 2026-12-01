@@ -30,6 +30,8 @@ pub struct Request {
     url: Url,
     headers: Headers,
     body: Vec<u8>,
+    /// Which connections this request may share (the top-level site).
+    partition: String,
 }
 
 impl Request {
@@ -52,6 +54,7 @@ impl Request {
             url,
             headers: Headers::new(),
             body: Vec::new(),
+            partition: String::new(),
         })
     }
 
@@ -73,6 +76,20 @@ impl Request {
             .append(name, value)
             .map_err(RequestError::Header)?;
         Ok(self)
+    }
+
+    /// Only share connections with requests of the same `partition`
+    /// (Fetch's network partition key, the top-level site). Requests with
+    /// different partitions never reuse each other's HTTP/2 connections,
+    /// so connection reuse cannot link activity across sites.
+    pub fn set_connection_partition(&mut self, partition: &str) -> &mut Self {
+        partition.clone_into(&mut self.partition);
+        self
+    }
+
+    /// The connection partition (empty unless set).
+    pub fn connection_partition(&self) -> &str {
+        &self.partition
     }
 
     /// Replace the body. It is sent with a `Content-Length`.

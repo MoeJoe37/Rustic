@@ -36,6 +36,18 @@ pub trait Connector: Send + Sync + fmt::Debug {
         address: SocketAddr,
         limits: &TransportLimits,
     ) -> Result<Exchange, TransportError>;
+
+    /// Open `request` (a WebSocket) against `address`, which the policy
+    /// granted for its `http`/`https` equivalent. A connector that cannot
+    /// refuses it.
+    fn open_websocket(
+        &self,
+        _request: crate::websocket::WebSocketRequest,
+        _address: SocketAddr,
+        _limits: &TransportLimits,
+    ) -> Result<crate::websocket::WebSocket, TransportError> {
+        Err(TransportError::Blocked)
+    }
 }
 
 /// What a remote exchange tells its connector.
@@ -199,7 +211,7 @@ const CERTIFICATE_ERRORS: [CertificateError; 6] = [
     CertificateError::Other,
 ];
 
-const PROTOCOL_ERRORS: [ProtocolError; 13] = [
+const PROTOCOL_ERRORS: [ProtocolError; 15] = [
     ProtocolError::InvalidStatusLine,
     ProtocolError::InvalidHeader,
     ProtocolError::HeadTooLarge,
@@ -213,6 +225,8 @@ const PROTOCOL_ERRORS: [ProtocolError; 13] = [
     ProtocolError::InvalidContentCoding,
     ProtocolError::Truncated,
     ProtocolError::Empty,
+    ProtocolError::Http2,
+    ProtocolError::StreamReset,
 ];
 
 fn index_of<T: PartialEq>(table: &[T], value: &T) -> u16 {

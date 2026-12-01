@@ -85,6 +85,12 @@ CSS Grid layout is implemented for horizontal writing modes: grid
 containers place, size and align their items with the full track sizing
 algorithm, baseline alignment, grid-area containing blocks for positioned
 children and subgrids ([LAYOUT.md](docs/LAYOUT.md#grid-layoutgrid-m9)).
+Rustic-native Manifest V2 extensions run with signed packages, isolated
+content-script worlds and blocking request hooks in the network broker, and
+Rustic Block, an original Rust implementation of the uBlock Origin
+filtering model, filters every fetch with static and dynamic rules,
+cosmetic and procedural filters and authenticated filter lists
+([extensions](docs/EXTENSIONS.md), [ADR 0102](docs/adr/0102-extensions-and-content-filtering.md)).
 **Android and iOS are deferred to the last milestone (M14)**, not dropped:
 they stay release platforms, every Android and iOS target is still
 compile-checked in CI and the Android isolated renderer service runs on an
@@ -99,7 +105,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 [![Rustic engine progress map](docs/progress/engine.svg)](docs/progress/summary.md)
 
-**Overall engine completion: 56.41%** (55.23% verified complete + 1.18% partial credit) — 125/228 capabilities complete and 10 in progress across 25 subsystems. Current milestone: **M9 Compatibility expansion**, 31.52% done.
+**Overall engine completion: 71.46%** (70.59% verified complete + 0.87% partial credit) — 172/246 capabilities complete and 3 in progress across 26 subsystems. Current milestone: **M10 Embedding & beta release**, 20.56% done.
 
 100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).
 
@@ -204,7 +210,7 @@ check CI runs and [TEXT.md](docs/TEXT.md) for font limits.
 | `rustic-shell` | Desktop window host (winit and softbuffer) |
 | `rustic-android` | JNI entry points for the Android isolated renderer service (ADR 0059) |
 | `rustic-cli` | The `rustic` development tool: broker, renderer and network processes |
-| `rustic-fuzz` | Deterministic mutation fuzzing (29 targets) |
+| `rustic-fuzz` | Deterministic mutation fuzzing (31 targets) |
 
 Future crates in the [architecture](docs/ARCHITECTURE.md) are created only when
 their milestone needs them. All packages are unpublished. The third-party

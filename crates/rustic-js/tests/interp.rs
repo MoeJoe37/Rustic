@@ -1959,12 +1959,56 @@ fn arrays_math_symbols_and_dynamic_functions() {
 }
 
 #[test]
-fn unsupported_syntax_is_reported_not_miscompiled() {
-    let mut agent = Agent::new().expect("agent");
-    assert!(matches!(
-        agent.evaluate("/\\p{L}/u"),
-        Err(EvalError::Compile(_))
-    ));
+fn annex_b_block_functions_also_bind_vars() {
+    check(
+        "function a() { var t = typeof f; { function f() {} } return t + typeof f } a()",
+        "undefinedfunction",
+    );
+    check(
+        "function b() { { let f = 1; { function f() {} } } return typeof f } b()",
+        "undefined",
+    );
+    check(
+        "function c(f) { { function f() {} } return typeof f } c(1)",
+        "number",
+    );
+    check(
+        "function d() { if (true) function f() { return 2 } return f() } d()",
+        "2",
+    );
+    check(
+        "function e() { switch (1) { case 1: function s() {} } return typeof s } e()",
+        "function",
+    );
+    check(
+        "function g() { eval('{ function k() {} }'); return typeof k } g()",
+        "function",
+    );
+    check("'use strict'; { function h() {} } typeof h", "undefined");
+}
+
+#[test]
+fn web_legacy_library() {
+    check("'x'.anchor('a\"b')", "<a name=\"a&quot;b\">x</a>");
+    check(
+        "'x'.sub() + 'y'.fontsize(3)",
+        "<sub>x</sub><font size=\"3\">y</font>",
+    );
+    check(
+        "var o = {}; o.__defineGetter__('p', function () { return 5 }); o.p + typeof o.__lookupGetter__('p') + o.__lookupSetter__('p')",
+        "5functionundefined",
+    );
+    check("typeof new TypeError('m').stack", "string");
+    check("new RangeError('m').stack.indexOf('RangeError: m')", "0");
+    check("({}).stack", "undefined");
+    check(
+        "/(a)(b)/.exec('xab'); RegExp.$1 + RegExp.$2 + RegExp.lastMatch + RegExp['$`']",
+        "ababx",
+    );
+    check(
+        "class R extends RegExp {}; new R('a').exec('a'); try { RegExp.$1 } catch (e) { e.name }",
+        "TypeError",
+    );
 }
 
 #[test]
@@ -2607,7 +2651,20 @@ fn regular_expressions() {
         ("/\\u{1F600}/u.test('\\u{1F600}')", "true"),
         ("/^.$/u.test('\\u{1F600}')", "true"),
         ("/^.$/.test('\\u{1F600}')", "false"),
-        ("/[\\p{L}--[a-z]]/v.source", "!!"),
+        (
+            "/[\\p{L}--[a-z]]/v.test('a') + ',' + /[\\p{L}--[a-z]]/v.test('B')",
+            "false,true",
+        ),
+        ("/^\\p{Script=Greek}+$/u.test('αβγ')", "true"),
+        ("/\\p{RGI_Emoji_Flag_Sequence}/v.exec('x🇫🇷')[0].length", "4"),
+        (
+            "try { new RegExp('\\\\p{Latin}', 'u') } catch (e) { e.constructor.name }",
+            "SyntaxError",
+        ),
+        (
+            "try { new RegExp('\\\\P{RGI_Emoji}', 'v') } catch (e) { e.constructor.name }",
+            "SyntaxError",
+        ),
         ("new RegExp('a+', 'gi').flags", "gi"),
         ("String(/a\\/b/)", "/a\\/b/"),
         ("RegExp.prototype.toString.call(/x/y)", "/x/y"),

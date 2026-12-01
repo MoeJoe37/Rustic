@@ -16,6 +16,10 @@ pub enum HttpVersion {
     Http10,
     /// HTTP/1.1, or a later 1.x minor version treated as 1.1 (RFC 9110 §6.2).
     Http11,
+    /// HTTP/2 (RFC 9113), negotiated by ALPN.
+    Http2,
+    /// HTTP/3 (RFC 9114) over QUIC.
+    Http3,
 }
 
 /// A final response's status line and header section.
@@ -113,6 +117,11 @@ pub enum ProtocolError {
     Truncated,
     /// The connection closed before any response byte arrived.
     Empty,
+    /// The server broke HTTP/2 or HTTP/3 framing, flow control or header
+    /// compression, or ended the connection with an error.
+    Http2,
+    /// The server reset the request's stream.
+    StreamReset,
 }
 
 impl fmt::Display for ProtocolError {
@@ -131,6 +140,8 @@ impl fmt::Display for ProtocolError {
             Self::InvalidContentCoding => "invalid content-coded response body",
             Self::Truncated => "connection closed before the response ended",
             Self::Empty => "connection closed without a response",
+            Self::Http2 => "HTTP/2 or HTTP/3 protocol error",
+            Self::StreamReset => "the server reset the stream",
         })
     }
 }

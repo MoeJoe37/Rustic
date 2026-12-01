@@ -31,6 +31,12 @@ pub enum Opcode {
     Core(u8),
     /// An extended opcode following prefix `0xFC`.
     Misc(u32),
+    /// A threads opcode following prefix `0xFE`.
+    Atomic(u32),
+    /// A vector opcode following prefix `0xFD`, including relaxed SIMD.
+    Simd(u32),
+    /// A garbage-collection opcode following prefix `0xFB`.
+    Gc(u32),
 }
 
 /// The type immediate of a block, loop, or conditional.
@@ -83,6 +89,46 @@ pub enum Immediate {
     F64(u64),
     /// Abstract heap type code or type index of `ref.null`.
     HeapType(i64),
+    /// A 128-bit vector constant, little-endian.
+    V128(u128),
+    /// The signature and handlers of `try_table`.
+    TryTable {
+        /// Block signature of the protected body.
+        block: BlockType,
+        /// Handlers in the order they are tried.
+        catches: Vec<Catch>,
+    },
+    /// Lane indices of `i8x16.shuffle`, each below 32 when valid.
+    Shuffle([u8; 16]),
+    /// A lane index of an extract or replace instruction.
+    Lane(u8),
+    /// Addressing and lane of a vector lane load or store.
+    MemoryLane {
+        /// Index of the memory, defaulting to zero when omitted.
+        memory: u32,
+        /// Alignment as a power-of-two exponent.
+        alignment: u8,
+        /// Unsigned static offset.
+        offset: u64,
+        /// Lane index.
+        lane: u8,
+    },
+    /// The target reference type of `ref.test` or `ref.cast`.
+    Cast {
+        /// Whether null passes the test.
+        nullable: bool,
+        /// Abstract heap type code or type index.
+        heap_type: i64,
+    },
+    /// The label and types of `br_on_cast` and `br_on_cast_fail`.
+    BranchCast {
+        /// The branch target.
+        label: u32,
+        /// The operand's declared type: (nullable, heap type).
+        from: (bool, i64),
+        /// The tested type: (nullable, heap type).
+        to: (bool, i64),
+    },
 }
 
 /// An instruction and its source byte offset. A decoder preserves the
@@ -97,6 +143,17 @@ pub struct Instruction {
     pub immediate: Immediate,
 }
 
+/// One handler of a `try_table` instruction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Catch {
+    /// The tag caught, or `None` for `catch_all` and `catch_all_ref`.
+    pub tag: Option<u32>,
+    /// Whether the handler also receives the exception reference.
+    pub reference: bool,
+    /// Branch depth of the destination, outside the `try_table` frame.
+    pub label: u32,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Control {
     Block,
@@ -106,8 +163,9 @@ enum Control {
 
 /// Decode the function's instruction bytes and check structural control
 /// delimiters. Covers core numeric, control, reference and memory operators,
-/// plus saturating conversions and bulk memory/table operations. GC, SIMD,
-/// threads and exception operators are rejected by this decoder. A syntax
+/// plus saturating conversions, bulk memory/table operations and the threads
+/// and vector operators, and `throw`, `throw_ref` and `try_table`. GC and
+/// legacy exception operators are rejected by this decoder. A syntax
 /// result still needs index, stack and feature validation before execution.
 pub fn decode_instructions(
     body: &FunctionBody<'_>,
@@ -161,6 +219,34 @@ pub(crate) fn expression(
                 });
                 Immediate::Block(signature)
             }
+            0x1f => {
+                if controls.len() >= budget.nesting {
+                    return Err(source.error(Fault::LimitExceeded));
+                }
+                let block = block_type(source)?;
+                let count = source.u32()? as usize;
+                let mut catches = take_vector(source, count, &mut budget.vector_entries)?;
+                for _ in 0..count {
+                    poll(source, cancellation)?;
+                    let error = source.error(Fault::InvalidInstruction);
+                    let kind = source.byte()?;
+                    let tag = match kind {
+                        0 | 1 => Some(source.u32()?),
+                        2 | 3 => None,
+                        _ => return Err(error),
+                    };
+                    catches.push(Catch {
+                        tag,
+                        reference: kind & 1 == 1,
+                        label: source.u32()?,
+                    });
+                }
+                controls
+                    .try_reserve(1)
+                    .map_err(|_| source.error(Fault::LimitExceeded))?;
+                controls.push(Control::Block);
+                Immediate::TryTable { block, catches }
+            }
             0x05 => match controls.last_mut() {
                 Some(control @ Control::If) => {
                     *control = Control::Else;
@@ -206,6 +292,7 @@ pub(crate) fn expression(
             | 0x15
             | 0x20..=0x26
             | 0x3f
+            | 0x08
             | 0x40
             | 0xd2
             | 0xd5
@@ -236,8 +323,98 @@ pub(crate) fn expression(
                     }
                 }
             }
-            0x00 | 0x01 | 0x0f | 0x1a | 0x1b | 0x45..=0xc4 | 0xd1 | 0xd3 | 0xd4 => Immediate::None,
-            0x06..=0x0a | 0x18 | 0x19 | 0x1f | 0xfb | 0xfd | 0xfe => {
+            0x00 | 0x01 | 0x0a | 0x0f | 0x1a | 0x1b | 0x45..=0xc4 | 0xd1 | 0xd3 | 0xd4 => {
+                Immediate::None
+            }
+            0xfe => {
+                let subcode = source.u32()?;
+                opcode = Opcode::Atomic(subcode);
+                match subcode {
+                    0x03 => {
+                        let error = source.error(Fault::InvalidInstruction);
+                        if source.byte()? != 0 {
+                            return Err(error);
+                        }
+                        Immediate::None
+                    }
+                    0x00..=0x02 | 0x10..=0x4e => memory_arg(source)?,
+                    _ => {
+                        return Err(BinaryError {
+                            offset,
+                            kind: Fault::InvalidInstruction,
+                        });
+                    }
+                }
+            }
+            0xfb => {
+                let subcode = source.u32()?;
+                opcode = Opcode::Gc(subcode);
+                match subcode {
+                    0 | 1 | 6 | 7 | 11..=14 | 16 => Immediate::Index(source.u32()?),
+                    2..=5 | 8..=10 | 17..=19 => Immediate::Indices(source.u32()?, source.u32()?),
+                    15 | 26..=30 => Immediate::None,
+                    20..=23 => Immediate::Cast {
+                        nullable: subcode & 1 == 1,
+                        heap_type: heap_type(source)?,
+                    },
+                    24 | 25 => {
+                        let error = source.error(Fault::InvalidInstruction);
+                        let flags = source.byte()?;
+                        if flags > 3 {
+                            return Err(error);
+                        }
+                        Immediate::BranchCast {
+                            label: source.u32()?,
+                            from: (flags & 1 == 1, heap_type(source)?),
+                            to: (flags & 2 == 2, heap_type(source)?),
+                        }
+                    }
+                    _ => {
+                        return Err(BinaryError {
+                            offset,
+                            kind: Fault::InvalidInstruction,
+                        });
+                    }
+                }
+            }
+            0xfd => {
+                let subcode = source.u32()?;
+                opcode = Opcode::Simd(subcode);
+                match subcode {
+                    0x00..=0x0b | 0x5c | 0x5d => memory_arg(source)?,
+                    0x0c => Immediate::V128(u128::from_le_bytes(
+                        source.take(16)?.try_into().expect("sixteen bytes"),
+                    )),
+                    0x0d => Immediate::Shuffle(source.take(16)?.try_into().expect("sixteen bytes")),
+                    0x15..=0x22 => Immediate::Lane(source.byte()?),
+                    0x54..=0x5b => {
+                        let Immediate::Memory {
+                            memory,
+                            alignment,
+                            offset,
+                        } = memory_arg(source)?
+                        else {
+                            unreachable!("memory argument");
+                        };
+                        Immediate::MemoryLane {
+                            memory,
+                            alignment,
+                            offset,
+                            lane: source.byte()?,
+                        }
+                    }
+                    code if crate::validate::numeric::simd_effect(code).is_some() => {
+                        Immediate::None
+                    }
+                    _ => {
+                        return Err(BinaryError {
+                            offset,
+                            kind: Fault::InvalidInstruction,
+                        });
+                    }
+                }
+            }
+            0x06 | 0x07 | 0x09 | 0x18 | 0x19 => {
                 return Err(BinaryError {
                     offset,
                     kind: Fault::UnsupportedInstruction,

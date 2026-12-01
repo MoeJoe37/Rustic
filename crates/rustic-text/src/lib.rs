@@ -22,6 +22,10 @@ pub mod bidi;
 pub mod bundled;
 mod cff;
 mod cmap;
+mod color;
+pub use color::{
+    Affine, ColorBrush, ColorComposite, ColorExtend, ColorOp, ColorPalette, ColorStopValue, Rgba,
+};
 mod containers;
 pub use containers::{collection_face, collection_len};
 mod discovery;
@@ -35,12 +39,16 @@ mod glyf;
 mod metrics;
 mod reader;
 mod scopes;
+mod svg_glyphs;
+pub use svg_glyphs::MAX_SVG_DOCUMENT_BYTES;
 pub mod segment;
 pub mod shape;
 pub mod unicode;
+mod variation;
 
-pub use database::{FaceQuery, FamilyRef, FontDatabase, best_face};
+pub use database::{BasePalette, FaceQuery, FamilyRef, FontDatabase, PaletteValues, best_face};
 pub use error::{FontError, Tag};
 pub use face::{Face, FaceDescriptors, FaceStyle, FontLimits, GlyphId};
 pub use glyf::{Bounds, Outline, OutlinePoint};
 pub use metrics::{EmRatios, FontMetrics};
+pub use variation::{AxisSetting, Coords, FeatureSetting, VariationAxis, Variations};

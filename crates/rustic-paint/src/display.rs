@@ -827,6 +827,82 @@ fn content_clip(f: &BlockFragment, clip: Clip) -> Clip {
     }
 }
 
+type ColorGlyphKey = (usize, u16, rustic_text::Coords, Arc<[[u8; 4]]>, [u8; 4]);
+
+/// The `CPAL` colors `palette` selects in `face` (CSS Fonts 4 §8):
+/// `light` and `dark` take the first palette flagged for that background,
+/// a `@font-palette-values` name the rule for the face's family (with its
+/// base palette and overrides), `palette-mix()` the weighted mix of its
+/// items' colors; anything else (and a missing palette) the default one.
+fn palette_colors(
+    fonts: Fonts<'_>,
+    face: &rustic_text::Face,
+    palette: &rustic_css::FontPalette,
+    depth: usize,
+) -> Vec<[u8; 4]> {
+    use rustic_css::FontPalette as F;
+    let palettes = face.palettes();
+    let flagged = |light: bool| {
+        palettes
+            .iter()
+            .position(|p| if light { p.light } else { p.dark })
+            .unwrap_or(0)
+    };
+    let indexed = |i: usize| {
+        palettes
+            .get(i)
+            .or(palettes.first())
+            .map(|p| p.colors.clone())
+            .unwrap_or_default()
+    };
+    match palette {
+        F::Normal => indexed(0),
+        F::Light => indexed(flagged(true)),
+        F::Dark => indexed(flagged(false)),
+        F::Named(name) => fonts
+            .and_then(|db| db.palette_values(name, face.family()))
+            .map_or_else(|| indexed(0), |rule| rule.colors(face)),
+        F::Mix(mix) if depth < 8 => {
+            let Some(weights) = mix.weights() else {
+                return indexed(0);
+            };
+            let parts: Vec<(Vec<[u8; 4]>, f64)> = mix
+                .items
+                .iter()
+                .zip(weights)
+                .map(|((p, _), w)| (palette_colors(fonts, face, p, depth + 1), w))
+                .collect();
+            let len = parts.iter().map(|(c, _)| c.len()).max().unwrap_or(0);
+            (0..len)
+                .map(|i| {
+                    // Premultiplied sRGB interpolation (TD-252: the
+                    // interpolation method is not honored).
+                    let mut acc = [0.0f64; 4];
+                    for (colors, w) in &parts {
+                        let c = colors.get(i).copied().unwrap_or([0, 0, 0, 0]);
+                        let a = f64::from(c[3]) / 255.0;
+                        for k in 0..3 {
+                            acc[k] += f64::from(c[k]) * a * w;
+                        }
+                        acc[3] += a * w;
+                    }
+                    if acc[3] <= 0.0 {
+                        return [0, 0, 0, 0];
+                    }
+                    let channel = |v: f64| (v / acc[3]).round().clamp(0.0, 255.0) as u8;
+                    [
+                        channel(acc[0]),
+                        channel(acc[1]),
+                        channel(acc[2]),
+                        (acc[3] * 255.0).round().clamp(0.0, 255.0) as u8,
+                    ]
+                })
+                .collect()
+        }
+        F::Mix(_) => indexed(0),
+    }
+}
+
 struct Builder<'a> {
     commands: Vec<DisplayCommand>,
     limits: PaintLimits,
@@ -836,7 +912,13 @@ struct Builder<'a> {
     paths: Vec<Path>,
     path_points: usize,
     /// Outlines by (face, glyph), each read once.
-    outlines: HashMap<(usize, u16), rustic_text::Outline>,
+    outlines: HashMap<(usize, u16, rustic_text::Coords), rustic_text::Outline>,
+    /// Color glyph operations by (face, glyph, instance, palette, text
+    /// color); `None` for a glyph without a color representation.
+    color_glyphs: HashMap<ColorGlyphKey, Option<Arc<Vec<rustic_text::ColorOp>>>>,
+    /// Parsed OpenType SVG documents by (face, document index); `None`
+    /// for one that does not decode or parse.
+    svg_documents: HashMap<(usize, usize), Option<Arc<Document>>>,
     images: Vec<Arc<Image>>,
     clips: Vec<ClipNode>,
     rounded: Vec<RoundedRect>,
@@ -1638,16 +1720,52 @@ impl Builder<'_> {
             GlyphRotation::Counterclockwise => |x, y, u, v| (x - v, y - u),
         };
         let mut path = Path::default();
+        let mut colored: Vec<(f64, f64, Arc<Vec<rustic_text::ColorOp>>)> = Vec::new();
+        let mut svg_glyphs: Vec<(f64, f64, u16, Arc<Document>)> = Vec::new();
+        let palette: Arc<[[u8; 4]]> = match style.get(P::FontPalette) {
+            V::FontPalette(p) => palette_colors(self.fonts, face, p, 0),
+            _ => palette_colors(self.fonts, face, &rustic_css::FontPalette::Normal, 0),
+        }
+        .into();
+        let ink = [fill.r, fill.g, fill.b, fill.a];
         for glyph in text.glyphs() {
             self.cancellation
                 .check()
                 .map_err(|_| PaintError::Cancelled)?;
-            let key = (text.face(), glyph.glyph.0);
+            let color_key = (
+                text.face(),
+                glyph.glyph.0,
+                text.coords().clone(),
+                palette.clone(),
+                ink,
+            );
+            let color_ops = match self.color_glyphs.entry(color_key) {
+                Entry::Occupied(entry) => entry.get().clone(),
+                Entry::Vacant(entry) => {
+                    // A malformed color glyph falls back to its outline.
+                    let ops = face
+                        .color_glyph(glyph.glyph, text.coords(), &palette, ink)
+                        .ok()
+                        .flatten()
+                        .map(Arc::new);
+                    entry.insert(ops).clone()
+                }
+            };
+            if let Some(ops) = color_ops {
+                colored.push((glyph.x, glyph.y, ops));
+                continue;
+            }
+            if let Some(document) = self.svg_glyph_document(text.face(), face, glyph.glyph) {
+                svg_glyphs.push((glyph.x, glyph.y, glyph.glyph.0, document));
+                continue;
+            }
+            let key = (text.face(), glyph.glyph.0, text.coords().clone());
             let outline = match self.outlines.entry(key) {
                 Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => {
-                    entry.insert(face.outline(glyph.glyph).map_err(|_| PaintError::Font)?)
-                }
+                Entry::Vacant(entry) => entry.insert(
+                    face.outline_at(glyph.glyph, text.coords())
+                        .map_err(|_| PaintError::Font)?,
+                ),
             };
             for contour in outline.contours() {
                 self.path_points = self
@@ -1670,28 +1788,193 @@ impl Builder<'_> {
                 );
             }
         }
-        if path.contours.is_empty() {
-            return Ok(());
+        if !path.contours.is_empty() {
+            if !path
+                .contours
+                .iter()
+                .flatten()
+                .all(|p| p.x.is_finite() && p.y.is_finite())
+            {
+                return Err(PaintError::InvalidInput);
+            }
+            let index = self.paths.len();
+            self.push(DisplayItem {
+                source_box: text.source_box(),
+                node: text.node(),
+                role: ItemRole::Text,
+                shape: Shape::Path(index),
+                color: fill,
+                clip,
+                rounded_clip,
+            })?;
+            self.paths.push(path);
         }
-        if !path
-            .contours
-            .iter()
-            .flatten()
-            .all(|p| p.x.is_finite() && p.y.is_finite())
-        {
-            return Err(PaintError::InvalidInput);
+        for (x, y, ops) in colored {
+            // Font units to CSS pixels, as `place` maps outline points.
+            let s = scale;
+            let m: rustic_text::Affine = match text.rotation() {
+                GlyphRotation::None => [s, 0.0, 0.0, -s, x, y],
+                GlyphRotation::Clockwise => [0.0, s, s, 0.0, x, y],
+                GlyphRotation::Counterclockwise => [0.0, -s, -s, 0.0, x, y],
+            };
+            let size = text.font_size();
+            let em = (x - size, y - 2.0 * size, x + 2.0 * size, y + size);
+            self.color_glyph(&crate::colr::ops(&ops, &m, em), text, clip, rounded_clip)?;
         }
-        let index = self.paths.len();
-        self.push(DisplayItem {
-            source_box: text.source_box(),
-            node: text.node(),
-            role: ItemRole::Text,
-            shape: Shape::Path(index),
-            color: fill,
-            clip,
-            rounded_clip,
-        })?;
-        self.paths.push(path);
+        for (x, y, glyph, document) in svg_glyphs {
+            // SVG glyph space is font units with y down.
+            let s = scale;
+            let m = match text.rotation() {
+                GlyphRotation::None => [s, 0.0, 0.0, s, x, y],
+                GlyphRotation::Clockwise => [0.0, s, -s, 0.0, x, y],
+                GlyphRotation::Counterclockwise => [0.0, -s, s, 0.0, x, y],
+            };
+            let ops =
+                crate::svg::paint_glyph(&document, glyph, m, fill, f64::from(face.units_per_em()));
+            self.svg_glyph(ops, text, clip, rounded_clip)?;
+        }
+        Ok(())
+    }
+
+    /// The parsed SVG document that draws `glyph` of `face` (index
+    /// `face_index` in the database), if the face has one that parses.
+    fn svg_glyph_document(
+        &mut self,
+        face_index: usize,
+        face: &rustic_text::Face,
+        glyph: rustic_text::GlyphId,
+    ) -> Option<Arc<Document>> {
+        let index = face.svg_glyph_document(glyph)?;
+        self.svg_documents
+            .entry((face_index, index))
+            .or_insert_with(|| {
+                let bytes = face.svg_document(index).ok()?;
+                let mut parser = rustic_html::HtmlDocumentParser::new(
+                    rustic_html::ParserLimits::default(),
+                    self.cancellation.clone(),
+                )
+                .ok()?;
+                parser.feed(&bytes).ok()?;
+                Some(Arc::new(parser.finish().ok()?.into_document()))
+            })
+            .clone()
+    }
+
+    /// Paint one SVG glyph's operations (see [`crate::svg::paint_glyph`]).
+    fn svg_glyph(
+        &mut self,
+        ops: Vec<crate::svg::Op>,
+        text: &TextFragment,
+        clip: Clip,
+        rounded_clip: Option<usize>,
+    ) -> Result<(), PaintError> {
+        use crate::svg::Op;
+        let (source_box, node) = (text.source_box(), text.node());
+        let mut open: Vec<DisplayCommand> = Vec::new();
+        for op in ops {
+            match op {
+                Op::Fill {
+                    contours,
+                    color,
+                    even_odd,
+                } => {
+                    let index = self.polygon_path_with(contours, even_odd)?;
+                    self.push(DisplayItem {
+                        source_box,
+                        node,
+                        role: ItemRole::Text,
+                        shape: Shape::Path(index),
+                        color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                }
+                Op::BeginClip(contours) => {
+                    let index = self.polygon_path(contours)?;
+                    self.command(DisplayCommand::BeginClip {
+                        source_box,
+                        node,
+                        shape: Shape::Path(index),
+                    })?;
+                    open.push(DisplayCommand::EndClip);
+                }
+                Op::BeginGroup(opacity) => {
+                    self.command(DisplayCommand::BeginGroup {
+                        source_box,
+                        node,
+                        opacity,
+                        blend: BlendMode::Normal,
+                        filter: None,
+                    })?;
+                    open.push(DisplayCommand::EndGroup);
+                }
+                Op::EndClip | Op::EndGroup => {
+                    if let Some(end) = open.pop() {
+                        self.command(end)?;
+                    }
+                }
+            }
+        }
+        while let Some(end) = open.pop() {
+            self.command(end)?;
+        }
+        Ok(())
+    }
+
+    /// Paint one color glyph's operations (see [`crate::colr`]).
+    fn color_glyph(
+        &mut self,
+        ops: &[crate::colr::Op],
+        text: &TextFragment,
+        clip: Clip,
+        rounded_clip: Option<usize>,
+    ) -> Result<(), PaintError> {
+        use crate::colr::Op;
+        let (source_box, node) = (text.source_box(), text.node());
+        let mut open: Vec<DisplayCommand> = Vec::new();
+        for op in ops {
+            match op {
+                Op::Fill(polys, color) => {
+                    let index = self.polygon_path(polys.clone())?;
+                    self.push(DisplayItem {
+                        source_box,
+                        node,
+                        role: ItemRole::Text,
+                        shape: Shape::Path(index),
+                        color: *color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                }
+                Op::BeginClip(polys) => {
+                    let index = self.polygon_path(polys.clone())?;
+                    self.command(DisplayCommand::BeginClip {
+                        source_box,
+                        node,
+                        shape: Shape::Path(index),
+                    })?;
+                    open.push(DisplayCommand::EndClip);
+                }
+                Op::BeginGroup(blend) => {
+                    self.command(DisplayCommand::BeginGroup {
+                        source_box,
+                        node,
+                        opacity: 1.0,
+                        blend: *blend,
+                        filter: None,
+                    })?;
+                    open.push(DisplayCommand::EndGroup);
+                }
+                Op::EndClip | Op::EndGroup => {
+                    if let Some(end) = open.pop() {
+                        self.command(end)?;
+                    }
+                }
+            }
+        }
+        while let Some(end) = open.pop() {
+            self.command(end)?;
+        }
         Ok(())
     }
 }
@@ -1919,6 +2202,8 @@ impl DisplayList {
             paths: Vec::new(),
             path_points: 0,
             outlines: HashMap::new(),
+            color_glyphs: HashMap::new(),
+            svg_documents: HashMap::new(),
             images: Vec::new(),
             clips: Vec::new(),
             rounded: Vec::new(),
@@ -2066,7 +2351,11 @@ impl DisplayList {
                 || !matches!(style.get(P::Filter), V::Filter(f) if f.is_empty())
                 || !matches!(style.get(P::MixBlendMode), V::BlendMode(BlendMode::Normal))
                 || matches!(style.get(P::Isolation), V::Isolation(Isolation::Isolate))
-            {
+                || {
+                    // Layout and paint containment (CSS Containment 2 §3.2).
+                    let c = rustic_layout::containment(style);
+                    c.layout || c.paint
+                } {
                 // z-index applies only to positioned boxes here.
                 Role::Context(if positioned { z.unwrap_or(0) } else { 0 })
             } else if positioned {

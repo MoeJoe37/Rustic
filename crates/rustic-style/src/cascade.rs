@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use rustic_css::{
     CssWideKeyword, DeclaredValue, Direction, MediaEnvironment, PropertyDeclaration, PropertyId,
-    PropertyValue, Specificity, WritingMode,
+    PropertyValue, PseudoElement, Specificity, WritingMode,
 };
 
 use rustic_url::Url;
@@ -26,6 +26,7 @@ use rustic_url::Url;
 use crate::containers::{ContainerInfo, container_list_matches};
 use crate::layer::{LayerOrder, UNLAYERED};
 use crate::matching::{MatchCache, matches_in_tree};
+use crate::text_extras::{ExtraDeclaration, ExtraPropertyId, ExtraValue, TextExtras};
 use crate::variables::{
     CustomOutcome, CustomProperties, CustomResult, FontDependencies, PropertyRegistration,
     Registry, RegistryRef,
@@ -37,6 +38,7 @@ use crate::{ComputedStyle, ElementView, MatchContext, Origin, StyleSheet};
 pub struct SpecifiedStyle {
     values: Vec<PropertyValue>,
     custom: CustomProperties,
+    extras: Option<Box<TextExtras>>,
 }
 
 fn index(property: PropertyId) -> usize {
@@ -59,9 +61,15 @@ impl SpecifiedStyle {
             })
             .collect();
         values[index(PropertyId::Display)] = PropertyValue::Display(display);
+        let extras = parent
+            .text_extras()
+            .map(TextExtras::inherit_from)
+            .filter(|e| !e.is_default())
+            .map(Box::new);
         Self {
             values,
             custom: parent.custom_properties().inherit_without_declarations(),
+            extras,
         }
     }
 
@@ -70,6 +78,7 @@ impl SpecifiedStyle {
         Self {
             values: PropertyId::ALL.iter().map(|p| p.initial_value()).collect(),
             custom: CustomProperties::default(),
+            extras: None,
         }
     }
 
@@ -81,6 +90,11 @@ impl SpecifiedStyle {
     /// The element's computed custom properties.
     pub fn custom_properties(&self) -> &CustomProperties {
         &self.custom
+    }
+
+    /// Extra text/font/content properties if any differ from their initial values.
+    pub fn text_extras(&self) -> Option<&TextExtras> {
+        self.extras.as_deref()
     }
 
     /// `property: value` lines for every longhand that differs from its
@@ -293,6 +307,48 @@ impl Candidate<'_> {
     }
 }
 
+struct ExtraCandidate<'a> {
+    priority: Priority,
+    level: RevertLevel,
+    depth: u32,
+    rank: u32,
+    declaration: &'a ExtraDeclaration,
+}
+
+impl ExtraCandidate<'_> {
+    fn revert_layer_floor(&self) -> Option<Priority> {
+        let p = self.priority;
+        let min = |tier| Priority {
+            tier,
+            context: 0,
+            rule: false,
+            inline: false,
+            layer: 0,
+            specificity: Specificity::default(),
+            proximity: UNSCOPED,
+            order: (0, 0, 0),
+        };
+        if p.tier == ANIMATION_TIER || p.tier == TRANSITION_TIER {
+            return Some(min(p.tier));
+        }
+        if p.inline && self.declaration.important {
+            return None;
+        }
+        let origin = match self.level {
+            RevertLevel::UserAgent => Origin::UserAgent,
+            RevertLevel::User => Origin::User,
+            RevertLevel::Author => Origin::Author,
+        };
+        Some(Priority {
+            context: context_key(self.depth, false),
+            rule: p.rule,
+            inline: p.inline,
+            layer: layer_key(self.rank, false),
+            ..min(tier(origin, false))
+        })
+    }
+}
+
 /// Where a cascade's stylesheet belongs: its tree, and the layer tree
 /// nodes of its declared layers.
 #[derive(Clone, Debug, PartialEq)]
@@ -324,6 +380,8 @@ pub struct Cascade {
     document_base_url: Option<Url>,
     /// The document's CSP for `style` attributes.
     inline_policy: Option<std::rc::Rc<dyn crate::InlineStylePolicy>>,
+    /// Whether any rule targets `::before` or `::after`.
+    has_before_after: bool,
 }
 
 impl PartialEq for Cascade {
@@ -376,6 +434,11 @@ impl Cascade {
         self.document_base_url.as_ref()
     }
 
+    /// Whether any sheet has rules targeting `::before` or `::after`.
+    pub(crate) fn has_before_after_rules(&self) -> bool {
+        self.has_before_after
+    }
+
     /// Append a document-tree stylesheet; later sheets come later in order
     /// of appearance.
     pub fn push(&mut self, sheet: StyleSheet) {
@@ -395,6 +458,16 @@ impl Cascade {
             .collect();
         *ranks = order.ranks();
         self.media_results.push(evaluate(&sheet, &self.environment));
+        if !self.has_before_after {
+            self.has_before_after = sheet.rules.iter().any(|rule| {
+                rule.selectors.selectors().iter().any(|s| {
+                    matches!(
+                        s.pseudo_element(),
+                        Some(PseudoElement::Before | PseudoElement::After)
+                    )
+                })
+            });
+        }
         if !sheet.properties.is_empty() {
             let mut registry: Registry = self.registry.0.as_deref().cloned().unwrap_or_default();
             for registration in &sheet.properties {
@@ -516,6 +589,33 @@ impl Cascade {
         out
     }
 
+    /// The `@font-palette-values` rules that apply to the document, from
+    /// lowest to highest precedence (user-agent, user, then author sheets
+    /// of the document tree, each in source order), so a later rule for the
+    /// same name and family wins. Rules inside a non-matching `@media` are
+    /// left out.
+    pub fn font_palette_values(&self) -> Vec<&std::sync::Arc<crate::FontPaletteValuesRule>> {
+        let mut out = Vec::new();
+        for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
+            for ((sheet, placement), media) in self
+                .sheets
+                .iter()
+                .zip(&self.placements)
+                .zip(&self.media_results)
+            {
+                if sheet.origin != origin || placement.context != TreeContext::DOCUMENT {
+                    continue;
+                }
+                out.extend(sheet.font_palette_values.iter().filter(|rule| {
+                    rule.media
+                        .iter()
+                        .all(|&i| media.get(i).copied().unwrap_or(false))
+                }));
+            }
+        }
+        out
+    }
+
     /// Whether any sheet has `@keyframes` rules.
     pub fn has_keyframes(&self) -> bool {
         self.sheets.iter().any(|s| !s.keyframes.is_empty())
@@ -588,14 +688,22 @@ impl Cascade {
             .unwrap_or(UNLAYERED)
     }
 
-    fn candidates<'a, E: ElementView>(
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "cascade collection inputs are independent"
+    )]
+    fn candidates_for<'a, E: ElementView>(
         &'a self,
         element: E,
+        pseudo: Option<PseudoElement>,
         cx: &MatchContext<E>,
         inputs: &StyleInputs<'a, E>,
+        inline_extras: &'a [ExtraDeclaration],
         cache: &MatchCache<E>,
-    ) -> Vec<Candidate<'a>> {
+    ) -> (Vec<Candidate<'a>>, Vec<ExtraCandidate<'a>>, bool) {
         let mut candidates: Vec<Candidate<'a>> = Vec::new();
+        let mut extra_candidates: Vec<ExtraCandidate<'a>> = Vec::new();
+        let mut matched_any = false;
         let sheets = self
             .sheets
             .iter()
@@ -624,14 +732,27 @@ impl Cascade {
                 if !StyleSheet::rule_applies(rule, media) {
                     continue;
                 }
-                let matched = if let Some(scope) = &rule.scope {
-                    scope.match_rule(&rule.selectors, element, cx, cache, tree.0)
+                let matched = if pseudo.is_none() {
+                    if let Some(scope) = &rule.scope {
+                        scope.match_rule(&rule.selectors, element, cx, cache, tree.0)
+                    } else {
+                        rule.selectors
+                            .selectors()
+                            .iter()
+                            .filter(|s| {
+                                s.pseudo_element().is_none()
+                                    && matches_in_tree(s, element, cx, cache, tree.0)
+                            })
+                            .map(|s| s.specificity())
+                            .max()
+                            .map(|specificity| (specificity, UNSCOPED))
+                    }
                 } else {
                     rule.selectors
                         .selectors()
                         .iter()
                         .filter(|s| {
-                            s.pseudo_element().is_none()
+                            s.pseudo_element() == pseudo
                                 && matches_in_tree(s, element, cx, cache, tree.0)
                         })
                         .map(|s| s.specificity())
@@ -653,6 +774,7 @@ impl Cascade {
                 {
                     continue;
                 }
+                matched_any = true;
                 let rank = Self::rank(ranks, placement, rule.layer);
                 for (declaration_index, declaration) in rule.declarations.iter().enumerate() {
                     let important = declaration.important;
@@ -673,61 +795,40 @@ impl Cascade {
                         declaration,
                     });
                 }
+                for (declaration_index, declaration) in rule.extras.iter().enumerate() {
+                    let important = declaration.important;
+                    extra_candidates.push(ExtraCandidate {
+                        priority: Priority {
+                            tier: tier(sheet.origin, important),
+                            context: context_key(tree.1, important),
+                            rule: true,
+                            inline: false,
+                            layer: layer_key(rank, important),
+                            specificity,
+                            proximity,
+                            order: (sheet_index, rule_index, declaration_index),
+                        },
+                        level,
+                        depth: tree.1,
+                        rank,
+                        declaration,
+                    });
+                }
             }
         }
-        let depth = inputs.scope.depth;
-        for (declaration_index, declaration) in inputs.presentational_hints.iter().enumerate() {
-            candidates.push(Candidate {
-                priority: Priority {
-                    tier: tier(Origin::Author, false),
-                    context: context_key(depth, false),
-                    rule: false,
-                    inline: false,
-                    layer: layer_key(UNLAYERED, false),
-                    specificity: Specificity::default(),
-                    proximity: UNSCOPED,
-                    order: (0, 0, declaration_index),
-                },
-                level: RevertLevel::Author,
-                depth,
-                rank: UNLAYERED,
-                declaration,
-            });
-        }
-        for (declaration_index, declaration) in inputs.style_attribute.iter().enumerate() {
-            let important = declaration.important;
-            candidates.push(Candidate {
-                priority: Priority {
-                    tier: tier(Origin::Author, important),
-                    context: context_key(depth, important),
-                    rule: true,
-                    inline: true,
-                    layer: layer_key(UNLAYERED, important),
-                    specificity: Specificity::default(),
-                    proximity: UNSCOPED,
-                    order: (usize::MAX, 0, declaration_index),
-                },
-                level: RevertLevel::Author,
-                depth,
-                rank: UNLAYERED,
-                declaration,
-            });
-        }
-        for (tier, list) in [
-            (ANIMATION_TIER, inputs.animations),
-            (TRANSITION_TIER, inputs.transitions),
-        ] {
-            for (index, declaration) in list.iter().enumerate() {
+        if pseudo.is_none() {
+            let depth = inputs.scope.depth;
+            for (declaration_index, declaration) in inputs.presentational_hints.iter().enumerate() {
                 candidates.push(Candidate {
                     priority: Priority {
-                        tier,
-                        context: 0,
-                        rule: true,
+                        tier: tier(Origin::Author, false),
+                        context: context_key(depth, false),
+                        rule: false,
                         inline: false,
-                        layer: 0,
+                        layer: layer_key(UNLAYERED, false),
                         specificity: Specificity::default(),
                         proximity: UNSCOPED,
-                        order: (0, 0, index),
+                        order: (0, 0, declaration_index),
                     },
                     level: RevertLevel::Author,
                     depth,
@@ -735,9 +836,71 @@ impl Cascade {
                     declaration,
                 });
             }
+            for (declaration_index, declaration) in inputs.style_attribute.iter().enumerate() {
+                let important = declaration.important;
+                candidates.push(Candidate {
+                    priority: Priority {
+                        tier: tier(Origin::Author, important),
+                        context: context_key(depth, important),
+                        rule: true,
+                        inline: true,
+                        layer: layer_key(UNLAYERED, important),
+                        specificity: Specificity::default(),
+                        proximity: UNSCOPED,
+                        order: (usize::MAX, 0, declaration_index),
+                    },
+                    level: RevertLevel::Author,
+                    depth,
+                    rank: UNLAYERED,
+                    declaration,
+                });
+            }
+            for (declaration_index, declaration) in inline_extras.iter().enumerate() {
+                let important = declaration.important;
+                extra_candidates.push(ExtraCandidate {
+                    priority: Priority {
+                        tier: tier(Origin::Author, important),
+                        context: context_key(depth, important),
+                        rule: true,
+                        inline: true,
+                        layer: layer_key(UNLAYERED, important),
+                        specificity: Specificity::default(),
+                        proximity: UNSCOPED,
+                        order: (usize::MAX, 0, declaration_index),
+                    },
+                    level: RevertLevel::Author,
+                    depth,
+                    rank: UNLAYERED,
+                    declaration,
+                });
+            }
+            for (tier, list) in [
+                (ANIMATION_TIER, inputs.animations),
+                (TRANSITION_TIER, inputs.transitions),
+            ] {
+                for (index, declaration) in list.iter().enumerate() {
+                    candidates.push(Candidate {
+                        priority: Priority {
+                            tier,
+                            context: 0,
+                            rule: true,
+                            inline: false,
+                            layer: 0,
+                            specificity: Specificity::default(),
+                            proximity: UNSCOPED,
+                            order: (0, 0, index),
+                        },
+                        level: RevertLevel::Author,
+                        depth,
+                        rank: UNLAYERED,
+                        declaration,
+                    });
+                }
+            }
         }
         candidates.sort_by_key(|c| std::cmp::Reverse(c.priority));
-        candidates
+        extra_candidates.sort_by_key(|c| std::cmp::Reverse(c.priority));
+        (candidates, extra_candidates, matched_any)
     }
 
     /// [`Self::specified_style_with`] sharing `cache` across one restyle.
@@ -749,7 +912,51 @@ impl Cascade {
         parent: Option<&ComputedStyle>,
         cache: &MatchCache<E>,
     ) -> SpecifiedStyle {
-        let candidates = self.candidates(element, cx, inputs, cache);
+        self.specified_style_cached_with_extras(element, cx, inputs, &[], parent, cache)
+    }
+
+    /// [`Self::specified_style_cached`] with extra declarations parsed from
+    /// the element's `style` attribute.
+    pub(crate) fn specified_style_cached_with_extras<E: ElementView>(
+        &self,
+        element: E,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        inline_extras: &[ExtraDeclaration],
+        parent: Option<&ComputedStyle>,
+        cache: &MatchCache<E>,
+    ) -> SpecifiedStyle {
+        let (candidates, extra_candidates, _) =
+            self.candidates_for(element, None, cx, inputs, inline_extras, cache);
+        self.resolve_candidates(&candidates, &extra_candidates, parent, cache)
+    }
+
+    /// Resolve a `::before` or `::after` pseudo-element's specified style,
+    /// returning `None` if no rule matches the pseudo-element.
+    pub(crate) fn specified_pseudo_style_cached<E: ElementView>(
+        &self,
+        element: E,
+        pseudo: PseudoElement,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        originating: &ComputedStyle,
+        cache: &MatchCache<E>,
+    ) -> Option<SpecifiedStyle> {
+        let (candidates, extra_candidates, matched_any) =
+            self.candidates_for(element, Some(pseudo), cx, inputs, &[], cache);
+        if !matched_any {
+            return None;
+        }
+        Some(self.resolve_candidates(&candidates, &extra_candidates, Some(originating), cache))
+    }
+
+    fn resolve_candidates<E: ElementView>(
+        &self,
+        candidates: &[Candidate<'_>],
+        extra_candidates: &[ExtraCandidate<'_>],
+        parent: Option<&ComputedStyle>,
+        cache: &MatchCache<E>,
+    ) -> SpecifiedStyle {
         let initial;
         let is_root = parent.is_none();
         let parent = match parent {
@@ -762,7 +969,7 @@ impl Cascade {
         // Custom properties first: longhands may refer to them.
         let mut by_name: HashMap<&str, Vec<&Candidate<'_>>> = HashMap::new();
         let mut names: Vec<&str> = Vec::new();
-        for candidate in &candidates {
+        for candidate in candidates {
             if let Some(name) = candidate.declaration.property.custom() {
                 by_name
                     .entry(name)
@@ -885,7 +1092,40 @@ impl Cascade {
             })
             .collect();
         crate::computed::copy_logical(&mut values);
-        SpecifiedStyle { values, custom }
+        let extras = if extra_candidates.is_empty() && parent.text_extras().is_none() {
+            None
+        } else {
+            let default_parent = TextExtras::default();
+            let parent_extras = parent.text_extras().unwrap_or(&default_parent);
+            let mut out = TextExtras::inherit_from(parent_extras);
+            for &prop in ExtraPropertyId::ALL {
+                let mut iter = extra_candidates
+                    .iter()
+                    .filter(|c| c.declaration.property == prop)
+                    .peekable();
+                if iter.peek().is_none() {
+                    continue;
+                }
+                match resolve_extra(iter) {
+                    ResolvedExtra::Declared(val) => out.set_value(prop, val),
+                    ResolvedExtra::Initial => out.reset_field(prop),
+                    ResolvedExtra::Inherit => out.copy_field(prop, parent_extras),
+                    ResolvedExtra::Unset => {
+                        if prop.inherited() {
+                            out.copy_field(prop, parent_extras);
+                        } else {
+                            out.reset_field(prop);
+                        }
+                    }
+                }
+            }
+            (!out.is_default()).then(|| Box::new(out))
+        };
+        SpecifiedStyle {
+            values,
+            custom,
+            extras,
+        }
     }
 }
 
@@ -940,4 +1180,47 @@ fn resolve<'a, 'b: 'a>(candidates: impl Iterator<Item = &'a Candidate<'b>>) -> R
         }
     }
     Resolved::Unset
+}
+
+enum ResolvedExtra<'a> {
+    Declared(&'a ExtraValue),
+    Initial,
+    Inherit,
+    Unset,
+}
+
+fn resolve_extra<'a, 'b: 'a>(
+    candidates: impl Iterator<Item = &'a ExtraCandidate<'b>>,
+) -> ResolvedExtra<'b> {
+    let mut ceiling: Option<RevertLevel> = None;
+    let mut floor: Option<Priority> = None;
+    let mut skip_attached = false;
+    for candidate in candidates {
+        if ceiling.is_some_and(|c| candidate.level >= c)
+            || floor.is_some_and(|f| candidate.priority >= f)
+            || (skip_attached
+                && (candidate.priority.inline || candidate.priority.tier == ANIMATION_TIER))
+        {
+            continue;
+        }
+        match &candidate.declaration.value {
+            ExtraValue::CssWide(CssWideKeyword::Initial) => return ResolvedExtra::Initial,
+            ExtraValue::CssWide(CssWideKeyword::Inherit) => return ResolvedExtra::Inherit,
+            ExtraValue::CssWide(CssWideKeyword::Unset) => return ResolvedExtra::Unset,
+            ExtraValue::CssWide(CssWideKeyword::Revert) => {
+                if candidate.level == RevertLevel::UserAgent {
+                    return ResolvedExtra::Unset;
+                }
+                ceiling = Some(candidate.level);
+            }
+            ExtraValue::CssWide(CssWideKeyword::RevertLayer) => {
+                match candidate.revert_layer_floor() {
+                    Some(f) => floor = Some(f),
+                    None => skip_attached = true,
+                }
+            }
+            value => return ResolvedExtra::Declared(value),
+        }
+    }
+    ResolvedExtra::Unset
 }

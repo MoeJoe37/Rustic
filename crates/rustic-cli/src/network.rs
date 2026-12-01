@@ -71,6 +71,112 @@ struct NetworkConfig {
     /// Where navigations that turn into downloads are saved
     /// (`--download-dir`); without it downloads are refused.
     download_dir: Option<std::path::PathBuf>,
+    /// Rustic Block, when `--filter-list` or `--filter-rules` was given:
+    /// every fetch of the run passes through it (ADR 0102).
+    blocker: Option<std::sync::Arc<rustic_block::engine::BlockEngine>>,
+    /// A renderer's cosmetic plan from the broker (`--block-cosmetics`).
+    cosmetics: Option<String>,
+    /// Installed extensions' request hooks (`--extension`), served by the
+    /// extension host's own thread.
+    extensions: Option<std::sync::Arc<rustic_extensions::broker::ExtensionInterceptor>>,
+}
+
+/// Most `--extension` packages per run.
+const MAX_EXTENSIONS: usize = 16;
+/// Largest `--extension` package.
+const MAX_EXTENSION_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Start the extension host on its own thread (its agents are not `Send`)
+/// with `packages` installed. Naming a package on the command line is the
+/// user's consent to its permission prompt, which is printed. Returns the
+/// fetcher-side interceptor once every package is installed and running.
+fn start_extension_host(
+    packages: Vec<Vec<u8>>,
+) -> Result<rustic_extensions::broker::ExtensionInterceptor, String> {
+    let (interceptor, calls) = rustic_extensions::broker::channel_pair();
+    let (ready, installed) = std::sync::mpsc::channel::<Result<(), String>>();
+    std::thread::Builder::new()
+        .name("rustic-extensions".into())
+        .spawn(move || {
+            let mut host = rustic_extensions::host::ExtensionHost::new();
+            for bytes in &packages {
+                let outcome = host
+                    .request_install(bytes)
+                    .and_then(|prompt| {
+                        eprintln!("rustic: installing extension: {}", prompt.render());
+                        let id = prompt.extension.clone();
+                        host.approve_install(&id)
+                    })
+                    .map_err(|e| format!("--extension: {e}"));
+                if let Err(error) = outcome {
+                    let _ = ready.send(Err(error));
+                    return;
+                }
+            }
+            let _ = ready.send(Ok(()));
+            let started = std::time::Instant::now();
+            let mut pages: std::collections::BTreeMap<(u64, u64), rustic_engine::ScriptedDocument> =
+                std::collections::BTreeMap::new();
+            // Serve request hooks until the run ends (the thread is
+            // detached; the process exit stops it).
+            loop {
+                host.serve_broker(&calls, Duration::from_millis(50));
+                host.set_time(started.elapsed());
+                host.tick(&mut pages);
+            }
+        })
+        .map_err(|e| format!("--extension: {e}"))?;
+    installed
+        .recv()
+        .map_err(|_| "--extension: the extension host stopped".to_owned())??;
+    Ok(interceptor)
+}
+
+/// Most `--filter-list` files per run.
+const MAX_FILTER_LISTS: usize = 16;
+/// Largest `--filter-rules` file.
+const MAX_FILTER_RULES_BYTES: u64 = 1024 * 1024;
+
+/// Read one bounded regular file named by an option.
+fn read_option_file(option: &str, path: &OsStr, max: u64) -> Result<String, String> {
+    let metadata = std::fs::metadata(path).map_err(|e| format!("{option}: {e}"))?;
+    if !metadata.is_file() || metadata.len() > max {
+        return Err(format!(
+            "{option} must be a regular file of at most {max} bytes"
+        ));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{option}: {e}"))?;
+    String::from_utf8(bytes).map_err(|_| format!("{option}: the file is not UTF-8"))
+}
+
+/// Build Rustic Block from the user's lists and dynamic rules. Lists on
+/// the command line are the user's own (`ListAuth::User`): nothing is
+/// fetched, and `!#include` is refused.
+fn build_blocker(
+    lists: &[String],
+    rules: Option<&str>,
+) -> Result<rustic_block::engine::BlockEngine, String> {
+    use rustic_block::lists::{ListLimits, compile};
+    let limits = ListLimits::default();
+    let mut filters = Vec::new();
+    for text in lists {
+        let list =
+            compile(text, &limits, &mut |_| None).map_err(|e| format!("--filter-list: {e}"))?;
+        filters.extend(list.filters);
+    }
+    let rules = match rules {
+        Some(text) => {
+            let (rules, errors) = rustic_block::dynamic::DynamicRules::parse(text);
+            if let Some(error) = errors.first() {
+                return Err(format!("--filter-rules: {error}"));
+            }
+            rules
+        }
+        None => rustic_block::dynamic::DynamicRules::default(),
+    };
+    let engine = rustic_block::engine::BlockEngine::new(PublicSuffixList::bundled(), false);
+    engine.publish(filters, rules);
+    Ok(engine)
 }
 
 static CONFIG: OnceLock<NetworkConfig> = OnceLock::new();
@@ -81,6 +187,9 @@ static CONFIG: OnceLock<NetworkConfig> = OnceLock::new();
 pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
     let mut output = Vec::new();
     let mut config = NetworkConfig::default();
+    let mut lists: Vec<String> = Vec::new();
+    let mut rules: Option<String> = None;
+    let mut packages: Vec<Vec<u8>> = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--" {
@@ -127,9 +236,53 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
                 })
                 .ok_or("--locale requires a language tag such as en or zh-TW")?;
             config.locale = Some(locale);
+        } else if arg == "--filter-list" {
+            let path = args
+                .next()
+                .ok_or("--filter-list requires a filter list file")?;
+            if lists.len() >= MAX_FILTER_LISTS {
+                return Err("at most 16 --filter-list files are accepted".into());
+            }
+            let max = rustic_block::lists::ListLimits::default().max_bytes as u64;
+            lists.push(read_option_file("--filter-list", &path, max)?);
+        } else if arg == "--filter-rules" {
+            let path = args.next().ok_or("--filter-rules requires a rules file")?;
+            rules = Some(read_option_file(
+                "--filter-rules",
+                &path,
+                MAX_FILTER_RULES_BYTES,
+            )?);
+        } else if arg == "--extension" {
+            let path = args
+                .next()
+                .ok_or("--extension requires an extension package")?;
+            if packages.len() >= MAX_EXTENSIONS {
+                return Err("at most 16 --extension packages are accepted".into());
+            }
+            let metadata = std::fs::metadata(&path).map_err(|e| format!("--extension: {e}"))?;
+            if !metadata.is_file() || metadata.len() > MAX_EXTENSION_BYTES {
+                return Err("--extension must be a regular file of at most 64 MiB".into());
+            }
+            packages.push(std::fs::read(&path).map_err(|e| format!("--extension: {e}"))?);
+        } else if arg == "--block-cosmetics" {
+            let plan = args
+                .next()
+                .and_then(|value| value.into_string().ok())
+                .filter(|value| value.len() <= rustic_block::content::MAX_TRANSPORT_BYTES)
+                .ok_or("--block-cosmetics requires a cosmetic plan")?;
+            config.cosmetics = Some(plan);
         } else {
             output.push(arg);
         }
+    }
+    if !lists.is_empty() || rules.is_some() {
+        config.blocker = Some(std::sync::Arc::new(build_blocker(
+            &lists,
+            rules.as_deref(),
+        )?));
+    }
+    if !packages.is_empty() {
+        config.extensions = Some(std::sync::Arc::new(start_extension_host(packages)?));
     }
     if CONFIG.set(config).is_err() {
         return Err("network options configured twice".into());
@@ -181,6 +334,77 @@ pub fn fallback_locale() -> &'static str {
 /// The `--locale` the user gave, if any (a broker passes it on).
 pub fn configured_locale() -> Option<&'static str> {
     CONFIG.get().and_then(|config| config.locale.as_deref())
+}
+
+/// The Rustic Block cosmetic plan for a document, as transport JSON: the
+/// broker's plan when this is a renderer, or one computed from this
+/// process's filters. `None` when content filtering is off or the plan is
+/// empty.
+pub fn block_cosmetics(document: &Url) -> Option<String> {
+    let config = CONFIG.get()?;
+    if let Some(plan) = &config.cosmetics {
+        return Some(plan.clone());
+    }
+    let plan = config.blocker.as_ref()?.cosmetic_plan(document);
+    (!plan.is_empty()).then(|| rustic_block::content::transport_json(&plan))
+}
+
+/// The active Rustic Block engine, when content filtering is configured.
+#[allow(dead_code, reason = "shell panel hook for Rustic Block")]
+pub fn blocker() -> Option<std::sync::Arc<rustic_block::engine::BlockEngine>> {
+    CONFIG.get()?.blocker.clone()
+}
+
+/// Whether Rustic Block allows a popup from `opener` to `target`.
+pub fn block_allow_popup(opener: &Url, target: &Url) -> bool {
+    CONFIG
+        .get()
+        .and_then(|config| config.blocker.as_ref())
+        .is_none_or(|engine| engine.allow_popup(opener, target))
+}
+
+/// Matching extension content-script bundles for a document at `document`.
+pub fn extension_content_scripts(
+    document: &Url,
+    tab: u64,
+    top_frame: bool,
+) -> Vec<rustic_extensions::host::ContentScriptBundle> {
+    CONFIG
+        .get()
+        .and_then(|config| config.extensions.as_ref())
+        .map(|ext| ext.content_scripts_for_document(document, tab, top_frame, false))
+        .unwrap_or_default()
+}
+
+/// Effective toolbar actions for installed extensions on `tab`.
+pub fn extension_toolbar_actions(tab: u64) -> Vec<rustic_extensions::host::ToolbarActionInfo> {
+    CONFIG
+        .get()
+        .and_then(|config| config.extensions.as_ref())
+        .map(|ext| ext.toolbar_actions(tab))
+        .unwrap_or_default()
+}
+
+/// Dispatch a toolbar action click or open the extension's popup for `tab`.
+#[allow(dead_code, reason = "shell panel hook for extension toolbar actions")]
+pub fn extension_click_action(
+    id: &rustic_extensions::package::ExtensionId,
+    tab: u64,
+    url: &Url,
+) -> Result<Option<rustic_extensions::host::PopupView>, String> {
+    let Some(ext) = CONFIG.get().and_then(|config| config.extensions.as_ref()) else {
+        return Err("no extensions configured".to_owned());
+    };
+    ext.click_action_or_open_popup(id, tab, url)
+}
+
+/// Close any open extension popup.
+#[allow(dead_code, reason = "shell panel hook for extension popups")]
+pub fn extension_close_popup() -> bool {
+    CONFIG
+        .get()
+        .and_then(|config| config.extensions.as_ref())
+        .is_some_and(|ext| ext.close_popup())
 }
 
 /// Whether any origin is routed to a loopback fixture address (an
@@ -395,6 +619,13 @@ pub(crate) trait Session: fmt::Debug {
         &self,
         request: rustic_engine::ScriptRequest,
     ) -> Result<rustic_engine::ScriptResponse, rustic_engine::NetworkFailure>;
+    /// Open a script `WebSocket` (a local document has none).
+    fn websocket(
+        &self,
+        _request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        Err(rustic_engine::NetworkFailure)
+    }
     /// The document's Web Storage, or `None` for an opaque origin.
     fn storage_host(&self) -> Result<Option<Rc<dyn rustic_engine::StorageHost>>, String>;
     /// Persist what the load changed (cookies, the profile).
@@ -448,8 +679,17 @@ impl Session for NetworkSession {
         self.script_fetch_impl(request)
     }
 
+    fn websocket(
+        &self,
+        request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        self.websocket_impl(request)
+    }
+
     fn storage_host(&self) -> Result<Option<Rc<dyn rustic_engine::StorageHost>>, String> {
-        crate::storage::host_for(&self.document_url).map_err(|error| error.to_string())
+        let top_level_site = self.frame.as_ref().map(|(site, _)| site);
+        crate::storage::host_for_partition(&self.origin, top_level_site)
+            .map_err(|error| error.to_string())
     }
 
     fn finish(&self) -> Result<(), String> {
@@ -646,7 +886,9 @@ fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, Ne
         // network process; this process keeps the decisions (ISO-07).
         let transport = crate::netproc::transport(policy, limits, config.ca_pem.as_deref())
             .map_err(NetworkLoadError::Tls)?;
-        return Ok(Fetcher::new(transport, jar, NETWORK_TIMEOUT));
+        let mut fetcher = Fetcher::new(transport, jar, NETWORK_TIMEOUT);
+        install_blocker(config, &mut fetcher);
+        return Ok(fetcher);
     }
     let transport =
         Transport::new(policy, limits).map_err(|e| NetworkLoadError::Tls(e.to_string()))?;
@@ -655,7 +897,31 @@ fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, Ne
         None => TlsConfig::platform(),
     }
     .map_err(|e| NetworkLoadError::Tls(e.to_string()))?;
-    Ok(Fetcher::new(transport.with_tls(tls), jar, NETWORK_TIMEOUT))
+    let mut fetcher = Fetcher::new(transport.with_tls(tls), jar, NETWORK_TIMEOUT);
+    install_blocker(config, &mut fetcher);
+    Ok(fetcher)
+}
+
+/// Every hop of every fetch passes Rustic Block and the installed
+/// extensions' request hooks, when there are any: the blocker decides
+/// first and any cancel wins (`InterceptorChain`).
+fn install_blocker(config: &NetworkConfig, fetcher: &mut Fetcher) {
+    use rustic_net::intercept::{InterceptorChain, RequestInterceptor};
+    let mut members: Vec<std::sync::Arc<dyn RequestInterceptor>> = Vec::new();
+    if let Some(blocker) = &config.blocker {
+        members.push(blocker.clone());
+    }
+    if let Some(extensions) = &config.extensions {
+        members.push(extensions.clone());
+    }
+    let interceptor: Option<std::sync::Arc<dyn RequestInterceptor>> = match members.len() {
+        0 => None,
+        1 => members.pop(),
+        _ => Some(std::sync::Arc::new(InterceptorChain::new(members))),
+    };
+    if interceptor.is_some() {
+        fetcher.set_interceptor(interceptor);
+    }
 }
 
 impl NetworkSession {
@@ -1079,6 +1345,100 @@ impl NetworkSession {
         }
     }
 
+    /// Fetch a worker, service-worker, media, or ping/beacon request through
+    /// the broker fetcher with mixed-content, CSP, and content-filter checks
+    /// (TD-236).
+    #[allow(
+        dead_code,
+        reason = "broker fetch hook for worker, media, and ping destinations"
+    )]
+    pub fn fetch_destination(
+        &self,
+        url: &Url,
+        destination: Destination,
+        method: &str,
+        body: Vec<u8>,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, FetchError> {
+        let directive = match destination {
+            Destination::Audio | Destination::Video | Destination::Track => FetchDirective::Media,
+            Destination::Worker | Destination::SharedWorker | Destination::ServiceWorker => {
+                FetchDirective::Worker
+            }
+            Destination::Ping | Destination::Empty | Destination::WebSocket => {
+                FetchDirective::Connect
+            }
+            Destination::Style => FetchDirective::StyleElement,
+            Destination::Image => FetchDirective::Image,
+            Destination::Font => FetchDirective::Font,
+            Destination::Script => FetchDirective::ScriptElement,
+            Destination::Document | Destination::Iframe => FetchDirective::Frame,
+        };
+        let target = match mixed_content::check(url, destination, self.secure) {
+            MixedContent::Allowed => url.clone(),
+            MixedContent::Upgrade(upgraded) => upgraded,
+            MixedContent::Blocked => return Err(FetchError::Blocked),
+        };
+        let mode = match destination {
+            Destination::Worker | Destination::SharedWorker | Destination::ServiceWorker => {
+                RequestMode::SameOrigin
+            }
+            Destination::Ping | Destination::Audio | Destination::Video | Destination::Track => {
+                RequestMode::NoCors
+            }
+            _ => RequestMode::Cors,
+        };
+        let request = FetchRequest {
+            method: method.to_owned(),
+            body,
+            mode,
+            credentials: CredentialsMode::SameOrigin,
+            destination,
+            referrer: Some(self.document_url.clone()),
+            referrer_policy: self.referrer_policy,
+            top_level_site: self.frame.as_ref().map(|(site, _)| site.clone()),
+            site_for_cookies: self.frame.as_ref().map_or_else(
+                || Some(self.origin.clone()),
+                |(_, for_cookies)| Some(for_cookies.clone()),
+            ),
+            ..FetchRequest::new(target, self.origin.clone())
+        };
+        let secure = self.secure;
+        let csp = self.csp.clone();
+        let origin = self.origin.clone();
+        let mut fetcher = self
+            .fetcher
+            .try_borrow_mut()
+            .map_err(|_| FetchError::Failed)?;
+        let response = fetcher
+            .fetch_checked(request, &mut |hop, redirects| {
+                if mixed_content::check(hop, destination, secure) == MixedContent::Blocked {
+                    return false;
+                }
+                let verdict = csp.check_request(hop, directive, &origin, redirects);
+                report(&verdict);
+                verdict.allowed()
+            })
+            .map_err(|error| match error {
+                NetworkError::BlockedByClientPolicy
+                | NetworkError::BlockedByClient
+                | NetworkError::BlockedByResourcePolicy
+                | NetworkError::Cors(_)
+                | NetworkError::Preflight(_)
+                | NetworkError::Transport(rustic_net::TransportError::Blocked) => {
+                    FetchError::Blocked
+                }
+                _ => FetchError::Failed,
+            })?;
+        let internal = response.into_internal();
+        let body = rustic_net::fetch::read_all(&internal.exchange, NETWORK_TIMEOUT)
+            .map_err(|_| FetchError::Failed)?;
+        if body.len() > max_bytes {
+            return Err(FetchError::TooLarge);
+        }
+        Ok(body)
+    }
+
     /// The Fetch request for a subresource, and the client policy (mixed
     /// content and CSP) asked before each of its hops.
     fn resource_request(
@@ -1188,6 +1548,7 @@ impl NetworkSession {
         );
         let response = result.map_err(|error| match error {
             NetworkError::BlockedByClientPolicy
+            | NetworkError::BlockedByClient
             | NetworkError::BlockedByResourcePolicy
             | NetworkError::Cors(_)
             | NetworkError::Preflight(_)
@@ -1414,7 +1775,135 @@ impl rustic_engine::FetchHost for SessionFetch {
     }
 }
 
+/// Bumped by every WebSocket event in this process, so an event loop with
+/// nothing else to do can wait for one.
+pub(crate) fn websocket_signal() -> &'static std::sync::Arc<rustic_net::Signal> {
+    static SIGNAL: OnceLock<std::sync::Arc<rustic_net::Signal>> = OnceLock::new();
+    SIGNAL.get_or_init(std::sync::Arc::default)
+}
+
+/// Wait until a WebSocket has an event or `deadline` passes: in a
+/// renderer, the broker waits for its sockets; otherwise the process's
+/// signal, which must have moved past `seen`.
+pub(crate) fn wait_for_websocket(seen: u64, deadline: std::time::Instant) -> bool {
+    crate::renderer::wait_for_websocket(deadline)
+        .unwrap_or_else(|| websocket_signal().wait(seen, deadline))
+}
+
+/// `WebSocket` for a document, through its session.
+#[derive(Debug)]
+pub(crate) struct SessionWebSockets(pub(crate) Rc<dyn Session>);
+
+impl rustic_engine::WebSocketHost for SessionWebSockets {
+    fn base_url(&self) -> Option<Url> {
+        Some(self.0.document_url().clone())
+    }
+
+    fn connect(
+        &self,
+        request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        self.0.websocket(request)
+    }
+}
+
+/// A session's WebSocket: handshake cookies go to the session's jar.
+struct SessionSocket {
+    socket: rustic_net::websocket::WebSocket,
+    fetcher: Rc<RefCell<Fetcher>>,
+    url: Url,
+    site_for_cookies: Option<Origin>,
+    top_level_site: Option<Site>,
+}
+
+impl fmt::Debug for SessionSocket {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SessionSocket")
+            .finish_non_exhaustive()
+    }
+}
+
+impl rustic_engine::ScriptWebSocket for SessionSocket {
+    fn send(&self, message: rustic_net::websocket::Message) {
+        self.socket.send(message);
+    }
+
+    fn close(&self, code: Option<u16>, reason: &str) {
+        self.socket.close(code, reason);
+    }
+
+    fn buffered_amount(&self) -> usize {
+        self.socket.buffered_amount()
+    }
+
+    fn poll(&self) -> Option<rustic_net::websocket::WebSocketEvent> {
+        let event = self.socket.next_event(Some(Duration::ZERO))?;
+        if let rustic_net::websocket::WebSocketEvent::Open { headers, .. } = &event {
+            if let Ok(mut fetcher) = self.fetcher.try_borrow_mut() {
+                fetcher.store_websocket_cookies(
+                    &self.url,
+                    headers,
+                    self.site_for_cookies.as_ref(),
+                    self.top_level_site.clone(),
+                );
+            }
+        }
+        Some(event)
+    }
+}
+
 impl NetworkSession {
+    /// A script `WebSocket` (WebSockets §4): the document's CSP
+    /// (`connect-src`) and mixed-content check, then the session's
+    /// transport and cookies.
+    fn websocket_impl(
+        &self,
+        request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        if self.cancellation.check().is_err() {
+            return Err(rustic_engine::NetworkFailure);
+        }
+        let http_url = request.http_url();
+        if mixed_content::check(&http_url, Destination::Empty, self.secure) != MixedContent::Allowed
+        {
+            eprintln!("rustic: mixed content: blocked an insecure WebSocket");
+            return Err(rustic_engine::NetworkFailure);
+        }
+        let verdict =
+            self.csp
+                .check_request(request.url(), FetchDirective::Connect, &self.origin, 0);
+        report(&verdict);
+        if !verdict.allowed() {
+            return Err(rustic_engine::NetworkFailure);
+        }
+        let url = request.url().clone();
+        let top_level_site = self.frame.as_ref().map(|(site, _)| site.clone());
+        let site_for_cookies = self.frame.as_ref().map_or_else(
+            || self.origin.clone(),
+            |(_, for_cookies)| for_cookies.clone(),
+        );
+        let socket = self
+            .fetcher
+            .try_borrow_mut()
+            .map_err(|_| rustic_engine::NetworkFailure)?
+            .open_websocket(
+                request,
+                &self.origin,
+                Some(&site_for_cookies),
+                top_level_site.clone(),
+            )
+            .map_err(|_| rustic_engine::NetworkFailure)?;
+        socket.attach(std::sync::Arc::clone(websocket_signal()));
+        Ok(Rc::new(SessionSocket {
+            socket,
+            fetcher: Rc::clone(&self.fetcher),
+            url,
+            site_for_cookies: Some(site_for_cookies),
+            top_level_site,
+        }))
+    }
+
     /// `fetch()` from the document: the same session, with the document's
     /// CSP (`connect-src`) and mixed-content check on every hop.
     fn script_fetch_impl(
@@ -1511,7 +2000,7 @@ impl NetworkSession {
             if wasm && matches!(kind, "basic" | "cors") && in_flight < MAX_STREAMED_FETCH_BODIES {
                 session.live_fetch_bodies.set(in_flight + 1);
                 let reader = WasmResponseReader {
-                    response,
+                    response: RefCell::new(Some(response)),
                     live_bodies: Rc::clone(&session.live_fetch_bodies),
                 };
                 (
@@ -1539,8 +2028,20 @@ impl NetworkSession {
 
 #[derive(Debug)]
 struct WasmResponseReader {
-    response: FetchResponse,
+    /// Taken when a helper thread reads the rest of the body.
+    response: RefCell<Option<FetchResponse>>,
     live_bodies: Rc<Cell<usize>>,
+}
+
+/// A WebAssembly response body read on a compilation helper thread.
+struct DetachedWasmResponse(FetchResponse);
+
+impl rustic_engine::DetachedBodyReader for DetachedWasmResponse {
+    fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, rustic_engine::NetworkFailure> {
+        self.0
+            .next_body_chunk(NETWORK_TIMEOUT)
+            .map_err(|_| rustic_engine::NetworkFailure)
+    }
 }
 
 impl Drop for WasmResponseReader {
@@ -1552,8 +2053,16 @@ impl Drop for WasmResponseReader {
 impl rustic_engine::ScriptBodyReader for WasmResponseReader {
     fn next_chunk(&self) -> Result<Option<Vec<u8>>, rustic_engine::NetworkFailure> {
         self.response
+            .borrow()
+            .as_ref()
+            .ok_or(rustic_engine::NetworkFailure)?
             .next_body_chunk(NETWORK_TIMEOUT)
             .map_err(|_| rustic_engine::NetworkFailure)
+    }
+
+    fn detach(&self) -> Option<Box<dyn rustic_engine::DetachedBodyReader>> {
+        let response = self.response.borrow_mut().take()?;
+        Some(Box::new(DetachedWasmResponse(response)))
     }
 }
 
@@ -1634,5 +2143,83 @@ mod tests {
         assert!(!check(&quirks, Some("text/plain"), false, false));
         assert!(check(&quirks, Some("text/css"), true, false));
         assert!(check(&ResourceKind::Image, None, true, true));
+    }
+
+    #[test]
+    fn storage_host_partitions_cross_site_iframes() {
+        let make_session = |doc_url: &str, top_level_url: Option<&str>| {
+            let url = Url::parse(doc_url, None).unwrap();
+            let origin = url.origin();
+            let transport =
+                Transport::new(NetworkPolicy::deny_all(), TransportLimits::default()).unwrap();
+            let jar = CookieJar::new(PublicSuffixList::bundled(), CookieLimits::default());
+            let fetcher = Fetcher::new(transport, jar, NETWORK_TIMEOUT);
+            let mut session = NetworkSession::new(
+                fetcher,
+                url,
+                origin,
+                &PolicyContainer::default(),
+                CancellationToken::default(),
+            );
+            if let Some(top) = top_level_url {
+                let top_origin = Url::parse(top, None).unwrap().origin();
+                let top_site = PublicSuffixList::bundled().site(&top_origin);
+                session.frame = Some((top_site, top_origin));
+            }
+            session
+        };
+
+        let utf16 = |s: &str| -> Vec<u16> { s.encode_utf16().collect() };
+        let key = utf16("partition-check-key");
+
+        let top_b = make_session("https://b.test/page", None);
+        let same_site_b = make_session("https://b.test/embed", Some("https://sub.b.test/"));
+        let iframe_under_a = make_session("https://b.test/embed", Some("https://a.test/"));
+        let iframe_under_c = make_session("https://b.test/embed", Some("https://c.test/"));
+
+        let top_host = top_b.storage_host().unwrap().expect("tuple origin");
+        let same_site_host = same_site_b.storage_host().unwrap().expect("tuple origin");
+        let a_host = iframe_under_a
+            .storage_host()
+            .unwrap()
+            .expect("tuple origin");
+        let c_host = iframe_under_c
+            .storage_host()
+            .unwrap()
+            .expect("tuple origin");
+
+        // Clean any prior keys in case another test used the shared ephemeral profile.
+        top_host.remove(rustic_engine::StorageKind::Local, &key);
+        a_host.remove(rustic_engine::StorageKind::Local, &key);
+        c_host.remove(rustic_engine::StorageKind::Local, &key);
+
+        top_host
+            .set(rustic_engine::StorageKind::Local, &key, &utf16("top"))
+            .unwrap();
+        // Same-site iframe shares the top-level partition for the same origin.
+        assert_eq!(
+            same_site_host.get(rustic_engine::StorageKind::Local, &key),
+            Some(utf16("top"))
+        );
+        // Cross-site iframes of the same origin get isolated partitions.
+        assert_eq!(a_host.get(rustic_engine::StorageKind::Local, &key), None);
+        assert_eq!(c_host.get(rustic_engine::StorageKind::Local, &key), None);
+
+        a_host
+            .set(rustic_engine::StorageKind::Local, &key, &utf16("under-a"))
+            .unwrap();
+        assert_eq!(
+            top_host.get(rustic_engine::StorageKind::Local, &key),
+            Some(utf16("top"))
+        );
+        assert_eq!(
+            a_host.get(rustic_engine::StorageKind::Local, &key),
+            Some(utf16("under-a"))
+        );
+        assert_eq!(c_host.get(rustic_engine::StorageKind::Local, &key), None);
+
+        // Opaque origin receives no Web Storage.
+        let opaque = make_session("about:blank", None);
+        assert!(opaque.storage_host().unwrap().is_none());
     }
 }

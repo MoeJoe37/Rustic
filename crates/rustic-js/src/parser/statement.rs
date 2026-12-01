@@ -307,9 +307,14 @@ impl Parser<'_> {
                                 "generator declaration in a statement position",
                             ));
                         }
+                        // It behaves as if it were in a block (§B.3.3).
+                        let span = self.span_from(start);
                         return Ok(stmt(
-                            StatementKind::Function(Box::new(function)),
-                            self.span_from(start),
+                            StatementKind::Block(vec![stmt(
+                                StatementKind::Function(Box::new(function)),
+                                span,
+                            )]),
+                            span,
                         ));
                     }
                     return Err(self.error(

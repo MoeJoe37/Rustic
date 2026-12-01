@@ -22,13 +22,23 @@
 //! tests from a checkout. [`execute_module_tree`] selects module tests and
 //! loads their static dependencies within the checkout.
 
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rustic_base::CancellationToken;
 
 use crate::module::{
     GraphError, GraphLimits, ModuleEvalError, ModuleGraph, ModuleRequest, ModuleSource,
 };
-use crate::runtime::{Abrupt, Agent, ErrorKind, JsResult, PropertyKey, Value};
+use crate::runtime::{
+    Abrupt, Agent, BigInt, ErrorKind, HostRoot, JsResult, JsStr, ObjectId, PropertyKey,
+    SharedMemory, Value, new_intrinsic_promise, resolve_promise,
+};
 use crate::{CompileError, EvalError, MAX_SOURCE_UNITS, ParseError, ParseLimits, Source};
 use crate::{parse_module, parse_script};
 
@@ -697,6 +707,7 @@ fn execute_mode(
     // The main agent of a Test262 host may block in `Atomics.wait`
     // unless the test asks for one that may not.
     agent.set_can_block(!meta.cannot_block);
+    let _cluster = ClusterScope::enter_main(limits);
     install_host_object(&mut agent).map_err(|_| "no memory for $262")?;
     if let TestMode::Script {
         fixture: Some((path, root)),
@@ -705,9 +716,9 @@ fn execute_mode(
     {
         install_fixture_loader(&mut agent, root, path);
     }
-    if meta.is_async {
-        // `doneprintHandle.js` reports through the host's `print`; keep
-        // what it prints on the function itself.
+    {
+        // INTERPRETING.md requires a host `print`; `doneprintHandle.js`
+        // reports through it. Keep what it prints on the function itself.
         // A string, not an array: tests may put setters on
         // `Array.prototype`.
         let print = "var print = function (message) { print.out += String(message) + '\\n' }; \
@@ -729,6 +740,10 @@ fn execute_mode(
             if let Err(error) = agent.evaluate(source) {
                 return Err(format!("harness {name}: {}", describe(&mut agent, &error)));
             }
+            if name == "atomicsHelper.js" {
+                install_native_get_report_async(&mut agent)
+                    .map_err(|_| "failed to install $262.agent.getReportAsync")?;
+            }
         }
     }
     let result = match mode {
@@ -747,6 +762,7 @@ fn execute_mode(
                 .map_err(|error| TestError::Runtime(error.into()))
         }),
     };
+    clear_pending_report_roots(&mut agent);
     let reason = |agent: &mut Agent, error: &TestError| match error {
         TestError::Runtime(error) => describe(agent, error),
         TestError::Resolution(error) | TestError::Host(error) => error.clone(),
@@ -781,20 +797,776 @@ fn execute_mode(
     }
 }
 
-/// Run the promise jobs, then let time pass for each pending
-/// `Atomics.waitAsync` timeout in turn, as a host's timer tasks would.
-fn settle(agent: &mut Agent) -> crate::runtime::JsResult<()> {
-    agent.run_jobs()?;
-    while let Some(deadline) = agent.next_waiter_deadline() {
-        agent.expire_waiters(deadline)?;
+fn wall_clock_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+fn monotonic_now_ms() -> f64 {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+fn run_turn_cleanup(agent: &mut Agent) -> JsResult<()> {
+    agent.clear_kept_objects();
+    if agent.run_finalization_cleanups()? > 0 {
         agent.run_jobs()?;
+        agent.clear_kept_objects();
     }
     Ok(())
 }
 
-/// The part of the `$262` host object (INTERPRETING.md) the engine can
-/// provide so far: `global`, `createRealm`, `detachArrayBuffer` and
-/// `evalScript`. `gc` and agents are tracked under TD-105.
+/// Run the promise jobs, flush cross-thread `Atomics.waitAsync` / worker
+/// reports, fire host timers, run `FinalizationRegistry` cleanups, and
+/// advance waiter timeouts.
+fn settle(agent: &mut Agent) -> JsResult<()> {
+    deliver_queued_reports(agent)?;
+    agent.flush_woken_async_waiters()?;
+    agent.run_jobs()?;
+    run_turn_cleanup(agent)?;
+
+    if !cluster_has_workers() && !cluster_has_timers() {
+        while let Some(deadline) = agent.next_waiter_deadline() {
+            agent.expire_waiters(deadline)?;
+            agent.run_jobs()?;
+            run_turn_cleanup(agent)?;
+        }
+        return Ok(());
+    }
+
+    // With concurrent worker agents or host timers active, poll real-time
+    // deadlines and wait on the cluster condition variable so `Atomics.notify`
+    // and worker reports wake the main agent immediately without busy-spinning.
+    let safety_deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let delivered = deliver_queued_reports(agent)?;
+        let woken = agent.flush_woken_async_waiters()?;
+        let now = wall_clock_ms();
+        let expired = if agent.next_waiter_deadline().is_some_and(|d| d <= now) {
+            agent.expire_waiters(now)?
+        } else {
+            0
+        };
+        if delivered > 0 || woken > 0 || expired > 0 {
+            agent.run_jobs()?;
+            run_turn_cleanup(agent)?;
+            continue;
+        }
+        let fired = fire_due_timers(agent)?;
+        if fired > 0 {
+            agent.run_jobs()?;
+            run_turn_cleanup(agent)?;
+            continue;
+        }
+        let has_pending_reports = cluster_has_pending_reports();
+        let has_pending_waiters = agent.has_pending_waiters();
+        let has_timers = cluster_has_timers();
+        let has_live_workers = cluster_has_live_workers();
+        if !has_pending_reports && !has_pending_waiters && !has_timers {
+            break;
+        }
+        if !has_live_workers && !has_pending_reports && !has_timers {
+            // All worker threads have exited; fast-forward any remaining
+            // finite `waitAsync` deadlines cleanly.
+            if let Some(deadline) = agent.next_waiter_deadline() {
+                agent.expire_waiters(deadline)?;
+                agent.run_jobs()?;
+                run_turn_cleanup(agent)?;
+                continue;
+            }
+            break;
+        }
+        if Instant::now() >= safety_deadline {
+            return Err(Abrupt::Cancelled);
+        }
+        let wait_ms = if has_timers { 1 } else { 5 };
+        wait_for_cluster_event(Duration::from_millis(wait_ms));
+    }
+    Ok(())
+}
+
+// ---- Multi-threaded $262.agent cluster -------------------------------------
+
+#[derive(Clone)]
+enum BroadcastExtra {
+    Undefined,
+    Int32(i32),
+    BigInt(BigInt),
+}
+
+#[derive(Clone)]
+struct BroadcastMessage {
+    memory: SharedMemory,
+    extra: BroadcastExtra,
+}
+
+#[derive(Default)]
+struct WorkerState {
+    started: bool,
+    leaving: bool,
+    exited: bool,
+    broadcast: Option<BroadcastMessage>,
+    broadcast_ack: bool,
+}
+
+struct WorkerChannel {
+    state: Mutex<WorkerState>,
+    cv: Condvar,
+}
+
+impl WorkerChannel {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(WorkerState::default()),
+            cv: Condvar::new(),
+        }
+    }
+}
+
+struct ClusterShared {
+    reports: Mutex<VecDeque<Vec<u16>>>,
+    report_cv: Condvar,
+    cancel: CancellationToken,
+}
+
+impl ClusterShared {
+    fn new() -> Self {
+        Self {
+            reports: Mutex::new(VecDeque::new()),
+            report_cv: Condvar::new(),
+            cancel: CancellationToken::default(),
+        }
+    }
+}
+
+struct ScheduledTimer {
+    root: HostRoot,
+    callback: Value,
+    due: Instant,
+}
+
+struct MainCluster {
+    limits: RunLimits,
+    shared: Arc<ClusterShared>,
+    workers: Vec<(Arc<WorkerChannel>, JoinHandle<()>)>,
+    pending_reports: VecDeque<(HostRoot, ObjectId)>,
+    timers: Vec<ScheduledTimer>,
+}
+
+struct WorkerContext {
+    shared: Arc<ClusterShared>,
+    channel: Arc<WorkerChannel>,
+}
+
+enum ThreadCluster {
+    Main(MainCluster),
+    Worker(WorkerContext),
+}
+
+thread_local! {
+    static CLUSTER: RefCell<Option<ThreadCluster>> = const { RefCell::new(None) };
+}
+
+struct ClusterScope;
+
+impl ClusterScope {
+    fn enter_main(limits: RunLimits) -> Self {
+        let cluster = MainCluster {
+            limits,
+            shared: Arc::new(ClusterShared::new()),
+            workers: Vec::new(),
+            pending_reports: VecDeque::new(),
+            timers: Vec::new(),
+        };
+        CLUSTER.with(|cell| {
+            *cell.borrow_mut() = Some(ThreadCluster::Main(cluster));
+        });
+        Self
+    }
+
+    fn enter_worker(shared: Arc<ClusterShared>, channel: Arc<WorkerChannel>) -> Self {
+        CLUSTER.with(|cell| {
+            *cell.borrow_mut() = Some(ThreadCluster::Worker(WorkerContext { shared, channel }));
+        });
+        Self
+    }
+}
+
+impl Drop for ClusterScope {
+    fn drop(&mut self) {
+        let prev = CLUSTER.with(|cell| cell.borrow_mut().take());
+        if let Some(ThreadCluster::Main(main)) = prev {
+            main.shared.cancel.cancel();
+            main.shared.report_cv.notify_all();
+            for (channel, _) in &main.workers {
+                channel.cv.notify_all();
+            }
+            for (_, handle) in main.workers {
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
+struct WorkerExitGuard(Arc<WorkerChannel>, Arc<ClusterShared>);
+
+impl Drop for WorkerExitGuard {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.0.state.lock() {
+            state.started = true;
+            state.leaving = true;
+            state.exited = true;
+        }
+        self.0.cv.notify_all();
+        self.1.report_cv.notify_all();
+    }
+}
+
+fn cluster_has_workers() -> bool {
+    CLUSTER.with(|cell| {
+        matches!(
+            cell.borrow().as_ref(),
+            Some(ThreadCluster::Main(main)) if !main.workers.is_empty()
+        )
+    })
+}
+
+fn cluster_has_timers() -> bool {
+    CLUSTER.with(|cell| {
+        matches!(
+            cell.borrow().as_ref(),
+            Some(ThreadCluster::Main(main)) if !main.timers.is_empty()
+        )
+    })
+}
+
+fn cluster_has_live_workers() -> bool {
+    CLUSTER.with(|cell| match cell.borrow().as_ref() {
+        Some(ThreadCluster::Main(main)) => main
+            .workers
+            .iter()
+            .any(|(ch, _)| ch.state.lock().map(|s| !s.exited).unwrap_or(false)),
+        _ => false,
+    })
+}
+
+fn cluster_has_pending_reports() -> bool {
+    CLUSTER.with(|cell| {
+        matches!(
+            cell.borrow().as_ref(),
+            Some(ThreadCluster::Main(main)) if !main.pending_reports.is_empty()
+        )
+    })
+}
+
+fn wait_for_cluster_event(timeout: Duration) {
+    let shared = CLUSTER.with(|cell| match cell.borrow().as_ref() {
+        Some(ThreadCluster::Main(main)) => Some(Arc::clone(&main.shared)),
+        _ => None,
+    });
+    if let Some(shared) = shared {
+        let guard = shared.reports.lock().expect("report lock not poisoned");
+        if guard.is_empty() {
+            let _ = shared.report_cv.wait_timeout(guard, timeout);
+        }
+    }
+}
+
+fn clear_pending_report_roots(agent: &mut Agent) {
+    let roots: Vec<HostRoot> = CLUSTER.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(ThreadCluster::Main(main)) => {
+            let mut roots: Vec<HostRoot> = main
+                .pending_reports
+                .drain(..)
+                .map(|(root, _)| root)
+                .collect();
+            roots.extend(main.timers.drain(..).map(|t| t.root));
+            roots
+        }
+        _ => Vec::new(),
+    });
+    for root in roots {
+        agent.unroot(root);
+    }
+}
+
+fn fire_due_timers(agent: &mut Agent) -> JsResult<usize> {
+    let now = Instant::now();
+    let due: Vec<(HostRoot, Value)> = CLUSTER.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(ThreadCluster::Main(main)) => {
+            let mut ready = Vec::new();
+            let mut remaining = Vec::with_capacity(main.timers.len());
+            for timer in main.timers.drain(..) {
+                if timer.due <= now {
+                    ready.push((timer.root, timer.callback));
+                } else {
+                    remaining.push(timer);
+                }
+            }
+            main.timers = remaining;
+            ready
+        }
+        _ => Vec::new(),
+    });
+    let count = due.len();
+    let mut outcome: JsResult<()> = Ok(());
+    for (root, callback) in due {
+        if outcome.is_ok() {
+            if let Err(err) = agent.call_from_host(callback, Value::UNDEFINED, &[]) {
+                outcome = Err(err);
+            }
+        }
+        agent.unroot(root);
+    }
+    outcome.map(|()| count)
+}
+
+fn deliver_queued_reports(agent: &mut Agent) -> JsResult<usize> {
+    let mut delivered = 0usize;
+    loop {
+        let next = CLUSTER.with(|cell| match cell.borrow_mut().as_mut() {
+            Some(ThreadCluster::Main(main)) => {
+                if main.pending_reports.is_empty() {
+                    return None;
+                }
+                let mut reports = main
+                    .shared
+                    .reports
+                    .lock()
+                    .expect("report lock not poisoned");
+                let report = reports.pop_front()?;
+                let (root, promise) = main.pending_reports.pop_front()?;
+                Some((root, promise, report))
+            }
+            _ => None,
+        });
+        let Some((root, promise, units)) = next else {
+            break;
+        };
+        let value = agent.string_from(JsStr::from_units(&units))?;
+        resolve_promise(agent, promise, value)?;
+        agent.unroot(root);
+        delivered += 1;
+    }
+    Ok(delivered)
+}
+
+fn sleep_checked(agent: &mut Agent, ms: f64) -> JsResult<()> {
+    if !ms.is_finite() || ms <= 0.0 {
+        return Ok(());
+    }
+    let capped_ms = ms.min(30_000.0);
+    let target = Instant::now() + Duration::from_secs_f64(capped_ms / 1000.0);
+    let cancel = agent.cancellation();
+    loop {
+        if cancel.as_ref().is_some_and(CancellationToken::is_cancelled) {
+            return Err(Abrupt::Cancelled);
+        }
+        let now = Instant::now();
+        if now >= target {
+            return Ok(());
+        }
+        thread::sleep((target - now).min(Duration::from_millis(10)));
+    }
+}
+
+fn agent_sleep(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let ms = match args.first().copied() {
+        Some(val) => agent.to_number(val)?,
+        None => 0.0,
+    };
+    sleep_checked(agent, ms)?;
+    Ok(Value::UNDEFINED)
+}
+
+fn agent_monotonic_now(_: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    Ok(Value::number(monotonic_now_ms()))
+}
+
+fn agent_start(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let source_val = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let source_id = agent.to_string(source_val)?;
+    agent.heap.flatten(source_id)?;
+    let units: Vec<u16> = agent.heap.string(source_id).units().collect();
+
+    let (limits, shared, channel) = CLUSTER
+        .with(|cell| {
+            let mut borrow = cell.borrow_mut();
+            match borrow.as_mut() {
+                Some(ThreadCluster::Main(main)) => {
+                    let channel = Arc::new(WorkerChannel::new());
+                    let shared = Arc::clone(&main.shared);
+                    let limits = main.limits;
+                    let ch_clone = Arc::clone(&channel);
+                    let sh_clone = Arc::clone(&shared);
+                    let handle = thread::spawn(move || {
+                        run_worker_agent(units, limits, sh_clone, ch_clone);
+                    });
+                    main.workers.push((Arc::clone(&channel), handle));
+                    Ok((limits, shared, channel))
+                }
+                _ => Err("$262.agent.start is only available in the main agent"),
+            }
+        })
+        .map_err(|msg| agent.throw(ErrorKind::TypeError, msg))?;
+    let _ = limits;
+
+    // INTERPRETING.md: `$262.agent.start` blocks until the agent is running.
+    let mut state = channel
+        .state
+        .lock()
+        .expect("worker state lock not poisoned");
+    while !state.started && !state.exited && !shared.cancel.is_cancelled() {
+        let (next, _) = channel
+            .cv
+            .wait_timeout(state, Duration::from_millis(25))
+            .expect("worker state lock not poisoned");
+        state = next;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+fn agent_broadcast(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let Some(memory) = args
+        .first()
+        .and_then(|v| v.as_object())
+        .and_then(|o| agent.shared_array_buffer_memory(o))
+    else {
+        return agent.type_error("$262.agent.broadcast requires a SharedArrayBuffer");
+    };
+    let extra = match args.get(1).copied() {
+        None | Some(Value::UNDEFINED) => BroadcastExtra::Undefined,
+        Some(v) => match v.kind() {
+            crate::runtime::Kind::BigInt(id) => {
+                BroadcastExtra::BigInt(agent.heap.bigint(id).clone())
+            }
+            _ => BroadcastExtra::Int32(crate::runtime::to_int32(agent.to_number(v)?)),
+        },
+    };
+    let msg = BroadcastMessage { memory, extra };
+
+    let (channels, shared) = CLUSTER
+        .with(|cell| match cell.borrow().as_ref() {
+            Some(ThreadCluster::Main(main)) => {
+                let channels: Vec<Arc<WorkerChannel>> =
+                    main.workers.iter().map(|(ch, _)| Arc::clone(ch)).collect();
+                Ok((channels, Arc::clone(&main.shared)))
+            }
+            _ => Err("$262.agent.broadcast is only available in the main agent"),
+        })
+        .map_err(|msg| agent.throw(ErrorKind::TypeError, msg))?;
+
+    let mut targets = Vec::new();
+    for channel in channels {
+        let mut state = channel
+            .state
+            .lock()
+            .expect("worker state lock not poisoned");
+        if !state.leaving && !state.exited {
+            state.broadcast = Some(msg.clone());
+            state.broadcast_ack = false;
+            drop(state);
+            channel.cv.notify_all();
+            targets.push(channel);
+        }
+    }
+
+    // INTERPRETING.md: blocks until all active agents have retrieved the broadcast.
+    let cancel = agent.cancellation();
+    for channel in targets {
+        let mut state = channel
+            .state
+            .lock()
+            .expect("worker state lock not poisoned");
+        while !state.broadcast_ack
+            && !state.leaving
+            && !state.exited
+            && !shared.cancel.is_cancelled()
+        {
+            if cancel.as_ref().is_some_and(CancellationToken::is_cancelled) {
+                return Err(Abrupt::Cancelled);
+            }
+            let (next, _) = channel
+                .cv
+                .wait_timeout(state, Duration::from_millis(25))
+                .expect("worker state lock not poisoned");
+            state = next;
+        }
+    }
+    Ok(Value::UNDEFINED)
+}
+
+fn agent_get_report(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    let report = CLUSTER.with(|cell| match cell.borrow().as_ref() {
+        Some(ThreadCluster::Main(main)) => main
+            .shared
+            .reports
+            .lock()
+            .expect("report lock not poisoned")
+            .pop_front(),
+        _ => None,
+    });
+    match report {
+        Some(units) => agent.string_from(JsStr::from_units(&units)),
+        None => Ok(Value::NULL),
+    }
+}
+
+fn agent_get_report_async(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    let immediate = CLUSTER.with(|cell| match cell.borrow().as_ref() {
+        Some(ThreadCluster::Main(main)) => main
+            .shared
+            .reports
+            .lock()
+            .expect("report lock not poisoned")
+            .pop_front(),
+        _ => None,
+    });
+    let promise = new_intrinsic_promise(agent)?;
+    if let Some(units) = immediate {
+        let value = agent.string_from(JsStr::from_units(&units))?;
+        resolve_promise(agent, promise, value)?;
+        return Ok(Value::object(promise));
+    }
+    let root = agent.root(Value::object(promise))?;
+    CLUSTER.with(|cell| {
+        if let Some(ThreadCluster::Main(main)) = cell.borrow_mut().as_mut() {
+            main.pending_reports.push_back((root, promise));
+        }
+    });
+    Ok(Value::object(promise))
+}
+
+fn agent_receive_broadcast(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let callback = args.first().copied().unwrap_or(Value::UNDEFINED);
+    if !agent.is_callable(callback) {
+        return agent.type_error("$262.agent.receiveBroadcast requires a callback function");
+    }
+    let (channel, shared) = CLUSTER
+        .with(|cell| match cell.borrow().as_ref() {
+            Some(ThreadCluster::Worker(ctx)) => {
+                Ok((Arc::clone(&ctx.channel), Arc::clone(&ctx.shared)))
+            }
+            _ => Err("$262.agent.receiveBroadcast is only available in a worker agent"),
+        })
+        .map_err(|msg| agent.throw(ErrorKind::TypeError, msg))?;
+
+    let msg = {
+        let mut state = channel
+            .state
+            .lock()
+            .expect("worker state lock not poisoned");
+        while state.broadcast.is_none() {
+            if shared.cancel.is_cancelled()
+                || agent.cancellation().is_some_and(|c| c.is_cancelled())
+            {
+                return Err(Abrupt::Cancelled);
+            }
+            let (next, _) = channel
+                .cv
+                .wait_timeout(state, Duration::from_millis(25))
+                .expect("worker state lock not poisoned");
+            state = next;
+        }
+        let msg = state.broadcast.take().expect("broadcast present");
+        state.broadcast_ack = true;
+        drop(state);
+        channel.cv.notify_all();
+        msg
+    };
+
+    let sab = agent.new_shared_array_buffer_from_memory(msg.memory)?;
+    let extra = match msg.extra {
+        BroadcastExtra::Undefined => Value::UNDEFINED,
+        BroadcastExtra::Int32(n) => Value::number(f64::from(n)),
+        BroadcastExtra::BigInt(b) => agent.bigint_value(b)?,
+    };
+    agent.call(callback, Value::UNDEFINED, &[Value::object(sab), extra])?;
+    Ok(Value::UNDEFINED)
+}
+
+fn agent_report(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let value = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let string_id = agent.to_string(value)?;
+    agent.heap.flatten(string_id)?;
+    let units: Vec<u16> = agent.heap.string(string_id).units().collect();
+    CLUSTER.with(|cell| {
+        if let Some(ThreadCluster::Worker(ctx)) = cell.borrow().as_ref() {
+            ctx.shared
+                .reports
+                .lock()
+                .expect("report lock not poisoned")
+                .push_back(units);
+            ctx.shared.report_cv.notify_all();
+        }
+    });
+    Ok(Value::UNDEFINED)
+}
+
+fn agent_leaving(_: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    CLUSTER.with(|cell| {
+        if let Some(ThreadCluster::Worker(ctx)) = cell.borrow().as_ref() {
+            if let Ok(mut state) = ctx.channel.state.lock() {
+                state.leaving = true;
+            }
+            ctx.channel.cv.notify_all();
+        }
+    });
+    Ok(Value::UNDEFINED)
+}
+
+fn run_worker_agent(
+    units: Vec<u16>,
+    limits: RunLimits,
+    shared: Arc<ClusterShared>,
+    channel: Arc<WorkerChannel>,
+) {
+    let _exit_guard = WorkerExitGuard(Arc::clone(&channel), Arc::clone(&shared));
+    let _scope = ClusterScope::enter_worker(Arc::clone(&shared), Arc::clone(&channel));
+    let Ok(mut worker) = Agent::with_heap_limit(limits.heap_bytes) else {
+        return;
+    };
+    worker.set_step_budget(Some(limits.steps));
+    worker.set_can_block(true);
+    worker.set_cancellation(Some(shared.cancel.clone()));
+    if install_worker_host_object(&mut worker).is_err() {
+        return;
+    }
+    if let Ok(mut state) = channel.state.lock() {
+        state.started = true;
+    }
+    channel.cv.notify_all();
+
+    let Ok(source) = Source::from_utf16(units, MAX_SOURCE_UNITS) else {
+        return;
+    };
+    let _ = worker.evaluate_source(&source);
+    let _ = settle_worker(&mut worker, &shared.cancel);
+}
+
+fn settle_worker(worker: &mut Agent, cancel: &CancellationToken) -> JsResult<()> {
+    worker.flush_woken_async_waiters()?;
+    worker.run_jobs()?;
+    run_turn_cleanup(worker)?;
+    let safety_deadline = Instant::now() + Duration::from_secs(30);
+    while worker.has_pending_waiters() {
+        if cancel.is_cancelled() || Instant::now() >= safety_deadline {
+            return Err(Abrupt::Cancelled);
+        }
+        let woken = worker.flush_woken_async_waiters()?;
+        let now = wall_clock_ms();
+        let expired = if worker.next_waiter_deadline().is_some_and(|d| d <= now) {
+            worker.expire_waiters(now)?
+        } else {
+            0
+        };
+        if woken > 0 || expired > 0 {
+            worker.run_jobs()?;
+            run_turn_cleanup(worker)?;
+            continue;
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
+
+fn agent_set_timeout(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let callback = args.first().copied().unwrap_or(Value::UNDEFINED);
+    if !agent.is_callable(callback) {
+        return agent.type_error("setTimeout requires a callback function");
+    }
+    let delay = match args.get(1).copied() {
+        Some(v) => {
+            let n = agent.to_number(v)?;
+            if n.is_finite() && n > 0.0 {
+                n.min(30_000.0)
+            } else {
+                0.0
+            }
+        }
+        None => 0.0,
+    };
+    let root = agent.root(callback)?;
+    let due = Instant::now() + Duration::from_secs_f64(delay / 1000.0);
+    let scheduled = CLUSTER.with(|cell| {
+        if let Some(ThreadCluster::Main(main)) = cell.borrow_mut().as_mut() {
+            main.timers.push(ScheduledTimer {
+                root,
+                callback,
+                due,
+            });
+            true
+        } else {
+            false
+        }
+    });
+    if !scheduled {
+        agent.unroot(root);
+    }
+    Ok(Value::UNDEFINED)
+}
+
+fn install_native_get_report_async(agent: &mut Agent) -> JsResult<()> {
+    let global = agent.intrinsics.global;
+    let host_key = agent.heap.key("$262")?;
+    let host = agent.get(global, host_key)?;
+    let Some(host_obj) = host.as_object() else {
+        return Ok(());
+    };
+    let agent_key = agent.heap.key("agent")?;
+    let agent_val = agent.get(host_obj, agent_key)?;
+    let Some(agent_obj) = agent_val.as_object() else {
+        return Ok(());
+    };
+    let key = agent.heap.key("getReportAsync")?;
+    agent.define_method(agent_obj, key, agent_get_report_async, "getReportAsync", 0)?;
+    let timeout_key = agent.heap.key("setTimeout")?;
+    agent.define_method(agent_obj, timeout_key, agent_set_timeout, "setTimeout", 2)?;
+    agent.define_method(global, timeout_key, agent_set_timeout, "setTimeout", 2)
+}
+
+fn install_worker_host_object(agent: &mut Agent) -> JsResult<()> {
+    let host = agent.new_object()?;
+    let agent_obj = agent.new_object()?;
+    let key = agent.heap.key("receiveBroadcast")?;
+    agent.define_method(
+        agent_obj,
+        key,
+        agent_receive_broadcast,
+        "receiveBroadcast",
+        1,
+    )?;
+    let key = agent.heap.key("report")?;
+    agent.define_method(agent_obj, key, agent_report, "report", 1)?;
+    let key = agent.heap.key("sleep")?;
+    agent.define_method(agent_obj, key, agent_sleep, "sleep", 1)?;
+    let key = agent.heap.key("leaving")?;
+    agent.define_method(agent_obj, key, agent_leaving, "leaving", 0)?;
+    let key = agent.heap.key("monotonicNow")?;
+    agent.define_method(agent_obj, key, agent_monotonic_now, "monotonicNow", 0)?;
+    let key = agent.heap.key("agent")?;
+    agent.create_data_property_or_throw(host, key, Value::object(agent_obj))?;
+    let key = agent.heap.key("gc")?;
+    agent.define_method(host, key, host_gc, "gc", 0)?;
+    let global = agent.intrinsics.global;
+    let key = agent.heap.key("global")?;
+    agent.create_data_property_or_throw(host, key, Value::object(global))?;
+    let key = agent.heap.key("$262")?;
+    agent.define_property_or_throw(
+        global,
+        key,
+        crate::runtime::PropertyDescriptor::data_with(Value::object(host), true, false, true),
+    )
+}
+
+fn host_gc(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    agent.request_gc()?;
+    Ok(Value::UNDEFINED)
+}
+
+/// The full `$262` host object (INTERPRETING.md): `global`, `createRealm`,
+/// `detachArrayBuffer`, `evalScript`, `gc`, `IsHTMLDDA` and `agent`.
 fn install_host_object(agent: &mut Agent) -> crate::runtime::JsResult<()> {
     fn detach(agent: &mut Agent, _: Value, args: &[Value]) -> crate::runtime::JsResult<Value> {
         let detached = args
@@ -819,13 +1591,36 @@ fn install_host_object(agent: &mut Agent) -> crate::runtime::JsResult<()> {
         agent.enter_realm(previous);
         host
     }
+    /// `$262.IsHTMLDDA`: returns null for no argument or "".
+    fn html_dda(_: &mut Agent, _: Value, _: &[Value]) -> crate::runtime::JsResult<Value> {
+        Ok(Value::NULL)
+    }
     let host = agent.new_object()?;
+    let dda = agent.new_native_function(html_dda, "IsHTMLDDA", 0)?;
+    agent.mark_html_dda(dda);
+    let key = agent.heap.key("IsHTMLDDA")?;
+    agent.create_data_property_or_throw(host, key, Value::object(dda))?;
     let key = agent.heap.key("createRealm")?;
     agent.define_method(host, key, create_realm, "createRealm", 0)?;
     let key = agent.heap.key("detachArrayBuffer")?;
     agent.define_method(host, key, detach, "detachArrayBuffer", 1)?;
     let key = agent.heap.key("evalScript")?;
     agent.define_method(host, key, eval_script, "evalScript", 1)?;
+    let key = agent.heap.key("gc")?;
+    agent.define_method(host, key, host_gc, "gc", 0)?;
+    let agent_obj = agent.new_object()?;
+    let key = agent.heap.key("start")?;
+    agent.define_method(agent_obj, key, agent_start, "start", 1)?;
+    let key = agent.heap.key("broadcast")?;
+    agent.define_method(agent_obj, key, agent_broadcast, "broadcast", 2)?;
+    let key = agent.heap.key("getReport")?;
+    agent.define_method(agent_obj, key, agent_get_report, "getReport", 0)?;
+    let key = agent.heap.key("sleep")?;
+    agent.define_method(agent_obj, key, agent_sleep, "sleep", 1)?;
+    let key = agent.heap.key("monotonicNow")?;
+    agent.define_method(agent_obj, key, agent_monotonic_now, "monotonicNow", 0)?;
+    let key = agent.heap.key("agent")?;
+    agent.create_data_property_or_throw(host, key, Value::object(agent_obj))?;
     let global = agent.intrinsics.global;
     let key = agent.heap.key("global")?;
     agent.create_data_property_or_throw(host, key, Value::object(global))?;
@@ -956,62 +1751,115 @@ fn execute_tree_with(
     limits: RunLimits,
     modules_only: bool,
 ) -> io::Result<ExecutionReport> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     let root = root.canonicalize()?;
     let harness = Harness::load(&root)?;
     let mut files = Vec::new();
     walk(&root.join(directory), &mut files)?;
-    let mut report = ExecutionReport::default();
-    for path in &files {
-        let canonical = if modules_only {
-            let canonical = path.canonicalize()?;
-            if canonical.strip_prefix(&root).is_err() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "module test is outside the checkout",
-                ));
-            }
-            Some(canonical)
-        } else {
-            None
-        };
-        let text = std::fs::read_to_string(canonical.as_ref().unwrap_or(path))?;
-        let Some(meta) = metadata(&text) else {
-            continue;
-        };
-        if modules_only && !meta.module {
-            continue;
+    let workers = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1)
+        .min(files.len().max(1));
+    if workers <= 1 || files.len() < 16 {
+        let mut report = ExecutionReport::default();
+        for path in &files {
+            execute_tree_file(&root, path, &harness, limits, modules_only, &mut report)?;
         }
-        let relative: Vec<String> = path
-            .strip_prefix(&root)
-            .unwrap_or(path)
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect();
-        let relative = relative.join("/");
-        let verdict = if !modules_only {
-            execute_script(&text, &meta, &harness, limits, Some((path, &root)))
-        } else if meta.unsupported() {
-            Verdict::Skip("proposal")
-        } else {
-            let mode = TestMode::Module {
-                path: canonical
-                    .as_deref()
-                    .expect("module paths were canonicalized"),
-                root: &root,
-            };
-            match std::panic::catch_unwind(|| execute_mode(&text, &meta, &harness, limits, mode)) {
-                Ok(Ok(())) => Verdict::Pass,
-                Ok(Err(reason)) => Verdict::Fail(format!("module: {reason}")),
-                Err(_) => Verdict::Fail("module: the engine panicked".into()),
-            }
-        };
-        match verdict {
-            Verdict::Pass => report.passed.push(relative),
-            Verdict::Fail(reason) => report.failed.push((relative, reason)),
-            Verdict::Skip(reason) => report.skipped.push((relative, reason)),
-        }
+        return Ok(report);
     }
+    let next = AtomicUsize::new(0);
+    let results: Vec<io::Result<ExecutionReport>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut local = ExecutionReport::default();
+                    loop {
+                        let idx = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(path) = files.get(idx) else {
+                            break;
+                        };
+                        execute_tree_file(&root, path, &harness, limits, modules_only, &mut local)?;
+                    }
+                    Ok(local)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("test262 worker thread panicked"))
+            .collect()
+    });
+    let mut report = ExecutionReport::default();
+    for part in results {
+        let part = part?;
+        report.passed.extend(part.passed);
+        report.failed.extend(part.failed);
+        report.skipped.extend(part.skipped);
+    }
+    report.passed.sort();
+    report.failed.sort();
+    report.skipped.sort();
     Ok(report)
+}
+
+fn execute_tree_file(
+    root: &Path,
+    path: &Path,
+    harness: &Harness,
+    limits: RunLimits,
+    modules_only: bool,
+    report: &mut ExecutionReport,
+) -> io::Result<()> {
+    let canonical = if modules_only {
+        let canonical = path.canonicalize()?;
+        if canonical.strip_prefix(root).is_err() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "module test is outside the checkout",
+            ));
+        }
+        Some(canonical)
+    } else {
+        None
+    };
+    let text = std::fs::read_to_string(canonical.as_deref().unwrap_or(path))?;
+    let Some(meta) = metadata(&text) else {
+        return Ok(());
+    };
+    if modules_only && !meta.module {
+        return Ok(());
+    }
+    let relative: Vec<String> = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let relative = relative.join("/");
+    let verdict = if !modules_only {
+        execute_script(&text, &meta, harness, limits, Some((path, root)))
+    } else if meta.unsupported() {
+        Verdict::Skip("proposal")
+    } else {
+        let mode = TestMode::Module {
+            path: canonical
+                .as_deref()
+                .expect("module paths were canonicalized"),
+            root,
+        };
+        match std::panic::catch_unwind(|| execute_mode(&text, &meta, harness, limits, mode)) {
+            Ok(Ok(())) => Verdict::Pass,
+            Ok(Err(reason)) => Verdict::Fail(format!("module: {reason}")),
+            Err(_) => Verdict::Fail("module: the engine panicked".into()),
+        }
+    };
+    match verdict {
+        Verdict::Pass => report.passed.push(relative),
+        Verdict::Fail(reason) => report.failed.push((relative, reason)),
+        Verdict::Skip(reason) => report.skipped.push((relative, reason)),
+    }
+    Ok(())
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {

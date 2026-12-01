@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::HashMap,
     fmt,
     num::NonZeroU32,
@@ -15,19 +15,39 @@ use crate::{
     GlobalType, Instruction, Opcode, ValidatedModule, ValueType,
 };
 
+mod accelerate;
+mod atomic;
+mod exception;
+mod gc;
 mod imports;
 mod machine;
 mod memory;
 mod numeric;
+mod simd;
 mod state;
 mod table;
 
+pub use exception::{ExceptionTag, ThrownException};
+pub use gc::GcStats;
 use imports::{BoundFunction, Dispatch};
 pub use imports::{FunctionImport, HostCall, HostDispatch, HostTrap, TracingHostDispatch};
 pub use memory::{LinearMemory, MEMORY_PAGE_BYTES, MEMORY32_MAX_PAGES};
 use state::{Initializers, State};
 pub use state::{NumericGlobal, SharedGlobal};
 pub use table::{ReferenceTable, TableEntry};
+
+/// Execution engine tier selected for WebAssembly function invocations.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExecutionTier {
+    /// Pre-compiled flat bytecode tier with pre-resolved branch targets,
+    /// direct local/stack indexing, cached memory-0 access, and peephole-fused
+    /// superinstructions (default).
+    #[default]
+    Accelerated,
+    /// Deterministic reference interpreter stepping decoded WebAssembly
+    /// instructions directly.
+    Reference,
+}
 
 /// A WebAssembly number crossing the interpreter boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +60,8 @@ pub enum Value {
     F32(u32),
     /// A double-precision float stored as its original bits.
     F64(u64),
+    /// A 128-bit vector, little-endian.
+    V128(u128),
 }
 
 impl Value {
@@ -50,6 +72,7 @@ impl Value {
             Self::I64(_) => ValueType::I64,
             Self::F32(_) => ValueType::F32,
             Self::F64(_) => ValueType::F64,
+            Self::V128(_) => ValueType::V128,
         }
     }
 }
@@ -87,6 +110,18 @@ impl HostValue {
                 nullable: true,
                 heap_type: -17,
             },
+            Self::Ref(Reference::Exception(_) | Reference::NullException) => ValueType::Ref {
+                nullable: true,
+                heap_type: -23,
+            },
+            Self::Ref(Reference::Any(_) | Reference::NullAny) => ValueType::Ref {
+                nullable: true,
+                heap_type: -18,
+            },
+            Self::Ref(Reference::Externalized(_)) => ValueType::Ref {
+                nullable: true,
+                heap_type: -17,
+            },
         }
     }
 
@@ -102,6 +137,13 @@ impl HostValue {
             )
     }
 
+    /// Whether this type can cross the extended host interface, including GC
+    /// references, typed function references, and `exnref`.
+    pub fn supports_extended(ty: ValueType) -> bool {
+        let _ = ty;
+        true
+    }
+
     fn zero(ty: ValueType) -> Self {
         match ty {
             ValueType::I32 => Self::Number(Value::I32(0)),
@@ -109,7 +151,7 @@ impl HostValue {
             ValueType::F32 => Self::Number(Value::F32(0)),
             ValueType::F64 => Self::Number(Value::F64(0)),
             ValueType::Ref { heap_type, .. } => Self::Ref(Reference::null(heap_type)),
-            ValueType::V128 => unreachable!("validated scalar locals"),
+            ValueType::V128 => Self::Number(Value::V128(0)),
         }
     }
 
@@ -220,26 +262,71 @@ pub enum Reference {
     Extern(ExternalReference),
     /// A null external reference.
     NullExtern,
+    /// An exception caught in the current invocation, by its slot there.
+    /// Exception references never leave the invocation that threw them.
+    Exception(u32),
+    /// A null exception reference.
+    NullException,
+    /// A non-null reference in the `any` hierarchy. GC objects stay in the
+    /// instance that allocated them.
+    Any(AnyReference),
+    /// A null reference in the `any` hierarchy.
+    NullAny,
+    /// A GC object or `i31` converted to `externref` by `extern.convert_any`.
+    Externalized(AnyReference),
+}
+
+/// A non-null value of the `any` hierarchy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnyReference {
+    /// A struct or array in an instance's GC heap.
+    Object(GcObject),
+    /// An unboxed 31-bit integer in the low bits.
+    I31(u32),
+    /// A host value converted with `any.convert_extern`.
+    Host(ExternalReference),
+}
+
+/// A struct or array identity: its heap, slot index, and slot generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcObject {
+    heap: NonZeroU32,
+    index: u32,
+    generation: u32,
 }
 
 impl Reference {
     fn null(heap_type: i64) -> Self {
         match heap_type {
-            -16 => Self::NullFunction,
-            -17 => Self::NullExtern,
-            _ => unreachable!("validated abstract reference type"),
+            // func, nofunc and concrete function types.
+            -16 | -13 | 0.. => Self::NullFunction,
+            -17 | -14 => Self::NullExtern,
+            -23 | -12 => Self::NullException,
+            // any, eq, i31, struct, array and none.
+            -22..=-18 | -15 => Self::NullAny,
+            _ => unreachable!("validated reference type"),
         }
     }
 
     fn is_null(self) -> bool {
-        matches!(self, Self::NullFunction | Self::NullExtern)
+        matches!(
+            self,
+            Self::NullFunction | Self::NullExtern | Self::NullException | Self::NullAny
+        )
     }
 
     fn host_root(self) -> Option<ReferenceRoot> {
         match self {
             Self::Extern(reference) => Some(ReferenceRoot::External(reference)),
             Self::Function(address) => address.owner.map(ReferenceRoot::FunctionOwner),
-            Self::NullFunction | Self::NullExtern => None,
+            Self::Any(AnyReference::Host(reference)) => Some(ReferenceRoot::External(reference)),
+            Self::NullFunction
+            | Self::NullExtern
+            | Self::Exception(_)
+            | Self::NullException
+            | Self::Any(_)
+            | Self::NullAny
+            | Self::Externalized(_) => None,
         }
     }
 }
@@ -287,6 +374,20 @@ pub enum ExecutionErrorKind {
     NullReference,
     /// The selected function did not match the signature of the indirect call.
     IndirectCallTypeMismatch,
+    /// An atomic access used an address that is not a multiple of its size.
+    UnalignedAtomic,
+    /// `memory.atomic.wait` named an unshared memory.
+    ExpectedSharedMemory,
+    /// `memory.atomic.wait` ran in an agent that cannot suspend.
+    AtomicWaitUnavailable,
+    /// `memory.atomic.wait` would wait forever: no other agent can notify it.
+    AtomicWaitDeadlock,
+    /// A thrown exception left the invocation without a matching handler.
+    UncaughtException,
+    /// `ref.cast` received a reference outside its target type.
+    CastFailure,
+    /// An array access or bulk array operation went past the array's length.
+    ArrayOutOfBounds,
 }
 
 use ExecutionErrorKind as Fault;
@@ -325,6 +426,9 @@ pub struct ExecutionLimits {
     pub calls: usize,
     /// Maximum total depth of all active control frames.
     pub control_frames: usize,
+    /// Whether `memory.atomic.wait` may suspend this agent. A Window event
+    /// loop cannot; a matching wait then traps instead of blocking.
+    pub can_block: bool,
 }
 
 impl Default for ExecutionLimits {
@@ -335,6 +439,7 @@ impl Default for ExecutionLimits {
             values: 100_000,
             calls: 1024,
             control_frames: 4096,
+            can_block: true,
         }
     }
 }
@@ -366,6 +471,22 @@ impl<'module, 'bytes> NumericInstance<'module, 'bytes> {
         Ok(Self { executable })
     }
 
+    /// Active execution tier for invocations on this instance.
+    pub fn execution_tier(&self) -> ExecutionTier {
+        self.executable.tier.get()
+    }
+
+    /// Select the execution tier used by subsequent invocations.
+    pub fn set_execution_tier(&self, tier: ExecutionTier) {
+        self.executable.tier.set(tier);
+    }
+
+    /// Return this instance configured to use `tier` for subsequent invocations.
+    pub fn with_execution_tier(self, tier: ExecutionTier) -> Self {
+        self.executable.tier.set(tier);
+        self
+    }
+
     /// Invoke an exported function with a fresh execution budget.
     pub fn invoke(
         &self,
@@ -391,12 +512,20 @@ pub struct InstanceLimits {
     pub memory_bytes: usize,
     /// Maximum total entries in tables and retained passive element segments.
     pub table_elements: usize,
+    /// Maximum live GC heap slots: one per object plus one per field or element.
+    /// Allocations reaching this ceiling trigger bounded mark-sweep collection.
+    pub gc_slots: usize,
 }
 
 impl InstanceLimits {
     /// Entry storage for the maximum combined table and passive segment length.
     pub const fn table_storage_bytes(&self) -> usize {
         self.table_elements.saturating_mul(size_of::<Reference>())
+    }
+
+    /// Storage for a full GC heap.
+    pub const fn gc_storage_bytes(&self) -> usize {
+        self.gc_slots.saturating_mul(size_of::<HostValue>())
     }
 }
 
@@ -406,6 +535,7 @@ impl Default for InstanceLimits {
             execution: ExecutionLimits::default(),
             memory_bytes: 32 * 1024 * 1024,
             table_elements: 1_000_000,
+            gc_slots: 1 << 20,
         }
     }
 }
@@ -424,6 +554,8 @@ pub struct InstanceImports<'a> {
     pub tables: &'a [ReferenceTable],
     /// Host identity of this instance. Required when linking function tables.
     pub function_owner: Option<NonZeroU32>,
+    /// Exception tag bindings in import order.
+    pub tags: &'a [ExceptionTag],
 }
 
 /// An executable instance with globals, linear memories and tables.
@@ -538,27 +670,62 @@ impl<'module, 'bytes> Instance<'module, 'bytes> {
     /// Share a numeric global with the host or another instance.
     /// Local storage is promoted once, preserving its value and mutability.
     pub fn share_numeric_global(&self, index: u32) -> Option<NumericGlobal> {
-        self.state
-            .borrow_mut()
-            .globals
-            .get_mut(index as usize)?
-            .share_numeric()
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        let heap = state.heap.borrow();
+        state.globals.get_mut(index as usize)?.share_numeric(&heap)
     }
 
     /// Share a global with the tracing host and other instances.
     pub fn share_global(&self, index: u32) -> Option<SharedGlobal> {
-        Some(
-            self.state
-                .borrow_mut()
-                .globals
-                .get_mut(index as usize)?
-                .share(),
-        )
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        let heap = state.heap.borrow();
+        Some(state.globals.get_mut(index as usize)?.share(&heap))
     }
 
     /// Retain a handle to a memory in this instance's memory index space.
     pub fn memory(&self, index: u32) -> Option<LinearMemory> {
         self.state.borrow().memories.get(index as usize).cloned()
+    }
+
+    /// The tag identity at a tag index, imported or local.
+    pub fn tag(&self, index: u32) -> Option<ExceptionTag> {
+        self.state.borrow().tags.get(index as usize).cloned()
+    }
+
+    /// Process-wide canonical type identity for the function at `index` (imported or local).
+    pub fn function_canonical_type(&self, index: u32) -> Option<crate::CanonicalTypeId> {
+        let idx = index as usize;
+        let type_index = if idx < self.executable.imports.len() {
+            self.executable.imports[idx].type_index
+        } else {
+            self.executable
+                .functions
+                .get(idx - self.executable.imports.len())?
+                .function
+                .type_index
+        };
+        self.state
+            .borrow()
+            .heap
+            .borrow()
+            .types()
+            .canonical_id(type_index)
+    }
+
+    /// Take the exception that made the last invocation fail with
+    /// [`ExecutionErrorKind::UncaughtException`].
+    pub fn take_exception(&self) -> Option<ThrownException> {
+        self.state.borrow().pending.borrow_mut().take()
+    }
+
+    /// Raise an exception in the invocation that is calling the host: when
+    /// the current host call then returns [`HostTrap`], the interpreter
+    /// throws this exception at the call site instead of trapping. Its
+    /// payload must match its tag, or the call fails with a result type error.
+    pub fn raise(&self, exception: ThrownException) {
+        *self.state.borrow().pending.borrow_mut() = Some(exception);
     }
 
     /// Invoke a numeric function export with fresh budgets and persistent state.
@@ -582,7 +749,12 @@ impl<'module, 'bytes> Instance<'module, 'bytes> {
         cancellation: &CancellationToken,
         dispatch: &mut HostDispatch<'_>,
     ) -> Result<Vec<Value>, ExecutionError> {
-        self.invoke_dispatched(function, arguments, cancellation, Dispatch::Plain(dispatch))
+        self.invoke_dispatched(
+            function,
+            arguments,
+            cancellation,
+            Some(Dispatch::Plain(dispatch)),
+        )
     }
 
     /// Invoke a scalar or reference-valued function and expose suspended roots to
@@ -598,8 +770,174 @@ impl<'module, 'bytes> Instance<'module, 'bytes> {
             function,
             arguments,
             cancellation,
-            Dispatch::Tracing(dispatch),
+            Some(Dispatch::Tracing(dispatch)),
         )
+    }
+
+    /// Invoke an exported function accepting and returning any WebAssembly 3.0
+    /// value, including GC objects, `i31`, `exnref`, and typed function references.
+    pub fn invoke_extended(
+        &self,
+        export: &str,
+        arguments: &[HostValue],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<HostValue>, ExecutionError> {
+        let entry_work = export.len();
+        if entry_work > self.executable.limits.invocation_work {
+            return Err(error(0, Fault::LimitExceeded));
+        }
+        cancellation
+            .check()
+            .map_err(|_| error(0, Fault::Cancelled))?;
+        let function = *self
+            .executable
+            .exports
+            .get(export)
+            .ok_or_else(|| error(0, Fault::UnknownExport))?;
+        let mut wrapped = Vec::new();
+        wrapped
+            .try_reserve_exact(arguments.len())
+            .map_err(|_| error(0, Fault::LimitExceeded))?;
+        wrapped.extend(arguments.iter().copied().map(machine::ExtendedHostValue));
+        let results = machine::invoke(
+            &self.executable,
+            &self.state,
+            function,
+            &wrapped,
+            entry_work,
+            cancellation,
+            None,
+        )?;
+        Ok(results.into_iter().map(|v| v.0).collect())
+    }
+
+    /// Invoke a function index accepting and returning any WebAssembly 3.0
+    /// value with an optional tracing host dispatcher.
+    pub fn invoke_function_extended(
+        &self,
+        function: u32,
+        arguments: &[HostValue],
+        cancellation: &CancellationToken,
+        dispatch: Option<&mut TracingHostDispatch<'_>>,
+    ) -> Result<Vec<HostValue>, ExecutionError> {
+        if self.function_type_at(function).is_none() {
+            return Err(error(0, Fault::UnknownExport));
+        }
+        let mut wrapped = Vec::new();
+        wrapped
+            .try_reserve_exact(arguments.len())
+            .map_err(|_| error(0, Fault::LimitExceeded))?;
+        wrapped.extend(arguments.iter().copied().map(machine::ExtendedHostValue));
+        let results = machine::invoke(
+            &self.executable,
+            &self.state,
+            function as usize,
+            &wrapped,
+            0,
+            cancellation,
+            dispatch.map(Dispatch::TracingExtended),
+        )?;
+        Ok(results.into_iter().map(|v| v.0).collect())
+    }
+
+    /// Snapshot current GC heap usage and collection statistics.
+    pub fn gc_stats(&self) -> GcStats {
+        self.state.borrow().heap.borrow().stats()
+    }
+
+    /// Run bounded iterative mark-sweep collection over this instance's GC
+    /// heap and owned exceptions. Returns the number of reclaimed slots.
+    pub fn collect_gc_garbage(&self) -> usize {
+        self.state.borrow().collect_garbage(&[], &[])
+    }
+
+    /// Run bounded iterative mark-sweep collection with additional host-traced
+    /// roots and a per-object sweep finalizer hook.
+    pub fn collect_gc_garbage_with_hooks(
+        &self,
+        trace_roots: impl FnOnce(&mut dyn FnMut(HostValue)),
+        on_sweep: impl FnMut(GcObject),
+    ) -> usize {
+        self.state
+            .borrow()
+            .collect_garbage_with_hooks(&[], &[], trace_roots, on_sweep)
+    }
+
+    /// Whether `object` belongs to this instance's GC heap and is still live.
+    pub fn gc_object_exists(&self, object: GcObject) -> bool {
+        self.state.borrow().heap.borrow().object_exists(object)
+    }
+
+    /// Return the module-local type index of a live GC object in this instance.
+    pub fn gc_object_type(&self, object: GcObject) -> Option<u32> {
+        self.state.borrow().heap.borrow().object_type(object)
+    }
+
+    /// Register an external host root keeping `object` live across collections.
+    pub fn root_gc_object(&self, object: GcObject) -> bool {
+        self.state.borrow().heap.borrow_mut().root_object(object)
+    }
+
+    /// Release one external host root previously registered for `object`.
+    pub fn unroot_gc_object(&self, object: GcObject) -> bool {
+        self.state.borrow().heap.borrow_mut().unroot_object(object)
+    }
+
+    /// Read a field of a live struct in this instance's GC heap.
+    pub fn gc_struct_get(&self, object: GcObject, field: u32) -> Option<HostValue> {
+        self.state
+            .borrow()
+            .heap
+            .borrow()
+            .host_struct_get(object, field)
+    }
+
+    /// Write a mutable field of a live struct in this instance's GC heap.
+    pub fn gc_struct_set(&self, object: GcObject, field: u32, value: HostValue) -> bool {
+        self.state
+            .borrow()
+            .heap
+            .borrow_mut()
+            .host_struct_set(object, field, value)
+    }
+
+    /// Read the length of a live array in this instance's GC heap.
+    pub fn gc_array_len(&self, object: GcObject) -> Option<u32> {
+        self.state.borrow().heap.borrow().host_array_len(object)
+    }
+
+    /// Read an element of a live array in this instance's GC heap.
+    pub fn gc_array_get(&self, object: GcObject, index: u32) -> Option<HostValue> {
+        self.state
+            .borrow()
+            .heap
+            .borrow()
+            .host_array_get(object, index)
+    }
+
+    /// Write an element of a live mutable array in this instance's GC heap.
+    pub fn gc_array_set(&self, object: GcObject, index: u32, value: HostValue) -> bool {
+        self.state
+            .borrow()
+            .heap
+            .borrow_mut()
+            .host_array_set(object, index, value)
+    }
+
+    /// Active execution tier for invocations on this instance.
+    pub fn execution_tier(&self) -> ExecutionTier {
+        self.executable.tier.get()
+    }
+
+    /// Select the execution tier used by subsequent invocations.
+    pub fn set_execution_tier(&self, tier: ExecutionTier) {
+        self.executable.tier.set(tier);
+    }
+
+    /// Return this instance configured to use `tier` for subsequent invocations.
+    pub fn with_execution_tier(self, tier: ExecutionTier) -> Self {
+        self.executable.tier.set(tier);
+        self
     }
 
     fn invoke_dispatched<T: machine::BoundaryValue>(
@@ -607,19 +945,18 @@ impl<'module, 'bytes> Instance<'module, 'bytes> {
         function: u32,
         arguments: &[T],
         cancellation: &CancellationToken,
-        dispatch: Dispatch<'_, '_>,
+        dispatch: Option<Dispatch<'_, '_>>,
     ) -> Result<Vec<T>, ExecutionError> {
         if self.function_type_at(function).is_none() {
             return Err(error(0, Fault::UnknownExport));
         }
-        machine::invoke(
-            &self.executable,
+        self.executable.invoke_function(
             &self.state,
             function as usize,
             arguments,
             0,
             cancellation,
-            Some(dispatch),
+            dispatch,
         )
     }
 }
@@ -761,14 +1098,18 @@ impl Instance<'static, 'static> {
                 Ok(Cow::Owned(owned))
             },
         )?;
+        state.register_function_types(&imports, &functions)?;
         let state = RefCell::new(state);
+        let tags = tag_types(&declarations, &mut budget)?;
         let executable = Executable {
+            tags,
             types: Cow::Owned(declarations.types),
             start: Cell::new(declarations.start.map(|entry| entry.value)),
             imports,
             functions,
             exports,
             limits: limits.execution,
+            tier: Cell::new(ExecutionTier::default()),
         };
         Ok((Self { executable, state }, initializers))
     }
@@ -806,7 +1147,9 @@ struct Executable<'module, 'bytes> {
     imports: Vec<BoundFunction<'module>>,
     functions: Vec<PreparedFunction<'module>>,
     exports: HashMap<Cow<'bytes, str>, usize>,
+    tags: Vec<u32>,
     limits: ExecutionLimits,
+    tier: Cell<ExecutionTier>,
 }
 
 impl<'module, 'bytes> Executable<'module, 'bytes> {
@@ -835,14 +1178,48 @@ impl<'module, 'bytes> Executable<'module, 'bytes> {
         let exports = prepare_exports(&declarations.exports, budget, |name, _| {
             Ok(Cow::Borrowed(name))
         })?;
+        let tags = tag_types(declarations, budget)?;
         Ok(Self {
             types: Cow::Borrowed(&declarations.types),
             start: Cell::new(declarations.start.as_ref().map(|entry| entry.value)),
             imports,
             functions,
             exports,
+            tags,
             limits,
+            tier: Cell::new(ExecutionTier::default()),
         })
+    }
+
+    fn invoke_function<T: machine::BoundaryValue>(
+        &self,
+        state: &RefCell<State<'bytes>>,
+        function: usize,
+        arguments: &[T],
+        entry_work: usize,
+        cancellation: &CancellationToken,
+        dispatch: Option<Dispatch<'_, '_>>,
+    ) -> Result<Vec<T>, ExecutionError> {
+        match self.tier.get() {
+            ExecutionTier::Accelerated => accelerate::invoke(
+                self,
+                state,
+                function,
+                arguments,
+                entry_work,
+                cancellation,
+                dispatch,
+            ),
+            ExecutionTier::Reference => machine::invoke(
+                self,
+                state,
+                function,
+                arguments,
+                entry_work,
+                cancellation,
+                dispatch,
+            ),
+        }
     }
 
     fn run_start(
@@ -852,8 +1229,7 @@ impl<'module, 'bytes> Executable<'module, 'bytes> {
         dispatch: Option<Dispatch<'_, '_>>,
     ) -> Result<(), ExecutionError> {
         if let Some(start) = self.start.take() {
-            machine::invoke::<HostValue>(
-                self,
+            self.invoke_function::<HostValue>(
                 state,
                 start as usize,
                 &[],
@@ -883,15 +1259,7 @@ impl<'module, 'bytes> Executable<'module, 'bytes> {
             .exports
             .get(export)
             .ok_or_else(|| error(0, Fault::UnknownExport))?;
-        machine::invoke(
-            self,
-            state,
-            *function,
-            arguments,
-            entry_work,
-            cancellation,
-            None,
-        )
+        self.invoke_function(state, *function, arguments, entry_work, cancellation, None)
     }
 
     fn block_arity(&self, block: BlockType) -> (usize, usize) {
@@ -907,6 +1275,10 @@ impl<'module, 'bytes> Executable<'module, 'bytes> {
 
     fn signature(&self, index: u32) -> &FunctionType {
         &self.types[index as usize].value
+    }
+
+    fn tag_signature(&self, tag: u32) -> &FunctionType {
+        self.signature(self.tags[tag as usize])
     }
 
     fn function_signature(&self, index: usize) -> &FunctionType {
@@ -944,14 +1316,11 @@ fn check_profile(
     budget: &mut Budget<'_>,
 ) -> Result<(), ExecutionError> {
     budget.spend(0, 0)?;
-    let always_unsupported = [
-        declarations
-            .imports
-            .first()
-            .filter(|_| !allow_imports)
-            .map(|entry| entry.offset),
-        declarations.tags.first().map(|entry| entry.offset),
-    ];
+    let always_unsupported = [declarations
+        .imports
+        .first()
+        .filter(|_| !allow_imports)
+        .map(|entry| entry.offset)];
     let stateful = [
         declarations.tables.first().map(|entry| entry.offset),
         declarations.elements.first().map(|entry| entry.offset),
@@ -978,6 +1347,24 @@ fn check_profile(
         }
     }
     Ok(())
+}
+
+fn tag_types(
+    declarations: &Declarations<'_>,
+    budget: &mut Budget<'_>,
+) -> Result<Vec<u32>, ExecutionError> {
+    let mut tags = Vec::new();
+    for entry in &declarations.imports {
+        if let crate::ImportType::Tag(ty) = entry.value.ty {
+            budget.spend(entry.offset, 1)?;
+            append(&mut tags, ty, entry.offset)?;
+        }
+    }
+    for entry in &declarations.tags {
+        budget.spend(entry.offset, 1)?;
+        append(&mut tags, entry.value, entry.offset)?;
+    }
+    Ok(tags)
 }
 
 fn prepare_functions<'a>(
@@ -1016,7 +1403,7 @@ fn prepare_exports<'input, 'output>(
 fn is_numeric(ty: ValueType) -> bool {
     matches!(
         ty,
-        ValueType::I32 | ValueType::I64 | ValueType::F32 | ValueType::F64
+        ValueType::I32 | ValueType::I64 | ValueType::F32 | ValueType::F64 | ValueType::V128
     )
 }
 
@@ -1030,9 +1417,20 @@ struct PreparedFunction<'a> {
     function: Cow<'a, Function>,
     locals: usize,
     jumps: Vec<Jump>,
+    compiled: OnceCell<Option<accelerate::CompiledFunction>>,
 }
 
 impl<'a> PreparedFunction<'a> {
+    fn compiled_or_init(
+        &self,
+        executable: &Executable<'_, '_>,
+        state: &State<'_>,
+    ) -> Option<&accelerate::CompiledFunction> {
+        self.compiled
+            .get_or_init(|| accelerate::compile_function(executable, self, state))
+            .as_ref()
+    }
+
     fn new(
         function: Cow<'a, Function>,
         offset: usize,
@@ -1059,7 +1457,7 @@ impl<'a> PreparedFunction<'a> {
         for (pc, instruction) in function.instructions.iter().enumerate() {
             budget.spend(instruction.offset, 1)?;
             match instruction.opcode {
-                Opcode::Core(0x02..=0x04) => append(&mut open, pc, instruction.offset)?,
+                Opcode::Core(0x02..=0x04 | 0x1f) => append(&mut open, pc, instruction.offset)?,
                 Opcode::Core(0x05) => {
                     jumps[*open.last().expect("validated if")].otherwise = Some(pc + 1);
                 }
@@ -1069,11 +1467,22 @@ impl<'a> PreparedFunction<'a> {
                     }
                 }
                 Opcode::Core(
-                    0x00 | 0x01 | 0x0c..=0x10 | 0x12 | 0x1a..=0x1c | 0x20..=0x24 | 0x28..=0x40,
+                    0x00
+                    | 0x01
+                    | 0x08
+                    | 0x0a
+                    | 0x0c..=0x10
+                    | 0x12
+                    | 0x1a..=0x1c
+                    | 0x20..=0x24
+                    | 0x28..=0x40,
                 )
-                | Opcode::Misc(8..=11) => {}
-                Opcode::Core(0x11 | 0x13 | 0x25..=0x26 | 0xd0..=0xd2 | 0xd4)
+                | Opcode::Misc(8..=11)
+                | Opcode::Atomic(0x00..=0x03 | 0x10..=0x4e)
+                | Opcode::Simd(0x00..=0x0b | 0x54..=0x5d) => {}
+                Opcode::Core(0x11 | 0x13 | 0x14 | 0x15 | 0x25..=0x26 | 0xd0..=0xd6)
                 | Opcode::Misc(12..=17)
+                | Opcode::Gc(0..=30)
                     if profile == Profile::LocalState => {}
                 opcode if effect(opcode).is_some() => {}
                 _ => return Err(error(instruction.offset, Fault::UnsupportedInstruction)),
@@ -1086,6 +1495,7 @@ impl<'a> PreparedFunction<'a> {
             function,
             locals,
             jumps,
+            compiled: OnceCell::new(),
         })
     }
 }

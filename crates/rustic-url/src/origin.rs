@@ -30,6 +30,16 @@ impl Origin {
     }
 
     pub(crate) fn for_url(url: &Url) -> Self {
+        if url.scheme() == "blob" {
+            // URL §4.7: a blob URL's origin is that of the URL its path
+            // names when that is an http(s) URL (a blob URL store entry,
+            // when the host resolves one, has the same origin). `file`
+            // origins are opaque here.
+            return match Url::parse(&url.pathname(), None) {
+                Ok(inner) if matches!(inner.scheme(), "http" | "https") => inner.origin(),
+                _ => Self::opaque(),
+            };
+        }
         if default_port(url.scheme()).is_some() {
             Self(OriginKind::Tuple {
                 scheme: url.scheme().to_owned(),

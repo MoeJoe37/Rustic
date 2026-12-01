@@ -511,7 +511,12 @@ impl Marker<'_> {
                 // else reaches it.
                 Some(Internal::WeakRef(_)) => self.weak_refs.push(index),
                 Some(Internal::WeakMap(_)) => self.weak_maps.push(index),
-                Some(Internal::Registry { cells, pending }) => {
+                Some(Internal::Registry {
+                    callback,
+                    cells,
+                    pending,
+                }) => {
+                    self.value(*callback);
                     for cell in cells {
                         self.value(cell.held);
                     }
@@ -570,7 +575,7 @@ fn object_footprint(object: &Object) -> usize {
             Some(Internal::Collator(collator)) => std::mem::size_of_val(&**collator),
             Some(Internal::PluralRules(rules)) => std::mem::size_of_val(&**rules),
             Some(Internal::RegExp { matcher, .. }) => matcher.footprint(),
-            Some(Internal::Registry { cells, pending }) => {
+            Some(Internal::Registry { cells, pending, .. }) => {
                 WEAK_ENTRY_BYTES * cells.len() + 8 * pending.len()
             }
             _ => 0,
@@ -716,6 +721,9 @@ impl Agent {
         for &prototype in heap.host_interfaces.values() {
             marker.value(Value::object(prototype));
         }
+        for &object in &heap.html_dda {
+            marker.value(Value::object(object));
+        }
         for value in heap.roots.values() {
             marker.value(value);
         }
@@ -729,6 +737,10 @@ impl Agent {
             marker.code(code);
         }
         marker.env(self.global_env);
+        for statics in &self.regexp_legacy {
+            marker.value(statics.input);
+            marker.value(statics.subject);
+        }
         self.vm.trace(&mut marker);
         host.roots(&mut |value| marker.value(value));
         marker.drain(host);
@@ -773,7 +785,7 @@ impl Agent {
             }
         }
         for index in registries {
-            if let Some(Internal::Registry { cells, pending }) =
+            if let Some(Internal::Registry { cells, pending, .. }) =
                 heap.objects.get_mut(index).internal_mut()
             {
                 cells.retain_mut(|cell| {

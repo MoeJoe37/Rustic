@@ -142,6 +142,15 @@ symbols! {
     intl_fallback = "IntlLegacyConstructedSymbol",
 }
 
+/// Index of `%EvalError.prototype%` in `Intrinsics::clone_prototypes`.
+pub(crate) const CLONE_EVAL_ERROR: usize = 0;
+/// Index of `%Date.prototype%`.
+pub(crate) const CLONE_DATE: usize = 1;
+/// Index of `%Map.prototype%`.
+pub(crate) const CLONE_MAP: usize = 2;
+/// Index of `%Set.prototype%`.
+pub(crate) const CLONE_SET: usize = 3;
+
 /// The intrinsic objects JS-02 needs.
 #[derive(Clone, Copy, Debug)]
 pub struct Intrinsics {
@@ -254,6 +263,10 @@ pub struct Intrinsics {
     /// The prototypes and constructors of the Intl services built on
     /// `builtins::intl::service`, by the indices in `builtins::intl::slot`.
     pub intl: [ObjectId; 16],
+    /// `%EvalError.prototype%`, `%Date.prototype%`, `%Map.prototype%` and
+    /// `%Set.prototype%`, which structured deserialization creates
+    /// instances of, in that order.
+    pub clone_prototypes: [ObjectId; 4],
 }
 
 impl Intrinsics {
@@ -317,6 +330,7 @@ impl Intrinsics {
             self.plural_rules_prototype,
         ]);
         all.extend(self.intl);
+        all.extend(self.clone_prototypes);
         all
     }
 }
@@ -383,6 +397,9 @@ pub struct Agent {
     /// Recently compiled patterns, most recent last, so a pattern built
     /// in a loop is parsed and compiled once.
     pub(crate) regexp_cache: Vec<RegExpCacheEntry>,
+    /// The legacy RegExp static properties (`RegExp.$1` and the rest) of
+    /// each realm, by realm index.
+    pub(crate) regexp_legacy: Vec<crate::runtime::builtins::regexp::LegacyStatics>,
     /// The attached debugger (ADR 0072).
     pub(crate) debug: Option<Box<crate::debug::DebugState>>,
 }
@@ -460,11 +477,13 @@ impl Agent {
                 collator_prototype: placeholder,
                 plural_rules_prototype: placeholder,
                 intl: [placeholder; 16],
+                clone_prototypes: [placeholder; 4],
             },
             global_env: EnvId(0),
             realms: Vec::new(),
             vm: VmState::default(),
             regexp_cache: Vec::new(),
+            regexp_legacy: Vec::new(),
             debug: None,
         };
         agent.realms.push(RealmRecord {
@@ -478,6 +497,16 @@ impl Agent {
         // dictionaries while they were built; free the shapes they left.
         agent.collect_garbage(super::Roots::default());
         Ok(agent)
+    }
+
+    /// Give `object` the `[[IsHTMLDDA]]` internal slot (§B.3.6), as
+    /// `document.all` has: `typeof` says "undefined", `ToBoolean` gives
+    /// false and `==` equates it with null and undefined. The object stays
+    /// alive as long as the agent.
+    pub fn mark_html_dda(&mut self, object: ObjectId) {
+        if !self.heap.html_dda.contains(&object) {
+            self.heap.html_dda.push(object);
+        }
     }
 
     /// The identity of this agent's heap and realms.
@@ -729,6 +758,7 @@ impl Agent {
             collator_prototype: object_prototype,
             plural_rules_prototype: object_prototype,
             intl: [object_prototype; 16],
+            clone_prototypes: [object_prototype; 4],
         };
         // The built-in globals exceed the shape limit in every realm.
         // Start with their final storage and avoid charging transitional shapes.

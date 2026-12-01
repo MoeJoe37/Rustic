@@ -10,6 +10,7 @@ mod compile;
 pub(crate) mod interp;
 mod scope;
 
+use std::collections::HashSet;
 use std::fmt;
 
 pub use bytecode::CodeId;
@@ -246,6 +247,7 @@ impl Agent {
     /// caller's lexical environment; `var_hops` leads from it to the
     /// variable environment, or is `None` for the global environment.
     /// Returns the code to run on `env` with the caller's `this`.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one PerformEval")]
     pub(crate) fn prepare_eval(
         &mut self,
         text: StringId,
@@ -253,6 +255,8 @@ impl Agent {
         var_hops: Option<u16>,
         strict_caller: bool,
         in_function: bool,
+        in_parameters: bool,
+        forbid_arguments: bool,
     ) -> JsResult<CodeId> {
         self.ensure_can_compile_strings()?;
         self.heap.flatten(text)?;
@@ -269,14 +273,23 @@ impl Agent {
         let charged = self
             .charge_parse(source.len())
             .map_err(|_| Abrupt::OutOfMemory)?;
-        let result =
-            self.prepare_eval_source(&source, &limits, env, var_hops, strict_caller, in_function);
+        let result = self.prepare_eval_source(
+            &source,
+            &limits,
+            env,
+            var_hops,
+            strict_caller,
+            in_function,
+            in_parameters,
+            forbid_arguments,
+        );
         self.heap.release_transient(charged);
         result
     }
 
     /// [`Self::prepare_eval`] from the parse on, while the parse tree is
     /// charged to the heap budget.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one PerformEval")]
     fn prepare_eval_source(
         &mut self,
         source: &Source,
@@ -285,6 +298,8 @@ impl Agent {
         var_hops: Option<u16>,
         strict_caller: bool,
         in_function: bool,
+        in_parameters: bool,
+        forbid_arguments: bool,
     ) -> JsResult<CodeId> {
         let syntax_error =
             |agent: &mut Agent, message: &str| Err(agent.throw(ErrorKind::SyntaxError, message));
@@ -293,22 +308,31 @@ impl Agent {
             Err(ParseError::Cancelled) => return Err(Abrupt::Cancelled),
             Err(e) => return syntax_error(self, &e.to_string()),
         };
-        let code = match compile::compile_eval(self, &program, var_hops) {
-            Ok(code) => code,
-            Err(CompileError::OutOfMemory) => return Err(Abrupt::OutOfMemory),
-            Err(e) => return syntax_error(self, &format!("{e:?}")),
-        };
         if program.strict {
             // Strict eval code keeps its declarations to itself.
-            return Ok(code);
+            return match compile::compile_eval(self, &program, var_hops, HashSet::new()) {
+                Ok(code) => Ok(code),
+                Err(CompileError::OutOfMemory) => Err(Abrupt::OutOfMemory),
+                Err(e) => syntax_error(self, &format!("{e:?}")),
+            };
         }
         let (function_names, var_names) = compile::eval_var_names(&program);
+        // Eval code in a parameter list may not declare `arguments`
+        // (§19.2.1.3 step 3.a: the parameters' environment would get it).
+        if forbid_arguments
+            && function_names
+                .iter()
+                .chain(&var_names)
+                .any(|n| n == "arguments")
+        {
+            return syntax_error(self, "eval in a parameter list cannot declare `arguments`");
+        }
+        let annex_names = compile::eval_annex_b_names(&program);
         let functions = function_names.len();
         let mut names = Vec::new();
         for name in function_names.iter().chain(&var_names) {
             names.push(self.heap.intern_str(name)?);
         }
-        drop(program);
         // Nothing below collects garbage (this runs inside a native call
         // or an op), so the new code needs no root.
         let global = self.global_env;
@@ -316,6 +340,18 @@ impl Agent {
             Some(hops) => self.env_outer_n(env, hops),
             None => global,
         };
+        // A var in a parameter default's eval may not redeclare a formal
+        // parameter (§19.2.1.3 step 5.d).
+        if in_parameters {
+            for &name in &names {
+                if self.has_non_deletable_binding(var_env, name) {
+                    return syntax_error(
+                        self,
+                        "eval in a parameter list cannot redeclare a parameter",
+                    );
+                }
+            }
+        }
         // A var may not hoist past a lexical declaration of the same name
         // (step 3 for the global environment, step 4 for the rest).
         if var_env == global {
@@ -361,11 +397,51 @@ impl Agent {
                     ));
                 }
             }
-            for &name in &names {
+        }
+        // §B.3.2.3: a block-level function also becomes a var unless a
+        // binding of its name sits between the code and the variable
+        // environment, or the global environment cannot take it.
+        let mut annex = Vec::new();
+        for text in annex_names {
+            let name = self.heap.intern_str(&text)?;
+            let mut exists = false;
+            let mut at = env;
+            while at != var_env {
+                if self.is_declarative_environment(at) && self.has_binding(at, name)? {
+                    exists = true;
+                    break;
+                }
+                match self.outer_environment(at) {
+                    Some(outer) => at = outer,
+                    None => break,
+                }
+            }
+            let definable = !exists
+                && (var_env != global
+                    || (!self.has_lexical_declaration(global, name)
+                        && self.can_declare_global_var(self.intrinsics.global, name)?));
+            if definable {
+                annex.push((text, name));
+            }
+        }
+        let approved = annex.iter().map(|(text, _)| text.clone()).collect();
+        let code = match compile::compile_eval(self, &program, var_hops, approved) {
+            Ok(code) => code,
+            Err(CompileError::OutOfMemory) => return Err(Abrupt::OutOfMemory),
+            Err(e) => return syntax_error(self, &format!("{e:?}")),
+        };
+        drop(program);
+        let annex: Vec<StringId> = annex
+            .into_iter()
+            .map(|(_, name)| name)
+            .filter(|name| !names.contains(name))
+            .collect();
+        if var_env == global {
+            for &name in annex.iter().chain(&names) {
                 self.create_global_var_binding(global, name, true)?;
             }
         } else {
-            for &name in &names {
+            for &name in annex.iter().chain(&names) {
                 if !self.has_binding(var_env, name)? {
                     self.create_mutable_binding(var_env, name, true)?;
                     self.initialize_binding(var_env, name, Value::UNDEFINED)?;
@@ -382,7 +458,7 @@ impl Agent {
             return Ok(x);
         };
         let env = self.global_env;
-        let code = self.prepare_eval(text, env, None, false, false)?;
+        let code = self.prepare_eval(text, env, None, false, false, false, false)?;
         self.run_eval(code, env)
     }
 }

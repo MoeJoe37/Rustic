@@ -21,10 +21,11 @@ use std::sync::Arc;
 use rustic_base::CancellationToken;
 use rustic_codecs::{ImageError, ImageStore, StoreError, StoreLimits};
 use rustic_dom::{Document, NodeId};
+use rustic_encoding::Encoding;
 use rustic_layout::{BoxTree, CssPx, NaturalSize};
 use rustic_paint::Image;
 use rustic_style::{DomElement, FetchError};
-use rustic_url::Url;
+use rustic_url::{Url, UrlParser};
 
 use crate::reftest::{attribute, is_html, resolve};
 use crate::stylesheets::{AppliedLocalFiles, LocalStylesheetFetcher, StagedLocalFile, file_url};
@@ -56,6 +57,8 @@ impl Default for ImageLimits {
 pub(crate) struct ImageRead<'a> {
     /// Bytes per file read.
     pub(crate) chunk_bytes: usize,
+    /// Document character encoding for query percent-encoding (HTML §2.5.1).
+    pub(crate) encoding: Encoding,
     /// The view source selection uses.
     pub(crate) view: crate::srcset::ViewInfo,
     /// Lazy images not loaded yet (HTML §2.5.7).
@@ -184,9 +187,11 @@ pub(crate) fn load_applied(
 ) -> LoadedImages {
     let ImageRead {
         chunk_bytes,
+        encoding,
         view,
         deferred,
     } = read;
+    let url_parser = UrlParser::default().with_query_encoding(encoding);
     // A network document always reads through its applied snapshot.
     let network = applied.and_then(|(_, network)| network);
     let applied = applied.map(|(applied, _)| applied);
@@ -213,7 +218,7 @@ pub(crate) fn load_applied(
         };
         if is_html(element, "base") && base.is_none() {
             if let Some(href) = attribute(element, "href") {
-                base = Some(Url::parse(&href, document_url.as_ref()).ok());
+                base = Some(url_parser.parse(&href, document_url.as_ref()).ok());
             }
         } else if is_html(element, "img") && replaced.contains_key(&id) && !deferred.contains(&id) {
             // `srcset`, `sizes` and `picture` sources choose the URL.
@@ -236,7 +241,7 @@ pub(crate) fn load_applied(
         if cancellation.check().is_err() {
             break;
         }
-        let Ok(url) = Url::parse(&src, base.as_ref()) else {
+        let Ok(url) = url_parser.parse(&src, base.as_ref()) else {
             continue;
         };
         loaded.sources.insert(node, url.serialize());

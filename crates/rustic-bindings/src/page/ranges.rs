@@ -393,7 +393,7 @@ fn offset_arg(agent: &mut Agent, args: &[Value], at: usize) -> JsResult<u32> {
 }
 
 /// Create a live range in `node`'s document at (`node`, 0) twice.
-fn new_live(
+pub(super) fn new_live(
     agent: &mut Agent,
     proto: ObjectId,
     start: BoundaryPoint,
@@ -501,6 +501,17 @@ fn construct_static(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Val
 /// Move a live range to new boundary points, re-registering it when they
 /// are in another document.
 pub(super) fn store(
+    agent: &mut Agent,
+    this: Value,
+    start: BoundaryPoint,
+    end: BoundaryPoint,
+) -> JsResult<()> {
+    store_points(agent, this, start, end)?;
+    // A change to the selection's range is a selection change.
+    super::selection::range_changed(agent, this)
+}
+
+fn store_points(
     agent: &mut Agent,
     this: Value,
     start: BoundaryPoint,
@@ -878,7 +889,7 @@ fn intersects_node(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<V
 }
 
 /// The concatenated data of the range's Text nodes (DOM §5.5 stringifier).
-fn to_string(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+pub(super) fn to_string(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let (start, end) = points(agent, this)?;
     let units = read_doc(agent, start.node, |d| {
         let text = |id: NodeId| match d.node(id).map(|n| n.kind()) {

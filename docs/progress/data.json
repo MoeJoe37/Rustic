@@ -1,20 +1,20 @@
 {
   "schema_version": 2,
-  "catalog_version": "engine-v4",
-  "source_fingerprint": "1de42d389b05234d569ea086535f7515aec678281d22958f98b5ac408dcbd5ce",
-  "percent": "56.41",
-  "verified_percent": "55.23",
-  "partial_percent": "1.18",
-  "completed": 125,
-  "in_progress": 10,
-  "total": 228,
+  "catalog_version": "engine-v6",
+  "source_fingerprint": "513fbedd8b89b4e01282ab80a38119188b1100033097666df4158daa1961736f",
+  "percent": "71.46",
+  "verified_percent": "70.59",
+  "partial_percent": "0.87",
+  "completed": 172,
+  "in_progress": 3,
+  "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
   "milestones": [
     {
       "id": "M1",
       "label": "Document core",
-      "share": "7.28",
+      "share": "7.13",
       "completed": 28,
       "total": 28,
       "percent": "100.00",
@@ -54,7 +54,7 @@
     {
       "id": "M5",
       "label": "Scripted documents",
-      "share": "4.60",
+      "share": "4.23",
       "completed": 11,
       "total": 11,
       "percent": "100.00",
@@ -84,7 +84,7 @@
     {
       "id": "M8",
       "label": "Desktop alpha",
-      "share": "7.00",
+      "share": "6.15",
       "completed": 16,
       "total": 16,
       "percent": "100.00",
@@ -94,37 +94,37 @@
     {
       "id": "M9",
       "label": "Compatibility expansion",
-      "share": "22.35",
-      "completed": 12,
-      "total": 54,
-      "percent": "31.52",
-      "verified_percent": "30.29",
-      "partial_percent": "1.23"
+      "share": "23.38",
+      "completed": 58,
+      "total": 58,
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "M10",
       "label": "Embedding & beta release",
-      "share": "3.67",
+      "share": "3.10",
       "completed": 0,
       "total": 9,
-      "percent": "18.40",
+      "percent": "20.56",
       "verified_percent": "0.00",
-      "partial_percent": "18.40"
+      "partial_percent": "20.56"
     },
     {
       "id": "M11",
       "label": "Web platform parity",
-      "share": "14.74",
+      "share": "14.43",
       "completed": 1,
       "total": 30,
-      "percent": "4.15",
-      "verified_percent": "4.15",
+      "percent": "4.24",
+      "verified_percent": "4.24",
       "partial_percent": "0.00"
     },
     {
       "id": "M12",
       "label": "Performance leadership",
-      "share": "7.64",
+      "share": "7.54",
       "completed": 0,
       "total": 13,
       "percent": "0.00",
@@ -134,22 +134,22 @@
     {
       "id": "M13",
       "label": "Desktop engine 1.0",
-      "share": "0.45",
-      "completed": 0,
-      "total": 1,
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "share": "2.27",
+      "completed": 1,
+      "total": 15,
+      "percent": "5.32",
+      "verified_percent": "5.32",
       "partial_percent": "0.00"
     },
     {
       "id": "M14",
       "label": "Mobile devices & 1.0",
-      "share": "3.27",
+      "share": "2.78",
       "completed": 0,
       "total": 9,
-      "percent": "7.09",
+      "percent": "8.33",
       "verified_percent": "0.00",
-      "partial_percent": "7.09"
+      "partial_percent": "8.33"
     }
   ],
   "groups": [
@@ -491,9 +491,25 @@
           "label": "Blob registry and origin rules",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/blob_url.rs",
+              "marker": "pub(super) fn create"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-url/src/origin.rs",
+              "marker": "if url.scheme() == \"blob\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/file_api.rs",
+              "marker": "fn blob_urls_resolve_through_fetch_until_revoked"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.13"
         },
         {
@@ -671,19 +687,50 @@
           "label": "Complete declared URL/encoding conformance gate",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/import_url_tests.py",
+              "marker": "def generate_setters"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-encoding/src/decoder.rs",
+              "marker": "pub fn reset(&mut self)"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-url/tests/wpt.rs",
+              "marker": "fn pinned_wpt_url_setters_have_no_unexpected_failures"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-url/tests/query_encoding.rs",
+              "marker": "fn pinned_wpt_percent_encoding_cases_pass"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-encoding/tests/encoding.rs",
+              "marker": "fn fatal_streaming_preserves_state_and_restored_queue_until_final_chunk"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/network.rs",
+              "marker": "fn script_and_image_queries_use_document_encoding"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.20"
         }
       ],
       "points": 30,
-      "completed": 10,
+      "completed": 12,
       "in_progress": 0,
       "total": 12,
-      "contribution": "1.66",
-      "percent": "83.33",
-      "verified_percent": "83.33",
+      "contribution": "2.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -710,7 +757,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.mutation",
@@ -731,7 +778,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.values",
@@ -752,7 +799,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.23"
+          "engine_share": "0.22"
         },
         {
           "id": "dom.nodekinds",
@@ -783,7 +830,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.23"
+          "engine_share": "0.22"
         },
         {
           "id": "dom.adoption",
@@ -819,7 +866,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.events",
@@ -905,7 +952,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.58"
+          "engine_share": "0.55"
         },
         {
           "id": "dom.observers",
@@ -966,7 +1013,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.ranges",
@@ -1012,7 +1059,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.35"
+          "engine_share": "0.33"
         },
         {
           "id": "dom.shadow",
@@ -1133,7 +1180,33 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.58"
+          "engine_share": "0.55"
+        },
+        {
+          "id": "dom.parsing",
+          "label": "DOM parsing and serialization: innerHTML, outerHTML, insertAdjacentHTML, getHTML, DOMParser",
+          "size": 2,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-dom/src/serialize.rs",
+              "marker": "pub fn serialize_children("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/dom_parsing.rs",
+              "marker": "fn parse_fragment("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn inner_and_outer_html_parse_and_serialize"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.22"
         },
         {
           "id": "dom.tracing",
@@ -1169,13 +1242,13 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.58"
+          "engine_share": "0.55"
         }
       ],
-      "points": 34,
-      "completed": 10,
+      "points": 36,
+      "completed": 11,
       "in_progress": 0,
-      "total": 10,
+      "total": 11,
       "contribution": "4.00",
       "percent": "100.00",
       "verified_percent": "100.00",
@@ -2762,9 +2835,65 @@
           "label": "Text/font conformance and platform parity",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/import_wpt_text_reftests.py",
+              "marker": "def closure"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/inline.rs",
+              "marker": "pub(crate) fn effective_white_space("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/tailoring.rs",
+              "marker": "pub(crate) fn apply("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/lines.rs",
+              "marker": "fn trailing_letter_spacing("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/face.rs",
+              "marker": "pub fn covers_unicode(&self, c: char) -> bool"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/shape.rs",
+              "marker": "pub fn shape_with_context_and_language("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/wpt_text.rs",
+              "marker": "fn css_text_and_fonts_reftests_match_the_reviewed_expectations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/text_policies.rs",
+              "marker": "fn break_all_keep_all_and_anywhere_use_grapheme_boundaries"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/inline.rs",
+              "marker": "fn text_align_indent_and_justify"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/font_face.rs",
+              "marker": "fn font_face_descriptors_parse_into_ranges_and_resolved_sources"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/platform_parity.rs",
+              "marker": "fn bundled_and_discovered_fonts_match_across_reference_scripts"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.36"
         },
         {
@@ -2772,19 +2901,130 @@
           "label": "Variable and color fonts (COLRv1, SVG-in-OpenType), palettes and the Font Loading API",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/variation.rs",
+              "marker": "pub struct Variations"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/font_settings.rs",
+              "marker": "pub(crate) fn variation_settings"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/variations.rs",
+              "marker": "fn font_weight_varies_outlines_and_advances"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/variations.rs",
+              "marker": "fn variation_settings_win_over_font_weight"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn variable_glyphs_paint_at_their_instance"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/color.rs",
+              "marker": "pub fn color_glyph"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/colr.rs",
+              "marker": "pub(crate) fn ops"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/color.rs",
+              "marker": "fn colr_v1_gradients_keep_their_geometry_and_color_lines"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn colr_v1_radial_gradients_grow_from_the_center"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn font_palette_selects_light_and_dark_palettes"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/font_palette.rs",
+              "marker": "pub(crate) fn font_palette_values_rule"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/display.rs",
+              "marker": "fn palette_colors"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/font_face.rs",
+              "marker": "fn font_palette_values_rules_parse_their_descriptors"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn named_palettes_start_from_their_base_and_override_entries"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn palette_mix_blends_the_palettes_entry_by_entry"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/svg_glyphs.rs",
+              "marker": "pub fn svg_document"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/svg.rs",
+              "marker": "pub(crate) fn paint_glyph"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/color.rs",
+              "marker": "fn svg_glyph_documents_are_found_by_glyph_and_gzip_decoded"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/color_fonts.rs",
+              "marker": "fn svg_glyphs_paint_their_documents_with_context_fill"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/fonts.rs",
+              "marker": "pub(super) fn script_fonts"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "fn script_font_rules"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/script_fonts.rs",
+              "marker": "fn script_font_faces_reach_layout_and_paint"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.36"
         }
       ],
       "points": 25,
-      "completed": 5,
+      "completed": 7,
       "in_progress": 0,
       "total": 7,
-      "contribution": "2.28",
-      "percent": "76.00",
-      "verified_percent": "76.00",
+      "contribution": "3.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -3395,9 +3635,55 @@
           "label": "Fragmentation, printing and advanced formatting",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow/pagination.rs",
+              "marker": "pub fn paginate("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/properties.rs",
+              "marker": "\"page-break-before\" | \"page-break-after\""
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/print.rs",
+              "marker": "pub(crate) fn encode_pdf("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/printing.rs",
+              "marker": "\"beforeprint\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/src/flow/pagination.rs",
+              "marker": "fn widows_pull_lines_to_the_next_page"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-css/tests/properties.rs",
+              "marker": "fn fragmentation_properties_and_legacy_page_breaks"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/print.rs",
+              "marker": "fn forced_breaks_and_print_media_make_pages"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/print.rs",
+              "marker": "fn long_content_flows_onto_pages_of_the_requested_size"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn print_fires_beforeprint_then_afterprint"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.58"
         },
         {
@@ -3405,9 +3691,65 @@
           "label": "Incremental/full-layout parity and conformance",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow/incremental.rs",
+              "marker": "pub struct IncrementalLayout"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/incremental.rs",
+              "marker": "fn insertions_and_removals_inside_a_boundary_shift_later_indexes"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/incremental.rs",
+              "marker": "\"layout-incremental\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-fuzz/tests/harness.rs",
+              "marker": "fn every_target_replays_its_seed_corpus_cleanly"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/contain.rs",
+              "marker": "pub struct Containment"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow.rs",
+              "marker": "pub fn containment"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/contain.rs",
+              "marker": "fn layout_containment_contains_positioned_boxes_and_margins"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/incremental.rs",
+              "marker": "fn containment_makes_auto_sized_boxes_layout_boundaries"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub(crate) struct RelayoutCache"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "fn layout_reads_relay_out_only_the_changed_layout_boundary"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/wpt_incremental.rs",
+              "marker": "fn incremental_layout_equals_full_layout_on_the_pinned_wpt_layout_pages"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.58"
         },
         {
@@ -3463,12 +3805,12 @@
         }
       ],
       "points": 51,
-      "completed": 9,
+      "completed": 11,
       "in_progress": 0,
       "total": 11,
-      "contribution": "4.82",
-      "percent": "80.39",
-      "verified_percent": "80.39",
+      "contribution": "6.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -5020,9 +5362,30 @@
           "label": "JavaScript/WebAssembly identity, conversions and tracing integration",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/wasm/host.rs",
+              "marker": "fn wrap_gc_object"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/wasm/table.rs",
+              "marker": "fn table_element_type"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/wasm_js_webapi.rs",
+              "marker": "fn wpt_jsapi_gc_structref_arrayref_anyref_eqref_opaque_handles_and_identity"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/wasm_js_webapi.rs",
+              "marker": "fn wpt_jsapi_exnref_and_exception_tag_roundtrip"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.41"
         },
         {
@@ -5116,69 +5479,66 @@
           "label": "Declared full Test262 and runtime correctness gate",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Test262 runner: metadata, strict and sloppy modes, negative tests, deterministic step and heap limits",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-js/src/test262.rs",
-                  "marker": "pub fn execute_tree"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-js/src/test262.rs",
-                  "marker": "fn negative_tests_need_the_named_error_in_the_named_phase"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-js/src/test262.rs",
+              "marker": "pub fn execute_tree"
             },
             {
-              "label": "Exact passing list for test/language at the pinned revision",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-js/src/test262.rs",
-                  "marker": "pub struct ExecutionReport"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-js/tests/test262.rs",
-                  "marker": "fn test262_language_execution_matches_the_passing_list"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-js/src/test262.rs",
+              "marker": "pub struct ExecutionReport"
             },
             {
-              "label": "test/built-ins in the gate",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-js/src/test262.rs",
+              "marker": "fn install_host_object"
             },
             {
-              "label": "Module and async files, and the $262 host object",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-js/tests/fixtures/test262_exceptions.txt",
+              "marker": "# Reviewed Test262 exceptions manifest for gated execution suites."
             },
             {
-              "label": "Declared full pass rate with every exception justified",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-js/src/test262.rs",
+              "marker": "fn negative_tests_need_the_named_error_in_the_named_phase"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/test262.rs",
+              "marker": "fn test262_language_execution_matches_the_passing_list"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/test262.rs",
+              "marker": "fn test262_built_ins_execution_matches_the_passing_list"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/conformance.rs",
+              "marker": "fn host_262_agent_multithreaded_atomics_wait_and_notify"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/test262.rs",
+              "marker": "fn test262_exceptions_manifest_is_valid_and_disjoint_from_passing_lists"
             }
           ],
-          "credit": "40.00",
+          "credit": "100.00",
           "engine_share": "0.68"
         }
       ],
       "points": 73,
-      "completed": 13,
-      "in_progress": 1,
+      "completed": 15,
+      "in_progress": 0,
       "total": 15,
-      "contribution": "9.17",
-      "percent": "91.78",
-      "verified_percent": "89.04",
-      "partial_percent": "2.74"
+      "contribution": "10.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "wasm",
@@ -5190,7 +5550,7 @@
           "label": "Bounded binary decoder and malformed-module handling",
           "size": 2,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5221,9 +5581,14 @@
               "kind": "source",
               "path": "crates/rustic-fuzz/src/wasm.rs",
               "marker": "struct WasmBinaryTarget"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_MALFORMED"
             }
           ],
-          "credit": "0.00",
+          "credit": "100.00",
           "engine_share": "0.17"
         },
         {
@@ -5231,7 +5596,7 @@
           "label": "Complete selected type/instruction/module validation",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5257,9 +5622,19 @@
               "kind": "test",
               "path": "crates/rustic-wasm/tests/validation.rs",
               "marker": "fn table64_checks_table_indices_and_the_width_of_mixed_copies"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/types.rs",
+              "marker": "pub struct CanonicalTypeId"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_INVALID"
             }
           ],
-          "credit": "0.00",
+          "credit": "100.00",
           "engine_share": "0.26"
         },
         {
@@ -5267,7 +5642,7 @@
           "label": "Original interpreter, numerics, control flow and traps",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5288,9 +5663,19 @@
               "kind": "test",
               "path": "crates/rustic-wasm/tests/tables.rs",
               "marker": "fn indirect_calls_accept_equivalent_signatures_and_distinguish_table_traps"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/machine.rs",
+              "marker": "pub(super) fn invoke"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_RETURN"
             }
           ],
-          "credit": "0.00",
+          "credit": "100.00",
           "engine_share": "0.44"
         },
         {
@@ -5298,7 +5683,7 @@
           "label": "Memories, tables, globals, instances and resource limits",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5334,9 +5719,19 @@
               "kind": "test",
               "path": "crates/rustic-wasm/tests/tables.rs",
               "marker": "fn table64_preserves_indices_and_budget_across_calls_and_bulk_operations"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/state.rs",
+              "marker": "pub struct SharedGlobal"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_UNLINKABLE"
             }
           ],
-          "credit": "0.00",
+          "credit": "100.00",
           "engine_share": "0.26"
         },
         {
@@ -5344,7 +5739,7 @@
           "label": "Streaming Web API, MIME/CSP and capability-safe imports",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5457,7 +5852,7 @@
               "marker": "fn function_table_host_growth_shares_the_instance_budget"
             }
           ],
-          "credit": "0.00",
+          "credit": "100.00",
           "engine_share": "0.26"
         },
         {
@@ -5465,9 +5860,20 @@
           "label": "Required reference/GC, exception, SIMD, shared-memory and baseline features",
           "size": 8,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/gc.rs",
+              "marker": "pub(super) struct Heap"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/gc.rs",
+              "marker": "fn structs_arrays_i31_and_casts_execute"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.70"
         },
         {
@@ -5475,9 +5881,40 @@
           "label": "Reviewed acceleration with interpreter fallback on mobile/desktop",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute.rs",
+              "marker": "pub enum ExecutionTier"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/accelerate.rs",
+              "marker": "pub(super) fn compile_function"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/examples/wasm_bench.rs",
+              "marker": "Rustic WebAssembly Execution Tier Benchmark"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/accelerate.rs",
+              "marker": "fn accelerated_tier_is_default_and_reference_is_selectable"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/accelerate.rs",
+              "marker": "fn differential_parity_on_control_flow_superinstructions_and_traps"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/accelerate.rs",
+              "marker": "fn differential_parity_across_vendored_wasm_spec_fixtures"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.44"
         },
         {
@@ -5485,55 +5922,50 @@
           "label": "Core/JS/Web suites, fuzzing and five-platform acceptance",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
+              "path": "tools/import_wasm_core_tests.py",
+              "marker": "def compile_wast_file"
+            },
+            {
+              "kind": "source",
               "path": "crates/rustic-fuzz/src/wasm.rs",
-              "marker": "struct WasmBinaryTarget"
+              "marker": "ExecutionTier::Accelerated"
             },
             {
               "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/constructor/compile.any.js\""
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "fn wasm_core_spec_conformance_suite"
             },
             {
               "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/global/value-get-set.any.js\""
+              "path": "crates/rustic-wasm/tests/fixtures/spec_manifest.json",
+              "marker": "\"assertion_count\": 61406"
             },
             {
               "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/constructor/multi-value.any.js\""
+              "path": "tools/tests/test_import_wasm_core_tests.py",
+              "marker": "def test_vendored_fixtures_match_manifest_and_check_cli"
             },
             {
               "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/constructor/instantiate.any.js\""
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/memory/grow.any.js\""
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/table/get-set.any.js\""
+              "path": "crates/rustic-bindings/tests/wasm_js_webapi.rs",
+              "marker": "fn wpt_webapi_compile_and_instantiate_streaming_conformance"
             }
           ],
-          "credit": "0.00",
+          "credit": "100.00",
           "engine_share": "0.44"
         }
       ],
       "points": 34,
-      "completed": 0,
-      "in_progress": 6,
+      "completed": 8,
+      "in_progress": 0,
       "total": 8,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "3.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -5665,7 +6097,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
         },
         {
           "id": "web.window",
@@ -5856,7 +6288,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
         },
         {
           "id": "web.scheduler",
@@ -5927,7 +6359,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.scripts",
@@ -6008,7 +6440,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.input",
@@ -6064,7 +6496,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.56"
+          "engine_share": "0.51"
         },
         {
           "id": "web.observers",
@@ -6135,7 +6567,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.encoding",
@@ -6161,7 +6593,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.22"
+          "engine_share": "0.20"
         },
         {
           "id": "web.blob_data",
@@ -6187,17 +6619,83 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.22"
+          "engine_share": "0.20"
         },
         {
           "id": "web.streams",
           "label": "Streams, messaging and structured clone",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
-          "engine_share": "0.56"
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/readable.rs",
+              "marker": "pub(super) fn create_readable"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/byte.rs",
+              "marker": "pub(super) fn create_byte_stream"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/abort.rs",
+              "marker": "pub(super) fn signal_abort"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/text.rs",
+              "marker": "fn decode_and_enqueue"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/builtins/structured.rs",
+              "marker": "pub fn structured_serialize_with_transfer"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/messaging.rs",
+              "marker": "fn port_post_message"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/transfer.rs",
+              "marker": "pub(in crate::page) fn transfer("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/streams/readable.rs",
+              "marker": "pub(crate) fn tee_stream_clone("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/streams.rs",
+              "marker": "fn readable_writable_and_transform_streams_pipe_chunks_in_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/structured_clone.rs",
+              "marker": "fn transfers_and_detaches_buffers"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/messaging.rs",
+              "marker": "fn ports_deliver_after_start_and_transfer_ports"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/streams_transfer.rs",
+              "marker": "fn structured_clone_transfers_readable_writable_and_transform_streams"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/streams_transfer.rs",
+              "marker": "fn response_clone_tees_with_cloned_chunks_and_rejects_used_or_locked"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.51"
         },
         {
           "id": "web.conformance",
@@ -6238,17 +6736,129 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         },
         {
           "id": "web.platform",
           "label": "Remaining HTML/DOM APIs: Navigation API, drag and drop, selection, pointer events, fullscreen and file APIs",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
-          "engine_share": "0.56"
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/file_reader.rs",
+              "marker": "fn package"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/selection.rs",
+              "marker": "pub(super) struct SelectionState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/pointer_touch.rs",
+              "marker": "fn set_pointer_capture("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/drag_drop.rs",
+              "marker": "fn construct_data_transfer("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/fullscreen.rs",
+              "marker": "fn request_fullscreen("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/navigation.rs",
+              "marker": "fn perform_navigation("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/file_api.rs",
+              "marker": "fn file_reader_reads_files_in_every_format"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn selection_api_follows_the_specification"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn pointer_events_pointer_capture_and_touch_events"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn drag_and_drop_and_data_transfer_api"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn fullscreen_api_activation_events_and_state_hook"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/web_platform.rs",
+              "marker": "fn navigation_api_navigate_traverse_reload_intercept_and_abort"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.51"
+        },
+        {
+          "id": "web.editing",
+          "label": "Selection API, contenteditable and designMode editing, execCommand, undo and IME in editing hosts",
+          "size": 5,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/selection.rs",
+              "marker": "pub(super) struct SelectionState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing.rs",
+              "marker": "pub(super) fn key("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing/commands.rs",
+              "marker": "const COMMANDS"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing/undo.rs",
+              "marker": "pub(crate) struct History"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn selection_api_follows_the_specification"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn typing_deleting_and_paragraphs_in_an_editing_host"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn exec_command_formats_lists_links_and_history"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn input_methods_compose_into_editing_hosts"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.51"
         },
         {
           "id": "web.performance",
@@ -6258,16 +6868,16 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.34"
+          "engine_share": "0.30"
         }
       ],
-      "points": 44,
-      "completed": 9,
+      "points": 49,
+      "completed": 12,
       "in_progress": 0,
-      "total": 12,
-      "contribution": "3.52",
-      "percent": "70.45",
-      "verified_percent": "70.45",
+      "total": 13,
+      "contribution": "4.69",
+      "percent": "93.87",
+      "verified_percent": "93.87",
       "partial_percent": "0.00"
     },
     {
@@ -6385,9 +6995,50 @@
           "label": "Canvas 2D, OffscreenCanvas and ImageBitmap",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/canvas/mod.rs",
+              "marker": "pub struct Canvas2d"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/canvas/path.rs",
+              "marker": "pub struct CanvasPath"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/canvas/composite.rs",
+              "marker": "pub enum CompositeOp"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/canvas/mod.rs",
+              "marker": "pub(super) fn collect_canvas_images("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/canvas/context2d.rs",
+              "marker": "fn install_2d_members("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/canvas.rs",
+              "marker": "fn compositing_all_26_modes_and_global_alpha"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/canvas_2d.rs",
+              "marker": "fn canvas_2d_drawing_paths_gradients_patterns_text_and_image_data"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/canvas_2d.rs",
+              "marker": "fn canvas_backing_store_composites_as_paint_image"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.66"
         },
         {
@@ -6442,12 +7093,12 @@
         }
       ],
       "points": 30,
-      "completed": 0,
+      "completed": 1,
       "in_progress": 0,
       "total": 6,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "0.66",
+      "percent": "16.66",
+      "verified_percent": "16.66",
       "partial_percent": "0.00"
     },
     {
@@ -7000,9 +7651,160 @@
           "label": "Required HTTP versions, WebSockets and referrer rules",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h2/client.rs",
+              "marker": "pub(crate) struct ClientConnection"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h2/hpack.rs",
+              "marker": "pub(crate) struct Decoder"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h2/pool.rs",
+              "marker": "pub(crate) fn drive"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/src/h2/hpack.rs",
+              "marker": "fn appendix_c6_responses_with_eviction"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/src/h2/client/tests.rs",
+              "marker": "fn every_input_split_gives_the_same_events"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h2.rs",
+              "marker": "fn alpn_selects_http2_and_exchanges_share_one_connection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h2.rs",
+              "marker": "fn a_slow_consumer_bounds_buffered_bytes_without_stalling_other_streams"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h2.rs",
+              "marker": "fn connections_are_not_shared_across_partitions"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/websocket.rs",
+              "marker": "pub trait WebSocketHost"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/websocket.rs",
+              "marker": "fn protocol_violations_fail_the_connection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/websockets.rs",
+              "marker": "fn websockets_open_exchange_messages_and_close"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/network.rs",
+              "marker": "fn page_websockets_echo_through_the_session"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h3/driver.rs",
+              "marker": "pub(crate) fn start"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h3/qpack.rs",
+              "marker": "pub(crate) fn decode"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/h3/alt_svc.rs",
+              "marker": "pub(crate) struct AltSvcCache"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/src/h3/qpack.rs",
+              "marker": "fn rfc_9204_static_only_example_decodes"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/src/h3/frame.rs",
+              "marker": "fn frames_parse_the_same_at_every_split"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h3.rs",
+              "marker": "fn alt_svc_moves_later_requests_to_http3_on_one_connection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/h3.rs",
+              "marker": "fn a_blackholed_alternative_falls_back_to_tcp_and_is_marked_broken"
+            },
+            {
+              "kind": "source",
+              "path": "tools/import_wpt_protocol_fixtures.py",
+              "marker": "def extract_cookie_cases"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/http_cache.rs",
+              "marker": "fn vary_names"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/wpt_cookies.rs",
+              "marker": "fn pinned_wpt_cookie_cases_meet_pass_gate"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/wpt_http_cache.rs",
+              "marker": "fn pinned_wpt_http_cache_cases_meet_pass_gate"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_import_wpt_protocol_fixtures.py",
+              "marker": "def test_vendored_fixtures_match_manifest_and_check_cli"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/websocket/mod.rs",
+              "marker": "self.closing.load(Ordering::Acquire)"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/fixture.rs",
+              "marker": "pub fn start_h3_handler"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn mid_flight_cancellation_across_http_versions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn cross_origin_redirects_strip_authorization_and_cookies_across_http_versions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn cors_preflight_and_response_checks_across_http_versions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/protocol_gate.rs",
+              "marker": "fn websocket_cross_origin_cookies_cancellation_and_close_semantics"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.62"
         },
         {
@@ -7058,12 +7860,12 @@
         }
       ],
       "points": 32,
-      "completed": 6,
+      "completed": 7,
       "in_progress": 0,
       "total": 8,
-      "contribution": "3.00",
-      "percent": "75.00",
-      "verified_percent": "75.00",
+      "contribution": "3.62",
+      "percent": "90.62",
+      "verified_percent": "90.62",
       "partial_percent": "0.00"
     },
     {
@@ -7169,9 +7971,45 @@
           "label": "IndexedDB transactions and crash recovery",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-storage/src/idb/tx.rs",
+              "marker": "pub struct IdbEngine"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-ipc/src/storage_rpc.rs",
+              "marker": "pub enum IdbOp"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/indexeddb.rs",
+              "marker": "pub(super) struct IdbState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page.rs",
+              "marker": "pub fn attach_profile"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-storage/tests/idb.rs",
+              "marker": "fn wal_crash_torn_write_recovery_and_compaction"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn idb_upgrade_crud_indexes_cursors_and_key_ranges"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn idb_errors_abort_rollback_and_versionchange"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.60"
         },
         {
@@ -7179,9 +8017,35 @@
           "label": "Worker agents, lifetimes and messaging",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/workers.rs",
+              "marker": "pub fn pump_workers"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/workers.rs",
+              "marker": "pub struct WorkerLimits"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0108-worker-agents-and-platform-env.md",
+              "marker": "# ADR 0108"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn workers_classic_module_transfer_import_scripts_and_apis"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn shared_worker_multi_client_connect_and_messaging"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.36"
         },
         {
@@ -7189,9 +8053,50 @@
           "label": "Service workers and Cache API",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-storage/src/cache.rs",
+              "marker": "pub struct CacheEngine"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-storage/src/sw.rs",
+              "marker": "pub struct ServiceWorkerStore"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/cache_api.rs",
+              "marker": "pub(super) struct CacheApiState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/service_worker.rs",
+              "marker": "pub fn intercept_service_worker_fetch"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0109-service-worker-lifecycle-and-fetch-interception.md",
+              "marker": "# ADR 0109"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+              "marker": "fn cache_vary_matching_and_put_validation"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn cache_api_crud_vary_options_and_validation"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn service_worker_lifecycle_fetch_interception_and_storage_manager"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.60"
         },
         {
@@ -7199,9 +8104,40 @@
           "label": "Persistence/offline/worker isolation and conformance",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-storage/src/quota.rs",
+              "marker": "pub struct StorageEstimate"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/service_worker.rs",
+              "marker": "fn storage_estimate"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn host_for_partition"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+              "marker": "fn unified_quota_estimate_persist_lru_eviction_and_clear_site_data"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn storage_cross_origin_and_third_party_partition_isolation"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn storage_host_partitions_cross_site_iframes"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.36"
         },
         {
@@ -7216,12 +8152,12 @@
         }
       ],
       "points": 25,
-      "completed": 3,
+      "completed": 7,
       "in_progress": 0,
       "total": 8,
-      "contribution": "0.72",
-      "percent": "24.00",
-      "verified_percent": "24.00",
+      "contribution": "2.64",
+      "percent": "88.00",
+      "verified_percent": "88.00",
       "partial_percent": "0.00"
     },
     {
@@ -8012,7 +8948,7 @@
     {
       "id": "platform",
       "label": "Platform hosts",
-      "weight": 4,
+      "weight": 3,
       "features": [
         {
           "id": "platform.crosschecks",
@@ -8033,7 +8969,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.16"
+          "engine_share": "0.12"
         },
         {
           "id": "platform.linux",
@@ -8124,7 +9060,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.50"
+          "engine_share": "0.37"
         },
         {
           "id": "platform.windows",
@@ -8185,7 +9121,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.50"
+          "engine_share": "0.37"
         },
         {
           "id": "platform.macos",
@@ -8271,7 +9207,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.50"
+          "engine_share": "0.37"
         },
         {
           "id": "platform.android",
@@ -8281,7 +9217,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.50"
+          "engine_share": "0.37"
         },
         {
           "id": "platform.ios",
@@ -8291,7 +9227,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.50"
+          "engine_share": "0.37"
         },
         {
           "id": "platform.lifecycle",
@@ -8352,7 +9288,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.50"
+          "engine_share": "0.37"
         },
         {
           "id": "platform.native",
@@ -8413,7 +9349,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.50"
+          "engine_share": "0.37"
         },
         {
           "id": "platform.device",
@@ -8423,14 +9359,14 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.33"
+          "engine_share": "0.25"
         }
       ],
       "points": 24,
       "completed": 6,
       "in_progress": 0,
       "total": 9,
-      "contribution": "2.66",
+      "contribution": "2.00",
       "percent": "66.66",
       "verified_percent": "66.66",
       "partial_percent": "0.00"
@@ -8509,7 +9445,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
         },
         {
           "id": "a11y.bridges",
@@ -8565,7 +9501,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
         },
         {
           "id": "a11y.mobile",
@@ -8575,7 +9511,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.28"
+          "engine_share": "0.23"
         },
         {
           "id": "a11y.editing",
@@ -8626,7 +9562,48 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
+        },
+        {
+          "id": "a11y.parity",
+          "label": "Accessibility parity for rich editing: editing hosts as text boxes with value, selection and assistive actions",
+          "size": 3,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-a11y/src/tree.rs",
+              "marker": "pub(crate) fn editing_host("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing.rs",
+              "marker": "pub(in crate::page) fn accessible_host("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/editing.rs",
+              "marker": "pub(in crate::page) fn assistive_set_value("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-a11y/tests/semantics.rs",
+              "marker": "fn editing_hosts_are_multiline_text_boxes_with_their_text"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn accessibility_state_reports_the_editing_host_selection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/content_editable.rs",
+              "marker": "fn assistive_actions_edit_and_select_in_editing_hosts"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.35"
         },
         {
           "id": "a11y.acceptance",
@@ -8675,17 +9652,17 @@
             }
           ],
           "credit": "50.00",
-          "engine_share": "0.42"
+          "engine_share": "0.35"
         }
       ],
-      "points": 14,
-      "completed": 3,
+      "points": 17,
+      "completed": 4,
       "in_progress": 1,
-      "total": 5,
-      "contribution": "1.50",
-      "percent": "75.00",
-      "verified_percent": "64.28",
-      "partial_percent": "10.72"
+      "total": 6,
+      "contribution": "1.58",
+      "percent": "79.41",
+      "verified_percent": "70.58",
+      "partial_percent": "8.83"
     },
     {
       "id": "devtools",
@@ -8856,9 +9833,20 @@
           "label": "Rustic-native Manifest V2 schema and API version contract",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/manifest.rs",
+              "marker": "pub struct Manifest"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn manifests_validate_fields_versions_and_policies"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -8866,9 +9854,20 @@
           "label": "Package identity, signatures and hostile archive validation",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/package.rs",
+              "marker": "pub struct Package"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn packages_reject_hostile_archives_and_bad_signatures"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -8876,9 +9875,20 @@
           "label": "Isolated content-script worlds and extension principals",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/worlds.rs",
+              "marker": "pub fn create_isolated_world"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/host.rs",
+              "marker": "fn content_scripts_run_isolated_and_message_the_background"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.46"
         },
         {
@@ -8886,9 +9896,20 @@
           "label": "MV2 background pages and mobile lifecycle",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/background.rs",
+              "marker": "pub struct Lifecycle"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn background_pages_suspend_queue_restart_and_fail"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -8896,9 +9917,30 @@
           "label": "Attributed bounded messaging and storage APIs",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/messaging.rs",
+              "marker": "pub struct MessageRouter"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/storage.rs",
+              "marker": "pub struct StorageArea"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn messages_are_attributed_bounded_and_refuse_stale_or_foreign_targets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn storage_is_atomic_quota_bounded_and_ephemeral_in_private"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -8906,9 +9948,25 @@
           "label": "Actions, options, permissions and developer diagnostics",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/ui.rs",
+              "marker": "pub struct PermissionPrompt"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn actions_keep_per_tab_state_and_diagnostics_redact"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/host.rs",
+              "marker": "fn storage_and_actions_reach_the_system"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         },
         {
@@ -8916,9 +9974,30 @@
           "label": "Blocking webRequest and reviewed response filtering",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/web_request.rs",
+              "marker": "pub struct WebRequestHub"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/response_filter.rs",
+              "marker": "pub struct StreamFilter"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn blocking_listeners_merge_deterministically"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/host.rs",
+              "marker": "fn the_broker_interceptor_blocks_fetches_on_another_thread"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.46"
         },
         {
@@ -8926,9 +10005,20 @@
           "label": "Signed updates, revocation and rollback protection",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/updates.rs",
+              "marker": "pub fn check_update"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn updates_need_the_same_key_a_newer_version_and_approval_for_more"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -8936,9 +10026,50 @@
           "label": "Native desktop extension acceptance",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn build_blocker"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn start_extension_host"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/host.rs",
+              "marker": "pub fn click_action_or_open_popup"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "rustic_extensions::host::apply_content_scripts"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub struct ExtensionToolbar"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/block.rs",
+              "marker": "fn filter_lists_block_requests_and_hide_elements_in_a_renderer"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/block.rs",
+              "marker": "fn installed_extensions_and_filter_lists_both_decide_requests"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_extension_content_scripts_toolbar_actions_and_popups"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -8956,19 +10087,50 @@
           "label": "Supported-API parity and hostile-extension security gate",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/api_surface.rs",
+              "marker": "pub const NOT_PROVIDED"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/api_corpus.rs",
+              "marker": "fn the_installed_surface_matches_the_declared_one_in_every_world"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/package.rs",
+              "marker": "pub fn open"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/platform.rs",
+              "marker": "fn packages_reject_hostile_archives_and_bad_signatures"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/api_surface.rs",
+              "marker": "pub const SUPPORTED"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/tests/api_corpus.rs",
+              "marker": "fn reference_cases_behave_as_their_mv2_members"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.28"
         }
       ],
       "points": 32,
-      "completed": 0,
+      "completed": 10,
       "in_progress": 0,
       "total": 11,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "2.90",
+      "percent": "96.87",
+      "verified_percent": "96.87",
       "partial_percent": "0.00"
     },
     {
@@ -8981,9 +10143,20 @@
           "label": "Pinned uBlock Origin port feature/license inventory",
           "size": 1,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/matrix.rs",
+              "marker": "pub const UPSTREAM"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn the_feature_matrix_is_pinned_and_gaps_cite_debt"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.07"
         },
         {
@@ -8991,9 +10164,30 @@
           "label": "Reference static/dynamic network rules and exceptions",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/network.rs",
+              "marker": "pub fn decide"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/dynamic.rs",
+              "marker": "pub struct DynamicRules"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/network.rs",
+              "marker": "fn exceptions_important_badfilter_and_document_options"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn dynamic_rules_switches_and_trusted_sites_override_static_filters"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         },
         {
@@ -9001,9 +10195,30 @@
           "label": "Cosmetic/procedural filters, packaged scriptlets and resources",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/procedural.rs",
+              "marker": "pub struct ProceduralSelector"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/resources.rs",
+              "marker": "pub const SCRIPTLETS"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/content.rs",
+              "marker": "fn cosmetic_filters_hide_and_remove_in_an_isolated_world"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/content.rs",
+              "marker": "fn scriptlets_run_in_the_page_world_with_json_arguments"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         },
         {
@@ -9011,9 +10226,55 @@
           "label": "Redirect/cache/worker/WebSocket and request-policy integration",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/intercept.rs",
+              "marker": "pub struct InterceptorChain"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/fetch.rs",
+              "marker": "destination: Destination::WebSocket"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/fetch.rs",
+              "marker": "ServiceWorker,"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/engine.rs",
+              "marker": "Destination::Audio | Destination::Video | Destination::Track => types::MEDIA,"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn in_a_chain_cancel_wins_and_the_blocker_decides_first"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn a_fresh_cache_entry_does_not_bypass_the_blocker"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn websocket_handshakes_pass_the_blocker_before_anything_is_sent"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn worker_service_worker_media_and_ping_requests_pass_the_blocker"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/src/web_request.rs",
+              "marker": "fn destination_mapping_covers_worker_media_and_ping"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.22"
         },
         {
@@ -9021,9 +10282,35 @@
           "label": "Rustic uBO port dashboard, logger, picker and advanced controls",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/dashboard.rs",
+              "marker": "pub struct Dashboard"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn pick_element_at"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn render_blocker_panel"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn backup_restore_popup_picker_and_dashboard"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_native_panels_picker_hit_testing_and_zapper"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         },
         {
@@ -9031,9 +10318,20 @@
           "label": "Bounded transactional filter-list updates and rollback",
           "size": 2,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/lists.rs",
+              "marker": "pub struct ListManager"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn updates_are_authenticated_transactional_and_roll_back"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.14"
         },
         {
@@ -9041,29 +10339,66 @@
           "label": "Rust acceleration/reference parity and measured budgets",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/network.rs",
+              "marker": "pub struct IndexedMatcher"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/tests/budgets.rs",
+              "marker": "fn pinned_real_list_profile_meets_ubo_reference_budgets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/budgets.rs",
+              "marker": "fn an_easylist_sized_list_fits_the_memory_build_and_latency_budgets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/budgets.rs",
+              "marker": "fn pinned_real_list_profile_meets_ubo_reference_budgets"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.22"
         },
         {
           "id": "filtering.acceptance",
-          "label": "Full declared uBO feature, mobile and security acceptance",
+          "label": "Full declared uBO desktop feature and security acceptance (mobile in M14 extensions.mobile)",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn zap_element_at"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_broker_blocking_all_destinations_redirects_cache_and_websockets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_cosmetic_procedural_scriptlets_dynamic_rules_and_backup_restore"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.22"
         }
       ],
       "points": 27,
-      "completed": 0,
+      "completed": 8,
       "in_progress": 0,
       "total": 8,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "2.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -9243,9 +10578,205 @@
       "partial_percent": "0.00"
     },
     {
+      "id": "harness",
+      "label": "Browser harness",
+      "weight": 2,
+      "features": [
+        {
+          "id": "harness.foundation",
+          "label": "Std-only harness crate: WCAG-checked design tokens, settings schema with policy, keymap and address-field interpretation (HAR-01)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "pub fn violations"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/settings.rs",
+              "marker": "pub const SCHEMA"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/keymap.rs",
+              "marker": "pub fn reserved"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/omnibox.rs",
+              "marker": "pub fn interpret"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "fn every_theme_meets_its_contrast_thresholds"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/settings.rs",
+              "marker": "fn policy_wins_locks_and_lifts"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/keymap.rs",
+              "marker": "fn reserved_chords_cannot_be_taken_by_pages_or_rebound"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/omnibox.rs",
+              "marker": "fn schemes_are_navigated_as_typed_except_script_and_data"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.model",
+          "label": "The M8 browser model and shortcuts running on the harness with no behaviour change (HAR-02)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.strip",
+          "label": "Trusted strip drawn from tokens: themes, icons, origin plate, RTL and UI scale (HAR-03)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.18"
+        },
+        {
+          "id": "harness.settings",
+          "label": "Persistent settings, administrator policy locations and the settings page (HAR-04)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.permissions",
+          "label": "Site permissions, anchored prompts, site information and auto-revoke (HAR-05)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.history",
+          "label": "History, frecency suggestions, inline completion and clearing browsing data (HAR-06)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.18"
+        },
+        {
+          "id": "harness.bookmarks",
+          "label": "Bookmarks tree, bar, manager and bookmark import/export (HAR-07)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.downloads",
+          "label": "Downloads panel and page, dangerous types and platform quarantine marks (HAR-08)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.sessions",
+          "label": "Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.18"
+        },
+        {
+          "id": "harness.tools",
+          "label": "Per-site zoom, view source, reader mode, print and save page (HAR-10)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.integration",
+          "label": "Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.18"
+        },
+        {
+          "id": "harness.languages",
+          "label": "Interface languages, plurals, right-to-left strip and fuzzed harness parsers (HAR-12)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.performance",
+          "label": "Harness budgets as benchmarks on reference devices (HAR-13)",
+          "size": 2,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.12"
+        },
+        {
+          "id": "harness.acceptance",
+          "label": "Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14)",
+          "size": 3,
+          "milestone": "M13",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "0.18"
+        }
+      ],
+      "points": 33,
+      "completed": 1,
+      "in_progress": 0,
+      "total": 14,
+      "contribution": "0.12",
+      "percent": "6.06",
+      "verified_percent": "6.06",
+      "partial_percent": "0.00"
+    },
+    {
       "id": "release",
       "label": "Embedding & release",
-      "weight": 3,
+      "weight": 2,
       "features": [
         {
           "id": "release.embedding",
@@ -9255,7 +10786,38 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.27"
+          "engine_share": "0.16"
+        },
+        {
+          "id": "release.sites",
+          "label": "Versioned representative site corpus with regression triage",
+          "size": 3,
+          "milestone": "M9",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/site_corpus.py",
+              "marker": "def triage("
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/manifest.json",
+              "marker": "\"version\": \"sites-v1\""
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_site_corpus.py",
+              "marker": "def test_triage_orders_regressions_changes_and_improvements"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_site_corpus.py",
+              "marker": "def test_the_pinned_manifest_is_valid"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "0.16"
         },
         {
           "id": "release.compatibility",
@@ -9265,7 +10827,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.45"
+          "engine_share": "0.27"
         },
         {
           "id": "release.performance",
@@ -9275,7 +10837,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.27"
+          "engine_share": "0.16"
         },
         {
           "id": "release.artifacts",
@@ -9285,7 +10847,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.27"
+          "engine_share": "0.16"
         },
         {
           "id": "release.comparison",
@@ -9295,7 +10857,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.27"
+          "engine_share": "0.16"
         },
         {
           "id": "release.complete",
@@ -9305,7 +10867,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.45"
+          "engine_share": "0.27"
         },
         {
           "id": "release.mobile",
@@ -9315,7 +10877,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.27"
+          "engine_share": "0.16"
         },
         {
           "id": "release.inventory",
@@ -9325,7 +10887,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.27"
+          "engine_share": "0.16"
         },
         {
           "id": "release.interop",
@@ -9335,16 +10897,16 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "0.45"
+          "engine_share": "0.27"
         }
       ],
-      "points": 33,
-      "completed": 0,
+      "points": 36,
+      "completed": 1,
       "in_progress": 0,
-      "total": 9,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "total": 10,
+      "contribution": "0.16",
+      "percent": "8.33",
+      "verified_percent": "8.33",
       "partial_percent": "0.00"
     }
   ]

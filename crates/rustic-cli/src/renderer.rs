@@ -48,6 +48,143 @@ thread_local! {
     static SESSION: RefCell<Option<Rc<BrokeredSession>>> = const { RefCell::new(None) };
 }
 
+/// Wait until a WebSocket the broker holds for this renderer has an event,
+/// or `deadline` passes; `None` outside renderer mode.
+pub(crate) fn wait_for_websocket(deadline: std::time::Instant) -> Option<bool> {
+    let session = SESSION.with(|session| session.borrow().clone())?;
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    let timeout_ms = u32::try_from(left.as_millis()).unwrap_or(u32::MAX);
+    let reply = session
+        .link
+        .request(|id| RendererMessage::WebSocket {
+            id,
+            op: rustic_ipc::protocol::WebSocketOp::Wait { timeout_ms },
+        })
+        .unwrap_or_else(|error| lost(&error));
+    Some(matches!(
+        reply,
+        BrokerMessage::WebSocket {
+            reply: rustic_ipc::protocol::WebSocketReply::Woke(true),
+            ..
+        }
+    ))
+}
+
+/// A WebSocket held by the broker (ADR 0100): every operation is a request.
+struct BrokerSocket {
+    link: Rc<BrokerLink>,
+    socket: u64,
+    buffered: Cell<usize>,
+    closed: Cell<bool>,
+}
+
+impl std::fmt::Debug for BrokerSocket {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("BrokerSocket")
+            .field("socket", &self.socket)
+            .finish_non_exhaustive()
+    }
+}
+
+impl BrokerSocket {
+    fn ask(
+        &self,
+        op: rustic_ipc::protocol::WebSocketOp,
+    ) -> Option<rustic_ipc::protocol::WebSocketWireEvent> {
+        use rustic_ipc::protocol::WebSocketReply;
+        let reply = self
+            .link
+            .request(|id| RendererMessage::WebSocket { id, op })
+            .unwrap_or_else(|error| lost(&error));
+        let BrokerMessage::WebSocket {
+            reply: WebSocketReply::State { buffered, event },
+            ..
+        } = reply
+        else {
+            return None;
+        };
+        self.buffered
+            .set(usize::try_from(buffered).unwrap_or(usize::MAX));
+        event
+    }
+}
+
+impl rustic_engine::ScriptWebSocket for BrokerSocket {
+    fn send(&self, message: rustic_net::websocket::Message) {
+        let (binary, data) = match message {
+            rustic_net::websocket::Message::Text(text) => (false, text.into_bytes()),
+            rustic_net::websocket::Message::Binary(bytes) => (true, bytes),
+        };
+        self.ask(rustic_ipc::protocol::WebSocketOp::Send {
+            socket: self.socket,
+            binary,
+            data,
+        });
+    }
+
+    fn close(&self, code: Option<u16>, reason: &str) {
+        self.ask(rustic_ipc::protocol::WebSocketOp::Close {
+            socket: self.socket,
+            code,
+            reason: reason.to_owned(),
+        });
+    }
+
+    fn buffered_amount(&self) -> usize {
+        self.buffered.get()
+    }
+
+    fn poll(&self) -> Option<rustic_net::websocket::WebSocketEvent> {
+        use rustic_ipc::protocol::WebSocketWireEvent as Wire;
+        use rustic_net::websocket::{Message, WebSocketError, WebSocketEvent};
+        if self.closed.get() {
+            return None;
+        }
+        let event = self.ask(rustic_ipc::protocol::WebSocketOp::Poll {
+            socket: self.socket,
+        })?;
+        Some(match event {
+            Wire::Open {
+                protocol,
+                extensions,
+            } => WebSocketEvent::Open {
+                protocol,
+                extensions,
+                headers: rustic_net::Headers::new(),
+            },
+            Wire::Text(text) => WebSocketEvent::Message(Message::Text(text)),
+            Wire::Binary(bytes) => WebSocketEvent::Message(Message::Binary(bytes)),
+            Wire::Failed => WebSocketEvent::Failed(WebSocketError::Protocol),
+            Wire::Closed {
+                code,
+                reason,
+                clean,
+            } => {
+                self.closed.set(true);
+                WebSocketEvent::Closed {
+                    code,
+                    reason,
+                    clean,
+                }
+            }
+        })
+    }
+}
+
+impl Drop for BrokerSocket {
+    fn drop(&mut self) {
+        if !self.closed.get() {
+            let _ = self.link.request(|id| RendererMessage::WebSocket {
+                id,
+                op: rustic_ipc::protocol::WebSocketOp::Release {
+                    socket: self.socket,
+                },
+            });
+        }
+    }
+}
+
 /// Whether this process is a renderer serving a broker.
 pub(crate) fn active() -> bool {
     SESSION.with(|session| session.borrow().is_some())
@@ -640,9 +777,14 @@ impl BrokerLink {
             | BrokerMessage::Fetch { id, .. }
             | BrokerMessage::FetchBody { id, .. }
             | BrokerMessage::Storage { id, .. }
+            | BrokerMessage::Idb { id, .. }
+            | BrokerMessage::Cache { id, .. }
+            | BrokerMessage::ServiceWorker { id, .. }
+            | BrokerMessage::Quota { id, .. }
             | BrokerMessage::Frame { id, .. }
             | BrokerMessage::Popup { id, .. }
-            | BrokerMessage::AutomationCommand { id, .. } => Some(*id),
+            | BrokerMessage::AutomationCommand { id, .. }
+            | BrokerMessage::WebSocket { id, .. } => Some(*id),
             BrokerMessage::Start(_) | BrokerMessage::Page(_) => None,
         };
         if reply_id != Some(id) {
@@ -830,6 +972,37 @@ impl Session for BrokeredSession {
 
     fn charset_of(&self, url: &Url) -> Option<String> {
         self.charsets.borrow().get(&url.serialize()).cloned()
+    }
+
+    fn websocket(
+        &self,
+        request: rustic_net::websocket::WebSocketRequest,
+    ) -> Result<Rc<dyn rustic_engine::ScriptWebSocket>, rustic_engine::NetworkFailure> {
+        use rustic_ipc::protocol::{WebSocketOp, WebSocketReply};
+        if self.local {
+            return Err(rustic_engine::NetworkFailure);
+        }
+        let op = WebSocketOp::Open {
+            url: request.url().serialize(),
+            protocols: request.protocols().to_vec(),
+        };
+        let reply = self
+            .link
+            .request(|id| RendererMessage::WebSocket { id, op })
+            .unwrap_or_else(|error| lost(&error));
+        let BrokerMessage::WebSocket {
+            reply: WebSocketReply::Opened(Some(socket)),
+            ..
+        } = reply
+        else {
+            return Err(rustic_engine::NetworkFailure);
+        };
+        Ok(Rc::new(BrokerSocket {
+            link: Rc::clone(&self.link),
+            socket,
+            buffered: Cell::new(0),
+            closed: Cell::new(false),
+        }))
     }
 
     fn script_fetch(

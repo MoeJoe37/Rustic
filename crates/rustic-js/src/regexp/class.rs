@@ -15,7 +15,7 @@ impl CharSet {
         }
     }
 
-    fn from_ranges(pairs: &[(u32, u32)]) -> Self {
+    pub(crate) fn from_ranges(pairs: &[(u32, u32)]) -> Self {
         let mut set = CharSet::default();
         for &(a, b) in pairs {
             set.add_range(a, b);

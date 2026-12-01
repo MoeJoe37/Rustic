@@ -988,6 +988,14 @@ fn untranspose(
         .map(|(_, &o)| o)
         .collect();
     layout.fragment_order = order;
+    let ends: Vec<usize> = layout
+        .fragment_ends
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| keep.get(*i).copied().flatten().is_some())
+        .map(|(_, &o)| o)
+        .collect();
+    layout.fragment_ends = ends;
     layout.fragments = fragments;
     if root.is_none() {
         layout.viewport_scrollable = frame.rect(layout.viewport_scrollable)?;
@@ -1104,6 +1112,11 @@ fn graft(target: &mut BlockLayout, at: usize, mut child: BlockLayout) -> Result<
         .split_off((at + 1).min(target.fragment_order.len()));
     target.fragment_order.extend(child.fragment_order);
     target.fragment_order.extend(order_tail);
+    let ends_tail = target
+        .fragment_ends
+        .split_off((at + 1).min(target.fragment_ends.len()));
+    target.fragment_ends.extend(child.fragment_ends);
+    target.fragment_ends.extend(ends_tail);
     target.lines.extend(child.lines);
     target.line_order.extend(child.line_order);
     target.texts.extend(child.texts);

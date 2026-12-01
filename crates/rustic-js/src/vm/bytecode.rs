@@ -162,6 +162,19 @@ pub enum Op {
     DeclareGlobal { name: u32, kind: u8 },
     /// Create or replace the property for a validated global function.
     InitGlobalFunction { src: Reg, name: u32 },
+    /// The same for a function of sloppy `eval` code whose variable
+    /// environment is the global one: the property stays configurable.
+    InitEvalGlobalFunction { src: Reg, name: u32 },
+    /// §B.3.2.2 for a block-level function of a script: `dst` = whether
+    /// the global `var` named `constants[name]` may be bound (no global
+    /// lexical declaration has the name and `CanDeclareGlobalVar`); if
+    /// so and `create`, create it.
+    AnnexBGlobal { dst: Reg, name: u32, create: bool },
+    /// `SetMutableBinding(name, src, false)` on the variable environment
+    /// `hops` environments out, or the global one for `u16::MAX`: a
+    /// block-level function of sloppy script or `eval` code also sets
+    /// its `var` (§B.3.2).
+    SetVar { src: Reg, name: u32, hops: u16 },
     /// Initialize a global lexical binding (`let`, `const` at the top of a
     /// script).
     InitName { src: Reg, name: u32 },
@@ -169,9 +182,14 @@ pub enum Op {
     DeleteName { dst: Reg, name: u32 },
     /// Enter a `with` body: an object environment for `object`.
     PushWith { object: Reg },
-    /// `dst = this` for a name call through a `with` object, else
-    /// undefined.
-    WithBase { dst: Reg, name: u32 },
+    /// Resolve `name` through the environment chain once: `dst` receives the
+    /// resolved `EnvId` as a number, or `undefined` when unresolvable.
+    ResolveRef { dst: Reg, name: u32 },
+    /// Read `name` through a reference resolved earlier by [`Op::ResolveRef`].
+    GetNameIn { dst: Reg, base: Reg, name: u32 },
+    /// Resolve `name` once for a call expression: `dst` receives its value and
+    /// `this` receives `WithBaseObject(env)` or `undefined`.
+    ResolveCallName { dst: Reg, this: Reg, name: u32 },
 
     /// `dst = object[key]`
     GetProp { dst: Reg, object: Reg, key: Reg },
@@ -198,6 +216,9 @@ pub enum Op {
     /// Define a class method: a writable, configurable, non-enumerable
     /// data property.
     DefineMethod { object: Reg, key: Reg, value: Reg },
+    /// `SetFunctionName(function, key, prefix)` (§10.2.9) where `prefix` is
+    /// 0 (none), 1 (`"get"`), or 2 (`"set"`).
+    SetFunctionName { function: Reg, key: Reg, prefix: u8 },
     /// Wire up a class: `proto` becomes a new prototype object, whose
     /// `constructor` is `ctor` and which `ctor.prototype` names. With
     /// `derived`, `heritage` (a constructor or null) supplies the
@@ -257,6 +278,8 @@ pub enum Op {
     PrivateBrand { object: Reg, brand: Reg },
     /// Throw a TypeError with the message `constants[message]`.
     TypeError { message: u32 },
+    /// Throw a ReferenceError with the message `constants[message]`.
+    ReferenceError { message: u32 },
     /// `dst = scope slot` without the TDZ check.
     GetSlotRaw { dst: Reg, hops: u16, slot: u16 },
     /// Throw a ReferenceError if `src` is initialized: `super()` ran
@@ -365,6 +388,13 @@ pub enum Op {
         callee: Reg,
         args: Reg,
         argc: u16,
+        var_hops: u16,
+    },
+    /// `dst = eval(...array)`: direct eval with spread arguments.
+    DirectEvalSpread {
+        dst: Reg,
+        callee: Reg,
+        array: Reg,
         var_hops: u16,
     },
     /// `dst = new callee(args)`

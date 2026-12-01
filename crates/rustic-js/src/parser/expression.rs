@@ -245,6 +245,14 @@ impl Parser<'_> {
             self.cover.shorthand_init = None;
             self.cover.duplicate_proto = None;
             pattern
+        } else if matches!(op, AssignOp::And | AssignOp::Or | AssignOp::Coalesce) && {
+            let mut inner = &lhs;
+            while let ExpressionKind::Parenthesized(e) = &inner.kind {
+                inner = e;
+            }
+            matches!(inner.kind, ExpressionKind::Call { .. })
+        } {
+            return Err(self.error(lhs.span, "invalid assignment target"));
         } else {
             self.simple_target(lhs, "invalid assignment target")?
         };

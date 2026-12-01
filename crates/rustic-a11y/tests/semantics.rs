@@ -359,3 +359,26 @@ fn limits_truncate_instead_of_failing() {
     assert!(sneaky.contains("button \"a\\\"\\u{85}b\""), "{sneaky}");
     assert_eq!(sneaky.lines().count(), 3, "{sneaky}");
 }
+
+#[test]
+fn editing_hosts_are_multiline_text_boxes_with_their_text() {
+    let tree = dump(
+        "<div contenteditable aria-label=Notes><b>bold</b> text</div>\
+         <div contenteditable=plaintext-only aria-label=Plain>p</div>\
+         <section contenteditable=false><div contenteditable aria-label=Inner>i</div></section>\
+         <div contenteditable aria-label=Outer><span contenteditable>nested</span></div>\
+         <nav contenteditable aria-label=Menu>m</nav>",
+    );
+    for want in [
+        "textbox \"Notes\" value=\"bold text\" editable multiline",
+        "textbox \"Plain\" value=\"p\" editable multiline",
+        "textbox \"Inner\" value=\"i\" editable multiline",
+        "textbox \"Outer\" value=\"nested\" editable multiline",
+    ] {
+        assert!(tree.contains(want), "{want}\n{tree}");
+    }
+    // A nested editable element is part of its host, and a host with a
+    // role of its own keeps it.
+    assert_eq!(tree.matches("textbox").count(), 4, "{tree}");
+    assert!(tree.contains("navigation \"Menu\""), "{tree}");
+}

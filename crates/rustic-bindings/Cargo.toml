@@ -13,8 +13,12 @@ rustic-base = { path = "../rustic-base" }
 rustic-css = { path = "../rustic-css" }
 rustic-dom = { path = "../rustic-dom" }
 rustic-encoding = { path = "../rustic-encoding" }
+rustic-html = { path = "../rustic-html" }
 rustic-js = { path = "../rustic-js" }
 rustic-net = { path = "../rustic-net" }
+rustic-paint = { path = "../rustic-paint" }
+rustic-raster = { path = "../rustic-raster" }
+rustic-storage = { path = "../rustic-storage" }
 rustic-style = { path = "../rustic-style" }
 rustic-url = { path = "../rustic-url" }
 rustic-wasm = { path = "../rustic-wasm" }

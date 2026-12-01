@@ -1,8 +1,8 @@
 use std::{any::Any, cell::OnceCell, collections::HashMap, num::NonZeroU32};
 
 use rustic_wasm::{
-    ExecutionError, ExecutionErrorKind, HostValue, Instance, InstanceImports, InstanceLimits,
-    ReferenceRoot,
+    ExecutionError, ExecutionErrorKind, ExecutionLimits, HostValue, Instance, InstanceImports,
+    InstanceLimits, ReferenceRoot,
 };
 
 use super::super::events::PrivateArray;
@@ -11,6 +11,7 @@ use super::*;
 const INSTANCE: &str = "WebAssembly.Instance";
 pub(super) const LINK_ERROR: &str = "WebAssembly.LinkError";
 pub(super) const RUNTIME_ERROR: &str = "WebAssembly.RuntimeError";
+const GC_SLOTS: usize = 1 << 18;
 
 pub(super) type Runtime = Instance<'static, 'static>;
 
@@ -152,13 +153,17 @@ fn start(
                 with_root(agent, memories.value(), |agent| {
                     let tables = PrivateArray::new(agent, &[])?;
                     with_root(agent, tables.value(), |agent| {
-                        let bindings = host::Bindings {
-                            functions,
-                            globals,
-                            memories,
-                            tables,
-                        };
-                        instantiate_module(agent, module, resolved, bindings, proto)
+                        let tags = PrivateArray::new(agent, &[])?;
+                        with_root(agent, tags.value(), |agent| {
+                            let bindings = host::Bindings {
+                                functions,
+                                globals,
+                                memories,
+                                tables,
+                                tags,
+                            };
+                            instantiate_module(agent, module, resolved, bindings, proto)
+                        })
                     })
                 })
             })
@@ -193,35 +198,28 @@ fn instantiate_module(
                                 .iter()
                                 .chain(&signature.results)
                                 .copied()
-                                .all(HostValue::supports)
+                                .all(HostValue::supports_extended)
                         }
                         None => true,
                     }
                 }
                 ExportIndex::Global(index) => {
                     match (index as usize).checked_sub(state.globals.len()) {
-                        Some(local) => {
-                            HostValue::supports(declarations.globals[local].value.ty.value_type)
-                        }
+                        Some(local) => HostValue::supports_extended(
+                            declarations.globals[local].value.ty.value_type,
+                        ),
                         None => true,
                     }
                 }
-                ExportIndex::Memory(_) => true,
+                ExportIndex::Memory(_) | ExportIndex::Tag(_) => true,
                 ExportIndex::Table(index) => {
                     match (index as usize).checked_sub(state.tables.len()) {
                         Some(local) => declarations.tables.get(local).is_some_and(|table| {
-                            matches!(
-                                table.value.ty.element_type,
-                                ValueType::Ref {
-                                    nullable: true,
-                                    heap_type: -16 | -17,
-                                }
-                            )
+                            matches!(table.value.ty.element_type, ValueType::Ref { .. })
                         }),
                         None => true,
                     }
                 }
-                _ => false,
             };
             if !supported {
                 return Err(wasm_error(
@@ -242,12 +240,26 @@ fn instantiate_module(
             } else {
                 65_536
             },
-            ..InstanceLimits::default()
+            gc_slots: if declarations
+                .subtypes
+                .iter()
+                .all(|subtype| matches!(subtype.composite, rustic_wasm::CompositeType::Function))
+            {
+                0
+            } else {
+                GC_SLOTS
+            },
+            // A Window agent cannot suspend, so a matching atomic wait traps.
+            execution: ExecutionLimits {
+                can_block: false,
+                ..ExecutionLimits::default()
+            },
         };
         // Reserve the instance's possible guest growth against the JS heap.
         let allocation = compilation_scratch(module.bytes.len())
             + limits.memory_bytes
-            + limits.table_storage_bytes();
+            + limits.table_storage_bytes()
+            + limits.gc_storage_bytes();
         let object = Value::object(agent.new_traced_host_state(
             INSTANCE,
             proto,
@@ -265,6 +277,7 @@ fn instantiate_module(
                     memories: &state.memories,
                     tables: &state.tables,
                     function_owner: Some(function_owner(object).ok_or(OutOfMemory)?),
+                    tags: &state.tags,
                     ..InstanceImports::default()
                 },
             )
@@ -286,6 +299,7 @@ fn instantiate_module(
                 bindings.globals.value(),
                 bindings.memories.value(),
                 bindings.tables.value(),
+                bindings.tags.value(),
             ],
         )?;
         with_page(agent, |agent, page| {
@@ -295,7 +309,7 @@ fn instantiate_module(
             .initialize(&token)
             .map_err(|error| execution_error(agent, error, true))?;
         let runtime = find(agent, object).expect("new WebAssembly instance");
-        host::with_dispatch(agent, bindings.functions, true, |dispatch| {
+        host::with_dispatch(agent, bindings.functions, &runtime, true, |dispatch| {
             runtime.run_start_with_reference_roots(&token, dispatch)
         })?;
         let exports = Value::object(agent.new_object_with(None)?);
@@ -360,7 +374,15 @@ fn populate_exports(
                             table::export(agent, instance, index, ty)?
                         }
                     }
-                    _ => unreachable!("admitted exports checked before instantiation"),
+                    ExportIndex::Tag(index) => {
+                        let imported = bindings.tags.get(agent, index)?;
+                        if imported != Value::UNDEFINED {
+                            imported
+                        } else {
+                            let tag = runtime.tag(index).expect("exported tag");
+                            exception::export(agent, instance, tag)?
+                        }
+                    }
                 };
                 entries.insert(item.target, value);
                 value
@@ -445,7 +467,7 @@ fn call(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
         .iter()
         .chain(&signature.results)
         .copied()
-        .all(HostValue::supports)
+        .all(HostValue::supports_extended)
     {
         return agent.type_error("unsupported WebAssembly function signature");
     }
@@ -486,6 +508,11 @@ fn call(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
 pub(super) fn execution_error(agent: &mut Agent, error: ExecutionError, linking: bool) -> Abrupt {
     match error.kind {
         ExecutionErrorKind::Cancelled => Abrupt::Cancelled,
+        ExecutionErrorKind::ArgumentType
+        | ExecutionErrorKind::HostResultType
+        | ExecutionErrorKind::ResultType => {
+            agent.throw(rustic_js::runtime::ErrorKind::TypeError, &error.to_string())
+        }
         ExecutionErrorKind::UnsupportedModule
         | ExecutionErrorKind::UnsupportedInstruction
         | ExecutionErrorKind::ImportTypeMismatch

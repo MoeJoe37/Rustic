@@ -16,6 +16,335 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 Storage, Workers, Service Workers, IPC v4 and Canvas page compositing
+
+- **IndexedDB 3.0, Cache API, Web Workers, Service Workers & StorageManager (`storage.indexeddb`, `storage.workers`, `storage.offline`, `storage.conformance`):** Implemented in `crates/rustic-bindings/src/page/{indexeddb,cache_api,workers,service_worker}.rs` and wired in `crates/rustic-bindings/src/page.rs` (IndexedDB 3.0 §4–§5, HTML §10, W3C Service Workers §4–§5, WHATWG Storage Standard §4):
+  - `window.indexedDB` / `self.indexedDB` (`IDBFactory`, `IDBRequest`, `IDBOpenDBRequest`, `IDBDatabase`, `IDBTransaction`, `IDBObjectStore`, `IDBIndex`, `IDBCursor`/`IDBCursorWithValue`, `IDBKeyRange`, `IDBVersionChangeEvent`) backed by `rustic_storage::idb::IdbEngine` with RSCL v1 structured-clone serialization and `Agent::enqueue_microtask`.
+  - `window.caches` / `self.caches` (`CacheStorage`, `Cache`) backed by `rustic_storage::cache::CacheEngine` with `Vary` matching, query options, and `put` validation.
+  - `Worker`, `SharedWorker`, `WorkerGlobalScope`, `DedicatedWorkerGlobalScope`, `SharedWorkerGlobalScope`, `WorkerLocation`, `WorkerNavigator`, and `importScripts()` in isolated, budget-bounded `rustic_js::Agent` instances (`WorkerLimits`, `page::pump_workers`) supporting classic & ES module workers, `blob:` URLs, structured clone + transfer (`ArrayBuffer`, `MessagePort`, `ImageBitmap`, streams), `fetch`/`indexedDB`/`caches`/`WebAssembly`/`setTimeout` (ADR 0108; partly pays TD-255 and TD-260).
+  - `navigator.serviceWorker` (`ServiceWorkerContainer`, `ServiceWorkerRegistration`, `ServiceWorker`, `ServiceWorkerGlobalScope`, `ExtendableEvent.waitUntil`, `FetchEvent.respondWith`, `skipWaiting`, `clients.{claim,matchAll}`), `page::intercept_service_worker_fetch`, and `navigator.storage` (`estimate`, `persist`, `persisted`) with cross-origin/third-party partition isolation and `Clear-Site-Data` eviction (ADR 0109).
+  - Broker IPC protocol bumped to v4 in `crates/rustic-ipc/src/{protocol,storage_rpc}.rs` for IndexedDB, Cache API, Service Worker, and Quota RPCs.
+  - Verified by `crates/rustic-bindings/tests/storage_workers_sw.rs` (7 integration/conformance tests) and `crates/rustic-ipc/tests/channel.rs` (7 tests).
+- **Partitioned `NetworkSession::storage_host()` & Canvas 2D page compositing (`rustic-engine`, `rustic-cli`):** Updated `crates/rustic-cli/src/storage.rs` (`host_for_partition`) and `crates/rustic-cli/src/network.rs` (`storage_host_partitions_cross_site_iframes`) so third-party iframes partition storage by `(top_level_site, origin)`. Added `ScriptedDocument::canvas_images` in `crates/rustic-engine/src/scripting.rs` and merged `<canvas>` backing stores into display-list `PaintResources::images` across all paint paths in `crates/rustic-cli/src/loader.rs`.
+
+## M9 Extensions & Content Filtering — destinations, desktop shell panels, picker hit-testing and acceptance
+
+- **Broker filtering destinations (`filtering.broker`, TD-236 paid):** Added `Destination::{Audio, Video, Track, Worker, SharedWorker, ServiceWorker, Ping}` (`Sec-Fetch-Dest: empty` per Fetch §2.2.5) to `rustic_net::fetch::Destination` (re-exported in `rustic_net`), updated ORB `nosniff` checks in `crates/rustic-net/src/isolation.rs`, mapped them in `BlockEngine::kind_of` (`$media` + `no-large-media`, `$ping`, `$script`), `web_request::ResourceType::from_destination`, and `NetworkSession::fetch_destination` (`worker_service_worker_media_and_ping_requests_pass_the_blocker`, `destination_mapping_covers_worker_media_and_ping`).
+- **Desktop shell extensions, Rustic Block panels & picker (`extensions.platforms`, `filtering.port`, TD-241 paid):** Added `ToolbarActionInfo`, `PopupView`, `ContentScriptBundle`, popup lifecycle/messaging (`click_action_or_open_popup`, `close_popup`, `content_scripts_for_document`, `apply_content_scripts`) in `crates/rustic-extensions/src/host.rs` and `broker.rs`; wired `document_start`/`document_end`/`document_idle` content scripts, `BlockEngine::allow_popup`, and `live_page` isolated-world lifetimes in `crates/rustic-cli/src/loader.rs`; and added `ExtensionToolbar`, `BlockerPanel` (`Popup`/`Dashboard`/`Logger`/`Picker`/`Zapper`), `pick_element_at` (layout `DisplayList::hit_test` → DOM path → `picker_candidates`), `apply_picked_filter`, `zap_element_at`, and trusted HTML panel renderers in `crates/rustic-cli/src/chrome.rs`.
+- **Pinned real-list budget gate & desktop acceptance (`filtering.optimize`, `filtering.acceptance`):** Added `pinned_real_list_profile_meets_ubo_reference_budgets` in `crates/rustic-block/tests/budgets.rs` (~95,235 filters matching EasyList+EasyPrivacy+uBlock Filters syntax; 121.6–129.9 MiB RSS growth, ~1.6 s build, 57–60 µs p50 / 389–431 µs p95 / 439 µs p99; hardware energy telemetry remains deferred from headless VMs, TD-259) and the desktop acceptance suite in `crates/rustic-cli/tests/filtering_acceptance.rs`.
+
+## M9 Web Platform, Canvas 2D bindings, transferable streams and WebAssembly JS/WebAPI 3.0
+
+- **Transferable streams & `Response.clone()` (`web.streams`, TD-244 paid):** `ReadableStream`, `WritableStream`, and `TransformStream` implement WHATWG Streams §8 transfer and transfer-receiving steps in `crates/rustic-bindings/src/page/streams/transfer.rs` via entangled `MessagePort` pairs and cross-realm transform streams (`structuredClone` and `MessagePort.postMessage`, throwing `DataCloneError` on locked or untransferred streams). `Response.clone()` tees streaming bodies with `cloneForBranch2 = true` (`tee_stream_clone`), delivering structured-cloned chunks with independent backing buffers (`crates/rustic-bindings/tests/streams_transfer.rs`).
+- **Pointer/Touch, Drag & Drop, Fullscreen and Navigation APIs (`web.platform`):** Added Pointer Events Level 3 (`PointerEvent`, `Element.{set,release,has}PointerCapture`, `gotpointercapture`/`lostpointercapture`) and W3C Touch Events (`Touch`, `TouchList`, `TouchEvent`) in `page/pointer_touch.rs`; Drag & Drop (`DragEvent`, `DataTransfer`, `DataTransferItem`, `DataTransferItemList`, `HTMLElement.draggable`) in `page/drag_drop.rs`; Fullscreen API (`Element.requestFullscreen()`, `Document.exitFullscreen()`, `fullscreenEnabled`, `fullscreenElement`, `fullscreenchange`/`fullscreenerror`, activation gating, `:fullscreen` host hook) in `page/fullscreen.rs`; and Navigation API (`window.navigation`, `NavigationHistoryEntry`, `NavigationDestination`, `NavigateEvent`, `NavigationTransition`, `NavigationCurrentEntryChangeEvent`, `navigate`/`reload`/`traverseTo`/`back`/`forward`/`updateCurrentEntry`/`intercept`/`scroll`) in `page/navigation.rs` (`crates/rustic-bindings/tests/web_platform.rs`).
+- **Canvas 2D, `OffscreenCanvas` and `ImageBitmap` bindings (`graphics.canvas`):** Added `HTMLCanvasElement`, `CanvasRenderingContext2D`, `OffscreenCanvas`, `OffscreenCanvasRenderingContext2D`, `Path2D`, `CanvasGradient`, `CanvasPattern`, `ImageData`, transferable `ImageBitmap`, `TextMetrics`, and `createImageBitmap()` in `crates/rustic-bindings/src/page/canvas/` backed by `rustic_raster::canvas::Canvas2d`, with `page::canvas_paint_image` / `page::collect_canvas_images` exporting `Arc<rustic_paint::Image>` for display-list compositing (`crates/rustic-bindings/tests/canvas_2d.rs`).
+- **WebAssembly JS API 3.0, Web API and differential fuzzing (`js.wasm`, `wasm.conformance`, TD-254 paid):** WebAssembly 3.0 GC references (`anyref`, `eqref`, `i31ref`, `structref`, `arrayref`, `nullref`) and `exnref`/`nullexnref` cross the JS/Wasm boundary per WebAssembly JS API 3.0 (signed 31-bit `i31` conversion, null-prototype non-extensible opaque handles with per-page `WeakRef` identity caching, extended `Global`/`Table`/`Tag`/`Exception` value types). Covered by WPT `wasm/jsapi` and `wasm/webapi` conformance tests in `crates/rustic-bindings/tests/wasm_js_webapi.rs` and WebAssembly 3.0 seeds + `ExecutionTier::Accelerated` vs `ExecutionTier::Reference` differential fuzzing in `crates/rustic-fuzz/src/wasm.rs`.
+
+## M9 JavaScript — Test262 conformance gate (42,853/43,310), `$262` host and structured wire codec
+
+- **Test262 execution gates (`js.conformance`, pinned to `48221d7c1f7745dc13e420a2e850a248c0b2afb4`):**
+  - `test/language`: **22,330** pass, 97 fail (**99.57%**; 99.72% excluding 34 TCO tests; +391 over prior baseline).
+  - `test/language` (`--modules`): **696** pass, 0 fail (**100.00%**).
+  - `test/built-ins` (58 gated directories): **18,587** pass, 274 fail (**98.55%**; 99.97% excluding 269 Stage 3 proposal tests; +848; `RegExp` 1,879/1,879, ES2025 `Atomics` 380/380, `FinalizationRegistry` 47/47, `WeakRef` 29/29).
+  - `test/intl402` (20 gated directories): **1,240** pass, 86 fail (**93.51%**; 98.65% excluding 71 Temporal tests).
+  - **Combined gated total:** **42,853** pass, 457 justified exceptions (**98.94%** overall; **99.81%** excluding Stage 3 proposals and TCO). Every remaining failure is justified in `crates/rustic-js/tests/fixtures/test262_exceptions.txt` and verified offline (`test262_exceptions_manifest_is_valid_and_disjoint_from_passing_lists`) and online. Pays TD-105, TD-110, TD-139, TD-140.
+- **`$262` host object (`crates/rustic-js/src/test262.rs`, `crates/rustic-js/tests/conformance.rs`):** Full `INTERPRETING.md` host (`global`, `evalScript`, `createRealm`, `detachArrayBuffer`, `gc` with `call_from_host` timer turns, `IsHTMLDDA`, and multi-threaded `$262.agent` with `Atomics.wait`/`waitAsync`/`notify` and timer/cleanup turn draining).
+- **Structured-clone binary wire codec (`crates/rustic-js/src/runtime/builtins/structured_wire.rs`, re-exported from `rustic_js::runtime`):** Canonical little-endian `RSCL` v1 codec (`Serialized::{encode_binary, encode_binary_with, decode_binary, decode_binary_with}`, `WireError`, `WireHostCodec`) bounded by `MAX_CLONE_DEPTH` and caller byte budgets for IndexedDB and Workers.
+
+## M9 Text & fonts — CSS Text 3/4, CSS Fonts 4/5 conformance and platform parity
+
+- **WPT `css-text` / `css-fonts` reftest gate (`text.conformance`):** Raised
+  `crates/rustic-cli/tests/wpt_text.rs` from **734 / 1,573** to
+  **1,079 / 1,573** passing reftests (+345 net, 68.6%), with the remaining 494
+  reasoned in `crates/rustic-cli/tests/fixtures/wpt-text/expected_failures.txt`
+  (TD-258): `white-space` 100→277/399, `css-fonts` 147→196/283, `line-break`
+  17→53/56, `text-align` 48→82/88, `overflow-wrap` 27→42/49, `word-break`
+  22→36/71, `tab-size` 1→12/15.
+- **CSS Text 3/4 & CSS Content 3 (`rustic-style`, `rustic-layout`, `rustic-css`):**
+  Added `crates/rustic-style/src/text_extras.rs` and layout support for
+  `white-space-collapse`, `text-wrap-mode`, `white-space: break-spaces`,
+  `tab-size` (0.5ch threshold from block-start), surviving DOM `U+000D` as
+  space (CSS Text 3 §4.1), RTL hanging trailing spaces (CSS Text 3 §4.1.2),
+  `line-break: anywhere`, refined `word-break`/`overflow-wrap` tailoring,
+  `hyphenate-character`, `text-align-last`, `text-justify` (`inter-word`,
+  `inter-character` with optional ligature suppression), `text-indent`
+  `hanging`/`each-line`, trailing `letter-spacing` trimming, single-cluster
+  `word-spacing`, and `content` (`normal`, `none`, string/`attr()`) for
+  `::before`/`::after`.
+- **CSS Fonts 4/5 & platform parity (`rustic-text`, `rustic-style`, `rustic-cli`):**
+  Implemented first-available-font `U+0020` coverage filtering
+  (`Face::covers_unicode`), `@font-face` `size-adjust`, metric overrides
+  (`ascent`/`descent`/`line-gap-override`), `font-feature-settings`,
+  `font-variation-settings`, `auto` weight/stretch ranges, element-level
+  `font-kerning`, `font-variant-*`, `font-size-adjust`, `font-language-override`,
+  `font-synthesis-*`, BCP-47 shaping language propagation
+  (`shape_with_context_and_language`), and wired loaded document fonts into
+  `ComputeContext` in `crates/rustic-cli/src/loader.rs`. Added cross-script
+  platform parity tests in `crates/rustic-text/tests/platform_parity.rs`.
+
+## M9 WebAssembly — core spec conformance (61,406/61,406) and safe-Rust acceleration tier
+
+- **WebAssembly 3.0 core conformance (`wasm.decode`, `wasm.validate`,
+  `wasm.execute`, `wasm.instances`, `wasm.conformance` step 1):** Vendored and
+  pre-compiled the official `WebAssembly/spec` core testsuite (commit
+  `fad6ff682c3dddf4dc35d9df6997ce91ebe15435`, Apache-2.0) via
+  `tools/import_wasm_core_tests.py` into
+  `crates/rustic-wasm/tests/fixtures/spec_core_cases.bin` with SHA-256
+  manifest verification in `tools/check_repository.py`. `tests/spec_core.rs`
+  passes **61,406 / 61,406** assertions across all **254 / 254**
+  binary/validation/execution `.wast` files (0 failures, 0 expected failures)
+  covering MVP, multi-value, bulk memory, reference types, typed function
+  references, tail calls, extended-const, multi-memory, memory64, table64,
+  SIMD, relaxed SIMD, exceptions (`try_table`, `throw`, `throw_ref`, `exnref`),
+  and GC/iso-recursive subtyping (`CanonicalTypeId::is_subtype_of`, canonical
+  `ExceptionTag` identity, generational GC heap handles with mark/sweep
+  collection under budget).
+- **Safe-Rust execution acceleration tier (`wasm.accelerate`):** Added
+  `ExecutionTier::Accelerated` (default) alongside the selectable
+  `ExecutionTier::Reference` interpreter on `Instance` and `NumericInstance`
+  (`crates/rustic-wasm/src/execute/accelerate.rs`, `#![forbid(unsafe_code)]`,
+  MSRV 1.85). Functions lazily compile into a flat bytecode stream with
+  pre-resolved branch targets, compile-time stack/control-depth headroom
+  analysis, cached memory-0 fast paths, in-place tail-call frame reuse, and
+  branch-target-guarded peephole superinstructions, achieving a measured
+  **6.02x** geometric mean speedup (up to 9.54x on tail recursion,
+  `examples/wasm_bench.rs`) with bit-exact differential parity verified across
+  5,000+ spec assertions and edge cases in `crates/rustic-wasm/tests/accelerate.rs`.
+
+## M9 storage engine — IndexedDB 3.0 WAL, Cache API, Service Worker store and unified quota
+
+[ADR 0107](adr/0107-indexeddb-wal-cache-and-sw-storage.md). `rustic-storage`
+extends partitioned profile storage (zero external dependencies, safe Rust)
+with:
+
+- **IndexedDB 3.0 (`src/idb/`, `storage.indexeddb` step 1):** partitioned per
+  `StorageKey` under `<profile>/idb/<hash>/`, full spec key total ordering
+  (`Number < Date < String (UTF-16) < Binary < Array`, `MAX_KEY_DEPTH = 64`),
+  order-preserving binary codec, `IdbKeyRange`, `KeyPath` validation/evaluation/
+  injection, `multiEntry` indexes, `keyGenerator` (`1..=2^53`), versioned
+  open/upgrade/delete with `VersionChange`/`Blocked`/`Unblocked` lifecycle
+  events, full CRUD, 4-direction cursors (`advance`, `continue`,
+  `continuePrimaryKey`, `update`, `delete`), `ReadOnly`/`ReadWrite`/
+  `VersionChange` scope locking with FIFO scheduling, atomic abort rollback, and
+  CRC-32 framed `RUSTICWL` v1 WAL + `RUSTICPF` v1 snapshots with compaction,
+  torn-tail truncation, mid-file quarantine, and zero-disk private mode.
+- **Cache API and Service Worker registration store (`src/{cache,sw}.rs`,
+  `storage.offline` step 1):** partitioned `CacheStorage`/`Cache` with
+  `CacheQueryOptions` (`ignoreSearch`, `ignoreMethod`, `ignoreVary`,
+  `cacheName`), RFC `Vary` matching, `put` validation (`http(s)`, `GET`,
+  non-206, no `Vary: *`), and partitioned `(StorageKey, scope)` Service Worker
+  registrations with URL normalization, `Service-Worker-Allowed`, longest-prefix
+  matching, 6-state worker lifecycle, byte-for-byte `update()`, and
+  `unregister()`.
+- **Unified quota manager (`src/{quota,profile}.rs`, `storage.conformance`
+  step 1):** `Profile::estimate()` across `localStorage`, IndexedDB, Cache API
+  and Service Workers, `persist()`/`persisted()` (refused in private mode),
+  deterministic best-effort LRU eviction under pressure (protecting persistent
+  keys and active IDB transactions), and `Clear-Site-Data` per storage key or
+  origin.
+
+Evidence: `crates/rustic-storage/tests/idb.rs` (9 tests including randomized
+equivalence against an in-memory reference model and WAL crash/torn-write
+recovery) and `crates/rustic-storage/tests/cache_and_sw.rs` (6 tests).
+
+## M9 network — WPT cookie/HTTP-cache fixtures and cross-version protocol gate (`network.protocols`)
+
+`tools/import_wpt_protocol_fixtures.py` vendors 32 upstream `web-platform-tests/wpt`
+files (revision `cb97c571c3b1947e08b8615eeb4028a2794b23a4`) covering cookies
+(`cookies/` attributes, expires, max-age, path/domain, name/value and CTL rules,
+ordering, size limits, `__Secure-`/`__Host-` prefixes, multi-attribute `SameSite`,
+and CHIPS `Partitioned`) and HTTP caching (`fetch/http-cache/` freshness, `Vary`,
+304 header updates, request `Cache-Control` directives, heuristic freshness,
+unsafe-method invalidation, and status codes) into deterministic Rust tables under
+`crates/rustic-net/tests/fixtures/` with SHA-256 manifests (`protocol_manifest.json`),
+verified by `tools/check_repository.py`. `rustic-net` fixed RFC 6265bis cookie
+edge cases (`Domain=` clearing, `Domain=.`, ancestor-path secure shadowing,
+explicit `Path=/` for `__Host-`) and RFC 9111 HTTP cache semantics (quoted
+`Cache-Control` parsing, multi-variant `Vary` matching with OWS normalization,
+`min-fresh`/`max-stale`/`only-if-cached`/`Pragma`, heuristic status codes, `304`
+header updates, and `Location`/`Content-Location` invalidation). `WebSocket::close`
+also aborts a stalled upgrade handshake promptly.
+
+Evidence: `crates/rustic-net/tests/wpt_cookies.rs` (929/930 passed; 1 documented
+upstream WPT bug where `attributes-ctl.sub.html` tests `Secure\t;` over HTTP),
+`crates/rustic-net/tests/wpt_http_cache.rs` (106/106 passed),
+`crates/rustic-net/tests/protocol_gate.rs` (mid-flight head/body cancellation,
+cross-origin redirect `Authorization`/`Cookie`/`Origin` stripping and tainting,
+CORS preflight and response checks across HTTP/1.1, HTTP/2 and HTTP/3, and
+WebSocket cross-origin cookie isolation, handshake cancellation and close codes),
+and `tools/tests/test_import_wpt_protocol_fixtures.py` (8 unit tests).
+
+## M9 Canvas 2D engine (`rustic-raster`, `graphics.canvas` step 1)
+
+`rustic_raster::canvas` provides the safe-Rust CPU HTML Canvas 2D software
+renderer (`Canvas2d`, `CanvasPath`, `ImageData`, `ImageBitmapData`,
+`LinearGradient`, `RadialGradient`, `ConicGradient`, `CanvasPattern`,
+`TextMetrics`, `Affine2D` and `CompositeOp`) under explicit surface, work,
+path-point, dash-segment and state-stack budgets (`CanvasLimits`). It implements
+budgeted premultiplied RGBA8 surfaces (including zero-sized canvases and atomic
+resizing), CTM-aware current-path and `Path2D` construction (including SVG `d`
+parsing and `roundRect`), exact-area antialiased `nonzero`/`evenodd` fills,
+dashed/capped/joined stroke expansion, intersected antialiased clip masks saved
+via `Arc` snapshots, CSS color/font/letter-spacing parsing via `rustic-css`,
+linear/radial/conic gradients, transformed image patterns, all 26 Porter-Duff
+and CSS blend modes, separable Gaussian shadows, 3/5/9-argument `drawImage` and
+`ImageBitmapData` transforms, `getImageData`/`putImageData` straight-RGBA
+round-trips, analytic `isPointInPath`/`isPointInStroke`, and `rustic-text`
+shaped `measureText`/`fillText`/`strokeText`. Covered by 15 golden, integration
+and negative tests in `crates/rustic-raster/tests/canvas.rs`.
+
+## M9 URL and encoding conformance (`url.conformance`)
+
+`tools/import_url_tests.py` now imports and verifies two additional pinned WPT
+resources at revision `cb97c571c3b1947e08b8615eeb4028a2794b23a4` alongside the
+899-record `urltestdata.json` suite (now 0 exclusions including `blob:` URLs,
+paying TD-11): `url/resources/percent-encoding.json` (16/16 cases pass in
+`pinned_wpt_percent_encoding_cases_pass`) and `url/resources/setters_tests.json`
+(278/278 cases pass in `pinned_wpt_url_setters_have_no_unexpected_failures`).
+`tools/check_repository.py` checks both new manifests and digests against their
+generated fixtures. Document-encoding query serialization per HTML §2.5.1 now
+applies to `<script src>`, `<img src>`, and `<base href>` in addition to linked
+stylesheets (`script_and_image_queries_use_document_encoding`).
+
+In `rustic-encoding` and `rustic-bindings`, `Decoder::decode` in fatal mode now
+resets only when `last` is true (or via `Decoder::reset`), preserving decoder
+state and pushed-back bytes across streaming fatal errors
+(`fatal_streaming_preserves_state_and_restored_queue_until_final_chunk`), and
+`TextDecoder.decode(input, {stream: true})` retains that state per Encoding
+Standard §7.1.2, bringing the pinned WPT `encoding/` suite in `wpt-web` to
+328/328 passing subtests across 22 files.
+
+## M9 extensions — Rustic MV2 platform and Rustic Block (EXT-01–10, BLK-01–07)
+
+[ADR 0102](adr/0102-extensions-and-content-filtering.md). `rustic-extensions`
+implements the Rustic MV2 platform: manifests with the `rustic` section and a
+tighten-only CSP, signed `RPKG` packages with key-derived IDs and hostile
+archive checks, grants (host withholding, `activeTab`, private mode),
+attributed bounded messaging and ports, quota-bounded atomic storage
+(ephemeral in private profiles), the background lifecycle (idle suspension,
+event queue, bounded restarts), blocking `webRequest` with deterministic
+multi-extension precedence and protected headers, a bounded response filter,
+signed updates with revocation, trusted permission prompts, actions and
+redacted diagnostics. Content scripts run in isolated worlds
+(`ScriptedDocument::create_isolated_world`): another agent over the same
+tree with per-agent GC roots. The fetcher consults a `RequestInterceptor` on
+every hop and response head (`rustic_net::intercept`); `InterceptorChain`
+lets every member observe each hop and makes any cancel win.
+
+`rustic-block` is an original implementation of the uBlock Origin filter
+model pinned to 1.77.4 (`matrix.rs` lists every capability as ported,
+partial or not ported with its debt entry): the full static network syntax
+and options, a reference matcher and a token-indexed matcher with tested
+parity, redirect resources, `removeparam`, `csp`, `header=`, document
+options, cosmetic and procedural filters evaluated in an isolated world,
+thirteen packaged scriptlets run in the page world with JSON arguments,
+dynamic host/URL rules, switches and trusted sites, authenticated
+transactional lists with rollback, a bounded redacted logger, and models for
+the popup, dashboard, backup/restore and the element picker. `BlockEngine`
+is the broker interceptor. Evidence: `rustic-extensions/tests/{platform,host}.rs`
+and `rustic-block/tests/{network,content,lists,broker}.rs`.
+
+On the command line and desktop, `--filter-list FILE` and `--filter-rules
+FILE` build the engine that every fetch of the run passes (the broker's
+fetcher in a split run); the broker hands the top-level document's cosmetic
+plan to its renderer (`--block-cosmetics`), which applies the scriptlets and
+the isolated-world evaluator after the parse (`rustic-cli/tests/block.rs`).
+`--extension FILE.rpkg` installs a signed
+package for the run on its own extension-host thread; its blocking
+`webRequest` listeners follow the blocker in the fetcher's interceptor chain.
+HTTP cache hits and WebSocket handshakes (`Destination::WebSocket`) pass the
+interceptor too. The supported-API corpus (EXT-10) checks the installed
+`rustic.*` surface in background and content worlds against
+`api_surface::SUPPORTED`, the absence of everything in `NOT_PROVIDED`, and
+reference cases for each member's MV2 behavior
+(`rustic-extensions/tests/api_corpus.rs`). The index puts each filter under
+its rarest candidate token across the list; on a generated 100,500-filter
+EasyList-sized list resident memory grows about 140 MiB and a decision takes
+4 µs at the median and 17 µs at p99 in release (`rustic-block/tests/budgets.rs`,
+TD-259). Open: installed extensions in the
+shell (EXT-09), worker, media and ping requests, native panels, measured
+budgets and the debt in TD-236–241, TD-245–248, TD-250, TD-256 and TD-259.
+
+## M9 network — HTTP/3 (`network.protocols`, step 3)
+
+HTTP/3 runs over the reviewed `quinn-proto` QUIC state machine
+([ADR 0106](adr/0106-http3-over-quinn-proto.md)); framing, QPACK and
+discovery are Rustic code in `rustic-net` `h3/`. `Alt-Svc` on any `https`
+response (`h3::alt_svc`) records an `h3` alternative per origin and
+connection partition in the transport's `Pool`; `Transport::start` then
+sends later requests to the same IP on the advertised UDP port, where
+`h3::driver` owns one thread per QUIC connection (blocking UDP socket,
+quinn-proto timers) registered in the pool like an HTTP/2 connection.
+QPACK (`h3::qpack`) uses the static table only, with
+`SETTINGS_QPACK_MAX_TABLE_CAPACITY = 0`, so sections never block. A
+handshake that fails or times out marks the alternative broken and runs the
+jobs over TCP; `H3_REQUEST_REJECTED` and GOAWAY retry unprocessed requests
+over TCP. The network process filter gains `bind` for UDP.
+`FixtureServer::start_h3` adds a loopback QUIC server answering from the
+same routes. Evidence: unit tests in `h3/frame.rs`, `h3/qpack.rs` (RFC 9204
+Appendix B.1) and `h3/alt_svc.rs`, and `tests/h3.rs` (discovery and one
+pooled connection, bodies and codings, partitions, backpressure and
+cancellation, rejected requests and GOAWAY, blackholed and refused ports,
+`clear`, timeouts). Limits: TD-261 and TD-262.
+
+## M9 network — the WebSocket interface (`network.protocols`, step 2 part 2)
+
+`WebSocket` (WebSockets Standard §3), `MessageEvent` and `CloseEvent` are
+in Window (`rustic-bindings` `page/websocket.rs`, `page/events/message.rs`).
+Connections belong to the embedder through `WebSocketHost` /
+`ScriptWebSocket`; their events reach script through a generic host task
+source: `WindowScheduler::queue_task(agent, NativeTask, datum)` queues a
+native task with a rooted datum that the engine pump runs as its own task
+with a microtask checkpoint (`Task::Native`). `ScriptedDocument::
+poll_host_sources` takes at most one event per socket and queues its task,
+so a page that does not run its tasks stops reading (backpressure), and
+`has_live_host_sources` tells the host to keep waiting. In the CLI the
+document session applies CSP `connect-src`, mixed content, `Origin` and
+cookies (`Fetcher::open_websocket`, `store_websocket_cookies`); in a split
+run the renderer asks the broker over IPC (`RendererMessage::WebSocket`) and
+the broker's transport hands the connection to the network process
+(`NetworkCommand::WsOpen`, message credit like body credit), so frames from
+servers are parsed only there. Evidence: `rustic-engine/tests/websockets.rs`
+(interfaces, events, failures, no host), `rustic-cli/tests/network.rs`
+`page_websockets_echo_through_the_session` (a page echoing text and binary
+messages through renderer, broker and network process), and the IPC round
+trips. Limits: TD-235 and TD-253.
+
+## M9 network — WebSocket protocol (`network.protocols`, step 2 part 1)
+
+`rustic_net::websocket` implements the RFC 6455 client over the transport's
+policy, resolver and TLS adapter ([ADR 0100](adr/0100-websockets.md)):
+`Transport::open_websocket` checks the policy for the `http`/`https`
+equivalent before any socket opens, and a thread runs the handshake over
+HTTP/1.1 and the connection (masking, fragment reassembly, pings, close
+codes, the closing handshake, `max_body_bytes` per message, `buffer_window`
+backpressure). `FixtureServer::start_websocket` is a scripted echo server.
+Evidence: `websocket/frame.rs` tests and `tests/websocket.rs`. The
+WebSocket interface for scripts is the second part of this step. Limits:
+TD-235 (no compression, RFC 8441 or proxies).
+
+## M9 network — HTTP/2 (`network.protocols`, step 1)
+
+`rustic_net::h2` implements HTTP/2 (RFC 9113) and HPACK (RFC 7541) without
+an async runtime ([ADR 0098](adr/0098-http2.md)). TLS offers `h2` by ALPN;
+when the server accepts, the exchange's thread becomes the connection thread
+and later exchanges with the same origin, address, TLS configuration and
+connection partition run as streams on it. `Fetcher` partitions connections
+like the HTTP cache. Flow control is the backpressure: a stream's window
+reopens only as its consumer reads, so a stalled consumer never stalls the
+other streams. Cancellation and timeouts reset one stream; refused streams
+and streams above a `GOAWAY` are retried once on a new connection. The
+network process shares one pool across exchanges. `FixtureServer::start_h2`
+answers the same scripted routes over HTTP/2 and honours the client's
+windows.
+
+Evidence: `h2/hpack.rs` (RFC 7541 Appendix C), `h2/frame.rs`,
+`h2/client/tests.rs` (input splits, flow control, malformed messages,
+connection errors, GOAWAY), `tests/h2.rs` (multiplexing, partitions,
+backpressure, cancellation, timeouts, retries, concurrency limits).
+Limits: HTTP/1.1 keeps one connection per exchange (TD-156); the encoder
+does not index and there are no priorities or coalescing (TD-224).
+
 ## M9 CSS/layout — Grid layout (`layout.grid`)
 
 Grid containers (`display: grid` and `inline-grid`) lay out in the block
@@ -348,6 +677,13 @@ See [JS.md](JS.md#mathsumprecise-m9) for the contract and reproduction command.
 - [WEB-06 — Frame validity across script turns](#web-06--frame-validity-across-script-turns)
 - [WEB-06 — Live computed-style read methods (partial)](#web-06--live-computed-style-read-methods-partial)
 - [WEB-09 — Initial Window conformance baseline](#web-09--initial-window-conformance-baseline)
+
+</details>
+
+<details>
+<summary>Desktop engine 1.0 (M13): 1 section</summary>
+
+- [HAR-01 — Browser harness crate](#har-01--browser-harness-crate)
 
 </details>
 
@@ -2758,6 +3094,24 @@ service step. The existing 128 KiB limit test still passes after removing tempor
 global and Date prototype shape transitions at realm startup. The ARM64
 benchmark record is from QEMU emulation (TD-125).
 
+## HAR-01 — Browser harness crate
+
+Added 2026-11-28 (`crates/rustic-harness`,
+[ADR 0095](adr/0095-browser-harness-crate.md),
+[HARNESS.md](HARNESS.md)). The first M13 slice of the browser harness: a
+std-only crate with no workspace or external dependency. It is not yet
+wired into `rustic view`; HAR-02 moves the M8 browser model onto it.
+
+| Contract | Behavior | Regression evidence |
+| --- | --- | --- |
+| Design tokens | Light, dark and high-contrast palettes by role; text roles ≥ 4.5:1 on every surface (7:1 high contrast), boundary and focus ≥ 3:1; OS high contrast overrides a chosen theme; metrics on a 4 px grid, targets ≥ 24 px; reduced motion zeroes durations | `every_theme_meets_its_contrast_thresholds`, `contrast_matches_the_wcag_reference_values`, `os_contrast_preference_wins_and_system_follows_the_os`, `metrics_sit_on_the_grid_and_targets_are_large_enough` |
+| Settings schema | 33 settings, one definition each; unique section-prefixed keys in section order; valid defaults; values validated before any change; choosing the default clears the override | `the_schema_is_consistent`, `values_are_validated_before_anything_changes`, `choosing_the_default_clears_the_override` |
+| Settings layers and files | Policy over user over default; policy locks keys and is never written to the user file; `rustic-settings 1` text round-trips; damaged files recover line by line (header, malformed, unknown, invalid, duplicate) | `policy_wins_locks_and_lifts`, `text_round_trips`, `damaged_files_recover_line_by_line` |
+| Keymap | 32 commands; per-platform defaults keep every M8 `browser.rs` shortcut; reserved chords (close/open tab and window, private window, quit, Alt+F4) cannot reach pages or be rebound; bare printable keys refused; overrides round-trip and bad lines are reported | `defaults_keep_the_m8_browser_shortcuts`, `reserved_chords_cannot_be_taken_by_pages_or_rebound`, `overrides_round_trip_through_text`, `every_command_has_a_default_chord_on_every_platform` |
+| Address field | Navigation, search, internal page, local path or refusal; `javascript:`/`data:` refused even across pasted line breaks; loopback and IP literals `http://`, other hosts `https://`; single-label hosts search unless they have a port; engine table equals the `search.engine` choices; linear on long input | `hosts_become_https_and_loopback_http`, `schemes_are_navigated_as_typed_except_script_and_data`, `ambiguous_text_is_searched`, `engines_match_the_search_setting`, `long_input_is_handled_without_blowup` |
+
+Open: HAR-02 to HAR-14 ([plan](HARNESS.md#13-m13-plan)).
+
 ## UI-05 — Hardware compositor (wgpu)
 
 Added 2026-11-23 (`crates/rustic-gpu`, the `Device` in
@@ -3339,6 +3693,12 @@ navigation.
 | Content codings | `Accept-Encoding: gzip, deflate, br` unless the request has its own or a `Range`; `Content-Encoding` undone last-applied first: `gzip`/`x-gzip` (RFC 1952 in `rustic-codecs`, members, flags, header CRC, CRC-32 and size), `deflate` (zlib, falling back to raw DEFLATE), `br` (incremental, `brotli-decompressor` without `std`); `identity` ignored, unknown codings passed through; output bounded by `max_body_bytes` (bombs stop at the limit), corrupt or truncated bodies are `InvalidContentCoding`; `HEAD`, 204 and 304 untouched; gzip/deflate buffer (TD-162) | `coding.rs` tests (every split, stacked `gzip, br`, 16 MiB bombs), `gzip.rs` tests, `content_codings_are_advertised_and_decoded` |
 | TLS (ADR 0051) | rustls 0.23 with `ring`, TLS 1.3/1.2, ALPN `http/1.1`; `TlsConfig::platform()` (default, created on first `https` use) or `with_roots_pem`; no way to skip verification; handshake completed before the request under cancellation and idle checks; SNI for domains, IP SAN checks for addresses; certificate failures as `TransportError::Certificate` (unknown issuer, expired, wrong name, revoked, invalid), other failures as `TransportError::Tls`, never retried over `http`; close without `close_notify` is end of stream | `a_trusted_certificate_carries_the_exchange`, `certificate_errors_are_typed_and_never_bypassed`, `the_platform_verifier_does_not_trust_the_test_ca`, `tls_against_a_plaintext_peer_fails_without_downgrading`, `an_http_to_https_redirect_is_verified`, `secure_cookies_over_https` |
 
+Plain HTTP/1.1 uses nonblocking I/O on Windows and pauses for one polling
+interval when the socket would block. This keeps an active exchange within its
+idle and total deadlines when short Winsock read timeouts would end it early
+([ADR 0052](adr/0052-network-io-model.md),
+`a_dripping_peer_is_not_idle_but_hits_the_total_timeout`).
+
 Errors and `Debug` output carry no URL, header value or body
 (`Headers` prints names only, `NetworkPolicy` a count). Debt taken:
 TD-156 (thread and connection per exchange, no HTTP/2), TD-157 (no DNS;
@@ -3408,7 +3768,7 @@ The integration suites in `crates/rustic-wasm/tests/sections.rs` and
 `validation.rs` cover positive and malformed modules, unreachable stack
 polymorphism, initializer visibility, and cancellation and resource limits.
 The `wasm-binary` fuzz target exercises both passes. GC and concrete reference
-types, SIMD, exception instructions and shared memory
+types and legacy exception instructions
 remain outside the supported profile.
 [ADR 0077](adr/0077-wasm-decoding-and-execution-boundaries.md)
 
@@ -3788,3 +4148,130 @@ Fetch body methods can consume the same reader, and cloning buffers the body
 for the two consumers. Constructed responses and other MIME types continue
 through the buffered body path. TD-200 tracks task scheduling off the agent's
 promise reaction. [ADR 0094](adr/0094-wasm-progressive-response-decoding.md)
+
+### WASM-07 — Shared memory and atomic instructions
+
+The decoder reads shared memory limits and the `0xFE` threads instructions.
+Tables cannot be shared. Validation requires a declared maximum for a
+shared memory, and each atomic access must use its natural alignment. The
+interpreter executes atomic loads, stores, read-modify-writes and
+compare-exchanges for both memory widths and every access width, plus
+`atomic.fence`, `memory.atomic.notify` and both waits. Atomic accesses
+check bounds before alignment, and narrow accesses zero-extend their
+result. A wait on an unshared memory traps.
+
+A shared memory stays in its allocating agent, so `notify` finds no
+waiters. A wait whose value differs returns 1. A matching wait returns 2
+for a finite timeout. A negative timeout would block forever, so it traps.
+`ExecutionLimits::can_block` selects whether an agent may wait. Window
+instances cannot block, so a matching wait traps there. Memory imports must
+match the declared sharing.
+
+Window constructs and exports shared memories. Their `buffer` is a frozen
+fixed-length SharedArrayBuffer that is replaced, never detached, after
+growth. `toResizableBuffer()` gives a frozen growable SharedArrayBuffer whose
+`grow()` grows the memory by whole pages. The views cannot be posted to
+workers yet (TD-223).
+[ADR 0096](adr/0096-wasm-threads-in-one-agent.md)
+`crates/rustic-wasm/tests/atomics.rs` covers each instruction group,
+masking, trap order, waits, validation and import matching.
+`crates/rustic-bindings/tests/page.rs`
+(`wasm_shared_memory_exposes_shared_array_buffers_that_never_detach`) covers
+the Window views, Atomics on them, growth from either side and exports.
+
+### WASM-08 — Fixed-width and relaxed SIMD
+
+`v128` values cross the operand stack, locals, globals, select and the
+Rust embedding as little-endian 128-bit integers. The decoder reads every
+`0xFD` instruction and rejects the reserved codes. Validation checks lane
+and shuffle indices and the natural alignment of vector loads and stores,
+and admits `v128.const` in constant expressions.
+
+The interpreter implements the integer, float, conversion, lane, shuffle,
+swizzle and memory instructions, including extending, splatting,
+zero-padding and lane loads and lane stores. Float lanes use the scalar
+rules for NaN, signed zero and rounding. Relaxed SIMD uses the
+deterministic profile, so results match on every host. JavaScript values
+cannot carry `v128`: such calls and global accesses throw TypeError.
+`crates/rustic-wasm/tests/simd.rs` covers each instruction family, trap
+bounds and validation. [ADR 0097](adr/0097-wasm-simd-interpreter.md)
+
+### WASM-09 — Exception handling
+
+The decoder reads `throw`, `throw_ref` and `try_table` with `catch`,
+`catch_ref`, `catch_all` and `catch_all_ref` handlers. Validation checks
+each handler's payload against its label outside the protected block,
+checks tag signatures and keeps `exnref` out of tables and globals.
+Throwing unwinds blocks and calls to the first matching handler and
+branches to its label with the payload and, for the reference forms, an
+`exnref`. Rethrowing a caught reference keeps its payload. An exception
+with no handler ends the invocation with `UncaughtException` and leaves
+its tag and payload for the host. Tags have identity per instance and can
+be imported and exported. A host raises an exception into the invocation
+that called it, and the interpreter throws it at the call site. Window
+provides `WebAssembly.Tag`, `WebAssembly.Exception` and `WebAssembly.JSTag`:
+JavaScript throws from imports are catchable in Wasm, and an exception keeps
+its JavaScript identity when it leaves again. `exnref` stays in the
+invocation that caught it (TD-234).
+[ADR 0103](adr/0103-wasm-exceptions-at-the-host-boundary.md)
+`crates/rustic-wasm/tests/exceptions.rs` covers handlers, unwinding,
+rethrow, null references and validation.
+[ADR 0099](adr/0099-wasm-exceptions-in-one-invocation.md)
+
+### WASM-10 — Extended constant expressions
+
+Initializers for globals and segment offsets accept `i32` and `i64`
+`add`, `sub` and `mul` in addition to constants, `global.get` of an
+immutable global, `ref.null`, `ref.func` and `v128.const`. Other operators
+remain non-constant. `crates/rustic-wasm/tests/constants.rs` checks global
+and data offset arithmetic.
+
+### WASM-12 — Typed function references
+
+Value types may name a function type, `(ref null? $t)`, and the bottom
+types `nofunc`, `noextern` and `noexn`. Validation gives each function type
+the index of its first equivalent definition, so equivalent types match,
+and applies the subtyping rules: non-null below nullable, concrete function
+types below `func`, and the bottom types below their hierarchy. `ref.func`
+produces a non-null reference of the function's type. `call_ref` and
+`return_call_ref` call a typed reference and trap on null; `br_on_null`
+and `br_on_non_null` branch on nullness and narrow the reference. Locals of
+non-nullable types must be set before they are read, and a set inside a
+block lasts only until the block ends. Tables of non-nullable references
+need an initializer. Concrete types do not cross module or host
+boundaries: such table and global imports are unsupported, and Window
+rejects functions with concrete reference types at its boundary.
+`crates/rustic-wasm/tests/typed_references.rs` covers calls, branches,
+narrowing, equivalence and the validation rules.
+
+### WASM-13 — Garbage-collected structs and arrays
+
+The type section accepts recursion groups, `sub` and `sub final` types,
+and struct and array types with packed `i8` and `i16` fields. Types are
+canonicalized iso-recursively and declared supertypes must be earlier, not
+final and structurally compatible. Validation covers the `0xfb`
+instructions and `ref.eq`, with the `any`, `eq`, `i31`, `struct`, `array`
+and `none` heap types. Each instance runs them on its own uncollected heap
+capped by `InstanceLimits::gc_slots`; constant expressions may allocate.
+GC values stay out of JavaScript (TD-254).
+[ADR 0104](adr/0104-wasm-gc-heap-per-instance.md)
+`crates/rustic-wasm/tests/gc.rs` covers execution and validation.
+
+### WASM-11 — Byte compilation off the agent
+
+With an event loop, `WebAssembly.compile()` and `instantiate()` from bytes
+snapshot the input, check CSP, charge the work and start a bounded helper
+thread that decodes and validates the module. A zero-delay Window task
+waits for any remaining helper work, builds the Module and settles the
+promise, so the rest of the script and its microtasks run while the helper
+works. At most four helpers run per
+process; beyond that, or without an event loop, compilation stays in a
+promise job. A host that attaches a compilation signal gets the result
+through `poll_host_sources`, which queues the settling task once the helper
+has finished, and streamed responses whose reader can detach are read and
+decoded on a helper too; brokered renderers still read streamed bodies on
+the agent (TD-200).
+[ADR 0101](adr/0101-wasm-helper-thread-compilation.md),
+[ADR 0105](adr/0105-wasm-compilation-completion-source.md)
+`crates/rustic-engine/tests/wasm_compile.rs` checks settlement order,
+input snapshots, rejection and `instantiate()` from bytes.

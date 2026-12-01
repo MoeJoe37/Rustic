@@ -1,0 +1,40 @@
+{
+  "cases_by_setter": {
+    "hash": 26,
+    "host": 67,
+    "hostname": 48,
+    "href": 1,
+    "password": 12,
+    "pathname": 33,
+    "port": 27,
+    "protocol": 35,
+    "search": 16,
+    "username": 13
+  },
+  "checked_fields": [
+    "href",
+    "protocol",
+    "username",
+    "password",
+    "host",
+    "hostname",
+    "port",
+    "pathname",
+    "search",
+    "hash"
+  ],
+  "excluded_cases": 0,
+  "exclusion_reasons": {},
+  "fixture": "crates/rustic-url/tests/fixtures/setters_cases.rs",
+  "fixture_sha256": "d3a39bf55b6a19d153759714be403f7d91e890dde8ffc148772de0071770760b",
+  "license": "BSD-3-Clause; WPT-LICENSE.md",
+  "selected_cases": 278,
+  "selection_policy": "all-records-except-lone-surrogates-v1",
+  "source_git_blob": "221e77a951bbca0779bab049642b1587985e1aad",
+  "source_sha256": "62e4b14bdaddd66b0f7d99bf066aed1c4a588667f4aa97bf26da212134fc24bf",
+  "source_url": "https://github.com/web-platform-tests/wpt/blob/cb97c571c3b1947e08b8615eeb4028a2794b23a4/url/resources/setters_tests.json",
+  "upstream_cases": 278,
+  "upstream_path": "url/resources/setters_tests.json",
+  "upstream_repository": "web-platform-tests/wpt",
+  "upstream_revision": "cb97c571c3b1947e08b8615eeb4028a2794b23a4"
+}

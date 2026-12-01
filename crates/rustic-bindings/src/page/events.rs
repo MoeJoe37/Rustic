@@ -20,17 +20,29 @@ mod errors;
 mod forms;
 mod handlers;
 mod input;
+mod media;
+mod message;
 mod path;
 mod state;
-mod ui;
+pub(in crate::page) mod ui;
+
+pub(in crate::page) const BUBBLES_FLAG: u16 = state::Event::BUBBLES;
+pub(in crate::page) const CANCELABLE_FLAG: u16 = state::Event::CANCELABLE;
+pub(in crate::page) const COMPOSED_FLAG: u16 = state::Event::COMPOSED;
+pub(in crate::page) const UI_FLAG: u16 = state::Event::UI;
+pub(in crate::page) const MOUSE_FLAG: u16 = state::Event::MOUSE;
+
 pub(in crate::page) use animation::{
     ANIMATION_EVENT, TRANSITION_EVENT, fire_css, fire_playback, register_target,
 };
 pub use editing::Composition;
+pub(in crate::page) use editing::Composition as CompositionStep;
+pub(in crate::page) use editing::composition_event;
 pub use errors::{
     CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES, ConsoleLevel, ConsoleLog, ConsoleMessage,
 };
 pub(in crate::page) use errors::{report_exception, report_rejections};
+pub(in crate::page) use forms::input_event;
 pub(super) use forms::install as install_forms;
 pub use forms::{
     AccessibleControls, ControlSnapshot, FormSubmission, FormSubmissions, SUBMISSION_CAPACITY,
@@ -40,13 +52,17 @@ pub(in crate::page) use forms::{blur_focus, focus_element, focused_value, is_foc
 pub(super) use forms::{
     check_control, custom_form_status, custom_labels, form_will_validate, validity_state,
 };
-pub(super) use forms::{fire_at, fire_plain, toggle_event};
+pub(super) use forms::{fire_at, fire_at_window, fire_plain, toggle_event};
 pub use handlers::HandlerPolicy;
 pub(in crate::page) use handlers::attribute_changed as handler_attribute_changed;
 pub(super) use handlers::install as install_handlers;
 pub(in crate::page) use handlers::install_animation as install_animation_handlers;
+pub(in crate::page) use handlers::install_named as install_named_handlers;
+pub(in crate::page) use input::fire_trusted;
 pub use input::{AssistiveAction, InputEvent, KeyInput, Modifiers};
 pub(super) use input::{connected, deliver, install_controls, reaches_root};
+pub(in crate::page) use media::fire_media_change;
+pub(in crate::page) use message::{close_event, message_event, progress_event};
 
 use state::{Event, Phase};
 
@@ -144,6 +160,8 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     state::install(agent)?;
     ui::install(agent)?;
     animation::install(agent)?;
+    media::install(agent)?;
+    message::install(agent)?;
     errors::install(agent)
 }
 
@@ -286,6 +304,14 @@ fn listener_list(agent: &mut Agent, target: Value) -> JsResult<Option<ListenerLi
                 .map(ListenerList),
         )
     })
+}
+
+/// Whether `target` has any active event listener (including handlers).
+pub(in crate::page) fn has_listeners(agent: &mut Agent, target: Value) -> JsResult<bool> {
+    match listener_list(agent, target)? {
+        Some(list) => Ok(list.head(agent)?.is_some()),
+        None => Ok(false),
+    }
 }
 
 fn listener_callback(agent: &mut Agent, value: Value) -> JsResult<Option<Value>> {
@@ -449,6 +475,8 @@ fn add_listener(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Valu
                 })?;
             }
         }
+        super::media_queries::listener_added(agent, target.value)?;
+        super::messaging::listener_added(agent, target.value)?;
         Ok(Value::UNDEFINED)
     })
 }
@@ -732,6 +760,91 @@ fn fire_with_target(
             Ok(!canceled)
         })
     })
+}
+
+/// Fire a trusted event object at a non-node event target (an
+/// `AbortSignal`, a `MessagePort`, an IndexedDB request); whether it was
+/// not canceled.
+pub(in crate::page) fn fire_at_object(
+    agent: &mut Agent,
+    target: Value,
+    event: Value,
+) -> JsResult<bool> {
+    with_root(agent, target, |agent| {
+        with_root(agent, event, |agent| {
+            let state = Event::receiver(agent, event)?;
+            let target = Target {
+                value: target,
+                node: false,
+            };
+            fire_with_target(agent, target, event, state, target.value)
+        })
+    })
+}
+
+/// Fire a trusted event object at a DOM node (with bubbling/capturing path);
+/// returns whether it was not canceled.
+pub(in crate::page) fn fire_at_node(
+    agent: &mut Agent,
+    target: Value,
+    event: Value,
+) -> JsResult<bool> {
+    with_root(agent, target, |agent| {
+        with_root(agent, event, |agent| {
+            let state = Event::receiver(agent, event)?;
+            let target = Target {
+                value: target,
+                node: true,
+            };
+            fire_with_target(agent, target, event, state, target.value)
+        })
+    })
+}
+
+/// Parse `EventInit` (`bubbles`, `cancelable`, `composed`) flags.
+pub(in crate::page) fn init_options(agent: &mut Agent, input: Value) -> JsResult<u16> {
+    let (flags, _) = state::init_options::<false>(agent, input)?;
+    Ok(flags)
+}
+
+/// Create an `Event` subclass instance with a custom prototype and extra slot.
+pub(in crate::page) fn create_event_with_extra(
+    agent: &mut Agent,
+    prototype: ObjectId,
+    event_type: Value,
+    flags: u16,
+    detail: Value,
+    extra: Value,
+) -> JsResult<Value> {
+    state::create(agent, prototype, event_type, flags, detail, extra)
+}
+
+/// Create a trusted `Event` subclass instance with a custom extra slot.
+pub(in crate::page) fn trusted_event_with_extra(
+    agent: &mut Agent,
+    interface: &'static str,
+    kind: &str,
+    flags: u16,
+    detail: Value,
+    extra: Value,
+) -> JsResult<Value> {
+    state::trusted_event(agent, interface, kind, flags, detail, extra)
+}
+
+/// Read the `EXTRA` slot of an event receiver.
+pub(in crate::page) fn event_extra_value(agent: &mut Agent, receiver: Value) -> JsResult<Value> {
+    Event::receiver(agent, receiver)?.extra_value(agent)
+}
+
+/// Fire a trusted plain `Event` at a non-node event target.
+pub(in crate::page) fn fire_plain_at_object(
+    agent: &mut Agent,
+    target: Value,
+    kind: &str,
+    flags: u16,
+) -> JsResult<bool> {
+    let event = state::trusted_event(agent, "Event", kind, flags, Value::NULL, Value::NULL)?;
+    fire_at_object(agent, target, event)
 }
 
 /// A trusted plain `Event` (not bubbling) for a native caller to fire.

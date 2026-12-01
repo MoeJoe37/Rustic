@@ -326,6 +326,92 @@ fn fatal_mode_stops_and_resets() {
 }
 
 #[test]
+fn fatal_streaming_preserves_state_and_restored_queue_until_final_chunk() {
+    // EUC-JP JIS0212: failing on ASCII 0x20 restores 0x20 to the queue and
+    // clears jis0212; streaming fatal mode must keep the restored byte.
+    let mut euc_jp = Encoding::EucJp.new_decoder(DecoderErrorMode::Fatal);
+    let mut output = String::new();
+    assert!(
+        euc_jp
+            .decode(&[0x8F, 0xA2, 0x20], false, &mut output)
+            .is_err()
+    );
+    assert!(output.is_empty());
+    euc_jp.decode(&[0xA1, 0xA1], true, &mut output).unwrap();
+    assert_eq!(output, " \u{3000}");
+
+    // On a final chunk (last = true), fatal errors reset state and queue.
+    output.clear();
+    assert!(
+        euc_jp
+            .decode(&[0x8F, 0xA2, 0x20], true, &mut output)
+            .is_err()
+    );
+    euc_jp.decode(&[0xA1, 0xA1], true, &mut output).unwrap();
+    assert_eq!(output, "\u{3000}");
+
+    // ISO-2022-JP: switching to Roman or Katakana before a streaming fatal
+    // error preserves the decoder state for subsequent chunks.
+    let mut roman = Encoding::Iso2022Jp.new_decoder(DecoderErrorMode::Fatal);
+    output.clear();
+    roman.decode(&[0x7E], true, &mut output).unwrap();
+    assert_eq!(output, "~");
+    output.clear();
+    assert!(
+        roman
+            .decode(&[0x1B, 0x28, 0x4A, 0xFF], false, &mut output)
+            .is_err()
+    );
+    roman.decode(&[0x7E], true, &mut output).unwrap();
+    assert_eq!(output, "\u{203E}");
+    // Finishing reset the decoder back to ASCII.
+    output.clear();
+    roman.decode(&[0x7E], true, &mut output).unwrap();
+    assert_eq!(output, "~");
+
+    let mut katakana = Encoding::Iso2022Jp.new_decoder(DecoderErrorMode::Fatal);
+    output.clear();
+    katakana.decode(&[0x42], true, &mut output).unwrap();
+    assert_eq!(output, "B");
+    output.clear();
+    assert!(
+        katakana
+            .decode(&[0x1B, 0x28, 0x49, 0xFF], false, &mut output)
+            .is_err()
+    );
+    katakana.decode(&[0x42], true, &mut output).unwrap();
+    assert_eq!(output, "\u{FF82}");
+
+    // Final-chunk fatal error in ISO-2022-JP resets back to ASCII.
+    output.clear();
+    assert!(
+        katakana
+            .decode(&[0x1B, 0x28, 0x4A, 0xFF], true, &mut output)
+            .is_err()
+    );
+    katakana.decode(&[0x7E], true, &mut output).unwrap();
+    assert_eq!(output, "~");
+
+    // Explicit reset clears preserved streaming state and restored queue.
+    output.clear();
+    assert!(
+        katakana
+            .decode(&[0x1B, 0x28, 0x49, 0xFF], false, &mut output)
+            .is_err()
+    );
+    katakana.reset();
+    katakana.decode(&[0x42], true, &mut output).unwrap();
+    assert_eq!(output, "B");
+
+    // UTF-8 fatal streaming error does not carry unread tail bytes forward.
+    let mut utf8 = Encoding::Utf8.new_decoder(DecoderErrorMode::Fatal);
+    output.clear();
+    assert!(utf8.decode(&[0xFD, 0xEF], false, &mut output).is_err());
+    utf8.decode(&[], true, &mut output).unwrap();
+    assert_eq!(output, "");
+}
+
+#[test]
 fn streaming_matches_one_shot() {
     // A deterministic mix of valid and invalid multi-byte input.
     let mut state = 0x2545_F491_u32;

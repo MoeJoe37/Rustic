@@ -153,10 +153,34 @@ impl<'a> Context<'a> {
                     self.input_type(node).as_str(),
                     "text" | "search" | "tel" | "url" | "email" | "password" | "number"
                 ));
-        text_field
-            || self
-                .attr(node, "contenteditable")
-                .is_some_and(|v| v.is_empty() || v.eq_ignore_ascii_case("true"))
+        text_field || self.editing_host(node)
+    }
+
+    /// Whether `node` is an editing host: a `contenteditable` element
+    /// (`true`, empty or `plaintext-only`) whose parent is not editable.
+    pub(crate) fn editing_host(&self, node: NodeId) -> bool {
+        let editable = |n: NodeId| {
+            self.attr(n, "contenteditable").is_some_and(|v| {
+                v.is_empty()
+                    || v.eq_ignore_ascii_case("true")
+                    || v.eq_ignore_ascii_case("plaintext-only")
+            })
+        };
+        if !editable(node) {
+            return false;
+        }
+        // An editable ancestor (up to an explicit `false`) makes this
+        // part of its host.
+        let mut at = self.document.node(node).ok().and_then(|n| n.parent());
+        while let Some(up) = at {
+            match self.attr(up, "contenteditable") {
+                Some(v) if v.eq_ignore_ascii_case("false") => return true,
+                Some(_) if editable(up) => return false,
+                _ => {}
+            }
+            at = self.document.node(up).ok().and_then(|n| n.parent());
+        }
+        true
     }
 
     pub(crate) fn attr(&self, node: NodeId, name: &str) -> Option<String> {
@@ -346,6 +370,15 @@ impl<'a> Context<'a> {
                     return Some(role);
                 }
             }
+        }
+        // An editing host with no role of its own is a text box, as in
+        // Chromium and Gecko.
+        if self.editing_host(node) {
+            let own = self.implicit_role(node);
+            if matches!(own, None | Some(Role::Generic | Role::Paragraph)) {
+                return Some(Role::TextInput);
+            }
+            return own;
         }
         self.implicit_role(node)
     }
@@ -707,7 +740,9 @@ impl<'a> Context<'a> {
             s.selected = Some(self.option_selected(node));
         }
         s.editable = self.editable(node);
-        s.multiline = local == "textarea" || self.aria_bool(node, "aria-multiline") == Some(true);
+        s.multiline = local == "textarea"
+            || self.aria_bool(node, "aria-multiline") == Some(true)
+            || (self.editing_host(node) && self.aria_bool(node, "aria-multiline") != Some(false));
         s.multiselectable = (local == "select" && self.has_attr(node, "multiple"))
             || self.aria_bool(node, "aria-multiselectable") == Some(true);
         s.protected = local == "input" && self.input_type(node) == "password";
@@ -781,6 +816,15 @@ impl<'a> Context<'a> {
                 Some(self.option_label(selected))
             }
             "progress" | "meter" => self.attr(node, "value"),
+            _ if self.editing_host(node) => Some(live.unwrap_or_else(|| {
+                let mut text = String::new();
+                for n in self.descendants(node) {
+                    if let Some(part) = self.text(n) {
+                        text.push_str(&part);
+                    }
+                }
+                text
+            })),
             _ => {
                 if let Some(text) = self.attr(node, "aria-valuetext") {
                     return Some(text);

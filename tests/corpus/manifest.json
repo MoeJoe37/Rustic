@@ -1,0 +1,93 @@
+{
+  "version": "sites-v1",
+  "about": "Rustic's versioned representative site corpus (M9 site compatibility). Each page checks itself and turns #status green; headless pages run through `rustic dump-dom --run-scripts` with the listed inputs, window pages through the desktop window test (crates/rustic-cli/tests/view.rs). tools/site_corpus.py replays the headless pages and triages changes against expectations.json.",
+  "sites": [
+    {
+      "id": "app",
+      "kind": "dynamic",
+      "pattern": "single-page app: tabs switched by click handlers",
+      "scope": "headless",
+      "args": [
+        "--click",
+        "180,20"
+      ]
+    },
+    {
+      "id": "article",
+      "kind": "static",
+      "pattern": "news article: centred column, figure image, wrapping lead",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "blog",
+      "kind": "static",
+      "pattern": "blog index: floated sidebar and thumbnails beside posts",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "docs",
+      "kind": "dynamic",
+      "pattern": "documentation: sticky header and footer, scroll handlers",
+      "scope": "window",
+      "args": []
+    },
+    {
+      "id": "editor",
+      "kind": "dynamic",
+      "pattern": "rich-text editor: contenteditable, execCommand, undo",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "gallery",
+      "kind": "static",
+      "pattern": "image gallery: PNG, JPEG, GIF and WebP tiles in a wrapping flex grid",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "keys",
+      "kind": "dynamic",
+      "pattern": "keyboard-driven page: key handlers",
+      "scope": "window",
+      "args": []
+    },
+    {
+      "id": "landing",
+      "kind": "static",
+      "pattern": "marketing landing page: flex navigation and centred hero",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "motion",
+      "kind": "dynamic",
+      "pattern": "animated page: requestAnimationFrame motion",
+      "scope": "window",
+      "args": []
+    },
+    {
+      "id": "print",
+      "kind": "dynamic",
+      "pattern": "printable document: print media rules, page breaks, print events",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "table",
+      "kind": "dynamic",
+      "pattern": "data table: rows rendered from JSON and sorted by script",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "world",
+      "kind": "static",
+      "pattern": "international text: Hebrew and Arabic right-to-left, UTF-8",
+      "scope": "headless",
+      "args": []
+    }
+  ]
+}

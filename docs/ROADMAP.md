@@ -947,11 +947,11 @@ acceptance, and overall progress cannot reach 100% without it.
 ## 18. Current implementation queue
 
 Work in order unless a row says it runs in parallel. Status is as of
-2026-11-25; [implementation progress](IMPLEMENTATION.md) records each finished
-contract, [§11](#11-m8--reference-desktop-alpha) has the M8 tasks and the
-[progress summary](progress/summary.md) the measured state. M1 to M8 are
-complete; their queues (DOC-, CSS-, REN-, JS-, WEB-, NET- and ISO- tasks) are
-in the milestone sections above.
+2026-12-01; [implementation progress](IMPLEMENTATION.md) records each finished
+contract, [§12](#12-m9--compatibility-expansion-program) has the M9 tasks and
+the [progress summary](progress/summary.md) the measured state. M1 to M9 are
+complete; their queues (DOC-, CSS-, REN-, JS-, WEB-, NET-, ISO-, WASM-, EXT-,
+and BLK- tasks) are in the milestone sections above.
 
 | Order | Task | Concrete completion test | Status |
 | --- | --- | --- | --- |
@@ -959,24 +959,12 @@ in the milestone sections above.
 | done | ISO-03/ISO-04: desktop renderer sandboxes | Escape probes fail by default on Linux, Windows and macOS | Done 2026-11-22 (ADR 0058, 0060, 0063), green on native x64 and ARM64 at `9961c1c` |
 | done | Network process and its confinement | Exchanges in a `__network` child, confined on Linux, macOS and Windows; remote origins reach only public addresses | Done 2026-11-22 (ADR 0061, 0066; TD-157 and TD-176 paid) |
 | done | M7 completion review | Every M7 gate with recorded evidence; M7 debt rows moved | Done 2026-11-22 ([review](reviews/2026-11-22-m7-completion.md)); mobile device work, GPU crash step and external review rescheduled by ADR 0067 |
-| 1 | UI-05: GPU process | Frames are composited by a confined `__gpu` child; a crashed, hung or protocol-breaking GPU process is replaced without stale authority and the CPU path keeps working (`compositor.recovery` step 1) | Step 1 done 2026-11-22 ([ADR 0068](adr/0068-gpu-process.md)); scenes and window presentation move into it with the backend (TD-184, TD-185) |
-| 2 | TD-182: long-lived renderer per page | Input routed to the page, scene frames over IPC, scripts running between frames (`platform.linux` step 2) | Done 2026-11-23 ([ADR 0069](adr/0069-long-lived-renderer.md): `broker::live`, `rustic drive`); `rustic view` adopts it with the UI-01 shell |
-| 3 | UI-05: desktop GPU backends (`compositor.backend`, ADR first) | Direct3D 12, Metal and Vulkan adapters inside the GPU process with CPU fallback and parity fixtures | Backend done 2026-11-23 ([ADR 0071](adr/0071-gpu-backend.md): wgpu, byte-exact parity gated on lavapipe in CI, device-loss reopen); Windows/macOS GPU sandbox profiles done 2026-11-23 (TD-186); open: shared memory (TD-184) |
-| 4 | UI-02: Windows and macOS windows (`platform.windows`, `platform.macos`) | The Linux `rustic view` window on Windows and macOS, native x64 and ARM64 | Done 2026-11-23 with the UI-01 shell ([ADR 0074](adr/0074-browser-shell-and-native-hosts.md)); macOS profile breadth (TD-183) remains |
-| parallel | M9 language: `Math.sumPrecise` (TD-143) | ECMAScript §21.3.2.34, pinned Test262 Math cases, focused rounding, iterator and budget tests | Done for this built-in. The [M9 language gate](#12-m9--compatibility-expansion-program) remains open |
-| parallel | M9 language: binary and JSON data interchange (TD-143) | ECMAScript §23.3 and §25.5. Add the pinned `Uint8Array` directory and cover exact JSON tokens, view revalidation, malformed input and cancellation | Implemented with 89 added pinned built-in passes. [Implementation ledger](IMPLEMENTATION.md#m9-language--uint8array-and-json-data-interchange) |
-| parallel | M9 language: `Array.fromAsync` (TD-143) | ECMAScript §23.1.2.2, all 95 pinned cases, iterator cleanup, native step limits and small-heap collection | Implemented. [Implementation ledger](IMPLEMENTATION.md#m9-language--arrayfromasync), [ADR 0070](adr/0070-native-promise-continuations.md) |
-| parallel | CSS-09: transitions, animations, Web Animations, then anchor positioning, view transitions, scroll-driven animations and `@scope` (`css.animations`, `css.modern`) | Every step of both capabilities with source and test evidence; limits recorded as TD-201 to TD-207 | Done 2026-11-25 ([CSS.md](CSS.md#transitions-and-animations)) |
-| parallel | M9 CSS/layout: CSS Grid (`layout.grid`) | Placement, track sizing and alignment with exact-geometry tests, pinned css-grid `checkLayout` pages and css-grid/css-align parsing cases; limits recorded as TD-209 and TD-210 | Complete 2026-11-27: 5 of 5 steps, subgrid last ([layout guide](LAYOUT.md#grid-layoutgrid-m9)); writing modes and masonry stay with TD-209 |
-| parallel | M9 CSS/layout: incremental relayout and containment (`layout.incremental`) | Subtree relayout at layout boundaries equal to full layout, `contain`/`content-visibility`, a parity fuzz target, script reads and frames relaying out incrementally, parity over the pinned flexbox, grid and tables WPT pages; limits TD-225 and TD-226 | Complete 2026-11-29 ([layout guide](LAYOUT.md#incremental-relayout-and-containment-layoutincremental-m9)) |
-| parallel | M9 Window encoding, URL and Fetch bodies | Pinned text encoding, URL and URLSearchParams, Blob and buffered Fetch fixtures | Delivered for the documented Window scope. Stream bodies and workers remain open ([Window APIs](SCRIPTING.md#window-encoding-url-fetch-and-webassembly)) |
-| parallel | WASM-05/06: WebAssembly links and streaming | Live module table imports/exports, shared memories and progressive Fetch compilation with separate Core/JS/Web evidence | Nullable function and external-reference tables link in both address widths. Reference-valued calls and globals share host identities. Filtered Wasm responses decode progressively in both renderer modes. Shared memories and off-thread scheduling remain open ([implementation ledger](IMPLEMENTATION.md#wasm-06--progressive-fetch-compilation)) |
-| parallel | EXT-01–10 and BLK-01–08: Rustic MV2 extensions and Rustic Block (`extensions.*`, `filtering.*`) | Signed packages, isolated worlds, blocking requests and updates; uBO-model filtering in the broker with reference/indexed parity, cosmetic and scriptlet application and authenticated lists | Platform and engine done 2026-11-29 ([ADR 0102](adr/0102-extensions-and-content-filtering.md)); desktop acceptance, the supported-API corpus, cache/worker/WebSocket coverage, native panels and measured budgets remain (TD-236–241, TD-245–248, TD-250) |
+| done | M8 desktop alpha and completion review | Compositor GPU process, native Linux/Windows/macOS shell, AccessKit bridges, DevTools/automation, performance harness | Done 2026-11-23 ([review](reviews/2026-11-23-m8-completion.md)); GPU energy and screen-reader acceptance moved to M10 as external dependencies |
+| done | M9 compatibility expansion program (58/58 capabilities) | URL/encoding, network protocols, text/fonts WPT 1,079/1,573, Test262 42,853/43,310, WebAssembly 3.0 (61,406/61,406 + 6.02× tier + JS/WebAPI + fuzzing), Canvas 2D, transferable streams & Web Platform APIs, IndexedDB/Cache/Workers/Service Workers (ADR 0107–0109), MV2 extensions & Rustic Block desktop acceptance | Done 2026-12-01 ([review](reviews/2026-12-01-m9-completion.md)) |
 | — | Hosted CI | Aggregate `CI` for the change under review | [Active hosted matrix and verified revisions](PLATFORMS.md#verification-status) |
 | — | External security review (`security.brave`, external dependency) | Outside reviewers return findings on the [packet](reviews/2026-11-22-m7-external-review-packet.md); findings fixed or recorded | Waiting for reviewers; due before the M10 beta |
 | — | Android and iOS devices | M14 ([§17](#17-m14--mobile-devices-and-five-platform-10)) | Deferred by ADR 0067; compile checks and the Android emulator job stay in CI |
-| done | M8 completion review | Every M8 gate with recorded evidence; M8 debt rows moved | Done 2026-11-23 ([review](reviews/2026-11-23-m8-completion.md)); GPU energy and screen-reader acceptance moved to M10 as external dependencies |
-| — | Debt due now | The M9 rows of the [payoff schedule](TECH_DEBT.md#payoff-schedule) | With the M9 workstreams |
+| next | M10 — Reference desktop beta | [§13](#13-m10--reference-desktop-beta) | Next milestone |
 
 Update this table in the same change that finishes a task. When it and the
 [progress summary](progress/summary.md) disagree, the summary is the measured

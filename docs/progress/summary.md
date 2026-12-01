@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 70.32%** = 68.67% verified complete + 1.65% partial credit. 168/246 capabilities complete, 6 in progress.
+**Overall completion: 71.46%** = 70.59% verified complete + 0.87% partial credit. 172/246 capabilities complete, 3 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `c1112e2efc56e40dff3181d8579a39554c6f400addac2aaa18d569123a48e5d5`.
+Catalog: `engine-v6`. Source fingerprint: `513fbedd8b89b4e01282ab80a38119188b1100033097666df4158daa1961736f`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `c1112e2efc56e40dff3181d8579a39554c6f4
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 54/58 | 95.12% | 91.79% | 23.38% |
+| M9 Compatibility expansion | 58/58 | 100.00% | 100.00% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -44,7 +44,7 @@ Catalog: `engine-v6`. Source fingerprint: `c1112e2efc56e40dff3181d8579a39554c6f4
 | Graphics web APIs | 1/6 | 0 | 16.66% | 16.66% | 4% | 0.66 |
 | Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
 | Network & navigation | 7/8 | 0 | 90.62% | 90.62% | 4% | 3.62 |
-| Storage & workers | 3/8 | 3 | 50.00% | 24.00% | 3% | 1.50 |
+| Storage & workers | 7/8 | 0 | 88.00% | 88.00% | 3% | 2.64 |
 | Security & IPC | 7/11 | 1 | 67.44% | 62.79% | 5% | 3.37 |
 | Compositor & GPU | 3/5 | 1 | 76.92% | 61.53% | 3% | 2.30 |
 | Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
@@ -256,16 +256,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `storage.profiles` — Ephemeral/persistent profiles and private mode · size 2 · M6 · 0.24% of engine ([source](../../crates/rustic-storage/src/profile.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-storage/tests/profile.rs), [test](../../crates/rustic-cli/tests/network.rs))
 - **complete** `storage.partition` — Storage keys, quotas and schema recovery · size 3 · M6 · 0.36% of engine ([source](../../crates/rustic-storage/src/key.rs), [source](../../crates/rustic-storage/src/file.rs), [test](../../crates/rustic-storage/tests/profile.rs), [test](../../crates/rustic-storage/tests/profile.rs))
 - **complete** `storage.webstorage` — Local/session storage · size 1 · M6 · 0.12% of engine ([source](../../crates/rustic-bindings/src/page/web_storage.rs), [source](../../crates/rustic-js/src/runtime/host_named.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs), [test](../../crates/rustic-js/tests/interp.rs))
-- **in progress 50.00%** `storage.indexeddb` — IndexedDB transactions and crash recovery · size 5 · M9 · 0.60% of engine
-  - [x] IndexedDB 3.0 storage engine, key/keyPath/cursor/transaction scheduling and crash-safe WAL (ADR 0107) ([source](../../crates/rustic-storage/src/idb/tx.rs), [source](../../crates/rustic-storage/src/idb/wal.rs), [source](../../crates/rustic-storage/src/idb/keypath.rs), [test](../../crates/rustic-storage/tests/idb.rs), [test](../../crates/rustic-storage/tests/idb.rs), [test](../../crates/rustic-storage/tests/idb.rs))
-  - [ ] IndexedDB DOM/JS bindings, broker IPC and structured-clone value bridge
-- **planned** `storage.workers` — Worker agents, lifetimes and messaging · size 3 · M9 · 0.36% of engine
-- **in progress 50.00%** `storage.offline` — Service workers and Cache API · size 5 · M9 · 0.60% of engine
-  - [x] Partitioned Cache API and Service Worker registration persistence engine (ADR 0107) ([source](../../crates/rustic-storage/src/cache.rs), [source](../../crates/rustic-storage/src/sw.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs))
-  - [ ] CacheStorage/ServiceWorker JS bindings, worker lifecycle execution and broker fetch interception
-- **in progress 50.00%** `storage.conformance` — Persistence/offline/worker isolation and conformance · size 3 · M9 · 0.36% of engine
-  - [x] Unified storage quota manager, persistence grants, LRU eviction and Clear-Site-Data (ADR 0107) ([source](../../crates/rustic-storage/src/quota.rs), [source](../../crates/rustic-storage/src/profile.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-storage/tests/idb.rs))
-  - [ ] End-to-end IndexedDB, Cache API, Worker and Service Worker isolation and WPT conformance gate
+- **complete** `storage.indexeddb` — IndexedDB transactions and crash recovery · size 5 · M9 · 0.60% of engine ([source](../../crates/rustic-storage/src/idb/tx.rs), [source](../../crates/rustic-ipc/src/storage_rpc.rs), [source](../../crates/rustic-bindings/src/page/indexeddb.rs), [source](../../crates/rustic-bindings/src/page.rs), [test](../../crates/rustic-storage/tests/idb.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs))
+- **complete** `storage.workers` — Worker agents, lifetimes and messaging · size 3 · M9 · 0.36% of engine ([source](../../crates/rustic-bindings/src/page/workers.rs), [source](../../crates/rustic-bindings/src/page/workers.rs), [source](../../docs/adr/0108-worker-agents-and-platform-env.md), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs))
+- **complete** `storage.offline` — Service workers and Cache API · size 5 · M9 · 0.60% of engine ([source](../../crates/rustic-storage/src/cache.rs), [source](../../crates/rustic-storage/src/sw.rs), [source](../../crates/rustic-bindings/src/page/cache_api.rs), [source](../../crates/rustic-bindings/src/page/service_worker.rs), [source](../../docs/adr/0109-service-worker-lifecycle-and-fetch-interception.md), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs))
+- **complete** `storage.conformance` — Persistence/offline/worker isolation and conformance · size 3 · M9 · 0.36% of engine ([source](../../crates/rustic-storage/src/quota.rs), [source](../../crates/rustic-bindings/src/page/service_worker.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs), [test](../../crates/rustic-cli/src/network.rs))
 - **planned** `storage.filesystem` — Origin-private file system, File System Access and storage buckets · size 3 · M11 · 0.36% of engine
 
 ### Security & IPC

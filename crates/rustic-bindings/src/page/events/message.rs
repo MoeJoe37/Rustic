@@ -13,13 +13,13 @@
 use rustic_js::runtime::{Agent, IntegrityLevel, JsResult, Value};
 
 use crate::webidl::{
-    coerce_string, from_dom_string, to_dom_string, to_unsigned_long, to_usv_string,
-    DomStringConversion, IntegerConversion,
+    DomStringConversion, IntegerConversion, coerce_string, from_dom_string, to_dom_string,
+    to_unsigned_long, to_usv_string,
 };
 
 use super::super::{install_interface, required_arg, with_page};
 use super::state::{self, Event};
-use super::{define_method, option, with_root, PrivateArray};
+use super::{PrivateArray, define_method, option, with_root};
 
 pub(in crate::page) const MESSAGE_EVENT: &str = "MessageEvent";
 pub(in crate::page) const CLOSE_EVENT: &str = "CloseEvent";

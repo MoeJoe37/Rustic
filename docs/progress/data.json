@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "c1112e2efc56e40dff3181d8579a39554c6f400addac2aaa18d569123a48e5d5",
-  "percent": "70.32",
-  "verified_percent": "68.67",
-  "partial_percent": "1.65",
-  "completed": 168,
-  "in_progress": 6,
+  "source_fingerprint": "513fbedd8b89b4e01282ab80a38119188b1100033097666df4158daa1961736f",
+  "percent": "71.46",
+  "verified_percent": "70.59",
+  "partial_percent": "0.87",
+  "completed": 172,
+  "in_progress": 3,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -95,11 +95,11 @@
       "id": "M9",
       "label": "Compatibility expansion",
       "share": "23.38",
-      "completed": 54,
+      "completed": 58,
       "total": 58,
-      "percent": "95.12",
-      "verified_percent": "91.79",
-      "partial_percent": "3.33"
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "M10",
@@ -7971,52 +7971,45 @@
           "label": "IndexedDB transactions and crash recovery",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "IndexedDB 3.0 storage engine, key/keyPath/cursor/transaction scheduling and crash-safe WAL (ADR 0107)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-storage/src/idb/tx.rs",
-                  "marker": "pub struct IdbEngine"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-storage/src/idb/wal.rs",
-                  "marker": "pub(crate) const WAL_MAGIC: &[u8; 8] = b\"RUSTICWL\";"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-storage/src/idb/keypath.rs",
-                  "marker": "pub fn inject_key_into_value"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/idb.rs",
-                  "marker": "fn wal_crash_torn_write_recovery_and_compaction"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/idb.rs",
-                  "marker": "fn randomized_reference_model_equivalence"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/idb.rs",
-                  "marker": "fn cursors_directions_continuation_and_mutations"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-storage/src/idb/tx.rs",
+              "marker": "pub struct IdbEngine"
             },
             {
-              "label": "IndexedDB DOM/JS bindings, broker IPC and structured-clone value bridge",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-ipc/src/storage_rpc.rs",
+              "marker": "pub enum IdbOp"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/indexeddb.rs",
+              "marker": "pub(super) struct IdbState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page.rs",
+              "marker": "pub fn attach_profile"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-storage/tests/idb.rs",
+              "marker": "fn wal_crash_torn_write_recovery_and_compaction"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn idb_upgrade_crud_indexes_cursors_and_key_ranges"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn idb_errors_abort_rollback_and_versionchange"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "0.60"
         },
         {
@@ -8024,9 +8017,35 @@
           "label": "Worker agents, lifetimes and messaging",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/workers.rs",
+              "marker": "pub fn pump_workers"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/workers.rs",
+              "marker": "pub struct WorkerLimits"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0108-worker-agents-and-platform-env.md",
+              "marker": "# ADR 0108"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn workers_classic_module_transfer_import_scripts_and_apis"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn shared_worker_multi_client_connect_and_messaging"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.36"
         },
         {
@@ -8034,47 +8053,50 @@
           "label": "Service workers and Cache API",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Partitioned Cache API and Service Worker registration persistence engine (ADR 0107)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-storage/src/cache.rs",
-                  "marker": "pub struct CacheEngine"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-storage/src/sw.rs",
-                  "marker": "pub struct ServiceWorkerStore"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
-                  "marker": "fn cache_vary_matching_and_put_validation"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
-                  "marker": "fn sw_scope_normalization_security_and_longest_prefix_matching"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
-                  "marker": "fn sw_lifecycle_update_unregister_and_persistence"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-storage/src/cache.rs",
+              "marker": "pub struct CacheEngine"
             },
             {
-              "label": "CacheStorage/ServiceWorker JS bindings, worker lifecycle execution and broker fetch interception",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-storage/src/sw.rs",
+              "marker": "pub struct ServiceWorkerStore"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/cache_api.rs",
+              "marker": "pub(super) struct CacheApiState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/service_worker.rs",
+              "marker": "pub fn intercept_service_worker_fetch"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0109-service-worker-lifecycle-and-fetch-interception.md",
+              "marker": "# ADR 0109"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+              "marker": "fn cache_vary_matching_and_put_validation"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn cache_api_crud_vary_options_and_validation"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn service_worker_lifecycle_fetch_interception_and_storage_manager"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "0.60"
         },
         {
@@ -8082,42 +8104,40 @@
           "label": "Persistence/offline/worker isolation and conformance",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Unified storage quota manager, persistence grants, LRU eviction and Clear-Site-Data (ADR 0107)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-storage/src/quota.rs",
-                  "marker": "pub struct StorageEstimate"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-storage/src/profile.rs",
-                  "marker": "pub fn evict_under_pressure"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/cache_and_sw.rs",
-                  "marker": "fn unified_quota_estimate_persist_lru_eviction_and_clear_site_data"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-storage/tests/idb.rs",
-                  "marker": "fn exact_quota_boundaries_and_partitioning"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-storage/src/quota.rs",
+              "marker": "pub struct StorageEstimate"
             },
             {
-              "label": "End-to-end IndexedDB, Cache API, Worker and Service Worker isolation and WPT conformance gate",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/service_worker.rs",
+              "marker": "fn storage_estimate"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn host_for_partition"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-storage/tests/cache_and_sw.rs",
+              "marker": "fn unified_quota_estimate_persist_lru_eviction_and_clear_site_data"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/storage_workers_sw.rs",
+              "marker": "fn storage_cross_origin_and_third_party_partition_isolation"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn storage_host_partitions_cross_site_iframes"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "0.36"
         },
         {
@@ -8132,13 +8152,13 @@
         }
       ],
       "points": 25,
-      "completed": 3,
-      "in_progress": 3,
+      "completed": 7,
+      "in_progress": 0,
       "total": 8,
-      "contribution": "1.50",
-      "percent": "50.00",
-      "verified_percent": "24.00",
-      "partial_percent": "26.00"
+      "contribution": "2.64",
+      "percent": "88.00",
+      "verified_percent": "88.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "security",

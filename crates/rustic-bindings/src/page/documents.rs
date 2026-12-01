@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 
 use rustic_dom::{
-    Document, DocumentFormat, DocumentLimits, DocumentType, DomError, DomString, NodeId, NodeKind,
-    QualifiedName, HTML_NAMESPACE, SVG_NAMESPACE,
+    Document, DocumentFormat, DocumentLimits, DocumentType, DomError, DomString, HTML_NAMESPACE,
+    NodeId, NodeKind, QualifiedName, SVG_NAMESPACE,
 };
 use rustic_js::runtime::{
     Abrupt, Agent, JsResult, NativeFn, ObjectId, OutOfMemory, PropertyDescriptor, Value,
@@ -16,9 +16,9 @@ use crate::webidl::to_nullable_dom_string;
 
 use super::creation::{document_receiver, element, exception, invalid_name, qualified, string};
 use super::{
-    custom_elements, document_element_id, finish_creation, identity, illegal_constructor,
-    insert_node, install_interface, prototype, quirks_mode, read_node, required_arg, with_mut_tree,
-    with_page, wrap, wrap_using, AuxiliaryDocument,
+    AuxiliaryDocument, custom_elements, document_element_id, finish_creation, identity,
+    illegal_constructor, insert_node, install_interface, prototype, quirks_mode, read_node,
+    required_arg, with_mut_tree, with_page, wrap, wrap_using,
 };
 
 const IMPLEMENTATION: &str = "DOMImplementation";

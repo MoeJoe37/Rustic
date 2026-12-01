@@ -11,8 +11,8 @@ use super::readable;
 use super::transform;
 use super::writable;
 use super::{
-    arg, find, mark_handled, member, new_object, new_promise, rejected, resolve, resolved,
-    transform as transform_promise, Algorithm, Trace,
+    Algorithm, Trace, arg, find, mark_handled, member, new_object, new_promise, rejected, resolve,
+    resolved, transform as transform_promise,
 };
 use crate::dom_exception;
 use crate::page::messaging::{self, PortCore};

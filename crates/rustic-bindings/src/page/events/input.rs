@@ -1,14 +1,14 @@
 //! Host input and the activation behavior of HTML buttons and checkboxes.
 
 use rustic_dom::{
-    Document, DomString, Element, Node, NodeId, NodeKind, QualifiedName, HTML_NAMESPACE,
+    Document, DomString, Element, HTML_NAMESPACE, Node, NodeId, NodeKind, QualifiedName,
 };
 use rustic_js::runtime::{Agent, JsResult, NativeFn, PropertyDescriptor, Value};
 
 use super::super::with_mut_tree;
 use super::{
-    fire, install_interface, read_node, state, ui, with_page, with_root, wrap, Event, PrivateArray,
-    Target,
+    Event, PrivateArray, Target, fire, install_interface, read_node, state, ui, with_page,
+    with_root, wrap,
 };
 use crate::dom_exception;
 

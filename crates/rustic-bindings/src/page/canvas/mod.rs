@@ -17,9 +17,9 @@ use rustic_js::runtime::{
 };
 use rustic_paint::Image;
 use rustic_raster::canvas::{
-    parse_css_color, Affine2D, Canvas2d, CanvasError, CanvasLimits, CanvasPath, CanvasPattern,
-    ConicGradient, CornerRadii, ImageBitmapData, ImageBitmapOptions, ImageOrientation,
-    LinearGradient, PatternRepeat, PremultiplyAlpha, RadialGradient, ResizeQuality, TextMetrics,
+    Affine2D, Canvas2d, CanvasError, CanvasLimits, CanvasPath, CanvasPattern, ConicGradient,
+    CornerRadii, ImageBitmapData, ImageBitmapOptions, ImageOrientation, LinearGradient,
+    PatternRepeat, PremultiplyAlpha, RadialGradient, ResizeQuality, TextMetrics, parse_css_color,
 };
 
 use super::blob;
@@ -29,7 +29,7 @@ use super::{
     with_tree_read, with_tree_write,
 };
 use crate::dom_exception;
-use crate::webidl::{coerce_string, to_long, to_unsigned_long, IntegerConversion};
+use crate::webidl::{IntegerConversion, coerce_string, to_long, to_unsigned_long};
 
 pub(super) const HTML_CANVAS: &str = "HTMLCanvasElement";
 pub(super) const CONTEXT_2D: &str = "CanvasRenderingContext2D";

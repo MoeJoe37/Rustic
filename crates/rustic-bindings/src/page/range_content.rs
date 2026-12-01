@@ -11,7 +11,7 @@ use rustic_js::runtime::{Abrupt, Agent, JsResult, Value};
 
 use super::ranges::{contained, points, store};
 use super::traversal::{node_of, wrap_node};
-use super::{creation, dom_exception, identity, required_arg, with_page, WrapperKind};
+use super::{WrapperKind, creation, dom_exception, identity, required_arg, with_page};
 
 fn exception(agent: &mut Agent, name: &str, message: &str) -> Abrupt {
     creation::exception(agent, name, message)

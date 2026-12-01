@@ -7,9 +7,9 @@ use rustic_js::runtime::{Abrupt, Agent, JsResult, Value};
 
 use super::strategy;
 use super::{
-    arg, callback_member, find, mark_handled, member, method_algorithm, new_branded, new_object,
-    new_promise, reject, rejected, resolve, resolved, this, type_error_value, upon, Algorithm,
-    Trace,
+    Algorithm, Trace, arg, callback_member, find, mark_handled, member, method_algorithm,
+    new_branded, new_object, new_promise, reject, rejected, resolve, resolved, this,
+    type_error_value, upon,
 };
 
 pub(super) const STREAM: &str = "WritableStream";

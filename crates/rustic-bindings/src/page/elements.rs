@@ -20,7 +20,7 @@
 use rustic_dom::{DomString, Element, NodeId, NodeKind, QualifiedName, TopLayer};
 use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor, Value};
 
-use super::events::{define_method, fire_at, fire_plain, toggle_event, with_root, PrivateArray};
+use super::events::{PrivateArray, define_method, fire_at, fire_plain, toggle_event, with_root};
 use super::traversal::{node_of, read_doc, wrap_node};
 use super::{creation, dom_exception, install_interface, prototype, with_mut_tree, with_page};
 

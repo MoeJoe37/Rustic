@@ -688,7 +688,9 @@ impl<C: Clock> ScriptedDocument<C> {
         self.check_live()?;
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
         let polled = page::poll_websockets(agent).and_then(|sockets| {
-            page::poll_wasm_compilations(agent).map(|compiled| sockets + compiled)
+            page::poll_wasm_compilations(agent).and_then(|compiled| {
+                page::pump_workers(agent).map(|workers| sockets + compiled + workers)
+            })
         });
         match polled {
             Ok(queued) => Ok(queued),
@@ -1110,6 +1112,14 @@ impl<C: Clock> ScriptedDocument<C> {
         self.agent
             .as_mut()
             .map_or_else(|_| Vec::new(), page::script_fonts)
+    }
+
+    /// The active `<canvas>` 2D backing stores in this document, for
+    /// `rustic_paint::Resources::images`. A stopped page reports none.
+    pub fn canvas_images(&mut self) -> HashMap<NodeId, std::sync::Arc<rustic_paint::Image>> {
+        self.agent
+            .as_mut()
+            .map_or_else(|_| HashMap::new(), page::collect_canvas_images)
     }
 
     /// The document's scroll positions, as script left them (ADR 0064).

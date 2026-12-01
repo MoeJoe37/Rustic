@@ -9,10 +9,10 @@
 use rustic_dom::{Document, LiveId, Node, NodeId, NodeKind};
 use rustic_js::runtime::{Agent, JsResult, PropertyDescriptor, Value};
 
-use super::events::{define_method, with_root, PrivateArray};
+use super::events::{PrivateArray, define_method, with_root};
 use super::{
-    creation, identity, illegal_constructor, install_interface, prototype, with_page, wrap,
-    WrapperKind,
+    WrapperKind, creation, identity, illegal_constructor, install_interface, prototype, with_page,
+    wrap,
 };
 
 const NODE_ITERATOR: &str = "NodeIterator";

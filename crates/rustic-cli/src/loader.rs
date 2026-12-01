@@ -309,6 +309,8 @@ pub struct LoadedDocument {
     controls: ControlStates,
     /// The binary `FontFace`s the page's scripts added (TD-213).
     script_fonts: Vec<rustic_engine::ScriptFontFace>,
+    /// Active `<canvas>` 2D backing stores painted by script.
+    canvas_images: HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>,
 }
 
 /// How one `--frames` frame was painted.
@@ -349,6 +351,7 @@ impl LoadedDocument {
             scroll: Some(&self.scroll),
             controls: Some(&self.controls),
             script_fonts: &self.script_fonts,
+            canvas_images: Some(&self.canvas_images),
             ..LayoutInput::new(
                 &self.document,
                 path,
@@ -407,6 +410,7 @@ pub fn load_document(
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
         script_fonts: Vec::new(),
+        canvas_images: HashMap::new(),
         frames: Vec::new(),
     })
 }
@@ -552,6 +556,7 @@ fn load_unscripted_network_document(
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
         script_fonts: Vec::new(),
+        canvas_images: HashMap::new(),
         frames: Vec::new(),
     };
     Ok((document, selected))
@@ -1044,12 +1049,14 @@ fn run_scripted_load(
             let animations = document.animations();
             let controls = control_states(&document.accessibility_state());
             let script_fonts = document.script_fonts();
+            let canvas_images = document.canvas_images();
             let engine_document = document.document();
             let input = LayoutInput {
                 scroll: Some(&state),
                 animations: Some(&*animations),
                 controls: Some(&controls),
                 script_fonts: &script_fonts,
+                canvas_images: Some(&canvas_images),
                 relayout: Some(&frame_layout),
                 ..LayoutInput::new(
                     &engine_document,
@@ -1098,6 +1105,7 @@ fn run_scripted_load(
     let scroll = document.scroll_state();
     let live = document.accessibility_state();
     let script_fonts = document.script_fonts();
+    let canvas_images = document.canvas_images();
     Ok(LoadedDocument {
         document: document.into_document(),
         applied_files: Some(applied_files),
@@ -1107,6 +1115,7 @@ fn run_scripted_load(
         controls: control_states(&live),
         live,
         script_fonts,
+        canvas_images,
     })
 }
 
@@ -1387,12 +1396,14 @@ fn live_page(
                     let live = document.accessibility_state();
                     let controls = control_states(&live);
                     let script_fonts = document.script_fonts();
+                    let canvas_images = document.canvas_images();
                     let engine_document = document.document();
                     let input = LayoutInput {
                         scroll: Some(&state),
                         animations: Some(&*animations),
                         controls: Some(&controls),
                         script_fonts: &script_fonts,
+                        canvas_images: Some(&canvas_images),
                         relayout: Some(&frame_layout),
                         ..LayoutInput::new(
                             &engine_document,
@@ -2764,6 +2775,8 @@ struct LayoutInput<'a> {
     controls: Option<&'a ControlStates>,
     /// Binary `FontFace`s the page's scripts added to `document.fonts`.
     script_fonts: &'a [rustic_engine::ScriptFontFace],
+    /// Active `<canvas>` 2D backing stores painted by script.
+    canvas_images: Option<&'a HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>>,
     /// The previous layout of this document, updated incrementally.
     relayout: Option<&'a RelayoutCache>,
 }
@@ -2879,6 +2892,7 @@ impl<'a> LayoutInput<'a> {
             animations: None,
             controls: None,
             script_fonts: &[],
+            canvas_images: None,
             relayout: None,
         }
     }
@@ -3035,6 +3049,7 @@ impl LocalLayout {
             controls: None,
             // Layout reads from script see `@font-face` faces only (TD-213).
             script_fonts: &[],
+            canvas_images: None,
         })
         .map_err(|_| LayoutReadError::Unavailable)?;
         // Public block fragments omit anonymous wrappers and include atomic
@@ -3310,6 +3325,11 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
         })
         .map(|style| (style.node, std::sync::Arc::new(style.computed.clone())))
         .collect();
+    if let Some(canvas_images) = input.canvas_images {
+        for (&node, image) in canvas_images {
+            images.images.insert(node, std::sync::Arc::clone(image));
+        }
+    }
     Ok((tree, layout, viewport, images, styles, fonts))
 }
 

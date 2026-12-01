@@ -6,11 +6,11 @@ use rustic_js::runtime::{
 };
 
 use crate::dom_exception;
-use crate::webidl::{to_unsigned_long, IntegerConversion};
+use crate::webidl::{IntegerConversion, to_unsigned_long};
 
 use super::{
-    illegal_constructor, install_interface, prototype, read_node, required_arg, with_page, wrap,
-    DomHeap,
+    DomHeap, illegal_constructor, install_interface, prototype, read_node, required_arg, with_page,
+    wrap,
 };
 
 pub(super) const NODE_LIST: &str = "NodeList";

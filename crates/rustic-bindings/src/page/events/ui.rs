@@ -2,12 +2,12 @@
 
 use rustic_js::runtime::{Agent, JsResult, ObjectId, Value};
 
-use crate::webidl::{coerce_string, from_dom_string, to_long, to_unsigned_long, IntegerConversion};
+use crate::webidl::{IntegerConversion, coerce_string, from_dom_string, to_long, to_unsigned_long};
 
 use super::super::{install_interface, required_arg, with_page};
 use super::input::{KeyInput, Modifiers};
 use super::state::{self, Event};
-use super::{option, with_root, PrivateArray};
+use super::{PrivateArray, option, with_root};
 
 const VIEW: u32 = 0;
 const CONTROL: u32 = 1;

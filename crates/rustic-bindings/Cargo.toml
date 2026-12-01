@@ -18,6 +18,7 @@ rustic-js = { path = "../rustic-js" }
 rustic-net = { path = "../rustic-net" }
 rustic-paint = { path = "../rustic-paint" }
 rustic-raster = { path = "../rustic-raster" }
+rustic-storage = { path = "../rustic-storage" }
 rustic-style = { path = "../rustic-style" }
 rustic-url = { path = "../rustic-url" }
 rustic-wasm = { path = "../rustic-wasm" }

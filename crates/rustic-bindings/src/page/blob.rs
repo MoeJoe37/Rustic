@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rustic_js::runtime::{Abrupt, Agent, ErrorKind, JsResult, ObjectId, Value};
 
 use super::{
-    events::{define_method, with_root, PrivateArray},
+    events::{PrivateArray, define_method, with_root},
     fetch::settle,
     install_interface, prototype,
 };

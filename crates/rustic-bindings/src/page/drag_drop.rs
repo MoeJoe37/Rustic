@@ -7,13 +7,13 @@ use std::rc::Rc;
 use rustic_js::runtime::{Agent, JsResult, ObjectId, PropertyDescriptor, PropertyKey, Value};
 
 use super::blob;
-use super::events::{self, define_method, with_root, PrivateArray};
+use super::events::{self, PrivateArray, define_method, with_root};
 use super::{
     element_handle, illegal_constructor, install_interface, prototype, required_arg, with_page,
     with_tree_read, with_tree_write,
 };
 use crate::dom_exception;
-use crate::webidl::{coerce_string, to_long, to_unsigned_long, IntegerConversion};
+use crate::webidl::{IntegerConversion, coerce_string, to_long, to_unsigned_long};
 
 const DATA_TRANSFER: &str = "DataTransfer";
 const DATA_TRANSFER_ITEM: &str = "DataTransferItem";

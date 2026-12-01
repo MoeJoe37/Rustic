@@ -17,7 +17,7 @@ use std::rc::Rc;
 use std::{borrow::Cow, cell::RefCell};
 
 use rustic_js::runtime::{
-    to_uint16, Abrupt, Agent, ErrorKind, JsResult, NativeFn, ObjectId, PropertyKey, StringId, Value,
+    Abrupt, Agent, ErrorKind, JsResult, NativeFn, ObjectId, PropertyKey, StringId, Value, to_uint16,
 };
 use rustic_net::cors::{
     is_cors_safelisted_method, is_forbidden_method, is_forbidden_request_header,
@@ -25,7 +25,7 @@ use rustic_net::cors::{
 };
 use rustic_url::Url;
 
-use super::events::{define_method, with_root, PrivateArray};
+use super::events::{PrivateArray, define_method, with_root};
 use super::{illegal_constructor, install_interface, prototype, required_arg, with_page};
 use crate::webidl::{from_dom_units, to_byte_string, to_usv_string};
 

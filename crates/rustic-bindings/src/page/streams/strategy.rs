@@ -3,7 +3,7 @@
 
 use rustic_js::runtime::{Agent, JsResult, PropertyDescriptor, Value};
 
-use super::{arg, member, new_object, range_error, this, Trace};
+use super::{Trace, arg, member, new_object, range_error, this};
 
 const BYTE_LENGTH: &str = "ByteLengthQueuingStrategy";
 const COUNT: &str = "CountQueuingStrategy";

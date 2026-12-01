@@ -18,7 +18,7 @@ use std::rc::Rc;
 use rustic_css::{CssLimits, CssParser, MediaEnvironment};
 use rustic_js::runtime::{Abrupt, Agent, JsResult, Value};
 
-use super::events::{self, define_method, with_root, PrivateArray};
+use super::events::{self, PrivateArray, define_method, with_root};
 use super::{illegal_constructor, install_interface, prototype, required_arg, with_page};
 use crate::webidl::coerce_string;
 

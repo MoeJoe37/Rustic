@@ -6,10 +6,10 @@ use std::rc::Rc;
 use rustic_js::runtime::{
     Agent, ErrorKind, JsResult, NativeFn, ObjectId, PropertyDescriptor, Value,
 };
-use rustic_url::{parse_form, Url, UrlComponent, UrlParser};
+use rustic_url::{Url, UrlComponent, UrlParser, parse_form};
 
 use super::{
-    events::{define_method, PrivateArray},
+    events::{PrivateArray, define_method},
     install_interface, prototype, required_arg, with_page,
 };
 use crate::webidl::coerce_string;

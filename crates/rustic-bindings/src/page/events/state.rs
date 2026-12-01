@@ -5,7 +5,7 @@ use rustic_js::runtime::{Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor
 use crate::webidl::coerce_string;
 
 use super::super::{install_interface, required_arg, with_page};
-use super::{define_method, option, with_root, PrivateArray};
+use super::{PrivateArray, define_method, option, with_root};
 
 #[derive(Clone, Copy)]
 pub(super) enum Phase {

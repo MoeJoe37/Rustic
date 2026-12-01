@@ -9,12 +9,12 @@ use std::rc::Rc;
 use rustic_dom::NodeId;
 use rustic_js::runtime::{Agent, JsResult, ObjectId, PropertyDescriptor, PropertyKey, Value};
 
-use super::events::{self, define_method, with_root, PrivateArray};
+use super::events::{self, PrivateArray, define_method, with_root};
 use super::{
     illegal_constructor, install_interface, prototype, required_arg, with_page, with_tree_read,
 };
 use crate::dom_exception;
-use crate::webidl::{coerce_string, to_long, to_unsigned_long, IntegerConversion};
+use crate::webidl::{IntegerConversion, coerce_string, to_long, to_unsigned_long};
 
 const TOUCH: &str = "Touch";
 const TOUCH_LIST: &str = "TouchList";

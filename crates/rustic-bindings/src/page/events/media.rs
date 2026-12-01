@@ -4,11 +4,11 @@
 
 use rustic_js::runtime::{Agent, JsResult, Value};
 
-use crate::webidl::{coerce_string, from_dom_string, to_dom_string, DomStringConversion};
+use crate::webidl::{DomStringConversion, coerce_string, from_dom_string, to_dom_string};
 
 use super::super::{install_interface, required_arg};
 use super::state::{self, Event};
-use super::{fire_at_object, option, with_root, PrivateArray};
+use super::{PrivateArray, fire_at_object, option, with_root};
 
 pub(in crate::page) const MEDIA_EVENT: &str = "MediaQueryListEvent";
 

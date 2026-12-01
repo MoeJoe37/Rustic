@@ -777,6 +777,10 @@ impl BrokerLink {
             | BrokerMessage::Fetch { id, .. }
             | BrokerMessage::FetchBody { id, .. }
             | BrokerMessage::Storage { id, .. }
+            | BrokerMessage::Idb { id, .. }
+            | BrokerMessage::Cache { id, .. }
+            | BrokerMessage::ServiceWorker { id, .. }
+            | BrokerMessage::Quota { id, .. }
             | BrokerMessage::Frame { id, .. }
             | BrokerMessage::Popup { id, .. }
             | BrokerMessage::AutomationCommand { id, .. }

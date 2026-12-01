@@ -4,8 +4,8 @@
 use rustic_encoding::DecoderErrorMode;
 use rustic_js::runtime::{Agent, JsResult, Value};
 
-use super::super::encoding::{new_decoder_state, DecoderState};
-use super::{arg, find, install_plain, new_object, this, transform, Trace};
+use super::super::encoding::{DecoderState, new_decoder_state};
+use super::{Trace, arg, find, install_plain, new_object, this, transform};
 
 const DECODER_STREAM: &str = "TextDecoderStream";
 const ENCODER_STREAM: &str = "TextEncoderStream";

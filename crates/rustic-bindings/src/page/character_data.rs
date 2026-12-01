@@ -5,7 +5,7 @@ use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyDe
 
 use crate::metadata::{self, Argument, ConvertedValue, Member};
 use crate::webidl::{from_dom_units, to_nullable_dom_string};
-use crate::{dom_exception, DomGcError};
+use crate::{DomGcError, dom_exception};
 
 use super::{
     create_node, illegal_constructor, install_interface, prototype, read_node, require_receiver,

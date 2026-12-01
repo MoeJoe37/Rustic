@@ -24,12 +24,12 @@
 
 use std::rc::Rc;
 
-use rustic_dom::{Document, NodeId, NodeKind, HTML_NAMESPACE};
+use rustic_dom::{Document, HTML_NAMESPACE, NodeId, NodeKind};
 use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor, Value};
 
 use super::super::with_page;
 use super::state::Event;
-use super::{errors, receiver, type_key, with_root, Listener, ListenerList, PrivateArray, Target};
+use super::{Listener, ListenerList, PrivateArray, Target, errors, receiver, type_key, with_root};
 
 /// Handler names, in the order of [`GETTERS`] and [`SETTERS`]. The last
 /// [`WINDOW_ONLY`] names exist only on Window.

@@ -18,7 +18,7 @@ use rustic_js::runtime::{
 };
 
 use crate::dom_exception;
-use crate::webidl::{from_dom_string, to_dom_string, DomStringConversion};
+use crate::webidl::{DomStringConversion, from_dom_string, to_dom_string};
 
 use super::super::custom_elements::internals;
 use super::super::{
@@ -27,7 +27,7 @@ use super::super::{
 };
 use super::input::{attribute, disabled, html_element, reaches_root};
 use super::state::{self, Event};
-use super::{define_method, fire, option, with_root, PrivateArray, Target};
+use super::{PrivateArray, Target, define_method, fire, option, with_root};
 
 /// Submissions kept for the host before further ones are counted as dropped.
 pub const SUBMISSION_CAPACITY: usize = 64;

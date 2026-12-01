@@ -13,7 +13,7 @@ use rustic_js::runtime::{
 };
 
 use crate::heap::WrapperKind;
-use crate::{dom_exception, DomGcError, DomHeap};
+use crate::{DomGcError, DomHeap, dom_exception};
 
 pub use rustic_net::csp::Verdict as WasmCompilationPolicy;
 
@@ -23,6 +23,7 @@ mod animations;
 mod attributes;
 mod blob;
 mod blob_url;
+mod cache_api;
 mod canvas;
 mod character_data;
 mod collections;
@@ -44,6 +45,7 @@ mod file_reader;
 mod fonts;
 mod fullscreen;
 mod html_collections;
+mod indexeddb;
 mod inline_style;
 mod media_queries;
 mod messaging;
@@ -60,6 +62,7 @@ mod resize_observer;
 mod scrolling;
 mod selection;
 mod selectors;
+mod service_worker;
 mod shadow;
 mod slots;
 mod streams;
@@ -72,10 +75,11 @@ mod wasm;
 mod web_storage;
 mod websocket;
 mod window;
+mod workers;
 
 pub use activation::{
-    consume as consume_user_activation, has_transient as has_transient_activation,
-    TRANSIENT_ACTIVATION,
+    TRANSIENT_ACTIVATION, consume as consume_user_activation,
+    has_transient as has_transient_activation,
 };
 pub use events::LifecycleEvent;
 pub use events::{
@@ -83,19 +87,24 @@ pub use events::{
 };
 pub use events::{AssistiveAction, Composition, HandlerPolicy, InputEvent, KeyInput, Modifiers};
 pub use events::{
-    ConsoleLevel, ConsoleLog, ConsoleMessage, CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES,
+    CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES, ConsoleLevel, ConsoleLog, ConsoleMessage,
 };
 pub use fetch::{
-    read_script_body, DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader,
-    ScriptRequest, ScriptResponse,
+    DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse,
+    read_script_body,
 };
 pub use fonts::ScriptFontFace;
-pub use popups::{PopupRequest, POPUP_CAPACITY};
+pub use popups::{POPUP_CAPACITY, PopupRequest};
 /// The wake-up a host gives helper compilations ([`attach_compilation_signal`]).
 pub use rustic_net::Signal as CompilationSignal;
+pub use service_worker::intercept_service_worker_fetch;
 pub use web_storage::{QuotaExceeded, StorageHost, StorageKind};
 pub use websocket::{ScriptWebSocket, WebSocketHost};
 pub use window::{NativeTask, TimerHandler, WindowScheduler};
+pub use workers::{
+    WorkerLimits, live_worker_count, pump_workers, pump_workers_with_time, set_worker_limits,
+    terminate_all_workers,
+};
 
 /// A rendered layout read could not produce a result.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -402,6 +411,21 @@ struct Page {
     navigation: navigation::NavigationState,
     /// `<canvas>` 2D backing stores and cached contexts.
     canvases: canvas::CanvasRegistry,
+    /// Shared persistent/private profile and storage key for IndexedDB, Cache API, and Service Workers.
+    profile: RefCell<
+        Option<(
+            Rc<RefCell<rustic_storage::Profile>>,
+            rustic_storage::StorageKey,
+        )>,
+    >,
+    /// IndexedDB binding state.
+    indexeddb: indexeddb::IdbState,
+    /// Cache API binding state.
+    cache_api: cache_api::CacheApiState,
+    /// Web Workers and SharedWorkers binding state.
+    workers: workers::WorkersState,
+    /// Service Workers and StorageManager binding state.
+    service_worker: service_worker::ServiceWorkerStateMap,
 }
 
 impl ExecutionHost for Page {
@@ -840,6 +864,10 @@ fn install_page(
     let navigation_object = navigation.object();
     canvas::install(agent)?;
     let canvases = canvas::CanvasRegistry::new(agent)?;
+    indexeddb::install(agent)?;
+    cache_api::install(agent)?;
+    workers::install(agent)?;
+    service_worker::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
     animations.set_document_timeline(document_timeline);
@@ -897,9 +925,252 @@ fn install_page(
         fullscreen: fullscreen::FullscreenState::default(),
         navigation,
         canvases,
+        profile: RefCell::new(None),
+        indexeddb: indexeddb::IdbState::default(),
+        cache_api: cache_api::CacheApiState::default(),
+        workers: workers::WorkersState::default(),
+        service_worker: service_worker::ServiceWorkerStateMap::default(),
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
+}
+
+/// Install a worker-scoped `Page` host on an isolated worker [`Agent`]:
+/// exposes `fetch`, `indexedDB`, `caches`, `WebAssembly`, `Blob`, `URL`,
+/// `TextEncoder`/`TextDecoder`, `AbortController`, `Streams`, `structuredClone`,
+/// `MessageChannel`/`MessagePort`/`BroadcastChannel`, `setTimeout`/`setInterval`,
+/// and `queueMicrotask`, WITHOUT exposing `window` or `document`.
+pub(super) fn install_worker_page(
+    agent: &mut Agent,
+    tree: Rc<dyn PageTree>,
+    scheduler: Rc<dyn WindowScheduler>,
+) -> JsResult<()> {
+    let Some(document) = tree.read() else {
+        return agent.type_error("worker document is busy");
+    };
+    let wrappers = DomHeap::new(&document);
+    let main = document.id();
+    drop(document);
+
+    events::install(agent)?;
+    // Internal placeholder prototypes required by `fonts::install`, `messaging::install`,
+    // `navigation::install`, and `custom_elements::install` during `Page` construction;
+    // removed from the worker global immediately after so `window` and `document` remain `undefined`.
+    install_interface(
+        agent,
+        "Window",
+        Some(events::TARGET),
+        illegal_constructor,
+        0,
+        &[],
+        |_, _| Ok(()),
+    )?;
+    install_interface(
+        agent,
+        "Document",
+        Some(events::TARGET),
+        illegal_constructor,
+        0,
+        &[],
+        |_, _| Ok(()),
+    )?;
+    install_interface(
+        agent,
+        "HTMLElement",
+        Some(events::TARGET),
+        illegal_constructor,
+        0,
+        &[],
+        |_, _| Ok(()),
+    )?;
+    encoding::install(agent)?;
+    blob::install(agent)?;
+    structured_clone::install(agent)?;
+    abort::install(agent)?;
+    streams::install(agent)?;
+    wasm::install(agent)?;
+    let headers_iterator = fetch::install(agent)?;
+    let urls = url::install(agent)?;
+    agent.root(Value::object(headers_iterator))?;
+    let fetch_records = agent.new_weak_map()?;
+    agent.root(Value::object(fetch_records))?;
+    let wasm_links = agent.new_weak_map()?;
+    agent.root(Value::object(wasm_links))?;
+    let wasm_calls = agent.new_weak_map()?;
+    agent.root(Value::object(wasm_calls))?;
+    let events_state = events::Events::new(agent)?;
+    let rects = agent.new_weak_map()?;
+    agent.root(Value::object(rects))?;
+    let computed_styles = agent.new_weak_map()?;
+    agent.root(Value::object(computed_styles))?;
+    let observers = mutation_observer::Observers::new(agent)?;
+    let resize_observers = resize_observer::ResizeObservers::new(agent)?;
+    let cssom = cssom::Cssom::new(agent)?;
+    let view_transitions = view_transitions::ViewTransitions::new(agent)?;
+    fonts::install(agent)?;
+    let fonts_state = fonts::Fonts::new(agent)?;
+    let elements_state = elements::Elements::new(agent)?;
+    let token_lists = token_list::TokenLists::new(agent)?;
+    let traversers = agent.new_weak_map()?;
+    agent.root(Value::object(traversers))?;
+    let ranges = agent.new_weak_map()?;
+    agent.root(Value::object(ranges))?;
+    let inline_styles = agent.new_weak_map()?;
+    agent.root(Value::object(inline_styles))?;
+    let element_styles = agent.new_weak_map()?;
+    agent.root(Value::object(element_styles))?;
+    let media_queries = media_queries::MediaQueries::new(agent)?;
+    messaging::install(agent)?;
+    let messaging = messaging::Messaging::new(agent)?;
+    navigation::install(agent)?;
+    let navigation = navigation::NavigationState::new(agent, "about:blank")?;
+    let canvases = canvas::CanvasRegistry::new(agent)?;
+    let animations = animations::Animations::new(agent, None)?;
+    let custom_elements = custom_elements::install(agent)?;
+    indexeddb::install(agent)?;
+    cache_api::install(agent)?;
+    workers::install(agent)?;
+
+    // Remove Window-only globals so workers do not expose `Window`, `Document`, `HTMLElement`, `customElements`, `navigation`, or Window `postMessage`.
+    let global = agent.intrinsics.global;
+    for name in [
+        "Window",
+        "Document",
+        "HTMLElement",
+        "customElements",
+        "navigation",
+        "postMessage",
+    ] {
+        let k = agent.heap.key(name)?;
+        let _ = agent.delete_property_or_throw(global, k);
+    }
+    let queue =
+        agent.new_native_function(mutation_observer::queue_microtask, "queueMicrotask", 1)?;
+    let q_key = agent.heap.key("queueMicrotask")?;
+    agent.define_property_or_throw(
+        global,
+        q_key,
+        PropertyDescriptor::data_with(Value::object(queue), true, true, true),
+    )?;
+    for (name, func, len) in [
+        ("setTimeout", worker_set_timer::<false> as NativeFn, 1),
+        ("setInterval", worker_set_timer::<true>, 1),
+        ("clearTimeout", worker_clear_timer, 0),
+        ("clearInterval", worker_clear_timer, 0),
+    ] {
+        let f = Value::object(agent.new_native_function(func, name, len)?);
+        let k = agent.heap.key(name)?;
+        agent.define_property_or_throw(
+            global,
+            k,
+            PropertyDescriptor::data_with(f, true, true, true),
+        )?;
+    }
+
+    agent.attach_execution_host(Rc::new(Page {
+        tree,
+        main,
+        additional: RefCell::new(HashMap::new()),
+        root: Value::UNDEFINED,
+        window: Value::UNDEFINED,
+        scheduler: Some(scheduler),
+        events: events_state,
+        rects,
+        computed_styles,
+        wrappers: RefCell::new(wrappers),
+        child_lists: RefCell::new(HashMap::new()),
+        child_index: RefCell::new(collections::ChildIndex::default()),
+        observers,
+        slot_signals: slots::Signals::default(),
+        custom_elements,
+        resize_observers,
+        storage: RefCell::new(None),
+        storage_objects: RefCell::new([None, None]),
+        fetch: RefCell::new(None),
+        websockets: websocket::Sockets::default(),
+        messaging,
+        blob_urls: blob_url::BlobUrls::default(),
+        wasm_compilation: RefCell::new(WasmCompilationPolicy::default()),
+        wasm_jobs: wasm::Jobs::default(),
+        wasm_links,
+        wasm_calls,
+        wasm_call_depth: std::cell::Cell::new(0),
+        fetch_records,
+        headers_iterator,
+        urls,
+        navigator: (Value::UNDEFINED, Value::UNDEFINED),
+        activation: std::cell::Cell::new((None, false)),
+        now: std::cell::Cell::new(std::time::Duration::ZERO),
+        popups: popups::Popups::default(),
+        scrolls: scrolling::PendingScrolls::default(),
+        animations,
+        cssom,
+        view_transitions,
+        fonts: fonts_state,
+        traversers,
+        ranges,
+        inline_styles,
+        element_styles,
+        tracked: ranges::Tracked::default(),
+        elements: elements_state,
+        token_lists,
+        selection: selection::SelectionState::default(),
+        editing: editing::Editing::default(),
+        media_queries,
+        pointer_capture: pointer_touch::PointerCaptureState::default(),
+        fullscreen: fullscreen::FullscreenState::default(),
+        navigation,
+        canvases,
+        profile: RefCell::new(None),
+        indexeddb: indexeddb::IdbState::default(),
+        cache_api: cache_api::CacheApiState::default(),
+        workers: workers::WorkersState::default(),
+        service_worker: service_worker::ServiceWorkerStateMap::default(),
+    }))
+}
+
+fn worker_set_timer<const REPEAT: bool>(
+    agent: &mut Agent,
+    _: Value,
+    args: &[Value],
+) -> JsResult<Value> {
+    let handler = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let delay_ms = args
+        .get(1)
+        .copied()
+        .and_then(Value::as_number)
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .map(|n| n.min(2_147_483_647.0) as u64)
+        .unwrap_or(0);
+    let extra = if args.len() > 2 { &args[2..] } else { &[] };
+    let delay = std::time::Duration::from_millis(delay_ms);
+    let id = with_page(agent, |agent, page| {
+        let Some(scheduler) = &page.scheduler else {
+            return agent.type_error("worker scheduler unavailable");
+        };
+        if agent.is_callable(handler) {
+            scheduler.set_timer(agent, TimerHandler::Function(handler, extra), delay, REPEAT)
+        } else {
+            let sid = crate::webidl::coerce_string(agent, handler)?;
+            scheduler.set_timer(agent, TimerHandler::Source(sid), delay, REPEAT)
+        }
+    })?;
+    Ok(Value::number(f64::from(id)))
+}
+
+fn worker_clear_timer(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let id = args
+        .first()
+        .copied()
+        .and_then(Value::as_number)
+        .map(|n| n as i32)
+        .unwrap_or(0);
+    with_page(agent, |agent, page| {
+        if let Some(scheduler) = &page.scheduler {
+            scheduler.clear_timer(agent, id)?;
+        }
+        Ok(Value::UNDEFINED)
+    })
 }
 
 /// The nodes of the page's main document that have live script wrappers
@@ -1003,6 +1274,37 @@ pub fn attach_storage(agent: &mut Agent, host: Rc<dyn StorageHost>) -> JsResult<
         *page.storage.borrow_mut() = Some(host);
         Ok(())
     })
+}
+
+/// Attach a partitioned storage [`rustic_storage::Profile`] and
+/// [`rustic_storage::StorageKey`] for IndexedDB, Cache API, Service Workers,
+/// and `navigator.storage`. Without one those APIs throw `SecurityError`.
+pub fn attach_profile(
+    agent: &mut Agent,
+    profile: Rc<RefCell<rustic_storage::Profile>>,
+    storage_key: rustic_storage::StorageKey,
+) -> JsResult<()> {
+    with_page(agent, |_, page| {
+        *page.profile.borrow_mut() = Some((profile, storage_key));
+        Ok(())
+    })
+}
+
+pub(super) fn page_profile(
+    agent: &mut Agent,
+) -> JsResult<(
+    Rc<RefCell<rustic_storage::Profile>>,
+    rustic_storage::StorageKey,
+)> {
+    let attached = with_page(agent, |_, page| Ok(page.profile.borrow().clone()))?;
+    match attached {
+        Some(pair) => Ok(pair),
+        None => Err(Abrupt::Throw(dom_exception::new(
+            agent,
+            "SecurityError",
+            "storage is unavailable for this document",
+        )?)),
+    }
 }
 
 /// Whether a host input target has an unbroken parent path to this document.

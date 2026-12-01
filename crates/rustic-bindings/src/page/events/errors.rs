@@ -13,12 +13,12 @@ use rustic_js::runtime::{
 };
 
 use crate::webidl::{
-    coerce_string, to_dom_string, to_unsigned_long, DomStringConversion, IntegerConversion,
+    DomStringConversion, IntegerConversion, coerce_string, to_dom_string, to_unsigned_long,
 };
 
 use super::super::{install_interface, required_arg, with_page};
 use super::state::{self, Event};
-use super::{define_method, fire_with_target, option, with_root, PrivateArray, Target};
+use super::{PrivateArray, Target, define_method, fire_with_target, option, with_root};
 
 const ERROR_EVENT: &str = "ErrorEvent";
 const REJECTION_EVENT: &str = "PromiseRejectionEvent";

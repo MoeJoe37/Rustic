@@ -12,8 +12,8 @@ use rustic_js::runtime::{Abrupt, Agent, JsResult, Value};
 use super::readable::{self, Request, State as ReadableState, Steps};
 use super::writable::{self, State as WritableState};
 use super::{
-    arg, find, member, new_object, new_promise, reject, rejected, resolve, resolved, transform,
-    type_error_value, upon, Trace,
+    Trace, arg, find, member, new_object, new_promise, reject, rejected, resolve, resolved,
+    transform, type_error_value, upon,
 };
 use crate::page::abort;
 

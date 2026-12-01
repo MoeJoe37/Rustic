@@ -1,10 +1,10 @@
 //! Node factories and qualified-name conversion.
 
-use rustic_dom::{Document, DomError, DomString, NodeId, NodeKind, QualifiedName, HTML_NAMESPACE};
+use rustic_dom::{Document, DomError, DomString, HTML_NAMESPACE, NodeId, NodeKind, QualifiedName};
 use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, Value};
 
 use crate::dom_exception;
-use crate::webidl::{from_dom_string, to_dom_string, to_nullable_dom_string, DomStringConversion};
+use crate::webidl::{DomStringConversion, from_dom_string, to_dom_string, to_nullable_dom_string};
 
 use super::{create_node, read_node, require_receiver, required_arg};
 

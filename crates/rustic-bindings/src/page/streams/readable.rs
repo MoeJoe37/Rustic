@@ -11,9 +11,9 @@ use rustic_js::runtime::{
 use super::byte;
 use super::strategy;
 use super::{
-    arg, callback_member, find, iter_result, mark_handled, member, method_algorithm, new_branded,
-    new_object, new_promise, reject, rejected, resolve, resolved, this, transform,
-    type_error_value, upon, Algorithm, Sized, Trace,
+    Algorithm, Sized, Trace, arg, callback_member, find, iter_result, mark_handled, member,
+    method_algorithm, new_branded, new_object, new_promise, reject, rejected, resolve, resolved,
+    this, transform, type_error_value, upon,
 };
 
 pub(super) const STREAM: &str = "ReadableStream";

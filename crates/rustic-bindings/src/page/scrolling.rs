@@ -136,11 +136,7 @@ pub(super) fn host_scroll(agent: &mut Agent, x: f64, y: f64) -> JsResult<bool> {
 
 /// CSSOM View "normalize non-finite values".
 fn finite(value: f64) -> f64 {
-    if value.is_finite() {
-        value
-    } else {
-        0.0
-    }
+    if value.is_finite() { value } else { 0.0 }
 }
 
 /// The `(x, y)` a scroll method asks for: `(x, y)` numbers, or a

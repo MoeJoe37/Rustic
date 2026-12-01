@@ -6,12 +6,12 @@ use rustic_encoding::Encoding;
 use rustic_js::runtime::{
     Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor, PropertyKey, Value,
 };
-use rustic_url::{parse_form, serialize_form, UrlLimits, UrlParser};
+use rustic_url::{UrlLimits, UrlParser, parse_form, serialize_form};
 
 use super::{
-    data, define_method, install_interface, limit_error, new_params, object_record, params_record,
-    records, replace, required_arg, usv, with_page, Data, PrivateArray, INPUT_LIMIT, PAIR_LIMIT,
-    PARAMS, PARAMS_BYTES_LIMIT,
+    Data, INPUT_LIMIT, PAIR_LIMIT, PARAMS, PARAMS_BYTES_LIMIT, PrivateArray, data, define_method,
+    install_interface, limit_error, new_params, object_record, params_record, records, replace,
+    required_arg, usv, with_page,
 };
 
 type Pairs = Vec<(String, String)>;

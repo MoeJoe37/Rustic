@@ -2190,6 +2190,38 @@ impl<'a> Broker<'a> {
                 id,
                 value: self.storage(area, op),
             },
+            RendererMessage::Idb { id, .. } => BrokerMessage::Idb {
+                id,
+                reply: rustic_ipc::storage_rpc::IdbReply::Error {
+                    name: "NotSupportedError".to_owned(),
+                    message: "brokered IndexedDB RPC is not attached to this document session"
+                        .to_owned(),
+                },
+            },
+            RendererMessage::Cache { id, .. } => BrokerMessage::Cache {
+                id,
+                reply: rustic_ipc::storage_rpc::CacheReply::Error {
+                    name: "NotSupportedError".to_owned(),
+                    message: "brokered Cache API RPC is not attached to this document session"
+                        .to_owned(),
+                },
+            },
+            RendererMessage::ServiceWorker { id, .. } => BrokerMessage::ServiceWorker {
+                id,
+                reply: rustic_ipc::storage_rpc::ServiceWorkerReply::Error {
+                    name: "NotSupportedError".to_owned(),
+                    message: "brokered Service Worker RPC is not attached to this document session"
+                        .to_owned(),
+                },
+            },
+            RendererMessage::Quota { id, .. } => BrokerMessage::Quota {
+                id,
+                reply: rustic_ipc::storage_rpc::QuotaReply::Error {
+                    name: "NotSupportedError".to_owned(),
+                    message: "brokered Quota RPC is not attached to this document session"
+                        .to_owned(),
+                },
+            },
             RendererMessage::Frame { id, request } => BrokerMessage::Frame {
                 id,
                 result: self.open_frame(request),

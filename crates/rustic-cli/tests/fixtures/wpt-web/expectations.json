@@ -24495,73 +24495,59 @@
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Int8Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Int16Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Int32Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (ArrayBufferchunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"[object ArrayBuffer]\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Uint8Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Uint8ClampedArraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Uint16Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Uint32Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (BigInt64Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (BigUint64Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Float16Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0,0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Float32Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0,0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (Float64Arraychunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"0,0\""
+      "status": "PASS"
     },
     {
       "name": "Check response clone use structureClone for teed ReadableStreams (DataViewchunk)",
-      "status": "FAIL",
-      "message": "assert_not_equals: Buffer of cloned response stream is a clone of the original buffer got disallowed value object \"[object DataView]\""
+      "status": "PASS"
     }
   ],
   "fetch/api/response/response-error-from-stream.any.js": [
@@ -25851,32 +25837,32 @@
     {
       "name": "ImageData 1x1 transparent black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "ImageData 1x1 non-transparent non-black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Array ImageData object, ImageData 1x1 transparent black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Array ImageData object, ImageData 1x1 non-transparent non-black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Object ImageData object, ImageData 1x1 transparent black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Object ImageData object, ImageData 1x1 non-transparent non-black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Array sparse",
@@ -25929,32 +25915,32 @@
     {
       "name": "ImageBitmap 1x1 transparent black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: createImageBitmap is not defined\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "ImageBitmap 1x1 non-transparent non-black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Array ImageBitmap object, ImageBitmap 1x1 transparent black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: createImageBitmap is not defined\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Array ImageBitmap object, ImageBitmap 1x1 transparent non-black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Object ImageBitmap object, ImageBitmap 1x1 transparent black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: createImageBitmap is not defined\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "Object ImageBitmap object, ImageBitmap 1x1 transparent non-black",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"TypeError: value is not a function\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the platform object cannot be cloned\""
     },
     {
       "name": "ObjectPrototype must lose its exotic-ness when cloned",
@@ -26006,13 +25992,12 @@
     },
     {
       "name": "ImageBitmap",
-      "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: OffscreenCanvas is not defined\""
+      "status": "PASS"
     },
     {
       "name": "OffscreenCanvas",
       "status": "FAIL",
-      "message": "promise_test: Unhandled rejection with value: object \"ReferenceError: OffscreenCanvas is not defined\""
+      "message": "promise_test: Unhandled rejection with value: object \"DataCloneError: the transfer list holds an object that is not transferable\""
     },
     {
       "name": "A detached ArrayBuffer cannot be transferred",
@@ -26032,8 +26017,7 @@
     },
     {
       "name": "A subclass instance will be received as its closest transferable superclass",
-      "status": "PRECONDITION_FAILED",
-      "message": "ReadableStream isn't transferable"
+      "status": "PASS"
     },
     {
       "name": "Resizable ArrayBuffer is transferable",
@@ -33466,7 +33450,7 @@
     {
       "name": "With a BroadcastChannel",
       "status": "FAIL",
-      "message": "Worker is not defined"
+      "message": "worker script URL is not same-origin with the document"
     }
   ],
   "webmessaging/MessageEvent.any.js": [

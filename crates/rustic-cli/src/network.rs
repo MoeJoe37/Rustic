@@ -687,7 +687,9 @@ impl Session for NetworkSession {
     }
 
     fn storage_host(&self) -> Result<Option<Rc<dyn rustic_engine::StorageHost>>, String> {
-        crate::storage::host_for(&self.document_url).map_err(|error| error.to_string())
+        let top_level_site = self.frame.as_ref().map(|(site, _)| site);
+        crate::storage::host_for_partition(&self.origin, top_level_site)
+            .map_err(|error| error.to_string())
     }
 
     fn finish(&self) -> Result<(), String> {
@@ -2141,5 +2143,83 @@ mod tests {
         assert!(!check(&quirks, Some("text/plain"), false, false));
         assert!(check(&quirks, Some("text/css"), true, false));
         assert!(check(&ResourceKind::Image, None, true, true));
+    }
+
+    #[test]
+    fn storage_host_partitions_cross_site_iframes() {
+        let make_session = |doc_url: &str, top_level_url: Option<&str>| {
+            let url = Url::parse(doc_url, None).unwrap();
+            let origin = url.origin();
+            let transport =
+                Transport::new(NetworkPolicy::deny_all(), TransportLimits::default()).unwrap();
+            let jar = CookieJar::new(PublicSuffixList::bundled(), CookieLimits::default());
+            let fetcher = Fetcher::new(transport, jar, NETWORK_TIMEOUT);
+            let mut session = NetworkSession::new(
+                fetcher,
+                url,
+                origin,
+                &PolicyContainer::default(),
+                CancellationToken::default(),
+            );
+            if let Some(top) = top_level_url {
+                let top_origin = Url::parse(top, None).unwrap().origin();
+                let top_site = PublicSuffixList::bundled().site(&top_origin);
+                session.frame = Some((top_site, top_origin));
+            }
+            session
+        };
+
+        let utf16 = |s: &str| -> Vec<u16> { s.encode_utf16().collect() };
+        let key = utf16("partition-check-key");
+
+        let top_b = make_session("https://b.test/page", None);
+        let same_site_b = make_session("https://b.test/embed", Some("https://sub.b.test/"));
+        let iframe_under_a = make_session("https://b.test/embed", Some("https://a.test/"));
+        let iframe_under_c = make_session("https://b.test/embed", Some("https://c.test/"));
+
+        let top_host = top_b.storage_host().unwrap().expect("tuple origin");
+        let same_site_host = same_site_b.storage_host().unwrap().expect("tuple origin");
+        let a_host = iframe_under_a
+            .storage_host()
+            .unwrap()
+            .expect("tuple origin");
+        let c_host = iframe_under_c
+            .storage_host()
+            .unwrap()
+            .expect("tuple origin");
+
+        // Clean any prior keys in case another test used the shared ephemeral profile.
+        top_host.remove(rustic_engine::StorageKind::Local, &key);
+        a_host.remove(rustic_engine::StorageKind::Local, &key);
+        c_host.remove(rustic_engine::StorageKind::Local, &key);
+
+        top_host
+            .set(rustic_engine::StorageKind::Local, &key, &utf16("top"))
+            .unwrap();
+        // Same-site iframe shares the top-level partition for the same origin.
+        assert_eq!(
+            same_site_host.get(rustic_engine::StorageKind::Local, &key),
+            Some(utf16("top"))
+        );
+        // Cross-site iframes of the same origin get isolated partitions.
+        assert_eq!(a_host.get(rustic_engine::StorageKind::Local, &key), None);
+        assert_eq!(c_host.get(rustic_engine::StorageKind::Local, &key), None);
+
+        a_host
+            .set(rustic_engine::StorageKind::Local, &key, &utf16("under-a"))
+            .unwrap();
+        assert_eq!(
+            top_host.get(rustic_engine::StorageKind::Local, &key),
+            Some(utf16("top"))
+        );
+        assert_eq!(
+            a_host.get(rustic_engine::StorageKind::Local, &key),
+            Some(utf16("under-a"))
+        );
+        assert_eq!(c_host.get(rustic_engine::StorageKind::Local, &key), None);
+
+        // Opaque origin receives no Web Storage.
+        let opaque = make_session("about:blank", None);
+        assert!(opaque.storage_host().unwrap().is_none());
     }
 }

@@ -8,6 +8,12 @@
 //! once. The renderer ends with [`RendererMessage::Done`].
 
 use crate::Message;
+use crate::storage_rpc::{
+    CacheOp, CacheReply, IdbOp, IdbReply, QuotaOp, QuotaReply, ServiceWorkerOp, ServiceWorkerReply,
+    get_cache_op, get_cache_reply, get_idb_op, get_idb_reply, get_quota_op, get_quota_reply,
+    get_sw_op, get_sw_reply, put_cache_op, put_cache_reply, put_idb_op, put_idb_reply,
+    put_quota_op, put_quota_reply, put_sw_op, put_sw_reply,
+};
 use crate::wire::{DecodeError, Reader, Writer};
 
 /// Most header fields in one message.
@@ -576,6 +582,34 @@ pub enum BrokerMessage {
         /// The answer.
         reply: WebSocketReply,
     },
+    /// The reply to [`RendererMessage::Idb`] number `id`.
+    Idb {
+        /// The request number.
+        id: u32,
+        /// The IndexedDB reply.
+        reply: IdbReply,
+    },
+    /// The reply to [`RendererMessage::Cache`] number `id`.
+    Cache {
+        /// The request number.
+        id: u32,
+        /// The Cache API reply.
+        reply: CacheReply,
+    },
+    /// The reply to [`RendererMessage::ServiceWorker`] number `id`.
+    ServiceWorker {
+        /// The request number.
+        id: u32,
+        /// The Service Worker reply.
+        reply: ServiceWorkerReply,
+    },
+    /// The reply to [`RendererMessage::Quota`] number `id`.
+    Quota {
+        /// The request number.
+        id: u32,
+        /// The StorageManager quota/persistence reply.
+        reply: QuotaReply,
+    },
 }
 
 /// Renderer to broker.
@@ -677,6 +711,34 @@ pub enum RendererMessage {
         id: u32,
         /// The operation.
         op: WebSocketOp,
+    },
+    /// An IndexedDB operation.
+    Idb {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: IdbOp,
+    },
+    /// A Cache API operation.
+    Cache {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: CacheOp,
+    },
+    /// A Service Worker registration operation.
+    ServiceWorker {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: ServiceWorkerOp,
+    },
+    /// A StorageManager quota/persistence operation.
+    Quota {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: QuotaOp,
     },
     /// The job finished: an exit status and the command's output.
     Done {
@@ -1122,6 +1184,26 @@ impl Message for BrokerMessage {
                 writer.u32(*id);
                 put_websocket_reply(writer, reply);
             }
+            Self::Idb { id, reply } => {
+                writer.u16(12);
+                writer.u32(*id);
+                put_idb_reply(writer, reply);
+            }
+            Self::Cache { id, reply } => {
+                writer.u16(13);
+                writer.u32(*id);
+                put_cache_reply(writer, reply);
+            }
+            Self::ServiceWorker { id, reply } => {
+                writer.u16(14);
+                writer.u32(*id);
+                put_sw_reply(writer, reply);
+            }
+            Self::Quota { id, reply } => {
+                writer.u16(15);
+                writer.u32(*id);
+                put_quota_reply(writer, reply);
+            }
         }
     }
 
@@ -1259,6 +1341,22 @@ impl Message for BrokerMessage {
             11 => Ok(Self::WebSocket {
                 id: reader.u32()?,
                 reply: get_websocket_reply(reader)?,
+            }),
+            12 => Ok(Self::Idb {
+                id: reader.u32()?,
+                reply: get_idb_reply(reader)?,
+            }),
+            13 => Ok(Self::Cache {
+                id: reader.u32()?,
+                reply: get_cache_reply(reader)?,
+            }),
+            14 => Ok(Self::ServiceWorker {
+                id: reader.u32()?,
+                reply: get_sw_reply(reader)?,
+            }),
+            15 => Ok(Self::Quota {
+                id: reader.u32()?,
+                reply: get_quota_reply(reader)?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
@@ -1492,6 +1590,26 @@ impl Message for RendererMessage {
                 writer.u32(*id);
                 put_websocket_op(writer, op);
             }
+            Self::Idb { id, op } => {
+                writer.u16(16);
+                writer.u32(*id);
+                put_idb_op(writer, op);
+            }
+            Self::Cache { id, op } => {
+                writer.u16(17);
+                writer.u32(*id);
+                put_cache_op(writer, op);
+            }
+            Self::ServiceWorker { id, op } => {
+                writer.u16(18);
+                writer.u32(*id);
+                put_sw_op(writer, op);
+            }
+            Self::Quota { id, op } => {
+                writer.u16(19);
+                writer.u32(*id);
+                put_quota_op(writer, *op);
+            }
         }
     }
 
@@ -1630,6 +1748,22 @@ impl Message for RendererMessage {
             15 => Ok(Self::WebSocket {
                 id: reader.u32()?,
                 op: get_websocket_op(reader)?,
+            }),
+            16 => Ok(Self::Idb {
+                id: reader.u32()?,
+                op: get_idb_op(reader)?,
+            }),
+            17 => Ok(Self::Cache {
+                id: reader.u32()?,
+                op: get_cache_op(reader)?,
+            }),
+            18 => Ok(Self::ServiceWorker {
+                id: reader.u32()?,
+                op: get_sw_op(reader)?,
+            }),
+            19 => Ok(Self::Quota {
+                id: reader.u32()?,
+                op: get_quota_op(reader)?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }

@@ -117,6 +117,8 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0105](0105-wasm-compilation-completion-source.md) | WebAssembly helper completion through a host signal; streamed bodies read off the agent where the reader can move | Accepted for M9 |
 | [0106](0106-http3-over-quinn-proto.md) | HTTP/3 over reviewed quinn-proto with Rustic QPACK, Alt-Svc discovery and TCP fallback | Accepted for M9 |
 | [0107](0107-indexeddb-wal-cache-and-sw-storage.md) | Profile storage format (`RUSTICPF` v1), IndexedDB `RUSTICWL` v1 WAL, Cache API, Service Worker store and unified quota | Accepted for M9 |
+| [0108](0108-worker-agents-and-platform-env.md) | Isolated per-worker agents with bounded budgets, cross-agent messaging/transferables (TD-255), SharedWorker fan-out and partitioned `blob:` URL resolution (TD-260) | Accepted for M9 |
+| [0109](0109-service-worker-lifecycle-and-fetch-interception.md) | Service Worker registration persistence, 6-state lifecycle (`install`/`activate`/`waitUntil`/`skipWaiting`/`clients.claim`), brokered `FetchEvent.respondWith` and `Clear-Site-Data`/partition isolation | Accepted for M9 |
 
 ## Records by area
 
@@ -141,7 +143,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Accessibility and editing (M8) | 0073 |
 | WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099, 0101, 0103, 0104, 0105 |
 | Network protocols (M9) | 0098, 0100, 0106 |
-| Storage and offline (M9) | 0107 |
+| Storage, workers and offline (M9) | 0107, 0108, 0109 |
 | Extensions and content filtering (M9) | 0102 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.

@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::time::Instant;
 
-use rustic_dom::{NodeId, NodeKind, HTML_NAMESPACE};
+use rustic_dom::{HTML_NAMESPACE, NodeId, NodeKind};
 use rustic_js::runtime::{
     Abrupt, Agent, JsResult, NativeFn, ObjectId, OutOfMemory, PropertyDescriptor, PropertyKey,
     Value,
@@ -33,34 +33,34 @@ pub(in crate::page) const UI_FLAG: u16 = state::Event::UI;
 pub(in crate::page) const MOUSE_FLAG: u16 = state::Event::MOUSE;
 
 pub(in crate::page) use animation::{
-    fire_css, fire_playback, register_target, ANIMATION_EVENT, TRANSITION_EVENT,
+    ANIMATION_EVENT, TRANSITION_EVENT, fire_css, fire_playback, register_target,
 };
-pub(in crate::page) use editing::composition_event;
 pub use editing::Composition;
 pub(in crate::page) use editing::Composition as CompositionStep;
-pub(in crate::page) use errors::{report_exception, report_rejections};
+pub(in crate::page) use editing::composition_event;
 pub use errors::{
-    ConsoleLevel, ConsoleLog, ConsoleMessage, CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES,
+    CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES, ConsoleLevel, ConsoleLog, ConsoleMessage,
 };
+pub(in crate::page) use errors::{report_exception, report_rejections};
 pub(in crate::page) use forms::input_event;
 pub(super) use forms::install as install_forms;
+pub use forms::{
+    AccessibleControls, ControlSnapshot, FormSubmission, FormSubmissions, SUBMISSION_CAPACITY,
+};
 pub(super) use forms::{accessible_controls, shadow_active_element};
 pub(in crate::page) use forms::{blur_focus, focus_element, focused_value, is_focusable};
 pub(super) use forms::{
     check_control, custom_form_status, custom_labels, form_will_validate, validity_state,
 };
 pub(super) use forms::{fire_at, fire_at_window, fire_plain, toggle_event};
-pub use forms::{
-    AccessibleControls, ControlSnapshot, FormSubmission, FormSubmissions, SUBMISSION_CAPACITY,
-};
+pub use handlers::HandlerPolicy;
 pub(in crate::page) use handlers::attribute_changed as handler_attribute_changed;
 pub(super) use handlers::install as install_handlers;
 pub(in crate::page) use handlers::install_animation as install_animation_handlers;
 pub(in crate::page) use handlers::install_named as install_named_handlers;
-pub use handlers::HandlerPolicy;
 pub(in crate::page) use input::fire_trusted;
-pub(super) use input::{connected, deliver, install_controls, reaches_root};
 pub use input::{AssistiveAction, InputEvent, KeyInput, Modifiers};
+pub(super) use input::{connected, deliver, install_controls, reaches_root};
 pub(in crate::page) use media::fire_media_change;
 pub(in crate::page) use message::{close_event, message_event, progress_event};
 

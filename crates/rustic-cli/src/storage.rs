@@ -4,10 +4,10 @@
 //! The profile is ephemeral unless `--profile DIR` names a persistent one
 //! (locked while the run uses it, written after each scripted network
 //! document) or `--private` asks for a private one, which never writes.
-//! A network document's `localStorage` is keyed by its origin and its own
-//! site (CLI documents are always top-level); `sessionStorage` lasts for
-//! one document load. Local files have no Web Storage: their origin is
-//! opaque, so the getters throw `SecurityError`.
+//! A network document's `localStorage` is keyed by its origin and its
+//! top-level site (partitioned for cross-site iframes); `sessionStorage`
+//! lasts for one document load. Local files have no Web Storage: their
+//! origin is opaque, so the getters throw `SecurityError`.
 
 use std::cell::RefCell;
 use std::ffi::OsString;
@@ -19,7 +19,6 @@ use rustic_base::EscapedText;
 use rustic_engine::{QuotaExceeded, StorageHost, StorageKind};
 use rustic_net::site::PublicSuffixList;
 use rustic_storage::{Profile, ProfileError, Quotas, SessionStorage, StorageKey};
-use rustic_url::Url;
 
 #[derive(Debug, Default)]
 enum ProfileChoice {
@@ -156,11 +155,17 @@ pub fn flush() -> Result<(), ProfileError> {
     }
 }
 
-/// The Web Storage host for a top-level document at `url`, or `None` when
-/// its origin is opaque.
-pub(crate) fn host_for(url: &Url) -> Result<Option<Rc<dyn StorageHost>>, ProfileError> {
-    let origin = url.origin();
-    let site = PublicSuffixList::bundled().site(&origin).serialize();
+/// The Web Storage host for a document with `origin` embedded under
+/// `top_level_site` (or its own site when `top_level_site` is `None`), or
+/// `None` when the origin or top-level site is opaque.
+pub(crate) fn host_for_partition(
+    origin: &rustic_url::Origin,
+    top_level_site: Option<&rustic_net::site::Site>,
+) -> Result<Option<Rc<dyn StorageHost>>, ProfileError> {
+    let site = match top_level_site {
+        Some(site) => site.serialize(),
+        None => PublicSuffixList::bundled().site(origin).serialize(),
+    };
     let Ok(key) = StorageKey::new(&origin.serialize(), &site) else {
         return Ok(None);
     };

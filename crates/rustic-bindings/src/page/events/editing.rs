@@ -17,11 +17,11 @@ use rustic_js::runtime::{Agent, JsResult, OutOfMemory, Value};
 
 use super::super::with_page;
 use super::forms::{
-    control_receiver, current_value, editable, ensure_record, fire_focus, implicit_submission,
-    input_event, new_event, record, snapshot, store_value, Kind,
+    Kind, control_receiver, current_value, editable, ensure_record, fire_focus,
+    implicit_submission, input_event, new_event, record, snapshot, store_value,
 };
-use super::{with_root, KeyInput};
-use crate::webidl::{to_dom_string, to_unsigned_long, DomStringConversion, IntegerConversion};
+use super::{KeyInput, with_root};
+use crate::webidl::{DomStringConversion, IntegerConversion, to_dom_string, to_unsigned_long};
 
 /// Record slots after the form-control ones: selection start, end, and
 /// whether the direction is backward.
@@ -66,19 +66,11 @@ impl Selection {
     }
 
     fn anchor(self) -> usize {
-        if self.backward {
-            self.end
-        } else {
-            self.start
-        }
+        if self.backward { self.end } else { self.start }
     }
 
     fn focus(self) -> usize {
-        if self.backward {
-            self.start
-        } else {
-            self.end
-        }
+        if self.backward { self.start } else { self.end }
     }
 
     fn between(anchor: usize, focus: usize) -> Self {

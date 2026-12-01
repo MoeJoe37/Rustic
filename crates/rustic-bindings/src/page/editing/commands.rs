@@ -15,7 +15,7 @@ use super::super::events::{fire_trusted, input_event, with_root};
 use super::super::selection::{self, Direction};
 use super::super::traversal::{read_doc, wrap_node};
 use super::super::with_page;
-use super::{apply, host, ops, selection_in, undo, Mode};
+use super::{Mode, apply, host, ops, selection_in, undo};
 
 /// The supported commands and their `inputType`.
 const COMMANDS: &[(&str, &str)] = &[

@@ -13,13 +13,13 @@ use rustic_raster::canvas::{
 use super::super::events::{define_method, with_root};
 use super::super::{illegal_constructor, install_interface, prototype, required_arg};
 use super::{
-    accessor, canvas_error_to_abrupt, gradient_state, image_bitmap_state, image_data_state,
-    new_gradient, new_image_data_from_bytes, new_pattern, new_text_metrics, parse_matrix_2d,
-    parse_radii, parse_repeat, path2d_state, pattern_state, read_image_data_bytes,
-    resolve_canvas_source, CanvasBacking, GradientKind, CONTEXT_2D, OFFSCREEN_CONTEXT_2D,
+    CONTEXT_2D, CanvasBacking, GradientKind, OFFSCREEN_CONTEXT_2D, accessor,
+    canvas_error_to_abrupt, gradient_state, image_bitmap_state, image_data_state, new_gradient,
+    new_image_data_from_bytes, new_pattern, new_text_metrics, parse_matrix_2d, parse_radii,
+    parse_repeat, path2d_state, pattern_state, read_image_data_bytes, resolve_canvas_source,
 };
 use crate::dom_exception;
-use crate::webidl::{coerce_string, to_long, IntegerConversion};
+use crate::webidl::{IntegerConversion, coerce_string, to_long};
 
 struct Context2dState {
     canvas_obj: Value,

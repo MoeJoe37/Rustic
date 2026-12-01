@@ -21,8 +21,8 @@ use rustic_dom::{BoundaryPoint, Document, NodeId, NodeKind};
 use rustic_js::runtime::{Agent, JsResult, NativeFn, PropertyDescriptor, Value};
 
 use super::events::{
-    composition_event, define_method, fire_trusted, input_event, with_root, CompositionStep,
-    KeyInput,
+    CompositionStep, KeyInput, composition_event, define_method, fire_trusted, input_event,
+    with_root,
 };
 use super::selection::{self, Direction};
 use super::traversal::{node_of, read_doc, wrap_node};
@@ -58,11 +58,7 @@ pub(super) struct Editing {
 
 impl Editing {
     pub(super) fn separator(&self) -> &'static str {
-        if self.paragraph_p.get() {
-            "p"
-        } else {
-            "div"
-        }
+        if self.paragraph_p.get() { "p" } else { "div" }
     }
 }
 

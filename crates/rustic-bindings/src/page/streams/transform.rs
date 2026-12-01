@@ -8,8 +8,9 @@ use super::readable::{self, State as ReadableState};
 use super::strategy;
 use super::writable::{self, State as WritableState};
 use super::{
-    arg, callback_member, find, member, method_algorithm, new_branded, new_object, new_promise,
-    reject, rejected, resolve, resolved, this, transform, type_error_value, upon, Algorithm, Trace,
+    Algorithm, Trace, arg, callback_member, find, member, method_algorithm, new_branded,
+    new_object, new_promise, reject, rejected, resolve, resolved, this, transform,
+    type_error_value, upon,
 };
 
 pub(super) const STREAM: &str = "TransformStream";

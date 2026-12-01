@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use rustic_dom::{Document, DocumentId, DomError, NodeId, NodeKind, QualifiedName, ShadowRootMode};
 use rustic_js::runtime::{Agent, JsResult, Value};
 
-use super::events::{define_method, with_root, PrivateArray};
+use super::events::{PrivateArray, define_method, with_root};
 use super::traversal::node_of;
-use super::{creation, dom_exception, install_interface, read_node, with_mut_tree, wrap, Page};
+use super::{Page, creation, dom_exception, install_interface, read_node, with_mut_tree, wrap};
 
 pub(super) const INTERFACE: &str = "HTMLSlotElement";
 

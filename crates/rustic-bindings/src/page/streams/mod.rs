@@ -30,8 +30,8 @@ mod transform;
 mod writable;
 
 pub(super) use readable::{
-    is_readable_stream, mark_consumed, new_readable_from_source, read_all_bytes,
-    readable_is_disturbed, readable_is_locked, tee_stream_clone, ReadableSource,
+    ReadableSource, is_readable_stream, mark_consumed, new_readable_from_source, read_all_bytes,
+    readable_is_disturbed, readable_is_locked, tee_stream_clone,
 };
 pub(super) use transfer::{receive, transfer, transferable};
 

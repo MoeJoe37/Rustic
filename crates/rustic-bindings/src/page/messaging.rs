@@ -26,7 +26,7 @@ use rustic_js::runtime::{
 };
 use rustic_url::Url;
 
-use super::events::{self, define_method, fire_at_object, message_event, with_root, PrivateArray};
+use super::events::{self, PrivateArray, define_method, fire_at_object, message_event, with_root};
 use super::fetch::page_origin;
 use super::structured_clone::{self, clone_abrupt};
 use super::{illegal_constructor, install_interface, prototype, required_arg, with_page};

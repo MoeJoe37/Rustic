@@ -4,10 +4,12 @@ use std::{
     rc::Rc,
 };
 
+use super::exception;
 use super::gc::{self, Heap};
 use super::memory::MemoryPool;
 use super::table::{ActiveElements, Tables};
 use super::*;
+use crate::types::CanonicalTypeId;
 use crate::validate::numeric::memory_access;
 use crate::{Declarations, Immediate, ImportType};
 
@@ -23,7 +25,7 @@ pub(super) struct State<'bytes> {
     /// An uncaught exception for the host, or one the host raised.
     pub(super) pending: RefCell<Option<ThrownException>>,
     /// Structs and arrays this instance allocated.
-    pub(super) heap: RefCell<Heap>,
+    pub(super) heap: Rc<RefCell<Heap>>,
     data: Vec<Cow<'bytes, [u8]>>,
 }
 
@@ -35,15 +37,40 @@ pub struct SharedGlobal(Rc<GlobalCell>);
 #[derive(Debug)]
 struct GlobalCell {
     value: Cell<HostValue>,
-    mutable: bool,
+    ty: GlobalType,
+    canonical_heap: Option<CanonicalTypeId>,
+}
+
+impl Drop for GlobalCell {
+    fn drop(&mut self) {
+        exception::unpin_slot(self.value.get());
+    }
 }
 
 impl SharedGlobal {
     /// Allocate an independent global with the type of its initial value.
     pub fn new(value: HostValue, mutable: bool) -> Self {
+        exception::pin_slot(value);
         Self(Rc::new(GlobalCell {
             value: Cell::new(value),
-            mutable,
+            ty: GlobalType {
+                value_type: value.value_type(),
+                mutable,
+            },
+            canonical_heap: None,
+        }))
+    }
+
+    pub(super) fn new_typed(
+        value: HostValue,
+        ty: GlobalType,
+        canonical_heap: Option<CanonicalTypeId>,
+    ) -> Self {
+        exception::pin_slot(value);
+        Self(Rc::new(GlobalCell {
+            value: Cell::new(value),
+            ty,
+            canonical_heap,
         }))
     }
 
@@ -54,10 +81,13 @@ impl SharedGlobal {
 
     /// Read the type and mutability of the cell.
     pub fn ty(&self) -> GlobalType {
-        GlobalType {
-            value_type: self.get().value_type(),
-            mutable: self.0.mutable,
-        }
+        self.0.ty
+    }
+
+    /// The canonical heap type identity when this global holds a concrete
+    /// reference type.
+    pub fn canonical_heap_type(&self) -> Option<CanonicalTypeId> {
+        self.0.canonical_heap
     }
 
     /// Read the current value.
@@ -71,8 +101,15 @@ impl SharedGlobal {
         if !ty.mutable || ty.value_type != value.value_type() {
             return false;
         }
-        self.0.value.set(value);
+        self.write_validated(value);
         true
+    }
+
+    /// Write a guest-validated value, updating exception reference pins.
+    pub(super) fn write_validated(&self, value: HostValue) {
+        let previous = self.0.value.replace(value);
+        exception::pin_slot(value);
+        exception::unpin_slot(previous);
     }
 }
 
@@ -130,26 +167,29 @@ impl GlobalSlot {
     pub(super) fn write_guest(&mut self, value: Slot) {
         match self {
             Self::Local { value: slot, .. } => *slot = value,
-            Self::Shared(global) => {
-                let updated = global.set(value);
-                debug_assert!(updated, "validated global write");
-            }
+            Self::Shared(global) => global.write_validated(value),
         }
     }
 
-    pub(super) fn share(&mut self) -> SharedGlobal {
+    pub(super) fn share(&mut self, heap: &Heap) -> SharedGlobal {
         match self {
             Self::Shared(global) => global.clone(),
             Self::Local { ty, value } => {
-                let global = SharedGlobal::new(*value, ty.mutable);
+                let canon = match ty.value_type {
+                    ValueType::Ref {
+                        heap_type: h @ 0.., ..
+                    } => heap.types().canonical_id(h as u32),
+                    _ => None,
+                };
+                let global = SharedGlobal::new_typed(*value, *ty, canon);
                 *self = Self::Shared(global.clone());
                 global
             }
         }
     }
 
-    pub(super) fn share_numeric(&mut self) -> Option<NumericGlobal> {
-        is_numeric(self.ty().value_type).then(|| NumericGlobal(self.share()))
+    pub(super) fn share_numeric(&mut self, heap: &Heap) -> Option<NumericGlobal> {
+        is_numeric(self.ty().value_type).then(|| NumericGlobal(self.share(heap)))
     }
 }
 
@@ -185,6 +225,78 @@ impl Initializers<'_> {
 }
 
 impl<'bytes> State<'bytes> {
+    /// Run bounded iterative mark-sweep collection over this instance's GC
+    /// heap using all persistent state roots plus active frame slots.
+    pub(super) fn collect_garbage(&self, locals: &[Slot], operands: &[Slot]) -> usize {
+        self.collect_garbage_with_hooks(locals, operands, |_| {}, |_| {})
+    }
+
+    /// Run bounded iterative mark-sweep collection with extra host-supplied
+    /// roots and a sweep finalizer hook.
+    pub(super) fn collect_garbage_with_hooks(
+        &self,
+        locals: &[Slot],
+        operands: &[Slot],
+        extra_roots: impl FnOnce(&mut dyn FnMut(HostValue)),
+        on_sweep: impl FnMut(GcObject),
+    ) -> usize {
+        let mut heap = self.heap.borrow_mut();
+        heap.collect_garbage_with(
+            |roots| {
+                for &slot in locals {
+                    roots.mark_slot(slot);
+                }
+                for &slot in operands {
+                    roots.mark_slot(slot);
+                }
+                for global in &self.globals {
+                    roots.mark_slot(global.value());
+                }
+                self.tables.mark_gc_roots(roots);
+                if let Some(pending) = self.pending.borrow().as_ref() {
+                    for &slot in &pending.values {
+                        roots.mark_slot(slot);
+                    }
+                }
+                extra_roots(&mut |slot| roots.mark_slot(slot));
+            },
+            on_sweep,
+        )
+    }
+
+    pub(super) fn register_function_types(
+        &self,
+        imports: &[BoundFunction<'_>],
+        functions: &[PreparedFunction<'_>],
+    ) -> Result<(), ExecutionError> {
+        let Some(owner) = self.function_owner else {
+            return Ok(());
+        };
+        let heap = self.heap.borrow();
+        let Some(heap_id) = heap.id() else {
+            return Ok(());
+        };
+        let total = imports.len() + functions.len();
+        let mut canons = Vec::new();
+        canons
+            .try_reserve_exact(total)
+            .map_err(|_| error(0, Fault::LimitExceeded))?;
+        for import in imports {
+            if let Some(canon) = heap.types().canonical_id(import.type_index) {
+                canons.push(canon);
+            }
+        }
+        for func in functions {
+            if let Some(canon) = heap.types().canonical_id(func.function.type_index) {
+                canons.push(canon);
+            }
+        }
+        if canons.len() == total {
+            gc::register_function_owner(owner, heap_id, canons);
+        }
+        Ok(())
+    }
+
     pub(super) fn new<'input>(
         declarations: &Declarations<'input>,
         imports: InstanceImports<'_>,
@@ -207,9 +319,10 @@ impl<'bytes> State<'bytes> {
         if !globals.is_empty() && !shared_globals.is_empty() {
             return Err(error(0, Fault::ImportTypeMismatch));
         }
+        let heap = Heap::new_shared(declarations, function_owner, limits.gc_slots, budget)?;
         let mut state = Self {
             function_owner,
-            heap: RefCell::new(Heap::new(declarations, limits.gc_slots, budget)?),
+            heap,
             ..Default::default()
         };
         let stack_limit = limits.execution.values;
@@ -227,7 +340,15 @@ impl<'bytes> State<'bytes> {
             } else {
                 return Err(error(entry.offset, Fault::MissingImport));
             };
-            if ty != global.ty() {
+            let actual_ty = global.ty();
+            let matched = actual_ty.mutable == ty.mutable
+                && state.heap.borrow().types().matches_external(
+                    actual_ty.value_type,
+                    global.canonical_heap_type(),
+                    ty.value_type,
+                    ty.mutable,
+                );
+            if !matched {
                 return Err(error(entry.offset, Fault::ImportTypeMismatch));
             }
             append(&mut state.globals, GlobalSlot::Shared(global), entry.offset)?;
@@ -282,7 +403,12 @@ impl<'bytes> State<'bytes> {
             let Some((tag, remaining)) = imported_tags.split_first() else {
                 return Err(error(entry.offset, Fault::MissingImport));
             };
-            if tag.params() != signature.params.as_slice() || !signature.results.is_empty() {
+            let expected_canon = state.heap.borrow().types().canonical_id(ty);
+            let matches = match (tag.canonical_type(), expected_canon) {
+                (Some(actual), Some(expected)) => actual == expected,
+                _ => tag.params() == signature.params.as_slice() && signature.results.is_empty(),
+            };
+            if !matches {
                 return Err(error(entry.offset, Fault::ImportTypeMismatch));
             }
             append(&mut state.tags, tag.clone(), entry.offset)?;
@@ -293,10 +419,11 @@ impl<'bytes> State<'bytes> {
         }
         for entry in &declarations.tags {
             let signature = &declarations.types[entry.value as usize].value;
+            let canon = state.heap.borrow().types().canonical_id(entry.value);
             budget.spend(entry.offset, 1 + signature.params.len())?;
             append(
                 &mut state.tags,
-                ExceptionTag::new(&signature.params),
+                ExceptionTag::with_canonical_type(&signature.params, canon),
                 entry.offset,
             )?;
         }

@@ -140,11 +140,11 @@ fn validation_checks_tags_labels_and_exception_reference_storage() {
     // throw makes the rest of the block polymorphic, like unreachable.
     let polymorphic: &[(&str, u8, &[u8])] = &[("run", 0, &[0x08, 1, 0x6a])];
     assert_eq!(validate(&program(TAGS, polymorphic)), Ok(()));
-    // Exception references stay inside function frames in this profile.
+    // Exception references are storable in globals and tables under Wasm 3.0.
     let global = module(&[(1, TYPES), (6, &[1, 0x69, 0, 0xd0, 0x69, 0x0b])]);
-    assert_eq!(validate(&global), Err(ValidationErrorKind::UnsupportedType));
+    assert_eq!(validate(&global), Ok(()));
     let table = module(&[(4, &[1, 0x69, 0, 1])]);
-    assert_eq!(validate(&table), Err(ValidationErrorKind::UnsupportedType));
+    assert_eq!(validate(&table), Ok(()));
     // A tag type must not have results.
     assert_eq!(
         validate(&module(&[(1, TYPES), (13, &[1, 0, 0])])),

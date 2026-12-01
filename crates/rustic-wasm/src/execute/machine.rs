@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+
+use super::exception;
 use super::state::Transfer;
 use super::*;
 use crate::Immediate;
@@ -6,6 +9,15 @@ pub(super) trait BoundaryValue: Copy {
     fn supports(ty: ValueType) -> bool;
     fn into_slot(self) -> Slot;
     fn from_slot(slot: Slot) -> Self;
+    fn matches_argument(
+        self,
+        ty: ValueType,
+        state: &State<'_>,
+        executable: &Executable<'_, '_>,
+    ) -> bool {
+        let _ = (state, executable);
+        self.into_slot().value_type() == ty
+    }
 }
 
 impl BoundaryValue for Value {
@@ -36,6 +48,51 @@ impl BoundaryValue for HostValue {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct ExtendedHostValue(pub(super) HostValue);
+
+impl BoundaryValue for ExtendedHostValue {
+    fn supports(ty: ValueType) -> bool {
+        HostValue::supports_extended(ty)
+    }
+
+    fn into_slot(self) -> Slot {
+        self.0
+    }
+
+    fn from_slot(slot: Slot) -> Self {
+        Self(slot)
+    }
+
+    fn matches_argument(
+        self,
+        ty: ValueType,
+        state: &State<'_>,
+        executable: &Executable<'_, '_>,
+    ) -> bool {
+        match (self.0, ty) {
+            (HostValue::Number(val), expected) => val.value_type() == expected,
+            (
+                HostValue::Ref(reference),
+                ValueType::Ref {
+                    nullable,
+                    heap_type,
+                },
+            ) => {
+                let owner = state.function_owner;
+                state
+                    .heap
+                    .borrow()
+                    .matches(reference, nullable, heap_type, |address| {
+                        (address.owner() == owner)
+                            .then(|| executable.function(address.index() as usize).type_index())
+                    })
+            }
+            _ => false,
+        }
+    }
+}
+
 pub(super) fn invoke<'bytes, T: BoundaryValue>(
     instance: &Executable<'_, 'bytes>,
     state: &RefCell<State<'bytes>>,
@@ -58,7 +115,6 @@ pub(super) fn invoke<'bytes, T: BoundaryValue>(
             cancellation,
         },
         offset: 0,
-        exceptions: Vec::new(),
     };
     let signature = instance.function_signature(function);
     if arguments.len() != signature.params.len() {
@@ -68,12 +124,15 @@ pub(super) fn invoke<'bytes, T: BoundaryValue>(
     machine.budget.spend(0, arguments.len())?;
     machine.budget.spend(0, signature.results.len())?;
     machine.check_values(arguments.len())?;
-    if arguments
-        .iter()
-        .zip(&signature.params)
-        .any(|(&value, &ty)| value.into_slot().value_type() != ty)
     {
-        return Err(error(0, Fault::ArgumentType));
+        let state_ref = state.borrow();
+        if arguments
+            .iter()
+            .zip(&signature.params)
+            .any(|(&value, &ty)| !value.matches_argument(ty, &state_ref, instance))
+        {
+            return Err(error(0, Fault::ArgumentType));
+        }
     }
     if !signature.results.iter().copied().all(T::supports) {
         return Err(error(0, Fault::ResultType));
@@ -153,44 +212,40 @@ fn exchange<T: BoundaryValue>(
     Ok(output)
 }
 
-struct Call {
-    function: usize,
-    pc: usize,
-    local_base: usize,
-    control_base: usize,
+pub(super) struct Call {
+    pub(super) function: usize,
+    pub(super) pc: usize,
+    pub(super) local_base: usize,
+    pub(super) control_base: usize,
 }
 
 #[derive(Clone, Copy)]
-struct Control {
-    height: usize,
-    results: usize,
-    end: usize,
-    loop_start: Option<(usize, usize)>, // Program counter and loop argument count.
-    handlers: Option<usize>,            // Program counter of a `try_table`.
+pub(super) struct Control {
+    pub(super) height: usize,
+    pub(super) results: usize,
+    pub(super) end: usize,
+    pub(super) loop_start: Option<(usize, usize)>, // Program counter and loop argument count.
+    pub(super) handlers: Option<usize>,            // Program counter of a `try_table`.
 }
 
-struct Machine<'instance, 'module, 'bytes, 'state, 'token, 'dispatch, 'host> {
-    instance: &'instance Executable<'module, 'bytes>,
-    state: &'state RefCell<State<'bytes>>,
-    dispatch: Option<Dispatch<'dispatch, 'host>>,
-    calls: Vec<Call>,
-    controls: Vec<Control>,
-    locals: Vec<Slot>,
-    operands: Vec<Slot>,
-    budget: Budget<'token>,
-    offset: usize,
-    exceptions: Vec<Exception>,
-}
-
-/// A thrown exception in this invocation's arena.
-struct Exception {
-    tag: ExceptionTag,
-    values: Vec<Slot>,
-    origin: Option<ExternalReference>,
+pub(super) struct Machine<'instance, 'module, 'bytes, 'state, 'token, 'dispatch, 'host> {
+    pub(super) instance: &'instance Executable<'module, 'bytes>,
+    pub(super) state: &'state RefCell<State<'bytes>>,
+    pub(super) dispatch: Option<Dispatch<'dispatch, 'host>>,
+    pub(super) calls: Vec<Call>,
+    pub(super) controls: Vec<Control>,
+    pub(super) locals: Vec<Slot>,
+    pub(super) operands: Vec<Slot>,
+    pub(super) budget: Budget<'token>,
+    pub(super) offset: usize,
 }
 
 impl Machine<'_, '_, '_, '_, '_, '_, '_> {
-    fn step(&mut self, instruction: &Instruction, jump: Jump) -> Result<(), ExecutionError> {
+    pub(super) fn step(
+        &mut self,
+        instruction: &Instruction,
+        jump: Jump,
+    ) -> Result<(), ExecutionError> {
         match (instruction.opcode, &instruction.immediate) {
             (Opcode::Core(0x00), _) => return Err(error(self.offset, Fault::Unreachable)),
             (Opcode::Core(0x01), _) => {}
@@ -212,11 +267,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                     .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
                 values.extend(self.operands.drain(start..));
                 let tag = self.state.borrow().tags[tag as usize].clone();
-                let handle = self.allocate_exception(Exception {
-                    tag,
-                    values,
-                    origin: None,
-                })?;
+                let handle = self.allocate_exception(tag, values, None)?;
                 return self.throw(handle);
             }
             (Opcode::Core(0x0a), _) => match self.pop().reference() {
@@ -512,7 +563,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
     }
 
     /// Whether `reference` matches `(ref null? heap)` in this instance.
-    fn ref_matches(&self, reference: Reference, nullable: bool, heap: i64) -> bool {
+    pub(super) fn ref_matches(&self, reference: Reference, nullable: bool, heap: i64) -> bool {
         let owner = self.state.borrow().function_owner;
         let instance = self.instance;
         self.state
@@ -537,14 +588,20 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         self.push(Slot::Ref(reference))
     }
 
-    /// Reserve `count` values after checking the heap and charging the work.
+    /// Reserve `count` values after checking the heap (collecting garbage on
+    /// pressure) and charging the work.
     fn gc_values(&mut self, count: u64) -> Result<Vec<Slot>, ExecutionError> {
-        let count = self
-            .state
-            .borrow()
-            .heap
-            .borrow()
-            .admit(count, self.offset)?;
+        let count = {
+            let state = self.state.borrow();
+            let admitted = state.heap.borrow().can_admit(count);
+            match admitted {
+                Some(count) => count,
+                None => {
+                    state.collect_garbage(&self.locals, &self.operands);
+                    state.heap.borrow().admit(count, self.offset)?
+                }
+            }
+        };
         self.budget.spend(self.offset, count)?;
         let mut values = Vec::new();
         values
@@ -613,7 +670,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
     fn array_range(&self, array: Reference, at: u32, count: u32) -> Result<usize, ExecutionError> {
         let state = self.state.borrow();
         let heap = state.heap.borrow();
-        let len = heap.values(array, self.offset)?.len();
+        let len = heap.array_len(array, self.offset)?;
         let end = u64::from(at) + u64::from(count);
         if end > len as u64 {
             return Err(error(self.offset, Fault::ArrayOutOfBounds));
@@ -631,8 +688,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         let start = self.array_range(array, at, values.len() as u32)?;
         let state = self.state.borrow();
         let mut heap = state.heap.borrow_mut();
-        heap.values_mut(array, self.offset)?[start..start + values.len()].copy_from_slice(values);
-        Ok(())
+        heap.array_write_slice(array, start, values, self.offset)
     }
 
     fn gc(&mut self, code: u32, immediate: &Immediate) -> Result<(), ExecutionError> {
@@ -671,7 +727,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 let value = {
                     let state = self.state.borrow();
                     let heap = state.heap.borrow();
-                    heap.values(object, offset)?[*field as usize]
+                    heap.read_slot(object, *field as usize, offset)?
                 };
                 self.push(gc::unpack(storage, value, code == 3))?;
             }
@@ -681,7 +737,10 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 let value = gc::pack(storage, self.pop());
                 let object = self.pop().reference();
                 let state = self.state.borrow();
-                state.heap.borrow_mut().values_mut(object, offset)?[*field as usize] = value;
+                state
+                    .heap
+                    .borrow_mut()
+                    .write_slot(object, *field as usize, value, offset)?;
             }
             // array.new and array.new_default
             (6 | 7, Immediate::Index(ty)) => {
@@ -730,7 +789,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 let value = {
                     let state = self.state.borrow();
                     let heap = state.heap.borrow();
-                    heap.values(array, offset)?[start]
+                    heap.read_slot(array, start, offset)?
                 };
                 self.push(gc::unpack(storage, value, code == 12))?;
             }
@@ -748,7 +807,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 let len = {
                     let state = self.state.borrow();
                     let heap = state.heap.borrow();
-                    heap.values(array, offset)?.len()
+                    heap.array_len(array, offset)?
                 };
                 self.push(Slot::Number(Value::I32(len as u32 as i32)))?;
             }
@@ -763,7 +822,7 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 self.budget.spend(offset, count as usize)?;
                 let state = self.state.borrow();
                 let mut heap = state.heap.borrow_mut();
-                heap.values_mut(array, offset)?[start..start + count as usize].fill(value);
+                heap.array_fill(array, start, count as usize, value, offset)?;
             }
             // array.copy
             (17, Immediate::Indices(_, _)) => {
@@ -859,36 +918,35 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         Ok(())
     }
 
-    fn allocate_exception(&mut self, exception: Exception) -> Result<u32, ExecutionError> {
-        if self.exceptions.len() >= self.instance.limits.values {
-            return Err(error(self.offset, Fault::LimitExceeded));
-        }
-        let handle = self.exceptions.len() as u32;
-        append(&mut self.exceptions, exception, self.offset)?;
-        Ok(handle)
+    fn allocate_exception(
+        &mut self,
+        tag: ExceptionTag,
+        values: Vec<Slot>,
+        origin: Option<ExternalReference>,
+    ) -> Result<u32, ExecutionError> {
+        let state = self.state.borrow();
+        let owner_heap = state.heap.borrow().id();
+        let id = exception::allocate(owner_heap, tag, values, origin, false)
+            .ok_or_else(|| error(self.offset, Fault::LimitExceeded))?;
+        state.heap.borrow_mut().track_exception(id, self.offset)?;
+        Ok(id)
     }
 
     /// Throw an exception the host raised before reporting a trap from an
     /// import call. Its payload must match its tag.
     fn raise(&mut self, thrown: ThrownException) -> Result<(), ExecutionError> {
-        // An exception reference names a slot in the invocation that caught
-        // it, so it cannot come back from the host.
-        let stale = thrown
-            .values
-            .iter()
-            .any(|value| matches!(value, Slot::Ref(Reference::Exception(_))));
-        if stale || !thrown.is_well_typed() {
+        let invalid_exn = thrown.values.iter().any(|value| match value {
+            Slot::Ref(Reference::Exception(id)) => !exception::exists(*id),
+            _ => false,
+        });
+        if invalid_exn || !thrown.is_well_typed() {
             return Err(error(self.offset, Fault::HostResultType));
         }
         self.budget.spend(self.offset, thrown.values.len())?;
         if thrown.origin.is_some() || thrown.values.iter().any(|v| v.host_root().is_some()) {
             self.state.borrow().has_host_references.set(true);
         }
-        let handle = self.allocate_exception(Exception {
-            tag: thrown.tag,
-            values: thrown.values,
-            origin: thrown.origin,
-        })?;
+        let handle = self.allocate_exception(thrown.tag, thrown.values, thrown.origin)?;
         self.throw(handle)
     }
 
@@ -896,7 +954,9 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
     /// calls in this invocation, and branch to its label. An exception that
     /// no handler accepts is left for the host in the instance state.
     fn throw(&mut self, handle: u32) -> Result<(), ExecutionError> {
-        let tag = self.exceptions[handle as usize].tag.clone();
+        let Some(tag) = exception::tag(handle) else {
+            return Err(error(self.offset, Fault::NullReference));
+        };
         let mut call = self.calls.len();
         for index in (0..self.controls.len()).rev() {
             self.budget.spend(self.offset, 1)?;
@@ -932,29 +992,36 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
             self.controls.truncate(index);
             self.operands.truncate(control.height);
             if catch.tag.is_some() {
-                let values = &self.exceptions[handle as usize].values;
-                self.budget.spend(self.offset, values.len())?;
-                self.check_values(values.len())?;
+                let offset = self.offset;
+                let mut copied = Vec::new();
+                let payload_res = exception::with_payload(handle, |_, values, _| {
+                    copied
+                        .try_reserve_exact(values.len())
+                        .map_err(|_| error(offset, Fault::LimitExceeded))?;
+                    copied.extend_from_slice(values);
+                    Ok(())
+                });
+                match payload_res {
+                    Some(Ok(())) => {}
+                    Some(Err(err)) => return Err(err),
+                    None => return Err(error(offset, Fault::NullReference)),
+                }
+                self.budget.spend(offset, copied.len())?;
+                self.check_values(copied.len())?;
                 self.operands
-                    .try_reserve(values.len() + 1)
-                    .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
-                self.operands.extend_from_slice(values);
+                    .try_reserve(copied.len() + 1)
+                    .map_err(|_| error(offset, Fault::LimitExceeded))?;
+                self.operands.extend_from_slice(&copied);
             }
             if catch.reference {
                 self.push(Slot::Ref(Reference::Exception(handle)))?;
             }
             return self.branch(catch.label);
         }
-        let exception = &self.exceptions[handle as usize];
-        let mut values = Vec::new();
-        values
-            .try_reserve_exact(exception.values.len())
-            .map_err(|_| error(self.offset, Fault::LimitExceeded))?;
-        values.extend_from_slice(&exception.values);
-        let thrown = ThrownException {
-            tag,
-            values,
-            origin: exception.origin,
+        let thrown = match exception::clone_thrown(handle) {
+            Some(Ok(thrown)) => thrown,
+            Some(Err(())) => return Err(error(self.offset, Fault::LimitExceeded)),
+            None => return Err(error(self.offset, Fault::NullReference)),
         };
         *self.state.borrow().pending.borrow_mut() = Some(thrown);
         Err(error(self.offset, Fault::UncaughtException))
@@ -985,6 +1052,16 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         let owner = self.state.borrow().function_owner;
         let expected = self.instance.signature(ty);
         if address.owner() != owner {
+            if let Some(foreign_owner) = address.owner() {
+                if let (Some(actual), Some(expected_canon)) = (
+                    gc::foreign_function_canonical(foreign_owner, address.index()),
+                    self.state.borrow().heap.borrow().types().canonical_id(ty),
+                ) {
+                    if !actual.is_subtype_of(expected_canon) {
+                        return Err(error(self.offset, Fault::IndirectCallTypeMismatch));
+                    }
+                }
+            }
             if tail {
                 self.leave_for_tail_call(expected.params.len())?;
             }
@@ -993,15 +1070,18 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         let function = address.index() as usize;
         let callee = self.instance.function(function);
         if callee.type_index() != ty {
-            let actual = self.instance.signature(callee.type_index());
-            if actual.params.len() != expected.params.len()
-                || actual.results.len() != expected.results.len()
-            {
-                return Err(error(self.offset, Fault::IndirectCallTypeMismatch));
-            }
-            self.budget
-                .spend(self.offset, actual.params.len() + actual.results.len())?;
-            if actual != expected {
+            let matches = {
+                let state = self.state.borrow();
+                let heap = state.heap.borrow();
+                let types = heap.types();
+                if types.len() > 0 {
+                    types.heap_matches(i64::from(callee.type_index()), i64::from(ty))
+                } else {
+                    let actual = self.instance.signature(callee.type_index());
+                    actual == expected
+                }
+            };
+            if !matches {
                 return Err(error(self.offset, Fault::IndirectCallTypeMismatch));
             }
         }
@@ -1124,6 +1204,25 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
         import: Option<&BoundFunction<'_>>,
         signature: &FunctionType,
     ) -> Result<(), ExecutionError> {
+        let outcome = self.call_host_raw(target, import, signature);
+        match outcome {
+            Err(failure) if failure.kind == Fault::HostTrap => {
+                let raised = self.state.borrow().pending.borrow_mut().take();
+                match raised {
+                    Some(thrown) => self.raise(thrown),
+                    None => Err(failure),
+                }
+            }
+            outcome => outcome,
+        }
+    }
+
+    pub(super) fn call_host_raw(
+        &mut self,
+        target: HostCall<'_>,
+        import: Option<&BoundFunction<'_>>,
+        signature: &FunctionType,
+    ) -> Result<(), ExecutionError> {
         let offset = self.offset;
         let params = signature.params.len();
         let result_count = signature.results.len();
@@ -1164,31 +1263,25 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                 }
                 Some(Dispatch::Tracing(dispatch)) => {
                     let trace = self.state.borrow().has_host_references.get();
-                    let caught = self
-                        .exceptions
-                        .iter()
-                        .map(|e| e.values.len())
-                        .sum::<usize>();
-                    let count = if trace {
+                    let mut collected_roots = Vec::new();
+                    if trace {
                         self.budget
-                            .spend(offset, self.locals.len() + self.operands.len() + caught)?;
-                        usize::MAX
-                    } else {
-                        0
-                    };
-                    let origins = self
-                        .exceptions
-                        .iter()
-                        .filter_map(|exception| exception.origin)
-                        .map(ReferenceRoot::External);
-                    let mut roots = self
-                        .locals
-                        .iter()
-                        .chain(&self.operands)
-                        .chain(self.exceptions.iter().flat_map(|e| &e.values))
-                        .take(count)
-                        .filter_map(Slot::host_root)
-                        .chain(origins.take(count));
+                            .spend(offset, self.locals.len() + self.operands.len())?;
+                        let mut visited_exns = HashSet::new();
+                        for &slot in self.locals.iter().chain(&self.operands) {
+                            if let Some(root) = slot.host_root() {
+                                append(&mut collected_roots, root, offset)?;
+                            }
+                            if let Slot::Ref(Reference::Exception(id)) = slot {
+                                exception::visit_exception_roots(id, &mut visited_exns, &mut |r| {
+                                    if collected_roots.try_reserve(1).is_ok() {
+                                        collected_roots.push(r);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    let mut roots = collected_roots.into_iter();
                     let results = exchange::<HostValue>(
                         &self.operands[start..],
                         signature,
@@ -1203,20 +1296,62 @@ impl Machine<'_, '_, '_, '_, '_, '_, '_> {
                         self.operands.extend(results);
                     })
                 }
+                Some(Dispatch::TracingExtended(dispatch)) => {
+                    let trace = self.state.borrow().has_host_references.get();
+                    let mut collected_roots = Vec::new();
+                    if trace {
+                        self.budget
+                            .spend(offset, self.locals.len() + self.operands.len())?;
+                        let mut visited_exns = HashSet::new();
+                        for &slot in self.locals.iter().chain(&self.operands) {
+                            if let Some(root) = slot.host_root() {
+                                append(&mut collected_roots, root, offset)?;
+                            }
+                            if let Slot::Ref(Reference::Exception(id)) = slot {
+                                exception::visit_exception_roots(id, &mut visited_exns, &mut |r| {
+                                    if collected_roots.try_reserve(1).is_ok() {
+                                        collected_roots.push(r);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    let mut roots = collected_roots.into_iter();
+                    let mut input = Vec::new();
+                    input
+                        .try_reserve_exact(params)
+                        .map_err(|_| error(offset, Fault::LimitExceeded))?;
+                    input.extend_from_slice(&self.operands[start..]);
+                    let mut output = Vec::new();
+                    output
+                        .try_reserve_exact(result_count)
+                        .map_err(|_| error(offset, Fault::LimitExceeded))?;
+                    output.extend(signature.results.iter().copied().map(Slot::zero));
+                    let call_result = dispatch(target, &input, &mut output, &mut roots)
+                        .map_err(|_| error(offset, Fault::HostTrap));
+                    call_result.and_then(|()| {
+                        let valid = {
+                            let state = self.state.borrow();
+                            output.iter().zip(&signature.results).all(|(&value, &ty)| {
+                                ExtendedHostValue(value).matches_argument(ty, &state, self.instance)
+                            })
+                        };
+                        if !valid {
+                            return Err(error(offset, Fault::HostResultType));
+                        }
+                        if output.iter().any(|value| value.host_root().is_some()) {
+                            self.state.borrow().has_host_references.set(true);
+                        }
+                        self.operands.truncate(start);
+                        self.operands.extend(output);
+                        Ok(())
+                    })
+                }
                 None => Err(error(offset, Fault::HostTrap)),
             }
         };
         self.budget.spend(offset, 0)?;
-        match outcome {
-            Err(failure) if failure.kind == Fault::HostTrap => {
-                let raised = self.state.borrow().pending.borrow_mut().take();
-                match raised {
-                    Some(thrown) => self.raise(thrown),
-                    None => Err(failure),
-                }
-            }
-            outcome => outcome,
-        }
+        outcome
     }
 
     fn pop_call(&mut self) {

@@ -16,6 +16,35 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 WebAssembly — core spec conformance (61,406/61,406) and safe-Rust acceleration tier
+
+- **WebAssembly 3.0 core conformance (`wasm.decode`, `wasm.validate`,
+  `wasm.execute`, `wasm.instances`, `wasm.conformance` step 1):** Vendored and
+  pre-compiled the official `WebAssembly/spec` core testsuite (commit
+  `fad6ff682c3dddf4dc35d9df6997ce91ebe15435`, Apache-2.0) via
+  `tools/import_wasm_core_tests.py` into
+  `crates/rustic-wasm/tests/fixtures/spec_core_cases.bin` with SHA-256
+  manifest verification in `tools/check_repository.py`. `tests/spec_core.rs`
+  passes **61,406 / 61,406** assertions across all **254 / 254**
+  binary/validation/execution `.wast` files (0 failures, 0 expected failures)
+  covering MVP, multi-value, bulk memory, reference types, typed function
+  references, tail calls, extended-const, multi-memory, memory64, table64,
+  SIMD, relaxed SIMD, exceptions (`try_table`, `throw`, `throw_ref`, `exnref`),
+  and GC/iso-recursive subtyping (`CanonicalTypeId::is_subtype_of`, canonical
+  `ExceptionTag` identity, generational GC heap handles with mark/sweep
+  collection under budget).
+- **Safe-Rust execution acceleration tier (`wasm.accelerate`):** Added
+  `ExecutionTier::Accelerated` (default) alongside the selectable
+  `ExecutionTier::Reference` interpreter on `Instance` and `NumericInstance`
+  (`crates/rustic-wasm/src/execute/accelerate.rs`, `#![forbid(unsafe_code)]`,
+  MSRV 1.85). Functions lazily compile into a flat bytecode stream with
+  pre-resolved branch targets, compile-time stack/control-depth headroom
+  analysis, cached memory-0 fast paths, in-place tail-call frame reuse, and
+  branch-target-guarded peephole superinstructions, achieving a measured
+  **6.02x** geometric mean speedup (up to 9.54x on tail recursion,
+  `examples/wasm_bench.rs`) with bit-exact differential parity verified across
+  5,000+ spec assertions and edge cases in `crates/rustic-wasm/tests/accelerate.rs`.
+
 ## M9 storage engine — IndexedDB 3.0 WAL, Cache API, Service Worker store and unified quota
 
 [ADR 0107](adr/0107-indexeddb-wal-cache-and-sw-storage.md). `rustic-storage`

@@ -341,8 +341,8 @@ impl<'a> Body<'a, '_, '_, '_, '_> {
             }
             (Opcode::Core(0x20..=0x22), Immediate::Index(local)) => {
                 let ty = self.locals.get(*local, self.offset)?;
-                if !defaultable(ty) {
-                    let index = *local as usize;
+                let index = *local as usize;
+                if !defaultable(ty) && index >= self.locals.params.len() {
                     if op == Opcode::Core(0x20) {
                         if !self.initialized[index] {
                             return Err(self.error(Fault::UninitializedLocal));

@@ -193,19 +193,10 @@ impl Budget<'_> {
     }
 }
 
-use crate::types::{EXN, NOEXN, TypeTable, is_abstract};
+use crate::types::{TypeTable, is_abstract};
 
-/// Exception references live only in function frames in this profile.
+/// Check a storable value type (globals, tables, and GC fields).
 fn stored_type(ty: Ty, types: usize, offset: usize) -> Result<(), ValidationError> {
-    if matches!(
-        ty,
-        Ty::Ref {
-            heap_type: EXN | NOEXN,
-            ..
-        }
-    ) {
-        return Err(error(offset, Fault::UnsupportedType));
-    }
     declared_type(ty, types, offset)
 }
 

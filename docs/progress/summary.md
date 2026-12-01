@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 65.81%** = 62.27% verified complete + 3.54% partial credit. 151/246 capabilities complete, 20 in progress.
+**Overall completion: 67.62%** = 63.86% verified complete + 3.76% partial credit. 156/246 capabilities complete, 16 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `a113bd315101c33877dd51ce7f954e7d3ccfbd5ec07e5d7af5c28c0e0af41b67`.
+Catalog: `engine-v6`. Source fingerprint: `563400d67748bee236fc24c4ebbe61ae7f48a2452d41b87185f966aaae68d0b5`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `a113bd315101c33877dd51ce7f954e7d3ccfb
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 37/58 | 75.85% | 64.44% | 23.38% |
+| M9 Compatibility expansion | 42/58 | 83.59% | 71.23% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -38,7 +38,7 @@ Catalog: `engine-v6`. Source fingerprint: `a113bd315101c33877dd51ce7f954e7d3ccfb
 | Layout | 11/11 | 0 | 100.00% | 100.00% | 6% | 6.00 |
 | Paint & raster | 7/7 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | JavaScript & GC | 13/15 | 1 | 91.78% | 89.04% | 10% | 9.17 |
-| WebAssembly | 2/8 | 5 | 32.35% | 32.35% | 3% | 0.97 |
+| WebAssembly | 7/8 | 1 | 92.64% | 85.29% | 3% | 2.77 |
 | Bindings & web APIs | 10/13 | 2 | 85.79% | 73.46% | 5% | 4.28 |
 | Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
 | Graphics web APIs | 0/6 | 1 | 8.33% | 0.00% | 4% | 0.33 |
@@ -192,14 +192,16 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 
 ### WebAssembly
 
-- **in progress 0.00%** `wasm.decode` — Bounded binary decoder and malformed-module handling · size 2 · M9 · 0.17% of engine ([source](../../crates/rustic-wasm/src/binary.rs), [source](../../crates/rustic-wasm/src/sections.rs), [test](../../crates/rustic-wasm/tests/sections.rs), [test](../../crates/rustic-wasm/tests/binary.rs), [test](../../crates/rustic-wasm/tests/instructions.rs), [source](../../crates/rustic-fuzz/src/wasm.rs))
-- **in progress 0.00%** `wasm.validate` — Complete selected type/instruction/module validation · size 3 · M9 · 0.26% of engine ([source](../../crates/rustic-wasm/src/validate.rs), [test](../../crates/rustic-wasm/tests/validation.rs), [test](../../crates/rustic-wasm/tests/validation.rs), [test](../../crates/rustic-wasm/tests/validation.rs), [test](../../crates/rustic-wasm/tests/validation.rs))
-- **in progress 0.00%** `wasm.execute` — Original interpreter, numerics, control flow and traps · size 5 · M9 · 0.44% of engine ([source](../../crates/rustic-wasm/src/execute.rs), [test](../../crates/rustic-wasm/tests/execution.rs), [test](../../crates/rustic-wasm/tests/execution.rs), [test](../../crates/rustic-wasm/tests/tables.rs))
-- **in progress 0.00%** `wasm.instances` — Memories, tables, globals, instances and resource limits · size 3 · M9 · 0.26% of engine ([source](../../crates/rustic-wasm/src/execute.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/tables.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/tables.rs))
+- **complete** `wasm.decode` — Bounded binary decoder and malformed-module handling · size 2 · M9 · 0.17% of engine ([source](../../crates/rustic-wasm/src/binary.rs), [source](../../crates/rustic-wasm/src/sections.rs), [test](../../crates/rustic-wasm/tests/sections.rs), [test](../../crates/rustic-wasm/tests/binary.rs), [test](../../crates/rustic-wasm/tests/instructions.rs), [source](../../crates/rustic-fuzz/src/wasm.rs), [test](../../crates/rustic-wasm/tests/spec_core.rs))
+- **complete** `wasm.validate` — Complete selected type/instruction/module validation · size 3 · M9 · 0.26% of engine ([source](../../crates/rustic-wasm/src/validate.rs), [test](../../crates/rustic-wasm/tests/validation.rs), [test](../../crates/rustic-wasm/tests/validation.rs), [test](../../crates/rustic-wasm/tests/validation.rs), [test](../../crates/rustic-wasm/tests/validation.rs), [source](../../crates/rustic-wasm/src/types.rs), [test](../../crates/rustic-wasm/tests/spec_core.rs))
+- **complete** `wasm.execute` — Original interpreter, numerics, control flow and traps · size 5 · M9 · 0.44% of engine ([source](../../crates/rustic-wasm/src/execute.rs), [test](../../crates/rustic-wasm/tests/execution.rs), [test](../../crates/rustic-wasm/tests/execution.rs), [test](../../crates/rustic-wasm/tests/tables.rs), [source](../../crates/rustic-wasm/src/execute/machine.rs), [test](../../crates/rustic-wasm/tests/spec_core.rs))
+- **complete** `wasm.instances` — Memories, tables, globals, instances and resource limits · size 3 · M9 · 0.26% of engine ([source](../../crates/rustic-wasm/src/execute.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/tables.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-wasm/tests/tables.rs), [source](../../crates/rustic-wasm/src/execute/state.rs), [test](../../crates/rustic-wasm/tests/spec_core.rs))
 - **complete** `wasm.web` — Streaming Web API, MIME/CSP and capability-safe imports · size 3 · M9 · 0.26% of engine ([source](../../crates/rustic-wasm/src/execute.rs), [test](../../crates/rustic-wasm/tests/imports.rs), [test](../../crates/rustic-wasm/tests/imports.rs), [source](../../crates/rustic-bindings/src/page/wasm.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-cli/tests/network.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-wasm/tests/instances.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-bindings/tests/page.rs), [source](../../crates/rustic-bindings/src/page/wasm/table.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-bindings/tests/page.rs), [test](../../crates/rustic-wasm/tests/tables.rs))
 - **complete** `wasm.features` — Required reference/GC, exception, SIMD, shared-memory and baseline features · size 8 · M9 · 0.70% of engine ([source](../../crates/rustic-wasm/src/execute/gc.rs), [test](../../crates/rustic-wasm/tests/gc.rs))
-- **planned** `wasm.accelerate` — Reviewed acceleration with interpreter fallback on mobile/desktop · size 5 · M9 · 0.44% of engine
-- **in progress 0.00%** `wasm.conformance` — Core/JS/Web suites, fuzzing and five-platform acceptance · size 5 · M9 · 0.44% of engine ([source](../../crates/rustic-fuzz/src/wasm.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/manifest.json))
+- **complete** `wasm.accelerate` — Reviewed acceleration with interpreter fallback on mobile/desktop · size 5 · M9 · 0.44% of engine ([source](../../crates/rustic-wasm/src/execute.rs), [source](../../crates/rustic-wasm/src/execute/accelerate.rs), [source](../../crates/rustic-wasm/examples/wasm_bench.rs), [test](../../crates/rustic-wasm/tests/accelerate.rs), [test](../../crates/rustic-wasm/tests/accelerate.rs), [test](../../crates/rustic-wasm/tests/accelerate.rs))
+- **in progress 50.00%** `wasm.conformance` — Core/JS/Web suites, fuzzing and five-platform acceptance · size 5 · M9 · 0.44% of engine
+  - [x] Official WebAssembly/spec 3.0 core testsuite (61,406/61,406 assertions across 254 files) and WPT wasm/jsapi ([source](../../tools/import_wasm_core_tests.py), [test](../../crates/rustic-wasm/tests/spec_core.rs), [test](../../crates/rustic-wasm/tests/fixtures/spec_manifest.json), [test](../../tools/tests/test_import_wasm_core_tests.py))
+  - [ ] WPT wasm/webapi suite, Wasm decoder/validator/executor fuzz targets and desktop acceptance
 
 ### Bindings & web APIs
 

@@ -1,7 +1,10 @@
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{cell::Cell, collections::HashSet, ops::Range, rc::Rc};
 
+use super::exception;
+use super::gc::MarkRoots;
 use super::state::{Constants, Transfer, checked_range, constant};
 use super::*;
+use crate::types::{CanonicalTypeId, Kind, TypeTable};
 use crate::{Declarations, ElementItems, ElementMode, ImportType, Limits, TableType};
 
 const OUT_OF_BOUNDS: Fault = Fault::TableOutOfBounds;
@@ -14,6 +17,39 @@ const EXTERNREF: ValueType = ValueType::Ref {
     nullable: true,
     heap_type: -17,
 };
+const EXNREF: ValueType = ValueType::Ref {
+    nullable: true,
+    heap_type: -23,
+};
+
+fn write_entry(slot: &mut Reference, value: Reference) {
+    exception::pin_ref(value);
+    exception::unpin_ref(*slot);
+    *slot = value;
+}
+
+fn fill_entries(slice: &mut [Reference], value: Reference) {
+    for slot in slice {
+        write_entry(slot, value);
+    }
+}
+
+fn copy_entries(dst: &mut [Reference], src: &[Reference]) {
+    for (slot, &value) in dst.iter_mut().zip(src) {
+        write_entry(slot, value);
+    }
+}
+
+fn copy_within_entries(entries: &mut [Reference], src: Range<usize>, dst_start: usize) {
+    let len = src.len();
+    for &value in &entries[src.clone()] {
+        exception::pin_ref(value);
+    }
+    for &old in &entries[dst_start..dst_start + len] {
+        exception::unpin_ref(old);
+    }
+    entries.copy_within(src, dst_start);
+}
 
 #[derive(Default)]
 pub(super) struct Tables {
@@ -46,12 +82,17 @@ impl TablePool {
 struct Table {
     entries: RefCell<Vec<Reference>>,
     ty: TableType,
+    canonical_heap: Option<CanonicalTypeId>,
     pool: Rc<TablePool>,
 }
 
 impl Drop for Table {
     fn drop(&mut self) {
-        self.pool.remove(self.entries.get_mut().len());
+        let entries = self.entries.get_mut();
+        for &entry in entries.iter() {
+            exception::unpin_ref(entry);
+        }
+        self.pool.remove(entries.len());
     }
 }
 
@@ -66,6 +107,7 @@ impl Drop for Tables {
 impl Table {
     fn allocate(
         ty: TableType,
+        canonical_heap: Option<CanonicalTypeId>,
         count: usize,
         initial: Reference,
         pool: &Rc<TablePool>,
@@ -75,11 +117,15 @@ impl Table {
         }
         let mut entries = Vec::new();
         entries.try_reserve_exact(count).ok()?;
+        for _ in 0..count {
+            exception::pin_ref(initial);
+        }
         entries.resize(count, initial);
         pool.add(count);
         Some(Rc::new(Self {
             entries: RefCell::new(entries),
             ty,
+            canonical_heap,
             pool: Rc::clone(pool),
         }))
     }
@@ -123,6 +169,9 @@ impl Table {
         if entries.try_reserve_exact(added).is_err() {
             return Ok(None);
         }
+        for _ in 0..added {
+            exception::pin_ref(value);
+        }
         entries.resize(new, value);
         self.pool.add(added);
         Ok(Some(old as u64))
@@ -145,6 +194,7 @@ impl TableEntry {
         match (ty, self) {
             (FUNCREF, Self::Null) => Some(Reference::NullFunction),
             (EXTERNREF, Self::Null) => Some(Reference::NullExtern),
+            (EXNREF, Self::Null) => Some(Reference::NullException),
             (FUNCREF, Self::Function(address)) if address.owner().is_some() => {
                 Some(Reference::Function(address))
             }
@@ -154,7 +204,7 @@ impl TableEntry {
     }
 }
 
-/// A nullable function or external-reference table shared in one host store.
+/// A reference table shared in one host store.
 /// The allocator owns entry limits and the host traces its live identities.
 #[derive(Clone)]
 pub struct ReferenceTable(Rc<Table>);
@@ -172,7 +222,7 @@ impl ReferenceTable {
             used: Cell::new(0),
             limit: entry_limit,
         });
-        Table::allocate(ty, count, initial, &pool).map(Self)
+        Table::allocate(ty, None, count, initial, &pool).map(Self)
     }
 
     /// Heap reservation for a standalone allocation and its growth.
@@ -180,6 +230,12 @@ impl ReferenceTable {
         entry_limit
             .saturating_mul(size_of::<Reference>())
             .saturating_add(size_of::<Table>() + size_of::<TablePool>() + 4 * size_of::<usize>())
+    }
+
+    /// The canonical heap type identity when this table holds a concrete
+    /// reference type.
+    pub fn canonical_heap_type(&self) -> Option<CanonicalTypeId> {
+        self.0.canonical_heap
     }
 
     /// Check the current size, declared maximum, address width and element type.
@@ -194,27 +250,94 @@ impl ReferenceTable {
                 .is_none_or(|limit| actual.max.is_some_and(|max| max <= limit))
     }
 
+    pub(super) fn matches_in(&self, types: &TypeTable, ty: TableType) -> bool {
+        let actual = self.0.ty.limits;
+        types.matches_external(
+            self.0.ty.element_type,
+            self.0.canonical_heap,
+            ty.element_type,
+            true,
+        ) && actual.address_type == ty.limits.address_type
+            && self.length() >= ty.limits.min
+            && ty
+                .limits
+                .max
+                .is_none_or(|limit| actual.max.is_some_and(|max| max <= limit))
+    }
+
     /// Current number of entries.
     pub fn length(&self) -> u64 {
         self.0.len()
     }
 
     /// Read a table entry by its full-width index. `None` when the index is
-    /// out of range or the entry is a GC reference, which stays in Wasm.
+    /// out of range or the entry is a GC or exception reference.
     pub fn get(&self, index: u64) -> Option<TableEntry> {
         Some(
             match *self.0.entries.borrow().get(usize::try_from(index).ok()?)? {
-                Reference::NullFunction | Reference::NullExtern | Reference::NullAny => {
-                    TableEntry::Null
+                Reference::NullFunction
+                | Reference::NullExtern
+                | Reference::NullAny
+                | Reference::NullException => TableEntry::Null,
+                Reference::Any(_) | Reference::Externalized(_) | Reference::Exception(_) => {
+                    return None;
                 }
-                Reference::Any(_) | Reference::Externalized(_) => return None,
                 Reference::Function(address) => TableEntry::Function(address),
                 Reference::Extern(reference) => TableEntry::External(reference),
-                Reference::Exception(_) | Reference::NullException => {
-                    unreachable!("tables never hold exception references")
-                }
             },
         )
+    }
+
+    /// Read the raw [`Reference`] stored at `index`, including GC and exception references.
+    pub fn get_reference(&self, index: u64) -> Option<Reference> {
+        self.0
+            .entries
+            .borrow()
+            .get(usize::try_from(index).ok()?)
+            .copied()
+    }
+
+    /// Replace an entry with a raw [`Reference`] when compatible with the table's abstract element type.
+    pub fn set_reference(&self, index: u64, value: Reference) -> bool {
+        let Ok(index) = usize::try_from(index) else {
+            return false;
+        };
+        let ValueType::Ref {
+            nullable,
+            heap_type,
+        } = self.0.ty.element_type
+        else {
+            return false;
+        };
+        let compatible = if value.is_null() {
+            nullable
+                && matches!(
+                    (value, heap_type),
+                    (Reference::NullFunction, -16 | -13 | 0..)
+                        | (Reference::NullExtern, -17 | -14)
+                        | (Reference::NullException, -23 | -12)
+                        | (Reference::NullAny, -22..=-18 | -15 | 0..)
+                )
+        } else {
+            match (value, heap_type) {
+                (Reference::Function(addr), -16) => addr.owner().is_some(),
+                (Reference::Extern(_) | Reference::Externalized(_), -17) => true,
+                (Reference::Exception(id), -23) => exception::exists(id),
+                (Reference::Any(_), -18) => true,
+                (Reference::Any(AnyReference::I31(_)), -19 | -20) => true,
+                (Reference::Any(AnyReference::Object(_)), -19) => true,
+                _ => false,
+            }
+        };
+        if !compatible {
+            return false;
+        }
+        let mut entries = self.0.entries.borrow_mut();
+        let Some(slot) = entries.get_mut(index) else {
+            return false;
+        };
+        write_entry(slot, value);
+        true
     }
 
     /// Replace an entry if its type and index match.
@@ -229,7 +352,7 @@ impl ReferenceTable {
         let Some(slot) = entries.get_mut(index) else {
             return false;
         };
-        *slot = value;
+        write_entry(slot, value);
         true
     }
 
@@ -249,7 +372,8 @@ impl ReferenceTable {
 
     /// Visit live host identities. The visitor must not reenter the table.
     pub fn visit_reference_roots(&self, visitor: &mut dyn FnMut(ReferenceRoot)) {
-        trace_entries(&self.0.entries.borrow(), visitor);
+        let mut visited_exns = HashSet::new();
+        trace_entries(&self.0.entries.borrow(), &mut visited_exns, visitor);
     }
 }
 
@@ -257,9 +381,18 @@ fn external(value: Option<ExternalReference>) -> Reference {
     value.map_or(Reference::NullExtern, Reference::Extern)
 }
 
-fn trace_entries(entries: &[Reference], visitor: &mut dyn FnMut(ReferenceRoot)) {
-    for reference in entries.iter().filter_map(|entry| entry.host_root()) {
-        visitor(reference);
+fn trace_entries(
+    entries: &[Reference],
+    visited_exns: &mut HashSet<u32>,
+    visitor: &mut dyn FnMut(ReferenceRoot),
+) {
+    for &entry in entries {
+        if let Some(root) = entry.host_root() {
+            visitor(root);
+        }
+        if let Reference::Exception(id) = entry {
+            exception::visit_exception_roots(id, visited_exns, visitor);
+        }
     }
 }
 
@@ -280,8 +413,18 @@ impl Instance<'_, '_> {
         let state = self.state.borrow();
         let table = state.tables.tables.get(index as usize)?;
         match table.ty.element_type {
-            FUNCREF if state.function_owner.is_some() => {}
-            EXTERNREF => {}
+            ValueType::Ref {
+                heap_type: -16 | -13,
+                ..
+            } if state.function_owner.is_none() => return None,
+            ValueType::Ref {
+                heap_type: h @ 0.., ..
+            } if state.heap.borrow().types().kind(h as u32) == Some(Kind::Function)
+                && state.function_owner.is_none() =>
+            {
+                return None;
+            }
+            ValueType::Ref { .. } => {}
             _ => return None,
         }
         state.has_host_references.set(true);
@@ -325,14 +468,22 @@ impl Instance<'_, '_> {
         if !state.has_host_references.get() {
             return;
         }
-        state.tables.visit_reference_roots(visitor);
-        state.heap.borrow().visit_reference_roots(visitor);
-        for reference in state
-            .globals
-            .iter()
-            .filter_map(|slot| slot.value().host_root())
-        {
-            visitor(reference);
+        let mut visited_exns = HashSet::new();
+        state
+            .tables
+            .visit_reference_roots(&mut visited_exns, visitor);
+        state
+            .heap
+            .borrow()
+            .visit_reference_roots(&mut visited_exns, visitor);
+        for global in &state.globals {
+            let slot = global.value();
+            if let Some(reference) = slot.host_root() {
+                visitor(reference);
+            }
+            if let Slot::Ref(Reference::Exception(id)) = slot {
+                exception::visit_exception_roots(id, &mut visited_exns, visitor);
+            }
         }
     }
 
@@ -488,7 +639,19 @@ impl Tables {
             let Some((table, rest)) = imports.split_first() else {
                 return Err(error(entry.offset, Fault::MissingImport));
             };
-            if !table.matches(ty) || (ty.element_type == FUNCREF && function_owner.is_none()) {
+            let is_func_table = match ty.element_type {
+                ValueType::Ref {
+                    heap_type: -16 | -13,
+                    ..
+                } => true,
+                ValueType::Ref {
+                    heap_type: h @ 0.., ..
+                } => scope.heap.borrow().types().kind(h as u32) == Some(Kind::Function),
+                _ => false,
+            };
+            if !table.matches_in(scope.heap.borrow().types(), ty)
+                || (is_func_table && function_owner.is_none())
+            {
                 return Err(error(entry.offset, Fault::ImportTypeMismatch));
             }
             append(&mut state.tables, Rc::clone(&table.0), entry.offset)?;
@@ -509,7 +672,13 @@ impl Tables {
                 Some(expr) => constant(scope, expr, budget)?,
                 None => Slot::zero(table.ty.element_type),
             };
-            let table = Table::allocate(table.ty, count, initial.reference(), &state.pool)
+            let canon = match table.ty.element_type {
+                ValueType::Ref {
+                    heap_type: h @ 0.., ..
+                } => scope.heap.borrow().types().canonical_id(h as u32),
+                _ => None,
+            };
+            let table = Table::allocate(table.ty, canon, count, initial.reference(), &state.pool)
                 .ok_or_else(|| error(offset, Fault::LimitExceeded))?;
             append(&mut state.tables, table, offset)?;
         }
@@ -592,7 +761,7 @@ impl Tables {
     ) -> Result<(), ExecutionError> {
         let mut entries = self.tables[table as usize].entries.borrow_mut();
         let range = checked_range(entries.len(), index, 1, offset, OUT_OF_BOUNDS)?;
-        entries[range.start] = value;
+        write_entry(&mut entries[range.start], value);
         Ok(())
     }
 
@@ -611,14 +780,31 @@ impl Tables {
         .then_some(table)
     }
 
-    fn visit_reference_roots(&self, visitor: &mut dyn FnMut(ReferenceRoot)) {
+    fn visit_reference_roots(
+        &self,
+        visited_exns: &mut HashSet<u32>,
+        visitor: &mut dyn FnMut(ReferenceRoot),
+    ) {
         for table in &self.tables[self.imported..] {
             if matches!(table.ty.element_type, ValueType::Ref { .. }) {
-                trace_entries(&table.entries.borrow(), visitor);
+                trace_entries(&table.entries.borrow(), visited_exns, visitor);
             }
         }
         for segment in &self.elements {
-            trace_entries(segment, visitor);
+            trace_entries(segment, visited_exns, visitor);
+        }
+    }
+
+    pub(super) fn mark_gc_roots(&self, roots: &mut MarkRoots<'_>) {
+        for table in &self.tables {
+            for &entry in table.entries.borrow().iter() {
+                roots.mark_reference(entry);
+            }
+        }
+        for segment in &self.elements {
+            for &entry in segment {
+                roots.mark_reference(entry);
+            }
         }
     }
 
@@ -658,7 +844,7 @@ impl Tables {
         let mut target = self.tables[table as usize].entries.borrow_mut();
         let (src, dst) = transfer.ranges(source.len(), target.len(), offset, OUT_OF_BOUNDS)?;
         budget.spend(offset, dst.len())?;
-        target[dst].copy_from_slice(&source[src]);
+        copy_entries(&mut target[dst], &source[src]);
         Ok(())
     }
 
@@ -690,9 +876,12 @@ impl Tables {
         )?;
         budget.spend(offset, dst.len())?;
         if Rc::ptr_eq(target, origin) {
-            target.entries.borrow_mut().copy_within(src, dst.start);
+            let mut entries = target.entries.borrow_mut();
+            copy_within_entries(&mut entries, src, dst.start);
         } else {
-            target.entries.borrow_mut()[dst].copy_from_slice(&origin.entries.borrow()[src]);
+            let src_entries = origin.entries.borrow();
+            let mut dst_entries = target.entries.borrow_mut();
+            copy_entries(&mut dst_entries[dst], &src_entries[src]);
         }
         Ok(())
     }
@@ -709,7 +898,7 @@ impl Tables {
         let mut entries = self.tables[table as usize].entries.borrow_mut();
         let range = checked_range(entries.len(), index, count, offset, OUT_OF_BOUNDS)?;
         budget.spend(offset, range.len())?;
-        entries[range].fill(value);
+        fill_entries(&mut entries[range], value);
         Ok(())
     }
 }
@@ -723,7 +912,8 @@ pub(super) struct ActiveElements {
 impl ActiveElements {
     pub(super) fn apply(self, tables: &Tables) -> Result<(), ExecutionError> {
         for (target, range, values) in self.writes {
-            tables.tables[target as usize].entries.borrow_mut()[range].copy_from_slice(&values);
+            let mut entries = tables.tables[target as usize].entries.borrow_mut();
+            copy_entries(&mut entries[range], &values);
         }
         self.trap.map_or(Ok(()), Err)
     }

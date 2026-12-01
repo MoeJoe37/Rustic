@@ -5171,7 +5171,7 @@
           "label": "Bounded binary decoder and malformed-module handling",
           "size": 2,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5202,6 +5202,11 @@
               "kind": "source",
               "path": "crates/rustic-fuzz/src/wasm.rs",
               "marker": "struct WasmBinaryTarget"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_MALFORMED"
             }
           ]
         },
@@ -5210,7 +5215,7 @@
           "label": "Complete selected type/instruction/module validation",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5236,6 +5241,16 @@
               "kind": "test",
               "path": "crates/rustic-wasm/tests/validation.rs",
               "marker": "fn table64_checks_table_indices_and_the_width_of_mixed_copies"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/types.rs",
+              "marker": "pub struct CanonicalTypeId"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_INVALID"
             }
           ]
         },
@@ -5244,7 +5259,7 @@
           "label": "Original interpreter, numerics, control flow and traps",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5265,6 +5280,16 @@
               "kind": "test",
               "path": "crates/rustic-wasm/tests/tables.rs",
               "marker": "fn indirect_calls_accept_equivalent_signatures_and_distinguish_table_traps"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/machine.rs",
+              "marker": "pub(super) fn invoke"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_RETURN"
             }
           ]
         },
@@ -5273,7 +5298,7 @@
           "label": "Memories, tables, globals, instances and resource limits",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
+          "status": "complete",
           "evidence": [
             {
               "kind": "source",
@@ -5309,6 +5334,16 @@
               "kind": "test",
               "path": "crates/rustic-wasm/tests/tables.rs",
               "marker": "fn table64_preserves_indices_and_budget_across_calls_and_bulk_operations"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/state.rs",
+              "marker": "pub struct SharedGlobal"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/spec_core.rs",
+              "marker": "CMD_ASSERT_UNLINKABLE"
             }
           ]
         },
@@ -5455,8 +5490,39 @@
           "label": "Reviewed acceleration with interpreter fallback on mobile/desktop",
           "size": 5,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute.rs",
+              "marker": "pub enum ExecutionTier"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/src/execute/accelerate.rs",
+              "marker": "pub(super) fn compile_function"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-wasm/examples/wasm_bench.rs",
+              "marker": "Rustic WebAssembly Execution Tier Benchmark"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/accelerate.rs",
+              "marker": "fn accelerated_tier_is_default_and_reference_is_selectable"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/accelerate.rs",
+              "marker": "fn differential_parity_on_control_flow_superinstructions_and_traps"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-wasm/tests/accelerate.rs",
+              "marker": "fn differential_parity_across_vendored_wasm_spec_fixtures"
+            }
+          ]
         },
         {
           "id": "wasm.conformance",
@@ -5464,41 +5530,38 @@
           "size": 5,
           "milestone": "M9",
           "status": "in_progress",
-          "evidence": [
+          "evidence": [],
+          "steps": [
             {
-              "kind": "source",
-              "path": "crates/rustic-fuzz/src/wasm.rs",
-              "marker": "struct WasmBinaryTarget"
+              "label": "Official WebAssembly/spec 3.0 core testsuite (61,406/61,406 assertions across 254 files) and WPT wasm/jsapi",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "tools/import_wasm_core_tests.py",
+                  "marker": "def compile_wast_file"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/spec_core.rs",
+                  "marker": "fn wasm_core_spec_conformance_suite"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-wasm/tests/fixtures/spec_manifest.json",
+                  "marker": "\"assertion_count\": 61406"
+                },
+                {
+                  "kind": "test",
+                  "path": "tools/tests/test_import_wasm_core_tests.py",
+                  "marker": "def test_vendored_fixtures_match_manifest_and_check_cli"
+                }
+              ]
             },
             {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/constructor/compile.any.js\""
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/global/value-get-set.any.js\""
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/constructor/multi-value.any.js\""
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/constructor/instantiate.any.js\""
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/memory/grow.any.js\""
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/fixtures/wpt-web/manifest.json",
-              "marker": "\"wasm/jsapi/table/get-set.any.js\""
+              "label": "WPT wasm/webapi suite, Wasm decoder/validator/executor fuzz targets and desktop acceptance",
+              "status": "planned",
+              "evidence": []
             }
           ]
         }

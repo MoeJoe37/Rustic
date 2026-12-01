@@ -20,11 +20,12 @@ pub use binary::{
     scan_module,
 };
 pub use execute::{
-    AnyReference, ExceptionTag, ExecutionError, ExecutionErrorKind, ExecutionLimits,
-    ExternalReference, FunctionAddress, FunctionImport, GcObject, HostCall, HostDispatch, HostTrap,
-    HostValue, Instance, InstanceImports, InstanceLimits, LinearMemory, MEMORY_PAGE_BYTES,
-    MEMORY32_MAX_PAGES, NumericGlobal, NumericInstance, PreparedInstance, Reference, ReferenceRoot,
-    ReferenceTable, SharedGlobal, TableEntry, ThrownException, TracingHostDispatch, Value,
+    AnyReference, ExceptionTag, ExecutionError, ExecutionErrorKind, ExecutionLimits, ExecutionTier,
+    ExternalReference, FunctionAddress, FunctionImport, GcObject, GcStats, HostCall, HostDispatch,
+    HostTrap, HostValue, Instance, InstanceImports, InstanceLimits, LinearMemory,
+    MEMORY_PAGE_BYTES, MEMORY32_MAX_PAGES, NumericGlobal, NumericInstance, PreparedInstance,
+    Reference, ReferenceRoot, ReferenceTable, SharedGlobal, TableEntry, ThrownException,
+    TracingHostDispatch, Value,
 };
 pub use instructions::{
     BlockType, Catch, Immediate, Instruction, InstructionLimits, Opcode, decode_instructions,
@@ -37,6 +38,7 @@ pub use module::{
 };
 pub use reader::{BinaryError, BinaryErrorKind};
 pub use sections::{DecodeLimits, StreamingDecoder, decode_module};
+pub use types::CanonicalTypeId;
 pub use validate::{
     IndexSpace, ValidatedModule, ValidationError, ValidationErrorKind, ValidationLimits,
     validate_module,

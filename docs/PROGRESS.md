@@ -393,3 +393,19 @@ ADR 0067). No capability was removed, no size or weight changed, and the
 246-capability denominator is unchanged. Hardware power/energy telemetry for
 `filtering.optimize` remains tracked in TD-259 because a headless Linux VM
 cannot read hardware energy counters.
+
+## M10 completion and external-dependency reschedule (2026-12-01)
+
+All six engineering-complete M10 capabilities (`security.privacy`,
+`security.updates`, `release.embedding`, `release.compatibility`,
+`release.performance`, `release.artifacts`) completed with source and test
+evidence, plus `security.brave` step 1 (versioned Brave security comparison,
+automated `security_matrix` gate, and refreshed M10 external review packet).
+Following the M7 and M8 completion review precedent
+([2026-11-23-m8-completion.md](reviews/2026-11-23-m8-completion.md)), the three
+capabilities whose final step requires outside humans or physical non-VM
+hardware (`security.brave` external security auditors, `compositor.parity`
+hardware GPU/power-counter machines, `a11y.acceptance` human screen-reader
+acceptance sessions) move to M13 (`Desktop engine 1.0`) with all completed
+steps and `external` descriptions preserved. No capability was removed, no
+size or weight changed, and the 246-capability denominator is unchanged.

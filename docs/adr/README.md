@@ -119,6 +119,8 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0107](0107-indexeddb-wal-cache-and-sw-storage.md) | Profile storage format (`RUSTICPF` v1), IndexedDB `RUSTICWL` v1 WAL, Cache API, Service Worker store and unified quota | Accepted for M9 |
 | [0108](0108-worker-agents-and-platform-env.md) | Isolated per-worker agents with bounded budgets, cross-agent messaging/transferables (TD-255), SharedWorker fan-out and partitioned `blob:` URL resolution (TD-260) | Accepted for M9 |
 | [0109](0109-service-worker-lifecycle-and-fetch-interception.md) | Service Worker registration persistence, 6-state lifecycle (`install`/`activate`/`waitUntil`/`skipWaiting`/`clients.claim`), brokered `FetchEvent.respondWith` and `Clear-Site-Data`/partition isolation | Accepted for M9 |
+| [0110](0110-default-privacy-and-antifingerprinting.md) | Default privacy policy (tracking-parameter stripping, bounce-tracking mitigation, `Sec-GPC: 1`, cross-site referrer trimming), deterministic canvas farbling, bucketed navigator surfaces and `[SecureContext]` enforcement (`TD-263`) | Accepted for M10 |
+| [0111](0111-embedding-api-contract.md) | Versioned Rust embedding contract (`EMBEDDING_API_VERSION = 1`), single-thread `!Send`/`!Sync` ownership with `Send + Sync` cancellation, deterministic event-loop phases, `EmbedderError` taxonomy and two-host verification | Accepted for M10 |
 
 ## Records by area
 
@@ -145,6 +147,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Network protocols (M9) | 0098, 0100, 0106 |
 | Storage, workers and offline (M9) | 0107, 0108, 0109 |
 | Extensions and content filtering (M9) | 0102 |
+| Default privacy and embedding (M10) | 0110, 0111 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

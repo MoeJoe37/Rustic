@@ -2343,6 +2343,9 @@ dependencies = [
 [[package]]
 name = "rustic-storage"
 version = "0.1.0"
+dependencies = [
+ "rustic-url",
+]
 
 [[package]]
 name = "rustic-style"

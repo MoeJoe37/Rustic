@@ -288,3 +288,31 @@ tools include platform profilers, Rust benchmark harnesses, and heap diagnostics
 select/pin tooling when the harness lands. Store benchmark definitions and reports,
 and keep an unoptimized reference implementation long enough to validate complex
 fast paths. Any unsafe/SIMD/FFI optimization needs an explicit invariant review.
+
+## M10 beta budgets
+
+The M10 beta adds an in-tree integration budget gate
+(`crates/rustic-cli/tests/beta_budgets.rs`) covering time, memory (`VmRSS` on
+Linux), reliability soak, GC heap plateau stability, and `rustic-js` /
+`rustic-wasm` throughput. See the
+[M10 beta performance report](reviews/2026-12-01-m10-performance-report.md) for
+the full measured table and commands:
+
+- **Scripted page pipelines (`m10_beta_page_pipeline_time_and_memory_budgets`):**
+  CSS Grid + Canvas 2D + scripted DOM (430 ms debug) and Flexbox + table +
+  scripted DOM (298 ms debug) through parse, script, cascade, layout, paint, and
+  1280×720 rasterization within a 5,000 ms debug-safe ceiling and 128 MiB RSS
+  growth cap (37.3 MiB measured).
+- **Reliability soak & GC plateau (`m10_beta_reliability_navigation_soak_and_gc_bounds`):**
+  24 consecutive document parse → script → DOM mutation → timer → GC → teardown
+  cycles complete in 626 ms with zero errors and 11.0 MiB RSS growth; 24 rounds
+  of transient JS allocation reach a 0-byte post-GC heap growth plateau.
+- **JS & Wasm throughput (`m10_beta_js_and_wasm_throughput_budgets`):**
+  representative `rustic-js` (13 ms debug) and `rustic-wasm` via
+  `WebAssembly.Instance` (83 ms debug) workloads complete deterministically
+  within budget.
+- **Hardware GPU & energy boundary:** physical reference-device cross-engine
+  timing, hardware GPU frame budgets, and platform energy counters (`RAPL` /
+  `powermetrics`) require physical hardware outside the Linux VM and remain
+  tracked under `compositor.parity` and `TD-259`.
+

@@ -4,6 +4,7 @@ use std::error::Error;
 use std::fmt;
 
 mod classic_scripts;
+pub mod embedding;
 mod frames;
 pub mod history;
 mod inline_scripts;
@@ -19,6 +20,10 @@ mod worlds;
 pub use classic_scripts::{
     ClassicFetchError, ClassicRequestId, ClassicScriptLimits, ClassicScriptMode,
     ClassicScriptRequest, ScriptResourceKind,
+};
+pub use embedding::{
+    EMBEDDING_API_VERSION, EVENT_LOOP_ORDER, EmbeddedDocument, Embedder, EmbedderConfig,
+    EmbedderError, EmbeddingCapabilities, EmbeddingContractVersion, EventPhase,
 };
 pub use frames::RenderFrame;
 pub use inline_scripts::ScriptLoadError as InlineLoadError;

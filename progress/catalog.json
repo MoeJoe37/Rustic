@@ -8007,26 +8007,131 @@
           "id": "security.brave",
           "label": "Versioned Brave security comparison and independent external security review",
           "size": 3,
-          "milestone": "M10",
-          "status": "planned",
+          "milestone": "M13",
+          "status": "in_progress",
           "evidence": [],
-          "external": "Needs security reviewers outside the project; the review packet is docs/reviews/2026-11-22-m7-external-review-packet.md"
+          "external": "Needs security reviewers outside the project; the refreshed M10 review packet is docs/reviews/2026-12-01-m10-external-review-packet.md",
+          "steps": [
+            {
+              "label": "Versioned Brave security comparison, automated security matrix gate and refreshed M10 external review packet",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-01-brave-security-comparison.md",
+                  "marker": "# Brave security and privacy comparison (2026-12-01, M10 beta)"
+                },
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-01-m10-external-review-packet.md",
+                  "marker": "# M10 external security review packet (2026-12-01)"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/security_matrix.rs",
+                  "marker": "fn security_matrix_privacy_defaults_tracking_bounce_gpc_and_referrer"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/security_matrix.rs",
+                  "marker": "fn security_matrix_signed_updates_and_anti_rollback"
+                }
+              ]
+            },
+            {
+              "label": "Independent external security review by outside reviewers (external)",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "security.privacy",
           "label": "Default tracking/bounce/fingerprinting defenses and privacy matrix",
           "size": 5,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/privacy.rs",
+              "marker": "pub fn strip_tracking_parameters"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/privacy.rs",
+              "marker": "pub struct BounceTracker"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/privacy.rs",
+              "marker": "pub fn farble_rgba"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/privacy.rs",
+              "marker": "fn is_secure_context_getter"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/privacy.rs",
+              "marker": "fn strip_tracking_parameters_removes_all_known_trackers_and_preserves_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/privacy.rs",
+              "marker": "fn bounce_tracker_flags_stateful_intermediaries_and_exempts_interacted_origins"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/privacy.rs",
+              "marker": "fn canvas_farbling_protects_get_image_data_and_to_data_url_per_site"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/privacy.rs",
+              "marker": "fn is_secure_context_and_secure_context_gating_follow_spec_matrix"
+            }
+          ]
         },
         {
           "id": "security.updates",
           "label": "Authenticated updates, incident response and vulnerability triage",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/updates.rs",
+              "marker": "pub fn verify_update"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/updates.rs",
+              "marker": "pub fn stage_and_apply_update"
+            },
+            {
+              "kind": "source",
+              "path": "SECURITY.md",
+              "marker": "## Incident Response Runbook"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/updates.rs",
+              "marker": "fn key_rotation_accepts_staged_key_and_revocation_rejects_old_key"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/updates.rs",
+              "marker": "fn rollback_expiry_channel_target_url_and_size_invariants_are_enforced"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/updates.rs",
+              "marker": "fn staged_apply_installs_atomically_and_rolls_back_on_failed_smoke_check"
+            }
+          ]
         },
         {
           "id": "security.audit",
@@ -8313,7 +8418,7 @@
           "id": "compositor.parity",
           "label": "GPU/reference parity, performance and energy gates",
           "size": 3,
-          "milestone": "M10",
+          "milestone": "M13",
           "status": "in_progress",
           "evidence": [],
           "steps": [
@@ -8997,7 +9102,7 @@
           "id": "a11y.acceptance",
           "label": "Assistive-technology and accessibility acceptance",
           "size": 3,
-          "milestone": "M10",
+          "milestone": "M13",
           "status": "in_progress",
           "evidence": [],
           "external": "Needs screen-reader users (NVDA and Narrator on Windows, VoiceOver on macOS, Orca on Linux) to accept real browsing sessions; automated probes through each platform API run in CI",
@@ -10019,8 +10124,34 @@
           "label": "Versioned ownership/thread/cancellation embedding contract",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/embedding.rs",
+              "marker": "pub const EMBEDDING_API_VERSION: u32 = 1;"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/examples/embed_host.rs",
+              "marker": "Embedder::new(config)"
+            },
+            {
+              "kind": "source",
+              "path": "docs/EMBEDDING.md",
+              "marker": "# Rustic Embedding Contract"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/embedding_contract.rs",
+              "marker": "fn deterministic_event_ordering_parse_microtask_timer_raf_render()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/embedding_contract.rs",
+              "marker": "fn cross_thread_cancellation_stops_document_work()"
+            }
+          ]
         },
         {
           "id": "release.sites",
@@ -10056,24 +10187,112 @@
           "label": "Representative sites and complete declared conformance gates",
           "size": 5,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/conformance_gate.py",
+              "marker": "def evaluate_all("
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/manifest.json",
+              "marker": "\"id\": \"spa_dashboard\""
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/ecommerce_form.html",
+              "marker": "customElements.define('price-badge', PriceBadge);"
+            },
+            {
+              "kind": "source",
+              "path": "docs/reviews/2026-12-01-m10-conformance-report.md",
+              "marker": "## Unified Conformance Gate"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_site_corpus.py",
+              "marker": "def test_the_pinned_manifest_is_valid"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_conformance_gate.py",
+              "marker": "def test_repository_manifests_pass_all_conformance_gates"
+            },
+            {
+              "kind": "test",
+              "path": "tests/corpus/expectations.json",
+              "marker": "\"spa_dashboard\":"
+            }
+          ]
         },
         {
           "id": "release.performance",
           "label": "Measured time, memory, reliability and energy budgets for the beta",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "docs/reviews/2026-12-01-m10-performance-report.md",
+              "marker": "## Measured M10 Beta Budgets"
+            },
+            {
+              "kind": "source",
+              "path": "docs/PERFORMANCE.md",
+              "marker": "## M10 beta budgets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_page_pipeline_time_and_memory_budgets()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_reliability_navigation_soak_and_gc_bounds()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_js_and_wasm_throughput_budgets()"
+            }
+          ]
         },
         {
           "id": "release.artifacts",
           "label": "Reproducible signed desktop artifacts and updates",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/release_bundle.py",
+              "marker": "def create_reproducible_tar_gz"
+            },
+            {
+              "kind": "source",
+              "path": "tools/release_bundle.py",
+              "marker": "def generate_cyclonedx_sbom"
+            },
+            {
+              "kind": "source",
+              "path": "docs/RELEASING.md",
+              "marker": "## Reproducible Build and Packaging"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_release_bundle.py",
+              "marker": "def test_reproducible_build_produces_bit_for_bit_identical_digests"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_release_bundle.py",
+              "marker": "def test_sbom_lists_every_cargo_lock_package_with_purl_and_checksum"
+            }
+          ]
         },
         {
           "id": "release.comparison",

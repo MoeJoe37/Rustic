@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corpus: ecommerce_form</title>
+<link rel="stylesheet" href="corpus.css">
+<style>
+.shop-wrap {
+  max-width: 760px;
+  margin: 12px auto;
+  padding: 0 12px;
+}
+.catalog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.item {
+  width: 210px;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+.item.hidden {
+  display: none;
+}
+.checkout-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+  margin-top: 12px;
+}
+price-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: bold;
+}
+</style>
+</head>
+<body>
+<div class="shop-wrap">
+  <h1>Storefront Checkout</h1>
+  <div id="catalog" class="catalog">
+    <div class="item" data-category="audio" id="p-headphones">
+      <h3>Studio Headphones</h3>
+      <price-badge data-cents="12900"></price-badge>
+    </div>
+    <div class="item" data-category="input" id="p-keyboard">
+      <h3>Mechanical Keyboard</h3>
+      <price-badge data-cents="8900"></price-badge>
+    </div>
+    <div class="item" data-category="audio" id="p-mic">
+      <h3>USB Microphone</h3>
+      <price-badge data-cents="6400"></price-badge>
+    </div>
+  </div>
+
+  <form id="checkout" class="checkout-form" novalidate>
+    <input id="email" name="email" type="email" required value="">
+    <input id="qty" name="qty" type="number" min="1" max="10" required value="2">
+    <input id="coupon" name="coupon" type="text" pattern="[A-Z]{4}[0-9]{2}" value="SAVE10">
+    <button id="submit-btn" type="submit">Place Order</button>
+  </form>
+
+  <dialog id="confirm-dialog">
+    <p id="dialog-msg">Order confirmed</p>
+  </dialog>
+
+  <div id="tip" popover="auto">Free shipping over $50</div>
+</div>
+<div id="status"></div>
+<script src="corpus.js"></script>
+<script>
+// 1. Custom element rendering formatted price badges.
+class PriceBadge extends HTMLElement {
+  connectedCallback() {
+    var cents = Number(this.getAttribute('data-cents') || '0');
+    this.textContent = '$' + (cents / 100).toFixed(2);
+  }
+}
+customElements.define('price-badge', PriceBadge);
+
+var badges = document.querySelectorAll('price-badge');
+corpus.check(badges.length === 3, 'three custom elements');
+corpus.check(badges[0].textContent === '$129.00', 'custom element connected: ' + badges[0].textContent);
+
+// 2. Dynamic catalog filtering.
+function filterCategory(cat) {
+  var items = document.querySelectorAll('.item');
+  for (var i = 0; i < items.length; i++) {
+    var match = cat === 'all' || items[i].getAttribute('data-category') === cat;
+    items[i].setAttribute('class', match ? 'item' : 'item hidden');
+  }
+}
+filterCategory('audio');
+corpus.check(corpus.box('p-headphones').height > 0, 'audio item visible');
+corpus.check(corpus.box('p-keyboard').height === 0, 'non-audio item hidden');
+corpus.check(corpus.box('p-mic').height > 0, 'second audio item visible');
+
+// 3. Constraint validation on form controls.
+var form = document.getElementById('checkout');
+var email = document.getElementById('email');
+var qty = document.getElementById('qty');
+var coupon = document.getElementById('coupon');
+
+corpus.check(email.checkValidity() === false, 'empty required email invalid');
+corpus.check(form.checkValidity() === false, 'form invalid while email empty');
+
+email.value = 'buyer@example.com';
+qty.value = '3';
+corpus.check(email.checkValidity() === true, 'valid email passes');
+corpus.check(qty.checkValidity() === true, 'qty in range passes');
+corpus.check(coupon.checkValidity() === true, 'coupon pattern passes');
+corpus.check(form.checkValidity() === true, 'form valid after filling fields');
+
+// 4. <dialog> modal lifecycle.
+var dlg = document.getElementById('confirm-dialog');
+corpus.check(dlg.open === false, 'dialog starts closed');
+dlg.showModal();
+corpus.check(dlg.open === true, 'dialog open after showModal');
+dlg.close('ok');
+corpus.check(dlg.open === false, 'dialog closed after close');
+corpus.check(dlg.returnValue === 'ok', 'dialog returnValue preserved');
+
+// 5. Popover API.
+var tip = document.getElementById('tip');
+corpus.check(typeof tip.showPopover === 'function', 'showPopover present');
+tip.showPopover();
+tip.hidePopover();
+
+corpus.pass();
+</script>
+</body>
+</html>

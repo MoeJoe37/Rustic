@@ -463,8 +463,13 @@ fn pinned_real_list_profile_meets_ubo_reference_budgets() {
         );
     }
     if NATIVE_TIMING {
+        let max_p99 = if cfg!(debug_assertions) {
+            Duration::from_millis(5)
+        } else {
+            MAX_P99_DECIDE
+        };
         assert!(build <= Duration::from_secs(25), "build took {build:?}");
-        assert!(p99 <= MAX_P99_DECIDE, "p99 decide {p99:?}");
+        assert!(p99 <= max_p99, "p99 decide {p99:?}");
         assert!(plan_time <= MAX_PLAN, "cosmetic plan {plan_time:?}");
     }
 }

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corpus: spa_dashboard</title>
+<link rel="stylesheet" href="corpus.css">
+<style>
+.dashboard {
+  display: grid;
+  grid-template-columns: 180px 1fr 1fr;
+  gap: 12px;
+  max-width: 780px;
+  margin: 12px auto;
+  padding: 0 12px;
+}
+.sidebar {
+  grid-column: 1;
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 12px;
+}
+.card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  padding: 12px;
+}
+#chart {
+  display: block;
+  border: 1px solid #94a3b8;
+}
+</style>
+</head>
+<body>
+<div id="grid" class="dashboard">
+  <aside id="nav-col" class="sidebar">
+    <h2>Telemetry</h2>
+    <div id="route-label">/overview</div>
+  </aside>
+  <section id="kpi-card" class="card">
+    <h3>Active Streams</h3>
+    <div id="stream-total">0</div>
+  </section>
+  <section id="chart-card" class="card">
+    <h3>Throughput</h3>
+    <canvas id="chart" width="120" height="60"></canvas>
+  </section>
+</div>
+<div id="status"></div>
+<script src="corpus.js"></script>
+<script>
+// 1. CSS Grid geometry checks.
+var navCol = corpus.box('nav-col');
+var kpiCard = corpus.box('kpi-card');
+var chartCard = corpus.box('chart-card');
+corpus.check(Math.abs(navCol.width - 180) <= 2, 'grid first track 180px: ' + navCol.width);
+corpus.check(kpiCard.left > navCol.right, 'kpi card to right of sidebar');
+corpus.check(chartCard.left > kpiCard.right, 'chart card in third column');
+corpus.check(Math.abs(kpiCard.top - chartCard.top) < 1, 'cards aligned on same grid row');
+
+// 2. Canvas 2D drawing and pixel readback.
+var canvas = document.getElementById('chart');
+var ctx = canvas.getContext('2d');
+corpus.check(ctx !== null, 'canvas 2d context available');
+ctx.fillStyle = '#0080ff';
+ctx.fillRect(10, 10, 40, 30);
+var pixel = ctx.getImageData(20, 20, 1, 1).data;
+corpus.check(pixel[0] === 0 && pixel[1] === 128 && pixel[2] === 255 && pixel[3] === 255,
+  'canvas pixel readback: ' + pixel[0] + ',' + pixel[1] + ',' + pixel[2] + ',' + pixel[3]);
+
+// 3. Navigation API.
+corpus.check(typeof navigation !== 'undefined' && typeof navigation.entries === 'function',
+  'navigation API available');
+corpus.check(navigation.entries().length >= 1, 'navigation entries available');
+document.getElementById('route-label').textContent = '/metrics';
+corpus.check(document.getElementById('route-label').textContent === '/metrics', 'route updated');
+
+// 4. Streams API (ReadableStream + WritableStream pipeline).
+var chunks = [12, 28, 40];
+var sum = 0;
+var readable = new ReadableStream({
+  start: function (controller) {
+    for (var i = 0; i < chunks.length; i++) {
+      controller.enqueue(chunks[i]);
+    }
+    controller.close();
+  }
+});
+var writable = new WritableStream({
+  write: function (chunk) {
+    sum += chunk;
+  }
+});
+readable.pipeTo(writable).then(function () {
+  document.getElementById('stream-total').textContent = String(sum);
+  corpus.check(sum === 80, 'stream pipeline sum ' + sum);
+  corpus.pass();
+});
+</script>
+</body>
+</html>

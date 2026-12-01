@@ -246,3 +246,83 @@ fn session_storage_is_separate_and_copyable() {
     assert!(profile.local_storage(&site).is_none());
     assert!(session.clear(&site).is_none());
 }
+
+#[test]
+fn live_owner_lock_is_refused() {
+    let dir = TempDir::new("lock-live");
+    fs::create_dir_all(&dir.0).unwrap();
+    let lock_path = dir.0.join("LOCK");
+
+    // Versioned lock format owned by the current live process.
+    let versioned = format!("rustic-lock-v1\npid={}\n", std::process::id());
+    fs::write(&lock_path, &versioned).unwrap();
+    assert!(matches!(
+        Profile::open(&dir.0, Quotas::default()),
+        Err(ProfileError::Locked)
+    ));
+    assert_eq!(fs::read_to_string(&lock_path).unwrap(), versioned);
+
+    // Legacy single-line PID format owned by the current live process.
+    let legacy = format!("{}\n", std::process::id());
+    fs::write(&lock_path, &legacy).unwrap();
+    assert!(matches!(
+        Profile::open(&dir.0, Quotas::default()),
+        Err(ProfileError::Locked)
+    ));
+    assert_eq!(fs::read_to_string(&lock_path).unwrap(), legacy);
+}
+
+#[test]
+fn stale_dead_owner_lock_is_reclaimed_atomically() {
+    let dir = TempDir::new("lock-stale");
+    fs::create_dir_all(&dir.0).unwrap();
+    let lock_path = dir.0.join("LOCK");
+    let expected_owner = format!("rustic-lock-v1\npid={}\n", std::process::id());
+
+    for stale_contents in [
+        format!("rustic-lock-v1\npid={}\n", u32::MAX),
+        "rustic-lock-v1\npid=999999999\n".to_owned(),
+        format!("{}\n", u32::MAX),
+    ] {
+        fs::write(&lock_path, &stale_contents).unwrap();
+        {
+            let (_profile, recoveries) = Profile::open(&dir.0, Quotas::default()).unwrap();
+            assert!(recoveries.is_empty());
+            assert_eq!(fs::read_to_string(&lock_path).unwrap(), expected_owner);
+            // While open, a second open is refused because the owner is now live.
+            assert!(matches!(
+                Profile::open(&dir.0, Quotas::default()),
+                Err(ProfileError::Locked)
+            ));
+        }
+        assert!(!lock_path.exists());
+    }
+}
+
+#[test]
+fn malformed_or_empty_lock_is_reclaimed_safely() {
+    let dir = TempDir::new("lock-malformed");
+    fs::create_dir_all(&dir.0).unwrap();
+    let lock_path = dir.0.join("LOCK");
+    let expected_owner = format!("rustic-lock-v1\npid={}\n", std::process::id());
+
+    let cases: &[&[u8]] = &[
+        b"",
+        b"   \n",
+        b"not-a-pid\n",
+        b"rustic-lock-v1\npid=0\n",
+        b"rustic-lock-v1\npid=abc\n",
+        b"rustic-lock-v1\n",
+        b"rustic-lock-v1\npid=123\nextra=line\n",
+        &[0xFF, 0xFE, 0x00, 0x01],
+    ];
+    for payload in cases {
+        fs::write(&lock_path, payload).unwrap();
+        {
+            let (_profile, recoveries) = Profile::open(&dir.0, Quotas::default()).unwrap();
+            assert!(recoveries.is_empty());
+            assert_eq!(fs::read_to_string(&lock_path).unwrap(), expected_owner);
+        }
+        assert!(!lock_path.exists());
+    }
+}

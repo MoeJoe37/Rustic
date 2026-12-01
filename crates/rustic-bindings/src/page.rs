@@ -56,6 +56,7 @@ mod node_tree;
 mod pointer_touch;
 mod popups;
 mod printing;
+mod privacy;
 mod range_content;
 mod ranges;
 mod resize_observer;
@@ -95,6 +96,7 @@ pub use fetch::{
 };
 pub use fonts::ScriptFontFace;
 pub use popups::{POPUP_CAPACITY, PopupRequest};
+pub use privacy::{PrivacySettings, derive_site_farble_seed, farble_rgba};
 /// The wake-up a host gives helper compilations ([`attach_compilation_signal`]).
 pub use rustic_net::Signal as CompilationSignal;
 pub use service_worker::intercept_service_worker_fetch;
@@ -426,6 +428,8 @@ struct Page {
     workers: workers::WorkersState,
     /// Service Workers and StorageManager binding state.
     service_worker: service_worker::ServiceWorkerStateMap,
+    /// Per-page privacy, farbling, and `[SecureContext]` state.
+    privacy: RefCell<privacy::PrivacyState>,
 }
 
 impl ExecutionHost for Page {
@@ -868,6 +872,7 @@ fn install_page(
     cache_api::install(agent)?;
     workers::install(agent)?;
     service_worker::install(agent)?;
+    let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
     animations.set_document_timeline(document_timeline);
@@ -930,6 +935,7 @@ fn install_page(
         cache_api: cache_api::CacheApiState::default(),
         workers: workers::WorkersState::default(),
         service_worker: service_worker::ServiceWorkerStateMap::default(),
+        privacy: RefCell::new(privacy),
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1030,6 +1036,7 @@ pub(super) fn install_worker_page(
     indexeddb::install(agent)?;
     cache_api::install(agent)?;
     workers::install(agent)?;
+    let privacy = privacy::install_worker(agent)?;
 
     // Remove Window-only globals so workers do not expose `Window`, `Document`, `HTMLElement`, `customElements`, `navigation`, or Window `postMessage`.
     let global = agent.intrinsics.global;
@@ -1126,7 +1133,41 @@ pub(super) fn install_worker_page(
         cache_api: cache_api::CacheApiState::default(),
         workers: workers::WorkersState::default(),
         service_worker: service_worker::ServiceWorkerStateMap::default(),
+        privacy: RefCell::new(privacy),
     }))
+}
+
+/// Configure per-page privacy and anti-fingerprinting settings (canvas
+/// farbling, GPC, and bucketed navigator surfaces).
+pub fn set_privacy_settings(agent: &mut Agent, settings: PrivacySettings) -> JsResult<()> {
+    with_page(agent, |_, page| {
+        page.privacy.borrow_mut().settings = settings;
+        Ok(())
+    })
+}
+
+/// Read the attached page's current [`PrivacySettings`].
+pub fn privacy_settings(agent: &mut Agent) -> JsResult<PrivacySettings> {
+    with_page(agent, |_, page| Ok(page.privacy.borrow().settings.clone()))
+}
+
+/// Attach the active document URL for `window.isSecureContext` and
+/// `[SecureContext]` member gating (TD-263).
+pub fn set_document_url(agent: &mut Agent, url: rustic_url::Url) -> JsResult<()> {
+    set_document_url_with_parent(agent, url, None)
+}
+
+/// Attach the active document URL together with an optional parent browsing
+/// context's secure-context status for nested frames (Secure Contexts §3).
+pub fn set_document_url_with_parent(
+    agent: &mut Agent,
+    url: rustic_url::Url,
+    parent_is_secure: Option<bool>,
+) -> JsResult<()> {
+    with_page(agent, |_, page| {
+        page.privacy.borrow_mut().document_url = Some((url, parent_is_secure));
+        Ok(())
+    })
 }
 
 fn worker_set_timer<const REPEAT: bool>(

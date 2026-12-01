@@ -79,6 +79,11 @@ pub(super) fn install(agent: &mut Agent, scheduler: bool) -> JsResult<Value> {
         ("frameElement", frame_element, None),
         ("closed", closed, None),
         ("crossOriginIsolated", cross_origin_isolated, None),
+        (
+            "isSecureContext",
+            super::privacy::is_secure_context_getter,
+            None,
+        ),
     ] {
         let get = Value::object(agent.new_native_function(get, &format!("get {name}"), 0)?);
         let set = match set {

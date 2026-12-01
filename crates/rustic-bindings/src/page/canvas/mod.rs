@@ -672,6 +672,32 @@ fn encode_canvas_png(agent: &mut Agent, backing: &CanvasBacking) -> JsResult<Opt
         let err = dom_exception::new(agent, "SecurityError", "The canvas has been tainted")?;
         return Err(Abrupt::Throw(err));
     }
+    if let Some(seed) = super::privacy::active_farble_seed(agent)? {
+        let w = backing.width();
+        let h = backing.height();
+        if w == 0 || h == 0 {
+            return Ok(None);
+        }
+        let (Ok(sw), Ok(sh)) = (i32::try_from(w), i32::try_from(h)) else {
+            return range_error(agent, "PNG encoding failed: canvas dimensions exceed i32");
+        };
+        let img = backing
+            .canvas
+            .borrow()
+            .get_image_data(0, 0, sw, sh)
+            .map_err(|e| canvas_error_to_abrupt(agent, e))?;
+        let mut pixels = img.data().to_vec();
+        super::privacy::farble_rgba(&mut pixels, w, h, seed);
+        let mut tmp = Canvas2d::new(w, h, CanvasLimits::default())
+            .map_err(|e| canvas_error_to_abrupt(agent, e))?;
+        tmp.put_image_data_bytes(&pixels, w, h, 0, 0, None)
+            .map_err(|e| canvas_error_to_abrupt(agent, e))?;
+        return match tmp.encode_png(MAX_PNG_BYTES) {
+            None => Ok(None),
+            Some(Ok(bytes)) => Ok(Some(bytes)),
+            Some(Err(err)) => range_error(agent, &format!("PNG encoding failed: {err}")),
+        };
+    }
     match backing.canvas.borrow().encode_png(MAX_PNG_BYTES) {
         None => Ok(None),
         Some(Ok(bytes)) => Ok(Some(bytes)),
@@ -1132,7 +1158,13 @@ pub(super) fn new_image_data_from_bytes(
     height: u32,
     bytes: &[u8],
 ) -> JsResult<Value> {
-    let data = new_uint8_clamped_array(agent, bytes)?;
+    let data = if let Some(seed) = super::privacy::active_farble_seed(agent)? {
+        let mut farbled = bytes.to_vec();
+        super::privacy::farble_rgba(&mut farbled, width, height, seed);
+        new_uint8_clamped_array(agent, &farbled)?
+    } else {
+        new_uint8_clamped_array(agent, bytes)?
+    };
     with_root(agent, data, |agent| {
         let proto = prototype(agent, IMAGE_DATA)?;
         let obj = agent.new_traced_host_state(

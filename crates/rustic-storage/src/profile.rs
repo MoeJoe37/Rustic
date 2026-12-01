@@ -83,10 +83,7 @@ impl fmt::Display for ProfileError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(formatter, "profile I/O failed: {error}"),
-            Self::Locked => formatter.write_str(
-                "the profile is in use by another process (remove its LOCK file if that \
-                 process has exited)",
-            ),
+            Self::Locked => formatter.write_str("the profile is in use by another live process"),
             Self::NewerFormat(version) => write!(
                 formatter,
                 "the profile was written by a newer Rustic (format {version})"
@@ -108,11 +105,17 @@ pub struct Recovery {
     pub moved_to: PathBuf,
 }
 
+const LOCK_FORMAT_TAG: &str = "rustic-lock-v1";
+const MAX_LOCK_FILE_BYTES: u64 = 256;
+const MAX_LOCK_RECLAIM_ATTEMPTS: usize = 4;
+
 /// An exclusive claim on a profile directory, released when dropped.
 ///
-/// The claim is a `LOCK` file created exclusively, holding the process
-/// id. A process that crashes leaves it behind; the user removes it
-/// (TD-166).
+/// The claim is a `LOCK` file created exclusively (`create_new`), recording a
+/// versioned format tag and the owning process ID. On open, if `LOCK` already
+/// exists, the recorded PID is checked for liveness in safe Rust; stale locks
+/// left behind by crashed processes or malformed lock files are reclaimed
+/// atomically via `remove_file` + `create_new` retry.
 #[derive(Debug)]
 pub struct ProfileLock {
     path: PathBuf,
@@ -121,16 +124,121 @@ pub struct ProfileLock {
 impl ProfileLock {
     fn acquire(dir: &Path) -> Result<Self, ProfileError> {
         let path = dir.join(LOCK_FILE);
-        let mut file = match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                return Err(ProfileError::Locked);
+        for _ in 0..MAX_LOCK_RECLAIM_ATTEMPTS {
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(mut file) => {
+                    let lock = Self { path };
+                    let payload = format!("{LOCK_FORMAT_TAG}\npid={}\n", std::process::id());
+                    file.write_all(payload.as_bytes())
+                        .map_err(ProfileError::Io)?;
+                    return Ok(lock);
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    match read_lock_pid(&path)? {
+                        LockInspection::Vanished => continue,
+                        LockInspection::LiveOwner => return Err(ProfileError::Locked),
+                        LockInspection::StaleOrMalformed => match fs::remove_file(&path) {
+                            Ok(()) => continue,
+                            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+                            Err(err) => return Err(ProfileError::Io(err)),
+                        },
+                    }
+                }
+                Err(error) => return Err(ProfileError::Io(error)),
             }
-            Err(error) => return Err(ProfileError::Io(error)),
-        };
-        let lock = Self { path };
-        writeln!(file, "{}", std::process::id()).map_err(ProfileError::Io)?;
-        Ok(lock)
+        }
+        Err(ProfileError::Locked)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LockInspection {
+    Vanished,
+    LiveOwner,
+    StaleOrMalformed,
+}
+
+fn read_lock_pid(path: &Path) -> Result<LockInspection, ProfileError> {
+    use std::io::Read;
+
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(LockInspection::Vanished),
+        Err(err) => return Err(ProfileError::Io(err)),
+    };
+    let mut buf = Vec::new();
+    file.take(MAX_LOCK_FILE_BYTES)
+        .read_to_end(&mut buf)
+        .map_err(ProfileError::Io)?;
+    let Ok(text) = std::str::from_utf8(&buf) else {
+        return Ok(LockInspection::StaleOrMalformed);
+    };
+    let Some(pid) = parse_lock_pid(text) else {
+        return Ok(LockInspection::StaleOrMalformed);
+    };
+    if is_process_alive(pid) {
+        Ok(LockInspection::LiveOwner)
+    } else {
+        Ok(LockInspection::StaleOrMalformed)
+    }
+}
+
+/// Parse a PID from either the versioned lock format (`rustic-lock-v1\npid=<N>`)
+/// or the legacy single-line `<N>` format. Rejects PID 0 and malformed input.
+fn parse_lock_pid(text: &str) -> Option<u32> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut lines = trimmed.lines();
+    let first = lines.next()?.trim();
+    let pid_str = if first == LOCK_FORMAT_TAG {
+        let second = lines.next()?.trim();
+        if lines.next().is_some() {
+            return None;
+        }
+        second.strip_prefix("pid=")?
+    } else {
+        if lines.next().is_some() {
+            return None;
+        }
+        first
+    };
+    let pid = pid_str.parse::<u32>().ok()?;
+    (pid != 0).then_some(pid)
+}
+
+/// Safe-Rust process liveness check without `unsafe`.
+fn is_process_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    if pid == std::process::id() {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let proc_dir = PathBuf::from(format!("/proc/{pid}"));
+        if !proc_dir.exists() {
+            return false;
+        }
+        // Treat exited zombie ('Z') or dead ('X') processes as no longer alive.
+        if let Ok(stat) = fs::read_to_string(proc_dir.join("stat")) {
+            if let Some(after_comm) = stat.rfind(')') {
+                if let Some(state) = stat[after_comm + 1..].trim_start().as_bytes().first() {
+                    if *state == b'Z' || *state == b'X' {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        // Without `unsafe` or `File::try_lock` (post-MSRV 1.85), reject
+        // impossible sentinel PIDs and conservatively treat normal PIDs as live.
+        pid < i32::MAX as u32
     }
 }
 

@@ -548,9 +548,13 @@ fn sw_scope_normalization_security_and_longest_prefix_matching() {
     for (origin, allowed) in [
         ("http://example.com", false),
         ("http://127.0.0.1:8080", true),
+        ("http://127.1", true),
+        ("http://127.0.1:8080", true),
         ("http://localhost", true),
+        ("http://localhost.", true),
         ("http://app.localhost:3000", true),
         ("http://[::1]:8000", true),
+        ("http://[0:0:0:0:0:0:0:1]:8000", true),
         ("http://127.example.com", false),
     ] {
         let key = skey(origin, origin);

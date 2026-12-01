@@ -33,6 +33,7 @@ mod srcset;
 mod storage;
 mod stylesheets;
 mod svg_image;
+pub mod updates;
 #[cfg(feature = "window")]
 mod view;
 mod web_fonts;

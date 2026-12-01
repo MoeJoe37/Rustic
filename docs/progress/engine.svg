@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1412" viewBox="0 0 1000 1412" role="img" aria-labelledby="title desc">
-<title id="title">Rustic engine completion: 71.46%</title>
-<desc id="desc">Weighted engine completion is 71.46%: 70.59% from capabilities verified complete and 0.87% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic engine completion: 72.72%</title>
+<desc id="desc">Weighted engine completion is 72.72%: 71.85% from capabilities verified complete and 0.87% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="1412" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · engine progress</text>
-<text x="24.00" y="60" fill="#8b949e" font-size="12">172/246 capabilities complete · 3 in progress · 26 subsystems · engine-v6</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">71.46%</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">176/246 capabilities complete · 3 in progress · 26 subsystems · engine-v6</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">72.72%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted engine completion</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
-<rect x="24.00" y="76" width="680.30" height="14" rx="4" fill="#388bfd"/>
-<rect x="24.00" y="76" width="672.02" height="14" rx="4" fill="#2ea043"/>
+<rect x="24.00" y="76" width="692.29" height="14" rx="4" fill="#388bfd"/>
+<rect x="24.00" y="76" width="684.01" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
-<text x="40.00" y="113" fill="#c9d1d9" font-size="12">70.59% verified complete</text>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">71.85% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
 <text x="240.00" y="113" fill="#c9d1d9" font-size="12">+0.87% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">28.54% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">27.28% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of engine · fill = subsystem progress</text>
 <g><title>Foundation: 100.00% of 1% engine weight (1.00 engine points)</title>
@@ -112,10 +112,10 @@
 <rect x="666.10" y="184" width="1" height="16" fill="#30363d"/>
 <text x="666.60" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Store</text>
 </g>
-<g><title>Security &amp; IPC: 67.44% of 5% engine weight (3.37 engine points)</title>
+<g><title>Security &amp; IPC: 86.04% of 5% engine weight (4.30 engine points)</title>
 <rect x="681.88" y="150" width="45.60" height="32" rx="3" fill="#21262d"/>
-<rect x="681.88" y="150" width="30.75" height="32" rx="3" fill="#388bfd"/>
-<rect x="681.88" y="150" width="28.63" height="32" rx="3" fill="#2ea043"/>
+<rect x="681.88" y="150" width="39.23" height="32" rx="3" fill="#388bfd"/>
+<rect x="681.88" y="150" width="37.11" height="32" rx="3" fill="#2ea043"/>
 <rect x="704.18" y="184" width="1" height="4" fill="#30363d"/>
 <text x="704.68" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Sec</text>
 </g>
@@ -169,9 +169,9 @@
 <rect x="946.94" y="184" width="1" height="4" fill="#30363d"/>
 <text x="947.44" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Harn</text>
 </g>
-<g><title>Embedding &amp; release: 8.33% of 2% engine weight (0.16 engine points)</title>
+<g><title>Embedding &amp; release: 25.00% of 2% engine weight (0.50 engine points)</title>
 <rect x="957.96" y="150" width="17.04" height="32" rx="3" fill="#21262d"/>
-<rect x="957.96" y="150" width="2.00" height="32" rx="3" fill="#2ea043"/>
+<rect x="957.96" y="150" width="4.26" height="32" rx="3" fill="#2ea043"/>
 <rect x="965.98" y="184" width="1" height="16" fill="#30363d"/>
 <text x="966.48" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Rel</text>
 </g>
@@ -249,12 +249,13 @@
 <text x="922.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="976.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">23.38%</text>
 </g>
-<g><title>M10 Embedding &amp; beta release: 20.56% (0/9 capabilities, 3.10% of engine)</title>
+<g><title>M10 Embedding &amp; beta release: 61.29% (4/9 capabilities, 3.10% of engine)</title>
 <text x="512.00" y="338" fill="#8b949e" font-size="12" font-weight="600">M10</text>
 <text x="548.00" y="338" fill="#c9d1d9" font-size="12">Embedding &amp; beta release</text>
 <rect x="712.00" y="329" width="150.00" height="10" rx="3" fill="#21262d"/>
-<rect x="712.00" y="329" width="30.84" height="10" rx="3" fill="#388bfd"/>
-<text x="922.00" y="338" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">20.56%</text>
+<rect x="712.00" y="329" width="91.94" height="10" rx="3" fill="#388bfd"/>
+<rect x="712.00" y="329" width="61.09" height="10" rx="3" fill="#2ea043"/>
+<text x="922.00" y="338" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">61.29%</text>
 <text x="976.00" y="338" fill="#8b949e" font-size="11" text-anchor="end">3.10%</text>
 </g>
 <g><title>M11 Web platform parity: 4.24% (1/30 capabilities, 14.43% of engine)</title>
@@ -892,13 +893,13 @@
 </g>
 <text x="976.00" y="1007" fill="#c9d1d9" font-size="12" text-anchor="end">2.64</text>
 </g>
-<g><title>Security &amp; IPC: 7/11 capabilities complete, 67.44% done, 3.37 of 5 engine points</title>
+<g><title>Security &amp; IPC: 9/11 capabilities complete, 86.04% done, 4.30 of 5 engine points</title>
 <text x="32.00" y="1037" fill="#f0f6fc" font-size="12">Security &amp; IPC</text>
 <text x="236.00" y="1037" fill="#8b949e" font-size="12" text-anchor="end">5%</text>
 <rect x="252.00" y="1028" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="1028" width="134.88" height="10" rx="3" fill="#388bfd"/>
-<rect x="252.00" y="1028" width="125.58" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="1037" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">67.44%</text>
+<rect x="252.00" y="1028" width="172.08" height="10" rx="3" fill="#388bfd"/>
+<rect x="252.00" y="1028" width="162.78" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="1037" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">86.04%</text>
 <g><title>Bounded versioned hostile-peer-safe IPC: complete, size 3, M7</title>
 <rect x="520.00" y="1026" width="24.51" height="14" rx="2" fill="#2ea043"/>
 </g>
@@ -925,16 +926,16 @@
 <g><title>Versioned Brave security comparison and independent external security review: planned, size 3, M10, external dependency: Needs security reviewers outside the project; the review packet is docs/reviews/2026-11-22-m7-external-review-packet.md</title>
 <rect x="758.60" y="1026" width="24.51" height="14" rx="2" fill="#30363d"/>
 </g>
-<g><title>Default tracking/bounce/fingerprinting defenses and privacy matrix: planned, size 5, M10</title>
-<rect x="785.12" y="1026" width="42.19" height="14" rx="2" fill="#30363d"/>
+<g><title>Default tracking/bounce/fingerprinting defenses and privacy matrix: complete, size 5, M10</title>
+<rect x="785.12" y="1026" width="42.19" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Authenticated updates, incident response and vulnerability triage: planned, size 3, M10</title>
-<rect x="829.30" y="1026" width="24.51" height="14" rx="2" fill="#30363d"/>
+<g><title>Authenticated updates, incident response and vulnerability triage: complete, size 3, M10</title>
+<rect x="829.30" y="1026" width="24.51" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Fuzz/native-memory review, external review packet and internal security gate: complete, size 5, M7</title>
 <rect x="855.81" y="1026" width="42.19" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="1037" fill="#c9d1d9" font-size="12" text-anchor="end">3.37</text>
+<text x="976.00" y="1037" fill="#c9d1d9" font-size="12" text-anchor="end">4.30</text>
 </g>
 <g><title>Compositor &amp; GPU: 3/5 capabilities complete, 76.92% done, 2.30 of 3 engine points</title>
 <rect x="24" y="1048" width="952" height="30" fill="#161b22"/>
@@ -1223,15 +1224,15 @@
 </g>
 <text x="976.00" y="1277" fill="#c9d1d9" font-size="12" text-anchor="end">0.12</text>
 </g>
-<g><title>Embedding &amp; release: 1/10 capabilities complete, 8.33% done, 0.16 of 2 engine points</title>
+<g><title>Embedding &amp; release: 3/10 capabilities complete, 25.00% done, 0.50 of 2 engine points</title>
 <rect x="24" y="1288" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="1307" fill="#f0f6fc" font-size="12">Embedding &amp; release</text>
 <text x="236.00" y="1307" fill="#8b949e" font-size="12" text-anchor="end">2%</text>
 <rect x="252.00" y="1298" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="1298" width="16.66" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="1307" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">8.33%</text>
-<g><title>Versioned ownership/thread/cancellation embedding contract: planned, size 3, M10</title>
-<rect x="520.00" y="1296" width="29.67" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="1298" width="50.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="1307" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">25.00%</text>
+<g><title>Versioned ownership/thread/cancellation embedding contract: complete, size 3, M10</title>
+<rect x="520.00" y="1296" width="29.67" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Versioned representative site corpus with regression triage: complete, size 3, M9</title>
 <rect x="551.67" y="1296" width="29.67" height="14" rx="2" fill="#2ea043"/>
@@ -1242,8 +1243,8 @@
 <g><title>Measured time, memory, reliability and energy budgets for the beta: planned, size 3, M10</title>
 <rect x="636.11" y="1296" width="29.67" height="14" rx="2" fill="#30363d"/>
 </g>
-<g><title>Reproducible signed desktop artifacts and updates: planned, size 3, M10</title>
-<rect x="667.78" y="1296" width="29.67" height="14" rx="2" fill="#30363d"/>
+<g><title>Reproducible signed desktop artifacts and updates: complete, size 3, M10</title>
+<rect x="667.78" y="1296" width="29.67" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Published controlled Blink/Gecko/WebKit speed, memory and energy comparison reports: planned, size 3, M12</title>
 <rect x="699.44" y="1296" width="29.67" height="14" rx="2" fill="#30363d"/>
@@ -1260,7 +1261,7 @@
 <g><title>WPT parity gate: at least the best engine&#x27;s pass rate on every required directory: planned, size 5, M11</title>
 <rect x="847.22" y="1296" width="50.78" height="14" rx="2" fill="#30363d"/>
 </g>
-<text x="976.00" y="1307" fill="#c9d1d9" font-size="12" text-anchor="end">0.16</text>
+<text x="976.00" y="1307" fill="#c9d1d9" font-size="12" text-anchor="end">0.50</text>
 </g>
 <rect x="24" y="1336" width="12" height="12" rx="2" fill="#2ea043"/>
 <text x="44.00" y="1347" fill="#c9d1d9" font-size="12">Verified complete</text>
@@ -1271,6 +1272,6 @@
 <rect x="640" y="1336" width="12" height="12" rx="2" fill="#30363d"/>
 <text x="660.00" y="1347" fill="#c9d1d9" font-size="12">Planned / remaining</text>
 <text x="24.00" y="1374" fill="#c9d1d9" font-size="11">Points: a subsystem's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and final acceptance on all five platforms.</text>
-<text x="24.00" y="1394" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage · source snapshot bd75a671b290</text>
+<text x="24.00" y="1394" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage · source snapshot 62cd89ec3a82</text>
 </g>
 </svg>

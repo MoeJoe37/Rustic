@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "bd75a671b290660f76ef2027fb660c404b5b04c335ebe7702ca188a1d7eea996",
-  "percent": "71.46",
-  "verified_percent": "70.59",
+  "source_fingerprint": "62cd89ec3a82b524cd9512c1a1e8135d5682021ba8d3ba75668093fef39a5a40",
+  "percent": "72.72",
+  "verified_percent": "71.85",
   "partial_percent": "0.87",
-  "completed": 172,
+  "completed": 176,
   "in_progress": 3,
   "total": 246,
   "fully_complete": false,
@@ -105,10 +105,10 @@
       "id": "M10",
       "label": "Embedding & beta release",
       "share": "3.10",
-      "completed": 0,
+      "completed": 4,
       "total": 9,
-      "percent": "20.56",
-      "verified_percent": "0.00",
+      "percent": "61.29",
+      "verified_percent": "40.73",
       "partial_percent": "20.56"
     },
     {
@@ -8561,9 +8561,50 @@
           "label": "Default tracking/bounce/fingerprinting defenses and privacy matrix",
           "size": 5,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/privacy.rs",
+              "marker": "pub fn strip_tracking_parameters"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/privacy.rs",
+              "marker": "pub struct BounceTracker"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/privacy.rs",
+              "marker": "pub fn farble_rgba"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/privacy.rs",
+              "marker": "fn is_secure_context_getter"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/privacy.rs",
+              "marker": "fn strip_tracking_parameters_removes_all_known_trackers_and_preserves_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/privacy.rs",
+              "marker": "fn bounce_tracker_flags_stateful_intermediaries_and_exempts_interacted_origins"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/privacy.rs",
+              "marker": "fn canvas_farbling_protects_get_image_data_and_to_data_url_per_site"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/privacy.rs",
+              "marker": "fn is_secure_context_and_secure_context_gating_follow_spec_matrix"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.58"
         },
         {
@@ -8571,9 +8612,40 @@
           "label": "Authenticated updates, incident response and vulnerability triage",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/updates.rs",
+              "marker": "pub fn verify_update"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/updates.rs",
+              "marker": "pub fn stage_and_apply_update"
+            },
+            {
+              "kind": "source",
+              "path": "SECURITY.md",
+              "marker": "## Incident Response Runbook"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/updates.rs",
+              "marker": "fn key_rotation_accepts_staged_key_and_revocation_rejects_old_key"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/updates.rs",
+              "marker": "fn rollback_expiry_channel_target_url_and_size_invariants_are_enforced"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/updates.rs",
+              "marker": "fn staged_apply_installs_atomically_and_rolls_back_on_failed_smoke_check"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.34"
         },
         {
@@ -8639,12 +8711,12 @@
         }
       ],
       "points": 43,
-      "completed": 7,
+      "completed": 9,
       "in_progress": 1,
       "total": 11,
-      "contribution": "3.37",
-      "percent": "67.44",
-      "verified_percent": "62.79",
+      "contribution": "4.30",
+      "percent": "86.04",
+      "verified_percent": "81.39",
       "partial_percent": "4.65"
     },
     {
@@ -10783,9 +10855,35 @@
           "label": "Versioned ownership/thread/cancellation embedding contract",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/embedding.rs",
+              "marker": "pub const EMBEDDING_API_VERSION: u32 = 1;"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/examples/embed_host.rs",
+              "marker": "Embedder::new(config)"
+            },
+            {
+              "kind": "source",
+              "path": "docs/EMBEDDING.md",
+              "marker": "# Rustic Embedding Contract"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/embedding_contract.rs",
+              "marker": "fn deterministic_event_ordering_parse_microtask_timer_raf_render()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/embedding_contract.rs",
+              "marker": "fn cross_thread_cancellation_stops_document_work()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.16"
         },
         {
@@ -10844,9 +10942,35 @@
           "label": "Reproducible signed desktop artifacts and updates",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/release_bundle.py",
+              "marker": "def create_reproducible_tar_gz"
+            },
+            {
+              "kind": "source",
+              "path": "tools/release_bundle.py",
+              "marker": "def generate_cyclonedx_sbom"
+            },
+            {
+              "kind": "source",
+              "path": "docs/RELEASING.md",
+              "marker": "## Reproducible Build and Packaging"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_release_bundle.py",
+              "marker": "def test_reproducible_build_produces_bit_for_bit_identical_digests"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_release_bundle.py",
+              "marker": "def test_sbom_lists_every_cargo_lock_package_with_purl_and_checksum"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.16"
         },
         {
@@ -10901,12 +11025,12 @@
         }
       ],
       "points": 36,
-      "completed": 1,
+      "completed": 3,
       "in_progress": 0,
       "total": 10,
-      "contribution": "0.16",
-      "percent": "8.33",
-      "verified_percent": "8.33",
+      "contribution": "0.50",
+      "percent": "25.00",
+      "verified_percent": "25.00",
       "partial_percent": "0.00"
     }
   ]

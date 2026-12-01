@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 71.46%** = 70.59% verified complete + 0.87% partial credit. 172/246 capabilities complete, 3 in progress.
+**Overall completion: 72.72%** = 71.85% verified complete + 0.87% partial credit. 176/246 capabilities complete, 3 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `bd75a671b290660f76ef2027fb660c404b5b04c335ebe7702ca188a1d7eea996`.
+Catalog: `engine-v6`. Source fingerprint: `62cd89ec3a82b524cd9512c1a1e8135d5682021ba8d3ba75668093fef39a5a40`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -19,7 +19,7 @@ Catalog: `engine-v6`. Source fingerprint: `bd75a671b290660f76ef2027fb660c404b5b0
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
 | M9 Compatibility expansion | 58/58 | 100.00% | 100.00% | 23.38% |
-| M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
+| M10 Embedding & beta release | 4/9 | 61.29% | 40.73% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
 | M13 Desktop engine 1.0 | 1/15 | 5.32% | 5.32% | 2.27% |
@@ -45,7 +45,7 @@ Catalog: `engine-v6`. Source fingerprint: `bd75a671b290660f76ef2027fb660c404b5b0
 | Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
 | Network & navigation | 7/8 | 0 | 90.62% | 90.62% | 4% | 3.62 |
 | Storage & workers | 7/8 | 0 | 88.00% | 88.00% | 3% | 2.64 |
-| Security & IPC | 7/11 | 1 | 67.44% | 62.79% | 5% | 3.37 |
+| Security & IPC | 9/11 | 1 | 86.04% | 81.39% | 5% | 4.30 |
 | Compositor & GPU | 3/5 | 1 | 76.92% | 61.53% | 3% | 2.30 |
 | Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
 | Accessibility | 4/6 | 1 | 79.41% | 70.58% | 2% | 1.58 |
@@ -54,7 +54,7 @@ Catalog: `engine-v6`. Source fingerprint: `bd75a671b290660f76ef2027fb660c404b5b0
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 1/14 | 0 | 4.68% | 4.68% | 8% | 0.37 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
-| Embedding & release | 1/10 | 0 | 8.33% | 8.33% | 2% | 0.16 |
+| Embedding & release | 3/10 | 0 | 25.00% | 25.00% | 2% | 0.50 |
 
 ## Capability evidence
 
@@ -277,8 +277,8 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `security.permissions` — Trusted permissions, activation, files and downloads · size 3 · M7 · 0.34% of engine ([source](../../crates/rustic-bindings/src/page/activation.rs), [test](../../crates/rustic-engine/tests/input.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/network.rs), [source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [source](../../crates/rustic-cli/src/chrome.rs), [source](../../crates/rustic-shell/src/lib.rs), [test](../../crates/rustic-cli/src/chrome.rs), [test](../../crates/rustic-cli/src/chrome.rs), [test](../../crates/rustic-shell/src/lib.rs))
 - **complete** `security.recovery` — Renderer/service crash recovery without stale authority · size 3 · M7 · 0.34% of engine ([source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [source](../../crates/rustic-cli/src/broker.rs), [source](../../crates/rustic-cli/src/netproc.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-cli/tests/isolation.rs))
 - **planned** `security.brave` — Versioned Brave security comparison and independent external security review · size 3 · M10 · 0.34% of engine · **external dependency:** Needs security reviewers outside the project; the review packet is docs/reviews/2026-11-22-m7-external-review-packet.md
-- **planned** `security.privacy` — Default tracking/bounce/fingerprinting defenses and privacy matrix · size 5 · M10 · 0.58% of engine
-- **planned** `security.updates` — Authenticated updates, incident response and vulnerability triage · size 3 · M10 · 0.34% of engine
+- **complete** `security.privacy` — Default tracking/bounce/fingerprinting defenses and privacy matrix · size 5 · M10 · 0.58% of engine ([source](../../crates/rustic-net/src/privacy.rs), [source](../../crates/rustic-net/src/privacy.rs), [source](../../crates/rustic-bindings/src/page/privacy.rs), [source](../../crates/rustic-bindings/src/page/privacy.rs), [test](../../crates/rustic-net/tests/privacy.rs), [test](../../crates/rustic-net/tests/privacy.rs), [test](../../crates/rustic-bindings/tests/privacy.rs), [test](../../crates/rustic-bindings/tests/privacy.rs))
+- **complete** `security.updates` — Authenticated updates, incident response and vulnerability triage · size 3 · M10 · 0.34% of engine ([source](../../crates/rustic-cli/src/updates.rs), [source](../../crates/rustic-cli/src/updates.rs), [source](../../SECURITY.md), [test](../../crates/rustic-cli/tests/updates.rs), [test](../../crates/rustic-cli/tests/updates.rs), [test](../../crates/rustic-cli/tests/updates.rs))
 - **complete** `security.audit` — Fuzz/native-memory review, external review packet and internal security gate · size 5 · M7 · 0.58% of engine ([source](../../crates/rustic-fuzz/src/net.rs), [source](../../crates/rustic-fuzz/src/ipc.rs), [test](../../crates/rustic-fuzz/tests/harness.rs), [source](../../docs/reviews/2026-11-20-m7-security-review.md), [source](../../docs/reviews/2026-11-20-m7-security-review.md), [test](../../crates/rustic-net/tests/tls.rs), [source](../../crates/rustic-cli/src/renderer.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-storage/tests/profile.rs), [source](../../docs/reviews/2026-11-22-m7-external-review-packet.md))
 
 ### Compositor & GPU
@@ -383,11 +383,11 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 
 ### Embedding & release
 
-- **planned** `release.embedding` — Versioned ownership/thread/cancellation embedding contract · size 3 · M10 · 0.16% of engine
+- **complete** `release.embedding` — Versioned ownership/thread/cancellation embedding contract · size 3 · M10 · 0.16% of engine ([source](../../crates/rustic-engine/src/embedding.rs), [source](../../crates/rustic-engine/examples/embed_host.rs), [source](../../docs/EMBEDDING.md), [test](../../crates/rustic-engine/tests/embedding_contract.rs), [test](../../crates/rustic-engine/tests/embedding_contract.rs))
 - **complete** `release.sites` — Versioned representative site corpus with regression triage · size 3 · M9 · 0.16% of engine ([source](../../tools/site_corpus.py), [source](../../tests/corpus/manifest.json), [test](../../tools/tests/test_site_corpus.py), [test](../../tools/tests/test_site_corpus.py))
 - **planned** `release.compatibility` — Representative sites and complete declared conformance gates · size 5 · M10 · 0.27% of engine
 - **planned** `release.performance` — Measured time, memory, reliability and energy budgets for the beta · size 3 · M10 · 0.16% of engine
-- **planned** `release.artifacts` — Reproducible signed desktop artifacts and updates · size 3 · M10 · 0.16% of engine
+- **complete** `release.artifacts` — Reproducible signed desktop artifacts and updates · size 3 · M10 · 0.16% of engine ([source](../../tools/release_bundle.py), [source](../../tools/release_bundle.py), [source](../../docs/RELEASING.md), [test](../../tools/tests/test_release_bundle.py), [test](../../tools/tests/test_release_bundle.py))
 - **planned** `release.comparison` — Published controlled Blink/Gecko/WebKit speed, memory and energy comparison reports · size 3 · M12 · 0.16% of engine
 - **planned** `release.complete` — Desktop 1.0 acceptance on Windows, macOS and Linux · size 5 · M13 · 0.27% of engine
 - **planned** `release.mobile` — Final full-engine 1.0 acceptance on all five platforms, including Android and iOS devices · size 3 · M14 · 0.16% of engine

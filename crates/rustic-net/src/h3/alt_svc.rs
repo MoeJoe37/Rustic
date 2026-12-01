@@ -337,6 +337,322 @@ impl AltSvcCache {
     pub(crate) fn mark_working(&self, key: &AltKey, port: u16) {
         self.lock().broken.remove(&(key.clone(), port));
     }
+
+    /// Clear all known alternatives and broken marks for `origin` (across all
+    /// partitions) — used when clearing site data.
+    #[allow(dead_code, reason = "called by profile site-data clearing and tests")]
+    pub(crate) fn clear_for_origin(&self, origin: &str) {
+        let mut state = self.lock();
+        state.known.retain(|(o, _), _| o != origin);
+        state.broken.retain(|((o, _), _), _| o != origin);
+    }
+
+    /// Clear every cached alternative and broken mark.
+    #[allow(dead_code, reason = "called by profile reset and tests")]
+    pub(crate) fn clear_all(&self) {
+        let mut state = self.lock();
+        state.known.clear();
+        state.broken.clear();
+    }
+
+    /// Serialize all unexpired `Alt-Svc` entries and active broken marks into a
+    /// deterministic, versioned, CRC32-protected binary snapshot (TD-262).
+    ///
+    /// Monotonic `Instant` deadlines are converted to Unix timestamps using
+    /// `(now_instant, now_unix_secs)` and capped to [`MAX_AGE_CAP`] /
+    /// [`BROKEN_CAP`]. Output order is deterministic (sorted by key).
+    #[allow(dead_code, reason = "profile persistence hook (TD-262)")]
+    pub(crate) fn encode_snapshot(&self, now_instant: Instant, now_unix_secs: u64) -> Vec<u8> {
+        let state = self.lock();
+
+        let mut known: Vec<(&str, &str, u16, u64)> = state
+            .known
+            .iter()
+            .filter_map(|((origin, partition), entry)| {
+                if entry.expires <= now_instant {
+                    return None;
+                }
+                let remaining = entry
+                    .expires
+                    .saturating_duration_since(now_instant)
+                    .min(MAX_AGE_CAP);
+                let expires_unix = now_unix_secs.saturating_add(remaining.as_secs());
+                Some((
+                    origin.as_str(),
+                    partition.as_str(),
+                    entry.port,
+                    expires_unix,
+                ))
+            })
+            .collect();
+        known.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        known.truncate(MAX_ENTRIES);
+
+        let mut broken: Vec<(&str, &str, u16, u64, u32)> = state
+            .broken
+            .iter()
+            .filter_map(|(((origin, partition), port), entry)| {
+                if entry.until <= now_instant {
+                    return None;
+                }
+                let remaining = entry
+                    .until
+                    .saturating_duration_since(now_instant)
+                    .min(BROKEN_CAP);
+                let until_unix = now_unix_secs.saturating_add(remaining.as_secs());
+                Some((
+                    origin.as_str(),
+                    partition.as_str(),
+                    *port,
+                    until_unix,
+                    entry.failures,
+                ))
+            })
+            .collect();
+        broken.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+        broken.truncate(MAX_ENTRIES);
+
+        let mut out = Vec::new();
+        out.extend_from_slice(SNAPSHOT_MAGIC);
+        out.extend_from_slice(&SNAPSHOT_VERSION.to_le_bytes());
+
+        let known_count = u32::try_from(known.len()).expect("bounded by MAX_ENTRIES");
+        out.extend_from_slice(&known_count.to_le_bytes());
+        for (origin, partition, port, expires_unix) in known {
+            put_str(&mut out, origin);
+            put_str(&mut out, partition);
+            out.extend_from_slice(&port.to_le_bytes());
+            out.extend_from_slice(&expires_unix.to_le_bytes());
+        }
+
+        let broken_count = u32::try_from(broken.len()).expect("bounded by MAX_ENTRIES");
+        out.extend_from_slice(&broken_count.to_le_bytes());
+        for (origin, partition, port, until_unix, failures) in broken {
+            put_str(&mut out, origin);
+            put_str(&mut out, partition);
+            out.extend_from_slice(&port.to_le_bytes());
+            out.extend_from_slice(&until_unix.to_le_bytes());
+            out.extend_from_slice(&failures.to_le_bytes());
+        }
+
+        let crc = crc32(&out);
+        out.extend_from_slice(&crc.to_le_bytes());
+        out
+    }
+
+    /// Validate and atomically restore a binary snapshot produced by
+    /// [`Self::encode_snapshot`].
+    ///
+    /// Expired entries (`expires_unix <= now_unix_secs`) are skipped. If any
+    /// header, length, UTF-8, port, count-bound, or CRC32 check fails, this
+    /// cache is left untouched and an error is returned. Returns the number of
+    /// live known alternatives loaded.
+    #[allow(dead_code, reason = "profile persistence hook (TD-262)")]
+    pub(crate) fn decode_snapshot(
+        &self,
+        bytes: &[u8],
+        now_instant: Instant,
+        now_unix_secs: u64,
+    ) -> Result<usize, SnapshotError> {
+        let min_len = SNAPSHOT_MAGIC.len() + 2 + 4 + 4 + 4;
+        if bytes.len() < min_len {
+            return Err(SnapshotError::Corrupt);
+        }
+        if bytes.len() > MAX_SNAPSHOT_BYTES {
+            return Err(SnapshotError::LimitExceeded);
+        }
+        let payload_len = bytes.len() - 4;
+        let expected_crc = u32::from_le_bytes(
+            bytes[payload_len..]
+                .try_into()
+                .map_err(|_| SnapshotError::Corrupt)?,
+        );
+        let actual_crc = crc32(&bytes[..payload_len]);
+        if actual_crc != expected_crc {
+            return Err(SnapshotError::ChecksumMismatch);
+        }
+
+        let mut reader = SnapshotReader::new(&bytes[..payload_len]);
+        let magic = reader.take(SNAPSHOT_MAGIC.len())?;
+        if magic != SNAPSHOT_MAGIC {
+            return Err(SnapshotError::Corrupt);
+        }
+        let version = reader.u16()?;
+        if version == 0 {
+            return Err(SnapshotError::Corrupt);
+        }
+        if version > SNAPSHOT_VERSION {
+            return Err(SnapshotError::UnsupportedVersion(version));
+        }
+
+        let known_count = usize::try_from(reader.u32()?).map_err(|_| SnapshotError::Corrupt)?;
+        if known_count > MAX_ENTRIES {
+            return Err(SnapshotError::LimitExceeded);
+        }
+        let mut known_map = HashMap::with_capacity(known_count);
+        for _ in 0..known_count {
+            let origin = reader.string()?;
+            if origin.is_empty() {
+                return Err(SnapshotError::Corrupt);
+            }
+            let partition = reader.string()?;
+            let port = reader.u16()?;
+            if port == 0 {
+                return Err(SnapshotError::Corrupt);
+            }
+            let expires_unix = reader.u64()?;
+            if expires_unix > now_unix_secs {
+                let remaining_secs = (expires_unix - now_unix_secs).min(MAX_AGE_CAP.as_secs());
+                known_map.insert(
+                    (origin, partition),
+                    Known {
+                        port,
+                        expires: now_instant + Duration::from_secs(remaining_secs),
+                    },
+                );
+            }
+        }
+
+        let broken_count = usize::try_from(reader.u32()?).map_err(|_| SnapshotError::Corrupt)?;
+        if broken_count > MAX_ENTRIES {
+            return Err(SnapshotError::LimitExceeded);
+        }
+        let mut broken_map = HashMap::with_capacity(broken_count);
+        for _ in 0..broken_count {
+            let origin = reader.string()?;
+            if origin.is_empty() {
+                return Err(SnapshotError::Corrupt);
+            }
+            let partition = reader.string()?;
+            let port = reader.u16()?;
+            if port == 0 {
+                return Err(SnapshotError::Corrupt);
+            }
+            let until_unix = reader.u64()?;
+            let failures = reader.u32()?;
+            if until_unix > now_unix_secs {
+                let remaining_secs = (until_unix - now_unix_secs).min(BROKEN_CAP.as_secs());
+                broken_map.insert(
+                    ((origin, partition), port),
+                    Broken {
+                        until: now_instant + Duration::from_secs(remaining_secs),
+                        failures,
+                    },
+                );
+            }
+        }
+
+        if reader.remaining() != 0 {
+            return Err(SnapshotError::Corrupt);
+        }
+
+        let loaded = known_map.len();
+        let mut state = self.lock();
+        state.known = known_map;
+        state.broken = broken_map;
+        Ok(loaded)
+    }
+}
+
+const SNAPSHOT_MAGIC: &[u8; 8] = b"RALTSVC1";
+const SNAPSHOT_VERSION: u16 = 1;
+const MAX_KEY_BYTES: usize = 2048;
+const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
+
+/// Why an `Alt-Svc` persistence snapshot could not be decoded.
+#[allow(dead_code, reason = "profile persistence error type (TD-262)")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SnapshotError {
+    /// Truncated, malformed, non-UTF-8, or trailing-garbage payload.
+    Corrupt,
+    /// Snapshot CRC32 did not match payload bytes.
+    ChecksumMismatch,
+    /// Snapshot format version is newer than this binary supports.
+    UnsupportedVersion(u16),
+    /// Entry count or field byte length exceeded safety bounds.
+    LimitExceeded,
+}
+
+fn put_str(out: &mut Vec<u8>, value: &str) {
+    let bytes = value.as_bytes();
+    let len = u32::try_from(bytes.len()).expect("key length fits u32");
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(bytes);
+}
+
+struct SnapshotReader<'a> {
+    input: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> SnapshotReader<'a> {
+    fn new(input: &'a [u8]) -> Self {
+        Self { input, pos: 0 }
+    }
+
+    fn remaining(&self) -> usize {
+        self.input.len().saturating_sub(self.pos)
+    }
+
+    fn take(&mut self, len: usize) -> Result<&'a [u8], SnapshotError> {
+        let end = self.pos.checked_add(len).ok_or(SnapshotError::Corrupt)?;
+        if end > self.input.len() {
+            return Err(SnapshotError::Corrupt);
+        }
+        let slice = &self.input[self.pos..end];
+        self.pos = end;
+        Ok(slice)
+    }
+
+    fn u16(&mut self) -> Result<u16, SnapshotError> {
+        let bytes: [u8; 2] = self
+            .take(2)?
+            .try_into()
+            .map_err(|_| SnapshotError::Corrupt)?;
+        Ok(u16::from_le_bytes(bytes))
+    }
+
+    fn u32(&mut self) -> Result<u32, SnapshotError> {
+        let bytes: [u8; 4] = self
+            .take(4)?
+            .try_into()
+            .map_err(|_| SnapshotError::Corrupt)?;
+        Ok(u32::from_le_bytes(bytes))
+    }
+
+    fn u64(&mut self) -> Result<u64, SnapshotError> {
+        let bytes: [u8; 8] = self
+            .take(8)?
+            .try_into()
+            .map_err(|_| SnapshotError::Corrupt)?;
+        Ok(u64::from_le_bytes(bytes))
+    }
+
+    fn string(&mut self) -> Result<String, SnapshotError> {
+        let len = usize::try_from(self.u32()?).map_err(|_| SnapshotError::Corrupt)?;
+        if len > MAX_KEY_BYTES {
+            return Err(SnapshotError::LimitExceeded);
+        }
+        let raw = self.take(len)?;
+        std::str::from_utf8(raw)
+            .map(str::to_owned)
+            .map_err(|_| SnapshotError::Corrupt)
+    }
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                0xEDB8_8320 ^ (crc >> 1)
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
 }
 
 #[cfg(test)]
@@ -427,5 +743,142 @@ mod tests {
         assert_eq!(cache.alternative(&key, now), None);
         cache.note(&key, advertised(4433, 0), now);
         assert_eq!(cache.alternative(&key, now), None);
+    }
+
+    #[test]
+    fn alt_svc_snapshot_round_trips_deterministically_with_expiry_and_broken_marks() {
+        let cache = AltSvcCache::default();
+        let now = Instant::now();
+        let unix_now = 1_700_000_000u64;
+        let k1 = ("https://a.test".to_owned(), "https://a.test".to_owned());
+        let k2 = ("https://b.test".to_owned(), "https://a.test".to_owned());
+        let k_expired = ("https://old.test".to_owned(), "https://a.test".to_owned());
+        let adv = |port, secs| {
+            AltSvc::Alternatives(vec![Advertised {
+                port,
+                max_age: Duration::from_secs(secs),
+            }])
+        };
+
+        cache.note(&k1, adv(443, 3600), now);
+        cache.note(&k2, adv(8443, 3600), now);
+        cache.note(&k_expired, adv(443, 10), now);
+        cache.mark_broken(&k2, 8443, now);
+
+        // Snapshot at t+20s: k_expired is already expired and omitted.
+        let t_export = now + Duration::from_secs(20);
+        let snap1 = cache.encode_snapshot(t_export, unix_now + 20);
+        let snap2 = cache.encode_snapshot(t_export, unix_now + 20);
+        assert_eq!(snap1, snap2, "snapshot encoding must be deterministic");
+
+        // Restore into a fresh cache 60s later: k1 is live, k2 is still broken
+        // (BROKEN_FOR = 300s > 80s elapsed), k_expired is absent.
+        let restored = AltSvcCache::default();
+        let t_import = now + Duration::from_secs(80);
+        let loaded = restored
+            .decode_snapshot(&snap1, t_import, unix_now + 80)
+            .expect("valid snapshot");
+        assert_eq!(loaded, 2);
+        assert_eq!(restored.alternative(&k1, t_import), Some(443));
+        assert_eq!(restored.alternative(&k2, t_import), None);
+        assert_eq!(restored.alternative(&k_expired, t_import), None);
+
+        // Once the broken period expires, k2 becomes usable again.
+        let after_broken = t_import + BROKEN_FOR;
+        assert_eq!(restored.alternative(&k2, after_broken), Some(8443));
+
+        // Restoring far in the future skips all expired entries.
+        let future = AltSvcCache::default();
+        let loaded_future = future
+            .decode_snapshot(&snap1, t_import, unix_now + 100_000)
+            .expect("expired entries skipped cleanly");
+        assert_eq!(loaded_future, 0);
+        assert_eq!(future.alternative(&k1, t_import), None);
+
+        // clear_for_origin removes only that origin's entries.
+        restored.clear_for_origin("https://a.test");
+        assert_eq!(restored.alternative(&k1, t_import), None);
+        assert_eq!(restored.alternative(&k2, after_broken), Some(8443));
+    }
+
+    #[test]
+    fn alt_svc_snapshot_rejects_corruption_and_preserves_existing_state() {
+        let cache = AltSvcCache::default();
+        let now = Instant::now();
+        let unix_now = 1_700_000_000u64;
+        let k1 = (
+            "https://keep.test".to_owned(),
+            "https://keep.test".to_owned(),
+        );
+        cache.note(
+            &k1,
+            AltSvc::Alternatives(vec![Advertised {
+                port: 443,
+                max_age: Duration::from_secs(3600),
+            }]),
+            now,
+        );
+        let valid = cache.encode_snapshot(now, unix_now);
+
+        // 1. Truncated buffer.
+        assert_eq!(
+            cache.decode_snapshot(&valid[..4], now, unix_now),
+            Err(SnapshotError::Corrupt)
+        );
+
+        // 2. Bit flip -> CRC mismatch.
+        let mut bad_crc = valid.clone();
+        bad_crc[10] ^= 0xFF;
+        assert_eq!(
+            cache.decode_snapshot(&bad_crc, now, unix_now),
+            Err(SnapshotError::ChecksumMismatch)
+        );
+
+        // 3. Bad magic with recomputed CRC.
+        let mut bad_magic = valid.clone();
+        bad_magic[0] = b'X';
+        let payload_len = bad_magic.len() - 4;
+        let crc = crc32(&bad_magic[..payload_len]);
+        bad_magic[payload_len..].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(
+            cache.decode_snapshot(&bad_magic, now, unix_now),
+            Err(SnapshotError::Corrupt)
+        );
+
+        // 4. Future format version with recomputed CRC.
+        let mut newer = valid.clone();
+        newer[8..10].copy_from_slice(&2u16.to_le_bytes());
+        let crc = crc32(&newer[..payload_len]);
+        newer[payload_len..].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(
+            cache.decode_snapshot(&newer, now, unix_now),
+            Err(SnapshotError::UnsupportedVersion(2))
+        );
+
+        // 5. Over-limit entry count with recomputed CRC.
+        let mut too_many = Vec::new();
+        too_many.extend_from_slice(SNAPSHOT_MAGIC);
+        too_many.extend_from_slice(&SNAPSHOT_VERSION.to_le_bytes());
+        too_many.extend_from_slice(&(u32::try_from(MAX_ENTRIES + 1).unwrap()).to_le_bytes());
+        too_many.extend_from_slice(&0u32.to_le_bytes());
+        let crc = crc32(&too_many);
+        too_many.extend_from_slice(&crc.to_le_bytes());
+        assert_eq!(
+            cache.decode_snapshot(&too_many, now, unix_now),
+            Err(SnapshotError::LimitExceeded)
+        );
+
+        // 6. Trailing garbage with recomputed CRC.
+        let mut trailing = valid[..payload_len].to_vec();
+        trailing.push(0x42);
+        let crc = crc32(&trailing);
+        trailing.extend_from_slice(&crc.to_le_bytes());
+        assert_eq!(
+            cache.decode_snapshot(&trailing, now, unix_now),
+            Err(SnapshotError::Corrupt)
+        );
+
+        // Atomicity: existing cache entry was preserved across all failed decodes.
+        assert_eq!(cache.alternative(&k1, now), Some(443));
     }
 }

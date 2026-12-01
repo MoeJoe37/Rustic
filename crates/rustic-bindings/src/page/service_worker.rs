@@ -269,6 +269,9 @@ pub(super) fn install_storage_manager_on(agent: &mut Agent, nav_obj: ObjectId) -
 
 fn navigator_storage_getter(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
     with_page(agent, |agent, page| {
+        if super::privacy::should_gate_secure_context_member(page) {
+            return Ok(Value::UNDEFINED);
+        }
         if let Some((obj, _)) = page.service_worker.storage_manager.borrow().as_ref() {
             return Ok(*obj);
         }
@@ -337,6 +340,9 @@ fn storage_persisted(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value
 
 fn navigator_service_worker_getter(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
     with_page(agent, |agent, page| {
+        if super::privacy::should_gate_secure_context_member(page) {
+            return Ok(Value::UNDEFINED);
+        }
         if let Some((obj, _)) = page.service_worker.container.borrow().as_ref() {
             return Ok(*obj);
         }

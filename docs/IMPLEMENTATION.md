@@ -16,6 +16,21 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M10 Reference desktop beta — privacy defenses, embedding contract, authenticated updates and reproducible artifacts
+
+- **Default privacy defenses, fingerprinting mitigations, `Alt-Svc` persistence & `[SecureContext]` (`security.privacy`, TD-262 & TD-263 paid):**
+  - `crates/rustic-net/src/privacy.rs` adds `PrivacyPolicy` (default-on tracking-parameter stripping across 20 known cross-site trackers, `BounceTracker` redirect-chain stateful bounce clearance with user-interaction exemption, `Sec-GPC: 1`, and `strict-origin-when-cross-origin` referrer trimming with HTTPS→HTTP downgrade stripping; `crates/rustic-net/tests/privacy.rs`).
+  - `crates/rustic-net/src/h3/alt_svc.rs` adds versioned (`RALTSVC1` v1), CRC32-verified `encode_snapshot` / `decode_snapshot` persistence preserving expiry and broken marks with bounded entry counts (`TD-262`).
+  - `crates/rustic-bindings/src/page/privacy.rs` adds deterministic per-session-per-site Canvas 2D pixel farbling (`farble_rgba`), `navigator.globalPrivacyControl`, bucketed `hardwareConcurrency`/`deviceMemory`, empty `plugins`/`mimeTypes`, and `window.isSecureContext` / `self.isSecureContext` with `[SecureContext]` gating for `navigator.serviceWorker`, `navigator.storage`, and `window.caches`; `crates/rustic-storage/src/sw.rs` now uses `rustic-url` for URL/loopback parsing (`TD-263`; `crates/rustic-bindings/tests/privacy.rs`).
+- **Versioned host embedding contract, parse diagnostics & stale profile lock recovery (`release.embedding`, TD-15 & TD-166 paid):**
+  - `crates/rustic-engine/src/embedding.rs` defines `EMBEDDING_API_VERSION = 1`, `EmbeddingContractVersion`, `EmbeddingCapabilities`, `EmbedderConfig`, `EmbedderError`, `!Send`/`!Sync` `Embedder` & `EmbeddedDocument` with `Send + Sync` `CancellationToken`, deterministic `Parse -> MicrotaskCheckpoint -> Timers -> AnimationFrame -> Render` ordering, and idempotent `shutdown()`, exercised by `rustic-cli` and standalone Host #2 `crates/rustic-engine/examples/embed_host.rs` (`crates/rustic-engine/tests/embedding_contract.rs`, `docs/EMBEDDING.md`).
+  - `crates/rustic-html` and `crates/rustic-url` route parse warnings and errors into `rustic-base::Diagnostic` / `DiagnosticLog` with zero happy-path allocations (`TD-15`).
+  - `crates/rustic-storage/src/profile.rs` writes `rustic-lock-v1\npid=<pid>`, checks owner liveness in safe Rust, refuses live owners, and atomically reclaims stale/malformed locks (`TD-166`; `crates/rustic-storage/tests/profile.rs`).
+- **Authenticated updates, reproducible signed desktop artifacts & conformance gate (`security.updates`, `release.artifacts`):**
+  - `crates/rustic-cli/src/updates.rs` implements Ed25519-signed `UpdateManifest` verification (key rotation, revocation, anti-rollback sequence numbers, expiry, channel/target/HTTPS/size/SHA-256 checks) and atomic `stage_and_apply_update` with automatic rollback on failed smoke checks (`crates/rustic-cli/tests/updates.rs`, `SECURITY.md`).
+  - `tools/release_bundle.py` packages bit-for-bit reproducible `.tar.gz` archives (`SOURCE_DATE_EPOCH`, sorted normalized entries), CycloneDX 1.5 SBOMs from `Cargo.lock`, `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`, and canonical update manifests (`tools/tests/test_release_bundle.py`, `docs/RELEASING.md`).
+  - `tools/conformance_gate.py` aggregates and verifies all 7 pinned conformance suites (`tools/tests/test_conformance_gate.py`).
+
 ## M9 Storage, Workers, Service Workers, IPC v4 and Canvas page compositing
 
 - **IndexedDB 3.0, Cache API, Web Workers, Service Workers & StorageManager (`storage.indexeddb`, `storage.workers`, `storage.offline`, `storage.conformance`):** Implemented in `crates/rustic-bindings/src/page/{indexeddb,cache_api,workers,service_worker}.rs` and wired in `crates/rustic-bindings/src/page.rs` (IndexedDB 3.0 §4–§5, HTML §10, W3C Service Workers §4–§5, WHATWG Storage Standard §4):

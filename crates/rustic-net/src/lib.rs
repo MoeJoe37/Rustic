@@ -57,6 +57,7 @@ pub mod mixed_content;
 pub mod navigation;
 mod pipe;
 mod policy;
+pub mod privacy;
 pub mod redirect;
 pub mod referrer;
 pub mod remote;

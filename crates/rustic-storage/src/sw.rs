@@ -243,57 +243,29 @@ pub struct RegistrationOptions {
     pub service_worker_allowed: Option<String>,
 }
 
-/// Normalize an HTTP(S) URL for Service Worker scope/script matching:
-/// lowercases scheme & host, strips default ports (`:80`/`:443`), strips
-/// `#fragment`, resolves `.` and `..` path segments, and rejects control
-/// characters or non-HTTP(S) schemes.
+/// Normalize an HTTP(S) URL for Service Worker scope/script matching per the
+/// URL Standard (`rustic_url::Url`): lowercases scheme & host, canonicalizes
+/// IPv4/IPv6 literals (e.g. `127.1` -> `127.0.0.1`, `[0::1]` -> `[::1]`),
+/// strips default ports (`:80`/`:443`), strips `#fragment`, resolves `.` and
+/// `..` path segments, and rejects control characters, embedded credentials,
+/// or non-HTTP(S) schemes.
 pub fn normalize_scope_url(url: &str) -> Result<String, SwError> {
     if url.is_empty() || url.chars().any(char::is_control) {
         return Err(SwError::TypeError("invalid Service Worker URL".into()));
     }
-    let no_frag = match url.find('#') {
-        Some(idx) => &url[..idx],
-        None => url,
-    };
-    let (scheme, rest) = if no_frag.len() >= 8 && no_frag[..8].eq_ignore_ascii_case("https://") {
-        ("https", &no_frag[8..])
-    } else if no_frag.len() >= 7 && no_frag[..7].eq_ignore_ascii_case("http://") {
-        ("http", &no_frag[7..])
-    } else {
+    let parsed = rustic_url::Url::parse(url, None)
+        .map_err(|_| SwError::TypeError("invalid Service Worker URL".into()))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
         return Err(SwError::TypeError(
             "Service Worker URLs must use http or https".into(),
         ));
-    };
-
-    let (authority, path_and_query) = match rest.find(['/', '?']) {
-        Some(idx) => (&rest[..idx], &rest[idx..]),
-        None => (rest, "/"),
-    };
-    if authority.is_empty() || authority.contains('@') {
+    }
+    if parsed.host().is_none() || !parsed.username().is_empty() || !parsed.password().is_empty() {
         return Err(SwError::TypeError(
             "Service Worker URL has empty or invalid authority".into(),
         ));
     }
-
-    let normalized_authority = normalize_authority(scheme, authority)?;
-    let (raw_path, query) = match path_and_query.find('?') {
-        Some(idx) => {
-            let p = if idx == 0 {
-                "/"
-            } else {
-                &path_and_query[..idx]
-            };
-            (p, Some(&path_and_query[idx..]))
-        }
-        None => (path_and_query, None),
-    };
-
-    let normalized_path = normalize_path(raw_path);
-    let mut out = format!("{scheme}://{normalized_authority}{normalized_path}");
-    if let Some(q) = query {
-        out.push_str(q);
-    }
-    Ok(out)
+    Ok(parsed.serialize_without_fragment())
 }
 
 /// Compute the default scope URL for a Service Worker script URL (`./` resolved
@@ -313,120 +285,47 @@ pub fn default_scope_for_script(script_url: &str) -> Result<String, SwError> {
     Ok(without_query[..=last_slash].to_owned())
 }
 
-fn url_origin(normalized_url: &str) -> Option<&str> {
-    let scheme_end = normalized_url.find("://")? + 3;
-    let path_start = normalized_url[scheme_end..]
-        .find('/')
-        .map(|rel| scheme_end + rel)?;
-    Some(&normalized_url[..path_start])
+fn url_origin(normalized_url: &str) -> Option<String> {
+    let parsed = rustic_url::Url::parse(normalized_url, None).ok()?;
+    let origin = parsed.origin();
+    if origin.is_opaque() {
+        return None;
+    }
+    Some(origin.serialize())
 }
 
-/// Secure Contexts §3.1 "potentially trustworthy origin" for a normalized
-/// `scheme://host[:port]` origin: `https`, or a loopback host (`127.0.0.0/8`,
-/// `[::1]`, `localhost` and its subdomains).
+/// Secure Contexts §3.1 "potentially trustworthy origin" parsed via
+/// `rustic_url::Url` (TD-263): `https`, or any URL-Standard loopback host
+/// (`127.0.0.0/8` including shorthand forms like `127.1`, `[::1]` in any
+/// canonicalizable form, and `localhost` / `*.localhost`).
 fn is_potentially_trustworthy_origin(origin: &str) -> bool {
-    let Some((scheme, authority)) = origin.split_once("://") else {
+    let Ok(url) = rustic_url::Url::parse(origin, None) else {
         return false;
     };
-    if scheme == "https" {
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    if url.scheme() == "https" {
         return true;
     }
-    let host = if authority.starts_with('[') {
-        authority.split_inclusive(']').next().unwrap_or(authority)
-    } else {
-        authority
-            .rsplit_once(':')
-            .map_or(authority, |(host, _)| host)
+    let Some(host) = url.host() else {
+        return false;
     };
-    if host == "[::1]" {
+    if let Some([127, ..]) = host.ipv4() {
         return true;
     }
-    let host = host.strip_suffix('.').unwrap_or(host);
-    if host == "localhost" || host.ends_with(".localhost") {
+    if host.ipv6() == Some([0, 0, 0, 0, 0, 0, 0, 1]) {
         return true;
     }
-    let octets: Vec<&str> = host.split('.').collect();
-    octets.len() == 4
-        && octets[0] == "127"
-        && octets
-            .iter()
-            .all(|o| !o.is_empty() && o.parse::<u8>().is_ok())
+    host.domain().is_some_and(|domain| {
+        let domain = domain.strip_suffix('.').unwrap_or(domain);
+        domain == "localhost" || domain.ends_with(".localhost")
+    })
 }
 
 fn normalize_origin_str(origin: &str) -> Result<String, SwError> {
     let normalized = normalize_scope_url(origin)?;
-    url_origin(&normalized)
-        .map(str::to_owned)
-        .ok_or_else(|| SwError::SecurityError("invalid origin".into()))
-}
-
-fn normalize_authority(scheme: &str, authority: &str) -> Result<String, SwError> {
-    let lower = authority.to_ascii_lowercase();
-    if lower.starts_with('[') {
-        // IPv6 literal, optionally followed by :port.
-        let close = lower
-            .find(']')
-            .ok_or_else(|| SwError::TypeError("unclosed IPv6 host".into()))?;
-        let host = &lower[..=close];
-        let tail = &lower[close + 1..];
-        if tail.is_empty() {
-            return Ok(host.to_owned());
-        }
-        let port_str = tail
-            .strip_prefix(':')
-            .ok_or_else(|| SwError::TypeError("invalid port in authority".into()))?;
-        let port: u16 = port_str
-            .parse()
-            .map_err(|_| SwError::TypeError("invalid port number".into()))?;
-        if (scheme == "http" && port == 80) || (scheme == "https" && port == 443) {
-            return Ok(host.to_owned());
-        }
-        return Ok(format!("{host}:{port}"));
-    }
-
-    match lower.rsplit_once(':') {
-        Some((host, port_str)) if !host.is_empty() => {
-            let port: u16 = port_str
-                .parse()
-                .map_err(|_| SwError::TypeError("invalid port number".into()))?;
-            if (scheme == "http" && port == 80) || (scheme == "https" && port == 443) {
-                Ok(host.to_owned())
-            } else {
-                Ok(format!("{host}:{port}"))
-            }
-        }
-        _ => Ok(lower),
-    }
-}
-
-fn normalize_path(raw_path: &str) -> String {
-    let trailing_slash = raw_path.ends_with('/')
-        || raw_path.ends_with("/.")
-        || raw_path.ends_with("/..")
-        || raw_path == "."
-        || raw_path == "..";
-    let mut segments: Vec<&str> = Vec::new();
-    for seg in raw_path.split('/') {
-        match seg {
-            "" | "." => {}
-            ".." => {
-                segments.pop();
-            }
-            other => segments.push(other),
-        }
-    }
-    if segments.is_empty() {
-        return "/".to_owned();
-    }
-    let mut out = String::new();
-    for seg in segments {
-        out.push('/');
-        out.push_str(seg);
-    }
-    if trailing_slash {
-        out.push('/');
-    }
-    out
+    url_origin(&normalized).ok_or_else(|| SwError::SecurityError("invalid origin".into()))
 }
 
 fn contains_encoded_slash_or_backslash(url: &str) -> bool {
@@ -647,7 +546,7 @@ impl ServiceWorkerStore {
                     allowed.clone()
                 };
                 let norm_allowed = normalize_scope_url(&resolved)?;
-                if url_origin(&norm_allowed) != Some(key_origin.as_str()) {
+                if url_origin(&norm_allowed).as_deref() != Some(key_origin.as_str()) {
                     return Err(SwError::SecurityError(
                         "Service-Worker-Allowed origin mismatch".into(),
                     ));

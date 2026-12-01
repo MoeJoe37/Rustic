@@ -113,9 +113,14 @@ impl ResourceType {
             Destination::Iframe => Self::SubFrame,
             Destination::Document => Self::MainFrame,
             Destination::Style => Self::Stylesheet,
-            Destination::Script => Self::Script,
+            Destination::Script
+            | Destination::Worker
+            | Destination::SharedWorker
+            | Destination::ServiceWorker => Self::Script,
             Destination::Image => Self::Image,
             Destination::Font => Self::Font,
+            Destination::Audio | Destination::Video | Destination::Track => Self::Media,
+            Destination::Ping => Self::Ping,
             Destination::Empty => Self::XmlHttpRequest,
             Destination::WebSocket => Self::WebSocket,
         }
@@ -799,4 +804,41 @@ fn merge_header_list(
         merged.push((name.clone(), value.clone()));
     }
     merged
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn destination_mapping_covers_worker_media_and_ping() {
+        assert_eq!(
+            ResourceType::from_destination(Destination::Audio, false),
+            ResourceType::Media
+        );
+        assert_eq!(
+            ResourceType::from_destination(Destination::Video, false),
+            ResourceType::Media
+        );
+        assert_eq!(
+            ResourceType::from_destination(Destination::Track, false),
+            ResourceType::Media
+        );
+        assert_eq!(
+            ResourceType::from_destination(Destination::Worker, false),
+            ResourceType::Script
+        );
+        assert_eq!(
+            ResourceType::from_destination(Destination::SharedWorker, false),
+            ResourceType::Script
+        );
+        assert_eq!(
+            ResourceType::from_destination(Destination::ServiceWorker, false),
+            ResourceType::Script
+        );
+        assert_eq!(
+            ResourceType::from_destination(Destination::Ping, false),
+            ResourceType::Ping
+        );
+    }
 }

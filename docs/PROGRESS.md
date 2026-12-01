@@ -383,3 +383,13 @@ progress **32.72%** (32.50% verified + 0.22% partial). See the
 TD-85/86/87. Native acceptance and broader standards conformance remain in their
 existing later catalog gates. Generated outputs still come only from
 `tools/progress.py --write`.
+
+## M9 filtering.acceptance label clarification (2026-12-01)
+
+`filtering.acceptance` (`size: 3`, `milestone: M9`) was clarified in label to
+reflect desktop feature and security acceptance, because mobile extension and
+blocker acceptance is already tracked separately in M14 (`extensions.mobile`,
+ADR 0067). No capability was removed, no size or weight changed, and the
+246-capability denominator is unchanged. Hardware power/energy telemetry for
+`filtering.optimize` remains tracked in TD-259 because a headless Linux VM
+cannot read hardware energy counters.

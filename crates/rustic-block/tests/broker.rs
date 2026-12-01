@@ -289,3 +289,128 @@ fn a_fresh_cache_entry_does_not_bypass_the_blocker() {
     ));
     assert_eq!(server.requests().len(), 1);
 }
+
+#[test]
+fn worker_service_worker_media_and_ping_requests_pass_the_blocker() {
+    let big_body = vec![b'M'; 64 * 1024];
+    let server = FixtureServer::start([
+        (
+            "/worker.js",
+            Reply::response(200, &[("Content-Type", "text/javascript")], b"self.ok=1;"),
+        ),
+        (
+            "/sw.js",
+            Reply::response(200, &[("Content-Type", "text/javascript")], b"self.sw=1;"),
+        ),
+        (
+            "/clip.bin",
+            Reply::response(
+                200,
+                &[("Content-Type", "application/octet-stream")],
+                &big_body,
+            ),
+        ),
+        (
+            "/small.bin",
+            Reply::response(200, &[("Content-Type", "application/octet-stream")], b"ok"),
+        ),
+        (
+            "/captions.vtt",
+            Reply::response(200, &[("Content-Type", "text/vtt")], b"WEBVTT"),
+        ),
+        (
+            "/beacon",
+            Reply::response(204, &[("Content-Type", "text/plain")], b""),
+        ),
+    ])
+    .unwrap();
+
+    let engine = blocker(
+        &[
+            "/worker.js$script,third-party",
+            "/sw.js$script,third-party",
+            "/clip.bin$media,third-party",
+            "/captions.vtt$media,third-party",
+            "/beacon$ping,third-party",
+        ],
+        "no-large-media: site.test true",
+    );
+    let mut fetcher = fetcher(&server, engine.clone());
+
+    // Worker, SharedWorker and ServiceWorker match $script and are blocked before hitting the server.
+    for (path, dest) in [
+        ("/worker.js", Destination::Worker),
+        ("/worker.js", Destination::SharedWorker),
+        ("/sw.js", Destination::ServiceWorker),
+    ] {
+        assert!(matches!(
+            get(&mut fetcher, &format!("{ADS}{path}"), dest),
+            Err(NetworkError::BlockedByClient)
+        ));
+    }
+
+    // Audio, Video and Track match $media.
+    for (path, dest) in [
+        ("/clip.bin", Destination::Audio),
+        ("/clip.bin", Destination::Video),
+        ("/captions.vtt", Destination::Track),
+    ] {
+        assert!(matches!(
+            get(&mut fetcher, &format!("{ADS}{path}"), dest),
+            Err(NetworkError::BlockedByClient)
+        ));
+    }
+
+    // Ping matches $ping (and not $script/$media).
+    assert!(matches!(
+        get(&mut fetcher, &format!("{ADS}/beacon"), Destination::Ping),
+        Err(NetworkError::BlockedByClient)
+    ));
+    // Nothing blocked ever reached the server.
+    assert!(server.requests().is_empty());
+
+    // First-party worker/service-worker/ping are allowed and carry the Fetch Metadata token.
+    let (body, _, _) = get(
+        &mut fetcher,
+        &format!("{SITE}/worker.js"),
+        Destination::Worker,
+    )
+    .unwrap();
+    assert_eq!(body, b"self.ok=1;");
+    let (body, _, _) = get(
+        &mut fetcher,
+        &format!("{SITE}/sw.js"),
+        Destination::ServiceWorker,
+    )
+    .unwrap();
+    assert_eq!(body, b"self.sw=1;");
+    let (_, _, _) = get(&mut fetcher, &format!("{SITE}/beacon"), Destination::Ping).unwrap();
+
+    // `no-large-media` blocks large Audio/Video responses by Destination even when Content-Type is generic.
+    assert!(matches!(
+        get(
+            &mut fetcher,
+            &format!("{SITE}/clip.bin"),
+            Destination::Video
+        ),
+        Err(NetworkError::BlockedByClient)
+    ));
+    // Small media responses pass.
+    let (body, _, _) = get(
+        &mut fetcher,
+        &format!("{SITE}/small.bin"),
+        Destination::Audio,
+    )
+    .unwrap();
+    assert_eq!(body, b"ok");
+
+    let log = server.requests();
+    assert_eq!(log.len(), 5);
+    assert_eq!(Destination::Worker.as_str(), "worker");
+    assert_eq!(Destination::SharedWorker.as_str(), "sharedworker");
+    assert_eq!(Destination::ServiceWorker.as_str(), "serviceworker");
+    assert_eq!(Destination::Audio.as_str(), "audio");
+    assert_eq!(Destination::Video.as_str(), "video");
+    assert_eq!(Destination::Track.as_str(), "track");
+    assert_eq!(Destination::Ping.as_str(), "empty");
+}

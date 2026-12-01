@@ -349,6 +349,64 @@ pub fn block_cosmetics(document: &Url) -> Option<String> {
     (!plan.is_empty()).then(|| rustic_block::content::transport_json(&plan))
 }
 
+/// The active Rustic Block engine, when content filtering is configured.
+#[allow(dead_code, reason = "shell panel hook for Rustic Block")]
+pub fn blocker() -> Option<std::sync::Arc<rustic_block::engine::BlockEngine>> {
+    CONFIG.get()?.blocker.clone()
+}
+
+/// Whether Rustic Block allows a popup from `opener` to `target`.
+pub fn block_allow_popup(opener: &Url, target: &Url) -> bool {
+    CONFIG
+        .get()
+        .and_then(|config| config.blocker.as_ref())
+        .is_none_or(|engine| engine.allow_popup(opener, target))
+}
+
+/// Matching extension content-script bundles for a document at `document`.
+pub fn extension_content_scripts(
+    document: &Url,
+    tab: u64,
+    top_frame: bool,
+) -> Vec<rustic_extensions::host::ContentScriptBundle> {
+    CONFIG
+        .get()
+        .and_then(|config| config.extensions.as_ref())
+        .map(|ext| ext.content_scripts_for_document(document, tab, top_frame, false))
+        .unwrap_or_default()
+}
+
+/// Effective toolbar actions for installed extensions on `tab`.
+pub fn extension_toolbar_actions(tab: u64) -> Vec<rustic_extensions::host::ToolbarActionInfo> {
+    CONFIG
+        .get()
+        .and_then(|config| config.extensions.as_ref())
+        .map(|ext| ext.toolbar_actions(tab))
+        .unwrap_or_default()
+}
+
+/// Dispatch a toolbar action click or open the extension's popup for `tab`.
+#[allow(dead_code, reason = "shell panel hook for extension toolbar actions")]
+pub fn extension_click_action(
+    id: &rustic_extensions::package::ExtensionId,
+    tab: u64,
+    url: &Url,
+) -> Result<Option<rustic_extensions::host::PopupView>, String> {
+    let Some(ext) = CONFIG.get().and_then(|config| config.extensions.as_ref()) else {
+        return Err("no extensions configured".to_owned());
+    };
+    ext.click_action_or_open_popup(id, tab, url)
+}
+
+/// Close any open extension popup.
+#[allow(dead_code, reason = "shell panel hook for extension popups")]
+pub fn extension_close_popup() -> bool {
+    CONFIG
+        .get()
+        .and_then(|config| config.extensions.as_ref())
+        .is_some_and(|ext| ext.close_popup())
+}
+
 /// Whether any origin is routed to a loopback fixture address (an
 /// AppContainer cannot reach those, TD-176).
 #[cfg(windows)]
@@ -1283,6 +1341,100 @@ impl NetworkSession {
             let finished = inflight.controller.wait(&mut fetcher, Some(until));
             inflight.done.extend(finished);
         }
+    }
+
+    /// Fetch a worker, service-worker, media, or ping/beacon request through
+    /// the broker fetcher with mixed-content, CSP, and content-filter checks
+    /// (TD-236).
+    #[allow(
+        dead_code,
+        reason = "broker fetch hook for worker, media, and ping destinations"
+    )]
+    pub fn fetch_destination(
+        &self,
+        url: &Url,
+        destination: Destination,
+        method: &str,
+        body: Vec<u8>,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, FetchError> {
+        let directive = match destination {
+            Destination::Audio | Destination::Video | Destination::Track => FetchDirective::Media,
+            Destination::Worker | Destination::SharedWorker | Destination::ServiceWorker => {
+                FetchDirective::Worker
+            }
+            Destination::Ping | Destination::Empty | Destination::WebSocket => {
+                FetchDirective::Connect
+            }
+            Destination::Style => FetchDirective::StyleElement,
+            Destination::Image => FetchDirective::Image,
+            Destination::Font => FetchDirective::Font,
+            Destination::Script => FetchDirective::ScriptElement,
+            Destination::Document | Destination::Iframe => FetchDirective::Frame,
+        };
+        let target = match mixed_content::check(url, destination, self.secure) {
+            MixedContent::Allowed => url.clone(),
+            MixedContent::Upgrade(upgraded) => upgraded,
+            MixedContent::Blocked => return Err(FetchError::Blocked),
+        };
+        let mode = match destination {
+            Destination::Worker | Destination::SharedWorker | Destination::ServiceWorker => {
+                RequestMode::SameOrigin
+            }
+            Destination::Ping | Destination::Audio | Destination::Video | Destination::Track => {
+                RequestMode::NoCors
+            }
+            _ => RequestMode::Cors,
+        };
+        let request = FetchRequest {
+            method: method.to_owned(),
+            body,
+            mode,
+            credentials: CredentialsMode::SameOrigin,
+            destination,
+            referrer: Some(self.document_url.clone()),
+            referrer_policy: self.referrer_policy,
+            top_level_site: self.frame.as_ref().map(|(site, _)| site.clone()),
+            site_for_cookies: self.frame.as_ref().map_or_else(
+                || Some(self.origin.clone()),
+                |(_, for_cookies)| Some(for_cookies.clone()),
+            ),
+            ..FetchRequest::new(target, self.origin.clone())
+        };
+        let secure = self.secure;
+        let csp = self.csp.clone();
+        let origin = self.origin.clone();
+        let mut fetcher = self
+            .fetcher
+            .try_borrow_mut()
+            .map_err(|_| FetchError::Failed)?;
+        let response = fetcher
+            .fetch_checked(request, &mut |hop, redirects| {
+                if mixed_content::check(hop, destination, secure) == MixedContent::Blocked {
+                    return false;
+                }
+                let verdict = csp.check_request(hop, directive, &origin, redirects);
+                report(&verdict);
+                verdict.allowed()
+            })
+            .map_err(|error| match error {
+                NetworkError::BlockedByClientPolicy
+                | NetworkError::BlockedByClient
+                | NetworkError::BlockedByResourcePolicy
+                | NetworkError::Cors(_)
+                | NetworkError::Preflight(_)
+                | NetworkError::Transport(rustic_net::TransportError::Blocked) => {
+                    FetchError::Blocked
+                }
+                _ => FetchError::Failed,
+            })?;
+        let internal = response.into_internal();
+        let body = rustic_net::fetch::read_all(&internal.exchange, NETWORK_TIMEOUT)
+            .map_err(|_| FetchError::Failed)?;
+        if body.len() > max_bytes {
+            return Err(FetchError::TooLarge);
+        }
+        Ok(body)
     }
 
     /// The Fetch request for a subresource, and the client policy (mixed

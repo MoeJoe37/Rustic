@@ -1,10 +1,17 @@
 # Rustic extensions and the uBlock Origin port
 
 Rustic-native extensions, Manifest V2 APIs and the Rustic uBlock Origin port
-(Rustic Block) are implemented in `rustic-extensions` and `rustic-block`
-([ADR 0102](adr/0102-extensions-and-content-filtering.md)); desktop
-acceptance, the supported-API corpus and the items in TD-236–241, TD-245–248
-and TD-250 remain. The [M9 desktop workstreams](ROADMAP.md#12-m9--compatibility-expansion-program)
+(Rustic Block) are implemented in `rustic-extensions`, `rustic-block` and the
+desktop shell (`rustic-cli`, [ADR 0102](adr/0102-extensions-and-content-filtering.md)):
+broker request filtering covers every Fetch destination including workers,
+service workers, media, ping/beacons, WebSockets, redirects and cached
+responses; installed extensions inject `document_start`/`document_end`/`document_idle`
+content scripts and expose toolbar actions and popups; and Rustic Block's
+popup, dashboard, logger, element picker (with layout hit-testing) and zapper
+render as trusted shell panels alongside the desktop acceptance suite.
+TD-237–240, TD-245–248, TD-250, TD-256 and TD-259 (including hardware energy
+telemetry outside headless Linux VMs) track remaining parity and optimization
+work. The [M9 desktop workstreams](ROADMAP.md#12-m9--compatibility-expansion-program)
 track their implementation. Android and iOS/iPadOS acceptance is part of
 [M14](ROADMAP.md#17-m14--mobile-devices-and-five-platform-10).
 

@@ -1,7 +1,7 @@
 //! Bounded HTML loading for development commands.
 //!
 //! The command line grants exactly one file path, or one `http(s)` URL when
-//! origins are granted with `--allow-origin` (see [`crate::network`]). Page
+//! origins are granted with `--allow-origin` (see `crate::network`). Page
 //! content may name other local subresources only inside that file's
 //! directory tree; a network document's subresources go through its
 //! network session and policies. Scripts run only when the caller opts in.
@@ -334,6 +334,11 @@ impl LoadedDocument {
         &self.frames
     }
 
+    /// Consume the loaded document and return its underlying [`EngineDocument`].
+    pub fn into_document(self) -> EngineDocument {
+        self.document
+    }
+
     fn layout_input<'a>(
         &'a self,
         path: &'a Path,
@@ -470,7 +475,7 @@ pub fn load_network_document(
 /// Load a document whose bytes and subresources come through `network`'s
 /// session: a network response in this process, or, in a renderer, any
 /// document the broker granted (a local file included).
-pub fn load_session_document(
+pub(crate) fn load_session_document(
     engine: &mut Engine,
     network: &SessionDocument,
     limits: LoaderLimits,
@@ -866,6 +871,23 @@ fn run_scripted_load(
             None
         })
     });
+    // Installed extensions' content scripts (ADR 0102, TD-241): each extension
+    // gets its own isolated world sharing the DOM without exposing page globals.
+    let ext_bundles = crate::network::extension_content_scripts(&source.url, 1, true);
+    let mut ext_worlds = std::collections::BTreeMap::new();
+    for run_at in [
+        rustic_extensions::manifest::RunAt::DocumentStart,
+        rustic_extensions::manifest::RunAt::DocumentEnd,
+    ] {
+        if let Err(error) = rustic_extensions::host::apply_content_scripts(
+            &mut document,
+            &mut ext_worlds,
+            &ext_bundles,
+            run_at,
+        ) {
+            eprintln!("rustic: extension content script: {error}");
+        }
+    }
     // The parser is now complete. Local resource discovery and delivery
     // happen in bounded host turns without a second pending-byte buffer.
     queue_discovered_local_resources(
@@ -894,6 +916,14 @@ fn run_scripted_load(
         }
     };
     settle_now(&mut document, &mut queued_turns, &mut turns)?;
+    if let Err(error) = rustic_extensions::host::apply_content_scripts(
+        &mut document,
+        &mut ext_worlds,
+        &ext_bundles,
+        rustic_extensions::manifest::RunAt::DocumentIdle,
+    ) {
+        eprintln!("rustic: extension content script: {error}");
+    }
     // Trusted host input: each `--click` hits the topmost box at its point
     // and gives the page transient activation (HTML §6.4.3).
     for &(x, y) in limits.clicks.iter().flatten() {
@@ -950,6 +980,13 @@ fn run_scripted_load(
     }
     // Popups open in renderers of their own, through the broker (ADR 0062).
     for popup in document.take_popups() {
+        if !crate::network::block_allow_popup(&source.url, &popup.url) {
+            eprintln!(
+                "rustic: popup {}: blocked by content filter",
+                EscapedText(&popup.url.serialize())
+            );
+            continue;
+        }
         let opened = match &source.network {
             Some(session) => session.open_popup(&popup),
             None => Err("popups open only in a split run (TD-178)".to_owned()),
@@ -968,7 +1005,14 @@ fn run_scripted_load(
         }
     }
     if limits.live {
-        return Err(live_page(document, &source, limits, &applied_files));
+        return Err(live_page(
+            document,
+            &source,
+            limits,
+            &applied_files,
+            block_world,
+            ext_worlds,
+        ));
     }
     let mut frames = Vec::new();
     if animated {
@@ -1047,7 +1091,8 @@ fn run_scripted_load(
             frames.push((surface, report));
         }
     }
-    // The isolated world shares the document tree; it ends with the page.
+    // The isolated worlds share the document tree; they end with the page.
+    drop(ext_worlds);
     drop(block_world);
     print_console(&document);
     let scroll = document.scroll_state();
@@ -1082,6 +1127,14 @@ fn live_page(
     source: &ScriptedSource,
     limits: LoaderLimits,
     applied_files: &AppliedLocalFiles,
+    _block_world: Option<rustic_block::content::CosmeticWorld>,
+    _ext_worlds: std::collections::BTreeMap<
+        rustic_extensions::package::ExtensionId,
+        (
+            rustic_engine::IsolatedWorld,
+            rustic_extensions::runtime::ApiBridge,
+        ),
+    >,
 ) -> LoadError {
     use rustic_ipc::protocol::{
         AssistiveRequest, CompositionPhase, MODIFIER_ALT, MODIFIER_CONTROL, MODIFIER_META,
@@ -2141,7 +2194,7 @@ fn push_diagnostics(out: &mut String, indent: &str, diagnostics: &[rustic_style:
 /// HTML user-agent sheet and a 1280×720 viewport.
 ///
 /// External stylesheets load only from files inside the directory that
-/// contains `path` (see [`LocalStylesheetFetcher`]), within
+/// contains `path` (see `LocalStylesheetFetcher`), within
 /// [`LoaderLimits::stylesheets`]. Hrefs and import URLs are printed as
 /// written, escaped, so the dump never depends on where the files live.
 pub fn dump_style(

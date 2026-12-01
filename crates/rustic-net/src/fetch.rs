@@ -98,22 +98,44 @@ pub enum Destination {
     Image,
     /// A web font.
     Font,
+    /// An audio resource (`<audio>`).
+    Audio,
+    /// A video resource (`<video>`).
+    Video,
+    /// A text track (`<track>`).
+    Track,
+    /// A dedicated worker script (`new Worker(...)`).
+    Worker,
+    /// A shared worker script (`new SharedWorker(...)`).
+    SharedWorker,
+    /// A service worker script (`navigator.serviceWorker.register(...)`).
+    ServiceWorker,
+    /// A ping or beacon request (`navigator.sendBeacon(...)`, `<a ping>`).
+    /// Sends `Sec-Fetch-Dest: empty` per Fetch §2.2.5 while preserving
+    /// ping/beacon classification for content filters and `webRequest`.
+    Ping,
     /// A WebSocket handshake (consulted by interceptors only; the
     /// handshake itself is not a fetch).
     WebSocket,
 }
 
 impl Destination {
-    /// The `Sec-Fetch-Dest` token.
+    /// The `Sec-Fetch-Dest` token (Fetch §2.2.5 / Fetch Metadata §2.1).
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Empty => "empty",
+            Self::Empty | Self::Ping => "empty",
             Self::Document => "document",
             Self::Iframe => "iframe",
             Self::Style => "style",
             Self::Script => "script",
             Self::Image => "image",
             Self::Font => "font",
+            Self::Audio => "audio",
+            Self::Video => "video",
+            Self::Track => "track",
+            Self::Worker => "worker",
+            Self::SharedWorker => "sharedworker",
+            Self::ServiceWorker => "serviceworker",
             Self::WebSocket => "websocket",
         }
     }

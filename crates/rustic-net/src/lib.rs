@@ -67,6 +67,7 @@ pub mod tls;
 mod transport;
 pub mod websocket;
 
+pub use fetch::Destination;
 pub use headers::{HeaderError, Headers, is_token, is_valid_value as is_valid_header_value};
 pub use limits::{LimitsError, TransportLimits};
 pub use pipe::Signal;

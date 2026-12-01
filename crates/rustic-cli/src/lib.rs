@@ -14,14 +14,16 @@ mod broker;
 #[cfg(feature = "window")]
 mod browser;
 #[cfg(feature = "window")]
-mod chrome;
+#[doc(hidden)]
+pub mod chrome;
 mod devtools;
 mod find;
 mod fonts;
 mod gpuproc;
 mod images;
 mod live;
-mod loader;
+#[doc(hidden)]
+pub mod loader;
 mod netproc;
 mod network;
 mod print;

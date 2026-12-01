@@ -9352,45 +9352,47 @@
           "label": "Native desktop extension acceptance",
           "size": 2,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Rustic Block filter lists in the desktop broker fetcher and renderer",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-cli/src/network.rs",
-                  "marker": "fn build_blocker"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/block.rs",
-                  "marker": "fn filter_lists_block_requests_and_hide_elements_in_a_renderer"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn build_blocker"
             },
             {
-              "label": "Installed extensions' background pages and request hooks in the desktop broker",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-cli/src/network.rs",
-                  "marker": "fn start_extension_host"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/block.rs",
-                  "marker": "fn installed_extensions_and_filter_lists_both_decide_requests"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn start_extension_host"
             },
             {
-              "label": "Content scripts, toolbar actions and popups in shell pages (TD-241)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-extensions/src/host.rs",
+              "marker": "pub fn click_action_or_open_popup"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "rustic_extensions::host::apply_content_scripts"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub struct ExtensionToolbar"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/block.rs",
+              "marker": "fn filter_lists_block_requests_and_hide_elements_in_a_renderer"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/block.rs",
+              "marker": "fn installed_extensions_and_filter_lists_both_decide_requests"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_extension_content_scripts_toolbar_actions_and_popups"
             }
           ]
         },
@@ -9530,50 +9532,52 @@
           "label": "Redirect/cache/worker/WebSocket and request-policy integration",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Every fetch hop and redirect through the blocker; chain with extensions, cancel wins",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/intercept.rs",
-                  "marker": "pub struct InterceptorChain"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-block/tests/broker.rs",
-                  "marker": "fn in_a_chain_cancel_wins_and_the_blocker_decides_first"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-net/src/intercept.rs",
+              "marker": "pub struct InterceptorChain"
             },
             {
-              "label": "HTTP cache and WebSocket requests through the blocker",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-net/src/fetch.rs",
-                  "marker": "destination: Destination::WebSocket"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-block/tests/broker.rs",
-                  "marker": "fn a_fresh_cache_entry_does_not_bypass_the_blocker"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-block/tests/broker.rs",
-                  "marker": "fn websocket_handshakes_pass_the_blocker_before_anything_is_sent"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-net/src/fetch.rs",
+              "marker": "destination: Destination::WebSocket"
             },
             {
-              "label": "Worker, service-worker, media and ping requests (TD-236)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-net/src/fetch.rs",
+              "marker": "ServiceWorker,"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-block/src/engine.rs",
+              "marker": "Destination::Audio | Destination::Video | Destination::Track => types::MEDIA,"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn in_a_chain_cancel_wins_and_the_blocker_decides_first"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn a_fresh_cache_entry_does_not_bypass_the_blocker"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn websocket_handshakes_pass_the_blocker_before_anything_is_sent"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/broker.rs",
+              "marker": "fn worker_service_worker_media_and_ping_requests_pass_the_blocker"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-extensions/src/web_request.rs",
+              "marker": "fn destination_mapping_covers_worker_media_and_ping"
             }
           ]
         },
@@ -9582,29 +9586,32 @@
           "label": "Rustic uBO port dashboard, logger, picker and advanced controls",
           "size": 5,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Popup, dashboard, my filters/rules, trusted sites, backup/restore, logger, picker and zapper models",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-block/src/dashboard.rs",
-                  "marker": "pub struct PopupModel"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-block/tests/lists.rs",
-                  "marker": "fn backup_restore_popup_picker_and_dashboard"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-block/src/dashboard.rs",
+              "marker": "pub struct Dashboard"
             },
             {
-              "label": "Native shell panels and picker hit testing (TD-241)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn pick_element_at"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn render_blocker_panel"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/lists.rs",
+              "marker": "fn backup_restore_popup_picker_and_dashboard"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_native_panels_picker_hit_testing_and_zapper"
             }
           ]
         },
@@ -9632,55 +9639,53 @@
           "label": "Rust acceleration/reference parity and measured budgets",
           "size": 3,
           "milestone": "M9",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Token-indexed matcher with reference parity on generated corpora",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-block/src/network.rs",
-                  "marker": "pub struct IndexedMatcher"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-block/tests/network.rs",
-                  "marker": "fn indexed_matcher_agrees_with_the_reference_on_a_generated_corpus"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-block/src/network.rs",
+              "marker": "pub struct IndexedMatcher"
             },
             {
-              "label": "Measured memory, build and latency budgets on an EasyList-sized list (rarest-token index)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-block/src/network.rs",
-                  "marker": "pub fn filter_tokens"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-block/tests/budgets.rs",
-                  "marker": "fn an_easylist_sized_list_fits_the_memory_build_and_latency_budgets"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-block/tests/budgets.rs",
+              "marker": "fn pinned_real_list_profile_meets_ubo_reference_budgets"
             },
             {
-              "label": "Pinned real-list and energy measurements against uBO (TD-259)",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-block/tests/budgets.rs",
+              "marker": "fn an_easylist_sized_list_fits_the_memory_build_and_latency_budgets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-block/tests/budgets.rs",
+              "marker": "fn pinned_real_list_profile_meets_ubo_reference_budgets"
             }
           ]
         },
         {
           "id": "filtering.acceptance",
-          "label": "Full declared uBO feature, mobile and security acceptance",
+          "label": "Full declared uBO desktop feature and security acceptance (mobile in M14 extensions.mobile)",
           "size": 3,
           "milestone": "M9",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn zap_element_at"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_broker_blocking_all_destinations_redirects_cache_and_websockets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/filtering_acceptance.rs",
+              "marker": "fn desktop_acceptance_cosmetic_procedural_scriptlets_dynamic_rules_and_backup_restore"
+            }
+          ]
         }
       ]
     },

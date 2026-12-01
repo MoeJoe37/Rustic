@@ -17,18 +17,51 @@ use rustic_net::ResponseHead;
 use rustic_net::intercept::{BeforeRequest, HeadersReceived, InterceptRequest, RequestInterceptor};
 use rustic_url::Url;
 
-use crate::host::ExtensionHost;
+use crate::host::{ContentScriptBundle, ExtensionHost, PopupView, ToolbarActionInfo};
+use crate::package::ExtensionId;
 use crate::web_request::{Event, RequestDetails, ResourceType};
 
 /// Longest a fetch waits for the extension host to decide one hop.
 pub const BROKER_DEADLINE: Duration = Duration::from_secs(1);
 
-/// One hop for the extension host to decide.
+#[derive(Debug)]
+enum BrokerCommand {
+    WebRequest {
+        event: Event,
+        details: Box<RequestDetails>,
+        reply: SyncSender<BrokerVerdict>,
+    },
+    ContentScripts {
+        url: Url,
+        tab: u64,
+        top_frame: bool,
+        private: bool,
+        reply: SyncSender<Vec<ContentScriptBundle>>,
+    },
+    ToolbarActions {
+        tab: u64,
+        reply: SyncSender<Vec<ToolbarActionInfo>>,
+    },
+    ClickAction {
+        id: ExtensionId,
+        tab: u64,
+        url: Url,
+        reply: SyncSender<Result<Option<PopupView>, String>>,
+    },
+    ClosePopup {
+        reply: SyncSender<bool>,
+    },
+    DocumentGone {
+        tab: u64,
+        frame: u64,
+        reply: SyncSender<()>,
+    },
+}
+
+/// One request for the extension host thread to serve.
 #[derive(Debug)]
 pub struct BrokerCall {
-    event: Event,
-    details: RequestDetails,
-    reply: SyncSender<BrokerVerdict>,
+    command: BrokerCommand,
 }
 
 /// The host's answer.
@@ -46,7 +79,7 @@ pub enum BrokerVerdict {
     Headers(Vec<(String, String)>),
 }
 
-/// The fetcher-side interceptor.
+/// The fetcher-side interceptor and shell bridge to the extension host thread.
 #[derive(Debug)]
 pub struct ExtensionInterceptor {
     calls: Mutex<Sender<BrokerCall>>,
@@ -88,6 +121,81 @@ impl ExtensionInterceptor {
         self.deadline = deadline;
     }
 
+    fn send(&self, command: BrokerCommand) -> bool {
+        self.calls
+            .lock()
+            .map(|calls| calls.send(BrokerCall { command }).is_ok())
+            .unwrap_or(false)
+    }
+
+    /// Matching content-script bundles for a document at `url`.
+    pub fn content_scripts_for_document(
+        &self,
+        url: &Url,
+        tab: u64,
+        top_frame: bool,
+        private: bool,
+    ) -> Vec<ContentScriptBundle> {
+        let (reply, answer) = sync_channel(1);
+        if !self.send(BrokerCommand::ContentScripts {
+            url: url.clone(),
+            tab,
+            top_frame,
+            private,
+            reply,
+        }) {
+            return Vec::new();
+        }
+        answer.recv_timeout(self.deadline).unwrap_or_default()
+    }
+
+    /// Toolbar action snapshots for `tab`.
+    pub fn toolbar_actions(&self, tab: u64) -> Vec<ToolbarActionInfo> {
+        let (reply, answer) = sync_channel(1);
+        if !self.send(BrokerCommand::ToolbarActions { tab, reply }) {
+            return Vec::new();
+        }
+        answer.recv_timeout(self.deadline).unwrap_or_default()
+    }
+
+    /// Click an extension's toolbar action, opening its popup if it has one.
+    pub fn click_action_or_open_popup(
+        &self,
+        id: &ExtensionId,
+        tab: u64,
+        url: &Url,
+    ) -> Result<Option<PopupView>, String> {
+        let (reply, answer) = sync_channel(1);
+        if !self.send(BrokerCommand::ClickAction {
+            id: id.clone(),
+            tab,
+            url: url.clone(),
+            reply,
+        }) {
+            return Err("extension host unavailable".to_owned());
+        }
+        answer
+            .recv_timeout(self.deadline)
+            .unwrap_or_else(|_| Err("extension host timed out".to_owned()))
+    }
+
+    /// Close any open extension popup.
+    pub fn close_popup(&self) -> bool {
+        let (reply, answer) = sync_channel(1);
+        if !self.send(BrokerCommand::ClosePopup { reply }) {
+            return false;
+        }
+        answer.recv_timeout(self.deadline).unwrap_or(false)
+    }
+
+    /// Notify the extension host that a frame's document navigated or closed.
+    pub fn document_gone(&self, tab: u64, frame: u64) {
+        let (reply, answer) = sync_channel(1);
+        if self.send(BrokerCommand::DocumentGone { tab, frame, reply }) {
+            let _ = answer.recv_timeout(self.deadline);
+        }
+    }
+
     fn ask(
         &self,
         event: Event,
@@ -115,20 +223,11 @@ impl ExtensionInterceptor {
             redirect_url: None,
         };
         let (reply, answer) = sync_channel(1);
-        let sent = self
-            .calls
-            .lock()
-            .map(|calls| {
-                calls
-                    .send(BrokerCall {
-                        event,
-                        details,
-                        reply,
-                    })
-                    .is_ok()
-            })
-            .unwrap_or(false);
-        if !sent {
+        if !self.send(BrokerCommand::WebRequest {
+            event,
+            details: Box::new(details),
+            reply,
+        }) {
             return BrokerVerdict::Continue;
         }
         answer
@@ -176,22 +275,65 @@ impl ExtensionHost {
         let mut served = 0;
         let mut next = calls.recv_timeout(wait).ok();
         while let Some(call) = next {
-            let decision = self.web_request(call.event, &call.details);
-            let verdict = if decision.cancel {
-                BrokerVerdict::Cancel
-            } else if let Some(url) = decision.redirect {
-                BrokerVerdict::Redirect(url)
-            } else if let Some((id, path)) = decision.resource {
-                match self.resource(&id, &path) {
-                    Some((content_type, body)) => BrokerVerdict::Substitute(content_type, body),
-                    None => BrokerVerdict::Continue,
+            match call.command {
+                BrokerCommand::WebRequest {
+                    event,
+                    details,
+                    reply,
+                } => {
+                    let decision = self.web_request(event, &details);
+                    let verdict = if decision.cancel {
+                        BrokerVerdict::Cancel
+                    } else if let Some(url) = decision.redirect {
+                        BrokerVerdict::Redirect(url)
+                    } else if let Some((id, path)) = decision.resource {
+                        match self.resource(&id, &path) {
+                            Some((content_type, body)) => {
+                                BrokerVerdict::Substitute(content_type, body)
+                            }
+                            None => BrokerVerdict::Continue,
+                        }
+                    } else if let Some(headers) =
+                        decision.request_headers.or(decision.response_headers)
+                    {
+                        BrokerVerdict::Headers(headers)
+                    } else {
+                        BrokerVerdict::Continue
+                    };
+                    let _ = reply.send(verdict);
                 }
-            } else if let Some(headers) = decision.request_headers.or(decision.response_headers) {
-                BrokerVerdict::Headers(headers)
-            } else {
-                BrokerVerdict::Continue
-            };
-            let _ = call.reply.send(verdict);
+                BrokerCommand::ContentScripts {
+                    url,
+                    tab,
+                    top_frame,
+                    private,
+                    reply,
+                } => {
+                    let bundles = self.content_scripts_for_document(&url, tab, top_frame, private);
+                    let _ = reply.send(bundles);
+                }
+                BrokerCommand::ToolbarActions { tab, reply } => {
+                    let _ = reply.send(self.toolbar_actions(tab));
+                }
+                BrokerCommand::ClickAction {
+                    id,
+                    tab,
+                    url,
+                    reply,
+                } => {
+                    let result = self
+                        .click_action_or_open_popup(&id, tab, &url)
+                        .map_err(|error| error.to_string());
+                    let _ = reply.send(result);
+                }
+                BrokerCommand::ClosePopup { reply } => {
+                    let _ = reply.send(self.close_popup());
+                }
+                BrokerCommand::DocumentGone { tab, frame, reply } => {
+                    self.document_gone(tab, frame);
+                    let _ = reply.send(());
+                }
+            }
             served += 1;
             next = calls.try_recv().ok();
         }

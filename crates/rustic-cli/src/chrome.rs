@@ -7,7 +7,7 @@
 //! writes itself, every value escaped and limited to printable ASCII (hosts
 //! in their ASCII form, so look-alike Unicode never reaches the address),
 //! rendered in this process without scripts. The address is the URL the
-//! broker committed ([`crate::broker::committed_url`]); no renderer reports
+//! broker committed (`crate::broker::committed_url`); no renderer reports
 //! it.
 //!
 //! Permissions follow the browser rules a page cannot bend: only secure
@@ -37,13 +37,6 @@ pub const ROW: u32 = 28;
 pub const INPUT_PROTECTION: Duration = Duration::from_millis(500);
 
 /// Dismissals after which an origin's requests are denied unprompted.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "page permission APIs reach this once renderers are long-lived (M8, TD-173)"
-    )
-)]
 pub const EMBARGO_DISMISSALS: u8 = 3;
 
 /// Characters a CSS pixel of width holds in the strip's 13px monospace
@@ -156,13 +149,6 @@ pub fn elide(address: &Address, characters: usize) -> (String, String) {
 }
 
 /// A capability a page must ask the user for.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "page permission APIs reach this once renderers are long-lived (M8, TD-173)"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Permission {
     /// Notifications.
@@ -191,13 +177,6 @@ impl Permission {
 }
 
 /// The verdict for one request.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "page permission APIs reach this once renderers are long-lived (M8, TD-173)"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Decision {
     /// Allowed.
@@ -255,13 +234,6 @@ impl Permissions {
 
     /// A page of `origin` asks for `permission`; `activation` is whether
     /// the broker saw transient user activation for it.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "page permission APIs reach this once renderers are long-lived (M8, TD-173)"
-        )
-    )]
     pub fn request(
         &mut self,
         origin: &Origin,
@@ -339,13 +311,6 @@ impl Permissions {
 
     /// Clipboard writes need transient activation and a focused window;
     /// they never prompt.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "page permission APIs reach this once renderers are long-lived (M8, TD-173)"
-        )
-    )]
     pub fn clipboard_write(origin: &Origin, activation: bool, focused: bool) -> bool {
         !origin.is_opaque()
             && rustic_net::mixed_content::is_secure_context(origin, None)
@@ -354,13 +319,6 @@ impl Permissions {
     }
 
     /// Clipboard reads also need a focused window, then the permission.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "page permission APIs reach this once renderers are long-lived (M8, TD-173)"
-        )
-    )]
     pub fn clipboard_read(
         &mut self,
         origin: &Origin,
@@ -916,6 +874,439 @@ pub fn paint_trusted(
     loader::render_list(&parsed, std::path::Path::new("about:blank"), limits, view)
         .map(|(_, surface)| surface)
         .map_err(|error| format!("cannot draw the browser's own UI: {error}"))
+}
+
+// ---------------------------------------------------------------------------
+// Extension toolbar actions, popups, and Rustic Block native shell panels
+// (TD-241, ADR 0102)
+// ---------------------------------------------------------------------------
+
+/// Width of one extension action button in the toolbar strip (CSS pixels).
+pub const EXTENSION_BUTTON_WIDTH: f64 = 28.0;
+/// Maximum ancestor depth walked by the element picker.
+const MAX_PICKER_DEPTH: usize = 32;
+/// Maximum siblings inspected when computing `:nth-of-type`.
+const MAX_PICKER_SIBLINGS: usize = 512;
+/// Maximum logger entries shown in the native logger panel.
+const MAX_LOGGER_PANEL_ROWS: usize = 200;
+
+/// Trusted shell state for installed extensions' toolbar buttons and any open
+/// extension popup.
+#[derive(Clone, Debug, Default)]
+pub struct ExtensionToolbar {
+    /// Visible and enabled toolbar actions for the active tab.
+    pub actions: Vec<rustic_extensions::host::ToolbarActionInfo>,
+    /// Currently open extension popup, if any.
+    pub active_popup: Option<rustic_extensions::host::PopupView>,
+}
+
+impl ExtensionToolbar {
+    /// Refresh toolbar actions from the broker extension host for `tab`.
+    pub fn refresh(&mut self, tab: u64) {
+        self.actions = crate::network::extension_toolbar_actions(tab);
+        if self
+            .active_popup
+            .as_ref()
+            .is_some_and(|popup| popup.tab != tab)
+        {
+            self.active_popup = None;
+        }
+    }
+
+    /// Layout rectangles `(index, rect)` for each visible toolbar action
+    /// starting at `left_x`, `top_y` (CSS pixels).
+    pub fn layout(&self, left_x: f64, top_y: f64) -> Vec<(usize, Rect)> {
+        let mut out = Vec::new();
+        let mut x = left_x;
+        for (index, action) in self.actions.iter().enumerate() {
+            if !action.visible {
+                continue;
+            }
+            out.push((index, (x, top_y, EXTENSION_BUTTON_WIDTH, 20.0)));
+            x += EXTENSION_BUTTON_WIDTH + 4.0;
+        }
+        out
+    }
+
+    /// Which toolbar action index a click at `(x, y)` hits, if any.
+    pub fn hit(&self, left_x: f64, top_y: f64, x: f64, y: f64) -> Option<usize> {
+        self.layout(left_x, top_y)
+            .into_iter()
+            .find(|(_, rect)| inside(*rect, x, y))
+            .map(|(index, _)| index)
+    }
+
+    /// Render the extension toolbar strip as trusted HTML.
+    pub fn render_toolbar_html(&self, width: u32) -> String {
+        let mut html = format!(
+            "<!doctype html><html><head><meta charset=utf-8><style>\
+             html,body{{margin:0;background:#f4f4f4;font:12px/20px monospace;color:#111;}}\
+             .act{{display:inline-block;padding:0 6px;margin:3px 2px;border:1px solid #999;\
+             background:#fff;}} .dis{{color:#999;background:#eee;}}\
+             .badge{{padding:0 3px;margin-left:3px;color:#fff;font-size:10px;}}\
+             </style></head><body style=\"width:{width}px;height:{ROW}px;\">"
+        );
+        for action in &self.actions {
+            if !action.visible {
+                continue;
+            }
+            let class = if action.enabled { "act" } else { "act dis" };
+            let _ = write!(
+                html,
+                "<span class=\"{class}\" title=\"{}\">{}",
+                escape(&action.title),
+                escape(&fit(&action.name, 12))
+            );
+            if let Some(badge) = &action.badge_text {
+                let [r, g, b, _] = action.badge_color.unwrap_or([0x1f, 0x6f, 0xeb, 0xff]);
+                let _ = write!(
+                    html,
+                    "<b class=\"badge\" style=\"background:rgb({r},{g},{b});\">{}</b>",
+                    escape(badge)
+                );
+            }
+            html.push_str("</span>");
+        }
+        html.push_str("</body></html>");
+        html
+    }
+
+    /// Render the currently open extension popup frame as trusted HTML
+    /// (bounded to the popup's declared CSS size cap).
+    pub fn render_popup_frame_html(&self) -> Option<String> {
+        let popup = self.active_popup.as_ref()?;
+        let w = popup
+            .width_px
+            .min(rustic_extensions::host::POPUP_MAX_WIDTH_PX);
+        let h = popup
+            .height_px
+            .min(rustic_extensions::host::POPUP_MAX_HEIGHT_PX);
+        Some(format!(
+            "<!doctype html><html><head><meta charset=utf-8><style>\
+             html,body{{margin:0;width:{w}px;height:{h}px;background:#fff;color:#111;\
+             font:13px/18px sans-serif;overflow:hidden;}}\
+             header{{background:#f0f0f0;border-bottom:1px solid #bbb;padding:4px 8px;\
+             font:12px/16px monospace;}}\
+             main{{padding:8px;}}\
+             </style></head><body><header>{} ({})</header><main>{}</main></body></html>",
+            escape(&popup.title),
+            escape(&popup.page_path),
+            escape(&fit(&popup.html, 4096))
+        ))
+    }
+}
+
+/// Which native Rustic Block panel the trusted shell is displaying.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BlockerPanel {
+    /// The per-tab popup (power button, blocked counts, switches, firewall).
+    Popup,
+    /// The full dashboard (filter lists, my filters, my rules, trusted sites).
+    Dashboard,
+    /// The live request logger.
+    Logger,
+    /// The interactive element picker.
+    Picker,
+    /// The temporary element zapper.
+    Zapper,
+}
+
+/// State of an active element-picker selection produced by layout hit-testing.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PickerState {
+    /// Host of the inspected page.
+    pub host: String,
+    /// Hit-tested viewport coordinates in CSS pixels.
+    pub point: (i32, i32),
+    /// DOM node hit by the display list.
+    pub node: rustic_dom::NodeId,
+    /// Ancestor chain from the hit element up to `body`.
+    pub path: Vec<rustic_block::dashboard::PickedElement>,
+    /// Candidate cosmetic filters generated from `path`, most specific first.
+    pub candidates: Vec<String>,
+    /// Currently selected candidate index.
+    pub selected: usize,
+}
+
+impl PickerState {
+    /// The currently selected candidate filter line, if any.
+    pub fn selected_filter(&self) -> Option<&str> {
+        self.candidates.get(self.selected).map(String::as_str)
+    }
+
+    /// Select another candidate by index (clamped).
+    pub fn select(&mut self, index: usize) {
+        if !self.candidates.is_empty() {
+            self.selected = index.min(self.candidates.len() - 1);
+        }
+    }
+}
+
+/// Walk from `node` up to `body` (bounded by `MAX_PICKER_DEPTH`) and build
+/// the [`rustic_block::dashboard::PickedElement`] chain for candidate
+/// cosmetic-filter generation.
+pub fn element_path_from_dom(
+    document: &rustic_dom::Document,
+    mut node: rustic_dom::NodeId,
+) -> Vec<rustic_block::dashboard::PickedElement> {
+    let mut path = Vec::new();
+    for _ in 0..MAX_PICKER_DEPTH {
+        let Ok(entry) = document.node(node) else {
+            break;
+        };
+        if let rustic_dom::NodeKind::Element(element) = entry.kind() {
+            let tag = element.name().local().to_ascii_lowercase();
+            let mut id = None;
+            let mut classes = Vec::new();
+            for attr in element.attributes() {
+                let name = attr.name().local();
+                if name.eq_ignore_ascii_case("id") {
+                    let value = String::from_utf16_lossy(attr.value().as_units());
+                    if !value.is_empty() {
+                        id = Some(value);
+                    }
+                } else if name.eq_ignore_ascii_case("class") {
+                    classes = String::from_utf16_lossy(attr.value().as_units())
+                        .split_whitespace()
+                        .map(str::to_owned)
+                        .collect();
+                }
+            }
+            let mut nth = 1u32;
+            let mut prev = entry.previous_sibling();
+            let mut checked = 0usize;
+            while let Some(sib_id) = prev {
+                if checked >= MAX_PICKER_SIBLINGS {
+                    break;
+                }
+                checked += 1;
+                let Ok(sib) = document.node(sib_id) else {
+                    break;
+                };
+                if let rustic_dom::NodeKind::Element(sib_el) = sib.kind() {
+                    if sib_el.name().local().eq_ignore_ascii_case(&tag) {
+                        nth = nth.saturating_add(1);
+                    }
+                }
+                prev = sib.previous_sibling();
+            }
+            let stop = tag == "body" || tag == "html";
+            path.push(rustic_block::dashboard::PickedElement {
+                tag,
+                id,
+                classes,
+                nth_of_type: nth,
+            });
+            if stop {
+                break;
+            }
+        }
+        let Some(parent) = entry.parent() else {
+            break;
+        };
+        node = parent;
+    }
+    path
+}
+
+/// Hit-test `display_list` at viewport coordinates `(x, y)` (CSS pixels),
+/// walk the hit node's DOM path in `document`, and produce candidate cosmetic
+/// filters for `host`.
+pub fn pick_element_at(
+    display_list: &rustic_paint::DisplayList,
+    document: &rustic_dom::Document,
+    host: &str,
+    x: f64,
+    y: f64,
+) -> Option<PickerState> {
+    let point = rustic_layout::CssPx::new(x)
+        .and_then(|cx| Ok((cx, rustic_layout::CssPx::new(y)?)))
+        .map(|(cx, cy)| rustic_layout::CssPoint { x: cx, y: cy })
+        .ok()?;
+    let hit = display_list.hit_test(point)?;
+    let path = element_path_from_dom(document, hit.node);
+    if path.is_empty() {
+        return None;
+    }
+    let candidates = rustic_block::dashboard::picker_candidates(host, &path);
+    Some(PickerState {
+        host: host.to_owned(),
+        point: (x.round() as i32, y.round() as i32),
+        node: hit.node,
+        path,
+        candidates,
+        selected: 0,
+    })
+}
+
+/// Persist the picker's selected cosmetic filter into `dashboard` ("My filters")
+/// and publish the updated filter set to `engine`.
+pub fn apply_picked_filter(
+    picker: &PickerState,
+    dashboard: &mut rustic_block::dashboard::Dashboard,
+    lists: &rustic_block::lists::ListManager,
+    engine: &rustic_block::engine::BlockEngine,
+) -> Option<String> {
+    let filter = picker.selected_filter()?.to_owned();
+    if !dashboard.add_user_filter(&filter) {
+        return None;
+    }
+    dashboard.publish(engine, lists);
+    Some(filter)
+}
+
+/// Element zapper: hit-test `(x, y)` in `display_list`, build a one-shot
+/// removal plan for the hit element, and remove it from the live `document`
+/// without persisting any filter. Returns the zapped CSS selector on success.
+pub fn zap_element_at<C: rustic_base::Clock>(
+    display_list: &rustic_paint::DisplayList,
+    document: &mut rustic_engine::ScriptedDocument<C>,
+    host: &str,
+    x: f64,
+    y: f64,
+) -> Option<String> {
+    let picked = {
+        let dom = document.live_document()?;
+        pick_element_at(display_list, &dom, host, x, y)?
+    };
+    let filter = picked.selected_filter()?;
+    let selector = filter.split_once("##")?.1.to_owned();
+    let plan = rustic_block::dashboard::zap_plan(&selector)?;
+    let (mut world, _) = rustic_block::content::apply_cosmetics(document, &plan).ok()?;
+    let _ = rustic_block::content::reapply(document, &mut world);
+    drop(world);
+    Some(selector)
+}
+
+/// Render the native Rustic Block popup panel as trusted HTML.
+pub fn render_blocker_popup(model: &rustic_block::dashboard::PopupModel) -> String {
+    let mut html = String::from(
+        "<!doctype html><html><head><meta charset=utf-8><style>\
+         html,body{margin:0;padding:10px;background:#fff;color:#111;font:13px/18px sans-serif;}\
+         h1{font:15px/20px sans-serif;margin:0 0 6px;}\
+         ul{margin:6px 0;padding-left:18px;}\
+         .off{color:#b42318;} .on{color:#1a7f37;}\
+         </style></head><body>",
+    );
+    let state_class = if model.filtering { "on" } else { "off" };
+    let state_label = if model.filtering { "ON" } else { "OFF" };
+    let _ = write!(
+        html,
+        "<h1>Rustic Block: {}</h1>\
+         <p class=\"{state_class}\">Protection: {state_label}</p>\
+         <p>Blocked on this host: {} (total: {})</p><ul>",
+        escape(&model.host),
+        model.blocked,
+        model.blocked_total,
+    );
+    for (name, enabled) in &model.switches {
+        let _ = write!(
+            html,
+            "<li>{}: {}</li>",
+            escape(name),
+            if *enabled { "on" } else { "off" }
+        );
+    }
+    html.push_str("</ul>");
+    if !model.firewall.is_empty() {
+        html.push_str("<h2>Dynamic rules</h2><ul>");
+        for rule in &model.firewall {
+            let _ = write!(html, "<li>{}</li>", escape(rule));
+        }
+        html.push_str("</ul>");
+    }
+    html.push_str("</body></html>");
+    html
+}
+
+/// Render the native Rustic Block request logger panel as trusted HTML.
+pub fn render_blocker_logger(engine: &rustic_block::engine::BlockEngine) -> String {
+    let entries = engine.with_logger(|logger| {
+        let mut rows: Vec<_> = logger.entries().cloned().collect();
+        rows.reverse();
+        rows.truncate(MAX_LOGGER_PANEL_ROWS);
+        rows
+    });
+    let mut html = String::from(
+        "<!doctype html><html><head><meta charset=utf-8><style>\
+         html,body{margin:0;padding:10px;background:#fff;color:#111;font:12px/18px monospace;}\
+         h1{font:14px/20px sans-serif;margin:0 0 8px;}\
+         li{white-space:pre;}\
+         </style></head><body><h1>Rustic Block Logger</h1><ul>",
+    );
+    for entry in entries {
+        let _ = write!(
+            html,
+            "<li>{:?} {} {} {}</li>",
+            entry.outcome,
+            escape(&entry.document_host),
+            escape(&entry.url),
+            escape(entry.filter.as_deref().unwrap_or("")),
+        );
+    }
+    html.push_str("</ul></body></html>");
+    html
+}
+
+/// Render the active Rustic Block native shell panel (`Popup`, `Dashboard`,
+/// `Logger`, `Picker`, or `Zapper`) as trusted HTML paintable by
+/// [`paint_trusted`].
+pub fn render_blocker_panel(
+    panel: BlockerPanel,
+    dashboard: &rustic_block::dashboard::Dashboard,
+    lists: &rustic_block::lists::ListManager,
+    engine: &rustic_block::engine::BlockEngine,
+    page: &Url,
+    picker: Option<&PickerState>,
+) -> String {
+    match panel {
+        BlockerPanel::Popup => {
+            let model = rustic_block::dashboard::PopupModel::new(
+                engine,
+                page,
+                dashboard.settings.advanced_user,
+            );
+            render_blocker_popup(&model)
+        }
+        BlockerPanel::Dashboard => {
+            rustic_block::dashboard::render_dashboard(dashboard, lists, engine)
+        }
+        BlockerPanel::Logger => render_blocker_logger(engine),
+        BlockerPanel::Picker => {
+            let mut html = String::from(
+                "<!doctype html><html><head><meta charset=utf-8><style>\
+                 html,body{margin:0;padding:10px;background:#fff;color:#111;font:12px/18px monospace;}\
+                 .sel{font-weight:bold;background:#e6f0ff;}\
+                 </style></head><body><h1>Element Picker</h1>",
+            );
+            if let Some(state) = picker {
+                let _ = write!(
+                    html,
+                    "<p>Host: {} at ({}, {})</p><ul>",
+                    escape(&state.host),
+                    state.point.0,
+                    state.point.1
+                );
+                for (index, candidate) in state.candidates.iter().enumerate() {
+                    let cls = if index == state.selected {
+                        " class=\"sel\""
+                    } else {
+                        ""
+                    };
+                    let _ = write!(html, "<li{cls}>{}</li>", escape(candidate));
+                }
+                html.push_str("</ul>");
+            } else {
+                html.push_str("<p>Click an element on the page to inspect.</p>");
+            }
+            html.push_str("</body></html>");
+            html
+        }
+        BlockerPanel::Zapper => message_document(
+            "Element Zapper",
+            "Click any element on the page to remove it for this view only.",
+        ),
+    }
 }
 
 #[cfg(test)]

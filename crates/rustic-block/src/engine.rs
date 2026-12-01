@@ -94,9 +94,14 @@ fn kind_of(destination: Destination, navigation: bool) -> TypeMask {
         Destination::Document if navigation => types::DOCUMENT,
         Destination::Document | Destination::Iframe => types::SUBDOCUMENT,
         Destination::Style => types::STYLESHEET,
-        Destination::Script => types::SCRIPT,
+        Destination::Script
+        | Destination::Worker
+        | Destination::SharedWorker
+        | Destination::ServiceWorker => types::SCRIPT,
         Destination::Image => types::IMAGE,
         Destination::Font => types::FONT,
+        Destination::Audio | Destination::Video | Destination::Track => types::MEDIA,
+        Destination::Ping => types::PING,
         Destination::Empty => types::XHR,
         Destination::WebSocket => types::WEBSOCKET,
     }

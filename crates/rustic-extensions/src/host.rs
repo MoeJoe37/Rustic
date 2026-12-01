@@ -29,6 +29,75 @@ use crate::web_request::{
 pub const WORLD_HEAP_BYTES: usize = 32 << 20;
 /// Most rounds of request handling in one [`ExtensionHost::pump`].
 pub const MAX_PUMP_ROUNDS: usize = 64;
+/// Maximum extension popup width in CSS pixels (trusted shell overlay cap).
+pub const POPUP_MAX_WIDTH_PX: u32 = 600;
+/// Maximum extension popup height in CSS pixels (trusted shell overlay cap).
+pub const POPUP_MAX_HEIGHT_PX: u32 = 600;
+/// Default extension popup width in CSS pixels.
+pub const POPUP_DEFAULT_WIDTH_PX: u32 = 360;
+/// Default extension popup height in CSS pixels.
+pub const POPUP_DEFAULT_HEIGHT_PX: u32 = 420;
+
+/// Toolbar button state for one extension on one tab.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ToolbarActionInfo {
+    /// Owning extension.
+    pub extension: ExtensionId,
+    /// Verified manifest name.
+    pub name: String,
+    /// `browser_action` or `page_action`.
+    pub kind: crate::manifest::ActionKind,
+    /// Effective tooltip title.
+    pub title: String,
+    /// Effective badge text (at most 4 characters).
+    pub badge_text: Option<String>,
+    /// Effective badge background color (RGBA).
+    pub badge_color: Option<[u8; 4]>,
+    /// Default icon path in the package, if declared.
+    pub icon_path: Option<String>,
+    /// Effective popup page path in the package, if any.
+    pub popup: Option<String>,
+    /// Whether the action is enabled on this tab.
+    pub enabled: bool,
+    /// Whether the action is visible on this tab.
+    pub visible: bool,
+}
+
+/// Snapshot of an open extension popup view for the trusted shell.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PopupView {
+    /// Owning extension.
+    pub extension: ExtensionId,
+    /// Tab the popup was opened for.
+    pub tab: u64,
+    /// Package path of the popup HTML document.
+    pub page_path: String,
+    /// Extension-origin URL of the popup document.
+    pub url: Url,
+    /// Popup title (manifest name or action title).
+    pub title: String,
+    /// Rendered popup HTML markup (bounded).
+    pub html: String,
+    /// Popup width in CSS pixels (clamped to [`POPUP_MAX_WIDTH_PX`]).
+    pub width_px: u32,
+    /// Popup height in CSS pixels (clamped to [`POPUP_MAX_HEIGHT_PX`]).
+    pub height_px: u32,
+}
+
+/// One matching content-script entry resolved to its CSS and JS source texts.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContentScriptBundle {
+    /// Owning extension.
+    pub extension: ExtensionId,
+    /// When the bundle runs.
+    pub run_at: RunAt,
+    /// Stylesheet sources, in manifest order.
+    pub css: Vec<String>,
+    /// Script sources, in manifest order.
+    pub js: Vec<String>,
+    /// Whether this entry also applies to subframes.
+    pub all_frames: bool,
+}
 
 /// The embedder's documents, by tab and frame.
 pub trait Pages {
@@ -56,6 +125,20 @@ struct BackgroundContext {
     document: ScriptedDocument,
     bridge: ApiBridge,
     context: ContextId,
+}
+
+struct PopupContext {
+    extension: ExtensionId,
+    tab: u64,
+    page_path: String,
+    url: Url,
+    title: String,
+    html: String,
+    document: ScriptedDocument,
+    bridge: ApiBridge,
+    context: ContextId,
+    width_px: u32,
+    height_px: u32,
 }
 
 struct ContentWorld {
@@ -108,6 +191,7 @@ pub struct ExtensionHost {
     pub system: ExtensionSystem,
     engine: Engine,
     backgrounds: BTreeMap<ExtensionId, BackgroundContext>,
+    popup: Option<PopupContext>,
     worlds: Vec<ContentWorld>,
     reply_queues: BTreeMap<ContextId, VecDeque<u64>>,
     routes: BTreeMap<u64, ReplyRoute>,
@@ -127,6 +211,7 @@ impl std::fmt::Debug for ExtensionHost {
         formatter
             .debug_struct("ExtensionHost")
             .field("backgrounds", &self.backgrounds.len())
+            .field("popup", &self.popup.is_some())
             .field("worlds", &self.worlds.len())
             .finish_non_exhaustive()
     }
@@ -150,6 +235,7 @@ impl ExtensionHost {
             system: ExtensionSystem::new(),
             engine: Engine::new(1024),
             backgrounds: BTreeMap::new(),
+            popup: None,
             worlds: Vec::new(),
             reply_queues: BTreeMap::new(),
             routes: BTreeMap::new(),
@@ -363,6 +449,9 @@ impl ExtensionHost {
             self.system.router.unregister(background.context);
             self.reply_queues.remove(&background.context);
         }
+        if self.popup.as_ref().is_some_and(|p| &p.extension == id) {
+            self.close_popup();
+        }
         self.system.web_request.remove_extension(id);
         self.listeners.retain(|(extension, _), _| extension != id);
     }
@@ -420,6 +509,248 @@ impl ExtensionHost {
         );
     }
 
+    /// Toolbar action state for every enabled extension that declares a
+    /// `browser_action` or `page_action`, evaluated for `tab`.
+    pub fn toolbar_actions(&self, tab: u64) -> Vec<ToolbarActionInfo> {
+        let mut out = Vec::new();
+        for installed in self.system.installed() {
+            if !installed.enabled {
+                continue;
+            }
+            let (Some(decl), Some(model)) = (
+                installed.package.manifest().action.as_ref(),
+                installed.action.as_ref(),
+            ) else {
+                continue;
+            };
+            let state = model.effective(tab);
+            let enabled = state
+                .enabled
+                .unwrap_or(decl.kind == crate::manifest::ActionKind::Browser);
+            out.push(ToolbarActionInfo {
+                extension: installed.package.id().clone(),
+                name: installed.package.manifest().name.clone(),
+                kind: decl.kind,
+                title: state
+                    .title
+                    .unwrap_or_else(|| installed.package.manifest().name.clone()),
+                badge_text: state.badge_text,
+                badge_color: state.badge_color,
+                icon_path: decl.default_icon.clone(),
+                popup: state.popup,
+                enabled,
+                visible: model.visible(tab),
+            });
+        }
+        out
+    }
+
+    /// Click an extension's toolbar action: if it is enabled and has a popup
+    /// page for `tab`, open that popup and return its snapshot; otherwise
+    /// dispatch `browserAction.onClicked` / `pageAction.onClicked` and return
+    /// `Ok(None)`.
+    pub fn click_action_or_open_popup(
+        &mut self,
+        id: &ExtensionId,
+        tab: u64,
+        url: &Url,
+    ) -> Result<Option<PopupView>, HostError> {
+        let (enabled, popup) = {
+            let Some(installed) = self.system.get(id).filter(|i| i.enabled) else {
+                return Err(HostError::NoDocument);
+            };
+            let Some(decl) = installed.package.manifest().action.as_ref() else {
+                return Err(HostError::NoDocument);
+            };
+            let Some(model) = installed.action.as_ref() else {
+                return Err(HostError::NoDocument);
+            };
+            let state = model.effective(tab);
+            let enabled = state
+                .enabled
+                .unwrap_or(decl.kind == crate::manifest::ActionKind::Browser);
+            (enabled, state.popup)
+        };
+        if !enabled {
+            return Ok(None);
+        }
+        if popup.is_some() {
+            return self.open_popup(id, tab, url).map(Some);
+        }
+        self.click_action(id, tab, url);
+        Ok(None)
+    }
+
+    /// Open `id`'s popup page for `tab` in an extension-origin scripted
+    /// document with `Role::Popup` APIs installed.
+    pub fn open_popup(
+        &mut self,
+        id: &ExtensionId,
+        tab: u64,
+        _url: &Url,
+    ) -> Result<PopupView, HostError> {
+        let (package, page_path, title) = {
+            let installed = self
+                .system
+                .get(id)
+                .filter(|i| i.enabled)
+                .ok_or(HostError::NoDocument)?;
+            let model = installed.action.as_ref().ok_or(HostError::NoDocument)?;
+            let state = model.effective(tab);
+            let page_path = state.popup.ok_or(HostError::NoDocument)?;
+            let title = state
+                .title
+                .unwrap_or_else(|| installed.package.manifest().name.clone());
+            (installed.package.clone(), page_path, title)
+        };
+        let markup = package.text(&page_path).ok_or(HostError::NoDocument)?;
+        let scripts = script_sources(markup);
+        self.close_popup();
+        if let Some(installed) = self.system.get_mut(id) {
+            installed.grant.grant_active_tab(tab);
+        }
+        let mut load = self
+            .engine
+            .begin_document(ParserLimits::default())
+            .map_err(|_| HostError::NoDocument)?;
+        load.feed(markup.as_bytes())
+            .map_err(|_| HostError::NoDocument)?;
+        let mut document = load
+            .finish()
+            .map_err(|_| HostError::NoDocument)?
+            .into_scripted(TaskLimits::default())
+            .map_err(|_| HostError::NoDocument)?;
+        let _ = document.set_string_compilation_allowed(false);
+        let agent = document
+            .devtools_agent()
+            .map_err(|_| HostError::NoDocument)?;
+        let bridge = install_api(agent, Role::ExtensionPage, id.as_str(), &id.origin())
+            .map_err(HostError::Runtime)?;
+        for script in &scripts {
+            let source = package.text(script).unwrap_or_default();
+            bridge
+                .run_script(agent, source)
+                .map_err(HostError::Runtime)?;
+        }
+        let popup_url = extension_url(id, &page_path);
+        let context = self
+            .system
+            .register_context(id, ContextKind::ExtensionPage, popup_url.clone(), false)
+            .ok_or(HostError::NoDocument)?;
+        let width_px = POPUP_DEFAULT_WIDTH_PX.min(POPUP_MAX_WIDTH_PX);
+        let height_px = POPUP_DEFAULT_HEIGHT_PX.min(POPUP_MAX_HEIGHT_PX);
+        let html = markup.to_owned();
+        self.popup = Some(PopupContext {
+            extension: id.clone(),
+            tab,
+            page_path: page_path.clone(),
+            url: popup_url.clone(),
+            title: title.clone(),
+            html: html.clone(),
+            document,
+            bridge,
+            context,
+            width_px,
+            height_px,
+        });
+        self.pump(&mut NoPages);
+        Ok(PopupView {
+            extension: id.clone(),
+            tab,
+            page_path,
+            url: popup_url,
+            title,
+            html,
+            width_px,
+            height_px,
+        })
+    }
+
+    /// Close the active extension popup, if any.
+    pub fn close_popup(&mut self) -> bool {
+        let Some(popup) = self.popup.take() else {
+            return false;
+        };
+        self.system.router.unregister(popup.context);
+        self.reply_queues.remove(&popup.context);
+        true
+    }
+
+    /// Snapshot of the currently open extension popup, if any.
+    pub fn active_popup_view(&self) -> Option<PopupView> {
+        self.popup.as_ref().map(|p| PopupView {
+            extension: p.extension.clone(),
+            tab: p.tab,
+            page_path: p.page_path.clone(),
+            url: p.url.clone(),
+            title: p.title.clone(),
+            html: p.html.clone(),
+            width_px: p.width_px,
+            height_px: p.height_px,
+        })
+    }
+
+    /// Evaluate `source` in the currently open popup document (tests/devtools).
+    pub fn evaluate_in_popup(&mut self, source: &str) -> Result<String, HostError> {
+        let popup = self.popup.as_mut().ok_or(HostError::NoDocument)?;
+        let agent = popup
+            .document
+            .devtools_agent()
+            .map_err(|_| HostError::NoDocument)?;
+        let result = match agent.evaluate(source) {
+            Ok(value) => {
+                let _ = agent.run_jobs();
+                Ok(agent.display(value))
+            }
+            Err(rustic_js::EvalError::Throw(value)) => Err(HostError::Runtime(
+                RuntimeError::Threw(agent.describe_value(value)),
+            )),
+            Err(error) => Err(HostError::Runtime(RuntimeError::Threw(format!(
+                "{error:?}"
+            )))),
+        };
+        self.pump(&mut NoPages);
+        result
+    }
+
+    /// Matching content-script bundles for a document at `url`.
+    pub fn content_scripts_for_document(
+        &self,
+        url: &Url,
+        tab: u64,
+        top_frame: bool,
+        private: bool,
+    ) -> Vec<ContentScriptBundle> {
+        let scripts = self
+            .system
+            .content_scripts_for(url, tab, top_frame, private);
+        let mut out = Vec::new();
+        for (id, index) in scripts {
+            let Some(installed) = self.system.get(&id) else {
+                continue;
+            };
+            let entry = &installed.package.manifest().content_scripts[index];
+            let css = entry
+                .css
+                .iter()
+                .filter_map(|path| installed.package.text(path).map(str::to_owned))
+                .collect();
+            let js = entry
+                .js
+                .iter()
+                .filter_map(|path| installed.package.text(path).map(str::to_owned))
+                .collect();
+            out.push(ContentScriptBundle {
+                extension: id,
+                run_at: entry.run_at,
+                css,
+                js,
+                all_frames: entry.all_frames,
+            });
+        }
+        out
+    }
+
     /// A frame's document is going away or navigating: its worlds and
     /// contexts end, and per-tab `activeTab` grants end for a top frame.
     pub fn document_gone(&mut self, tab: u64, frame: u64) {
@@ -427,6 +758,9 @@ impl ExtensionHost {
         self.worlds
             .retain(|world| !(world.tab == tab && world.frame == frame));
         if frame == 0 {
+            if self.popup.as_ref().is_some_and(|p| p.tab == tab) {
+                self.close_popup();
+            }
             let ids: Vec<ExtensionId> = self
                 .system
                 .installed()
@@ -660,11 +994,22 @@ impl ExtensionHost {
                 let (id, context) = (world.extension.clone(), world.context);
                 work |= self.handle_requests(&id, context, requests, Role::Content);
             }
+            if let Some((id, context, requests)) = self.popup.as_mut().and_then(|popup| {
+                let agent = popup.document.devtools_agent().ok()?;
+                Some((
+                    popup.extension.clone(),
+                    popup.context,
+                    popup.bridge.drain(agent),
+                ))
+            }) {
+                work |= self.handle_requests(&id, context, requests, Role::ExtensionPage);
+            }
             // Deliveries.
             let contexts: Vec<ContextId> = self
                 .backgrounds
                 .values()
                 .map(|background| background.context)
+                .chain(self.popup.iter().map(|popup| popup.context))
                 .chain(self.worlds.iter().map(|world| world.context))
                 .collect();
             for context in contexts {
@@ -725,6 +1070,16 @@ impl ExtensionHost {
             .map(|(id, _)| id.clone())
         {
             self.deliver_background(&id, message);
+            return;
+        }
+        if let Some(popup) = self.popup.as_mut().filter(|p| p.context == context) {
+            let id = popup.extension.clone();
+            if let Ok(agent) = popup.document.devtools_agent() {
+                if let Err(error) = popup.bridge.dispatch(agent, message) {
+                    self.system
+                        .diagnose(&id, Level::Error, "popup", error.to_string());
+                }
+            }
             return;
         }
         let Some(world) = self
@@ -1507,4 +1862,68 @@ fn script_sources(markup: &str) -> Vec<String> {
         at = tag_start + end;
     }
     out
+}
+
+/// Apply all matching [`ContentScriptBundle`]s for `run_at` into `document`,
+/// reusing or creating one isolated world per extension in `worlds`.
+/// Returns how many scripts executed.
+pub fn apply_content_scripts<C: rustic_base::Clock>(
+    document: &mut ScriptedDocument<C>,
+    worlds: &mut BTreeMap<ExtensionId, (IsolatedWorld, ApiBridge)>,
+    bundles: &[ContentScriptBundle],
+    run_at: RunAt,
+) -> Result<usize, HostError> {
+    let mut ran = 0usize;
+    for bundle in bundles {
+        if bundle.run_at != run_at {
+            continue;
+        }
+        let entry = match worlds.entry(bundle.extension.clone()) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let mut world = document
+                    .create_isolated_world(WORLD_HEAP_BYTES)
+                    .map_err(|_| HostError::NoDocument)?;
+                let bridge = document
+                    .run_in_world(&mut world, |agent| {
+                        install_api(
+                            agent,
+                            Role::Content,
+                            bundle.extension.as_str(),
+                            &bundle.extension.origin(),
+                        )
+                    })
+                    .map_err(|_| HostError::NoDocument)?
+                    .map_err(HostError::Runtime)?;
+                entry.insert((world, bridge))
+            }
+        };
+        let (world, bridge) = entry;
+        for css in &bundle.css {
+            let inject = format!(
+                "(function(){{const s=document.createElement('style');\
+                 s.setAttribute('data-rustic-extension',{});\
+                 s.textContent={};\
+                 (document.head||document.documentElement).appendChild(s);}})()",
+                Json::string(bundle.extension.as_str()).to_json(),
+                Json::string(css.as_str()).to_json()
+            );
+            let result = document
+                .run_in_world(world, |agent| bridge.run_script(agent, &inject))
+                .map_err(|_| HostError::NoDocument)?;
+            if let Err(error) = result {
+                return Err(HostError::Runtime(error));
+            }
+        }
+        for js in &bundle.js {
+            let result = document
+                .run_in_world(world, |agent| bridge.run_script(agent, js))
+                .map_err(|_| HostError::NoDocument)?;
+            match result {
+                Ok(()) => ran += 1,
+                Err(error) => return Err(HostError::Runtime(error)),
+            }
+        }
+    }
+    Ok(ran)
 }

@@ -234,11 +234,31 @@ fn is_process_alive(pid: u32) -> bool {
         }
         true
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(all(unix, not(target_os = "linux")))]
+    {
+        if pid >= i32::MAX as u32 {
+            return false;
+        }
+        // Safe-Rust liveness probe on macOS/BSD via `/bin/kill -0 <pid>`.
+        match std::process::Command::new("/bin/kill")
+            .args(["-0", &pid.to_string()])
+            .output()
+        {
+            Ok(output) if output.status.success() => true,
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                // EPERM ("Operation not permitted") means the process exists under another user;
+                // ESRCH ("No such process") means the owner is dead.
+                !stderr.contains("No such process")
+            }
+            Err(_) => pid <= 99_998,
+        }
+    }
+    #[cfg(not(unix))]
     {
         // Without `unsafe` or `File::try_lock` (post-MSRV 1.85), reject
-        // impossible sentinel PIDs and conservatively treat normal PIDs as live.
-        pid < i32::MAX as u32
+        // out-of-range sentinel PIDs and conservatively treat normal PIDs as live.
+        pid <= 4_194_304
     }
 }
 

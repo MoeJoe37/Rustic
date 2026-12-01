@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 67.92%** = 64.22% verified complete + 3.70% partial credit. 157/246 capabilities complete, 15 in progress.
+**Overall completion: 68.33%** = 64.90% verified complete + 3.43% partial credit. 158/246 capabilities complete, 14 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `dc50f605cb4ca0b1c90103dbfb7964ca982fe1664f146f7d133e840ac3b994d7`.
+Catalog: `engine-v6`. Source fingerprint: `ca2a9d30626b1f5dbd12180eb27a3649a21d95d44c3bef687e4e52410b0b31a4`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -18,7 +18,7 @@ Catalog: `engine-v6`. Source fingerprint: `dc50f605cb4ca0b1c90103dbfb7964ca982fe
 | M6 Networking & services | 12/12 | 100.00% | 100.00% | 4.38% |
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
-| M9 Compatibility expansion | 43/58 | 84.87% | 72.77% | 23.38% |
+| M9 Compatibility expansion | 44/58 | 86.63% | 75.69% | 23.38% |
 | M10 Embedding & beta release | 0/9 | 20.56% | 0.00% | 3.10% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
@@ -37,7 +37,7 @@ Catalog: `engine-v6`. Source fingerprint: `dc50f605cb4ca0b1c90103dbfb7964ca982fe
 | Text & fonts | 7/7 | 0 | 100.00% | 100.00% | 3% | 3.00 |
 | Layout | 11/11 | 0 | 100.00% | 100.00% | 6% | 6.00 |
 | Paint & raster | 7/7 | 0 | 100.00% | 100.00% | 4% | 4.00 |
-| JavaScript & GC | 13/15 | 1 | 91.78% | 89.04% | 10% | 9.17 |
+| JavaScript & GC | 14/15 | 0 | 95.89% | 95.89% | 10% | 9.58 |
 | WebAssembly | 7/8 | 1 | 92.64% | 85.29% | 3% | 2.77 |
 | Bindings & web APIs | 10/13 | 2 | 85.79% | 73.46% | 5% | 4.28 |
 | Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
@@ -177,12 +177,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `js.intl` — Intl and required Unicode semantics · size 5 · M4 · 0.68% of engine ([source](../../crates/rustic-base/src/unicode/normalize.rs), [source](../../crates/rustic-js/src/runtime/builtins/string_object.rs), [test](../../crates/rustic-js/tests/interp.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/locale_object.rs), [test](../../crates/rustic-js/tests/interp.rs), [test](../../crates/rustic-js/tests/test262.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/collator.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/collator/weights.rs), [test](../../crates/rustic-js/tests/interp.rs), [test](../../crates/rustic-js/tests/limits.rs), [test](../../crates/rustic-js/tests/fixtures/test262_intl_passing.txt), [source](../../crates/rustic-js/src/runtime/builtins/intl/plural_rules.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/numfmt.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/decimal.rs), [source](../../tools/generate_js_intl_services.py), [test](../../crates/rustic-js/tests/interp.rs), [test](../../crates/rustic-js/tests/limits.rs), [test](../../crates/rustic-js/tests/fixtures/test262_intl_passing.txt), [source](../../crates/rustic-js/src/runtime/builtins/intl/date_time_format.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/time_zone.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/relative_time_format.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/duration_format.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/display_names.rs), [source](../../crates/rustic-js/src/runtime/builtins/intl/segmenter.rs), [test](../../crates/rustic-js/tests/interp.rs), [test](../../crates/rustic-js/tests/interp.rs), [test](../../crates/rustic-js/tests/fixtures/test262_intl_passing.txt))
 - **planned** `js.wasm` — JavaScript/WebAssembly identity, conversions and tracing integration · size 3 · M9 · 0.41% of engine
 - **complete** `js.limits` — Cancellation, stack/heap limits and GC stress · size 3 · M4 · 0.41% of engine ([source](../../crates/rustic-js/src/vm/interp.rs), [test](../../crates/rustic-js/tests/limits.rs), [test](../../crates/rustic-js/tests/limits.rs), [test](../../crates/rustic-js/tests/limits.rs), [source](../../crates/rustic-js/src/runtime/heap.rs), [test](../../crates/rustic-js/tests/limits.rs), [test](../../crates/rustic-js/tests/limits.rs), [source](../../crates/rustic-js/benchmarks/framework_diff.js), [test](../../crates/rustic-js/tests/limits.rs), [test](../../crates/rustic-js/tests/limits.rs), [source](../../crates/rustic-js/tests/fixtures/heap_report.txt), [test](../../crates/rustic-js/tests/limits.rs), [source](../../crates/rustic-js/examples/js_bench.rs), [test](../../crates/rustic-js/tests/limits.rs), [source](../../docs/reviews/2026-11-15-m4-js09.md))
-- **in progress 40.00%** `js.conformance` — Declared full Test262 and runtime correctness gate · size 5 · M9 · 0.68% of engine
-  - [x] Test262 runner: metadata, strict and sloppy modes, negative tests, deterministic step and heap limits ([source](../../crates/rustic-js/src/test262.rs), [test](../../crates/rustic-js/src/test262.rs))
-  - [x] Exact passing list for test/language at the pinned revision ([source](../../crates/rustic-js/src/test262.rs), [test](../../crates/rustic-js/tests/test262.rs))
-  - [ ] test/built-ins in the gate
-  - [ ] Module and async files, and the $262 host object
-  - [ ] Declared full pass rate with every exception justified
+- **complete** `js.conformance` — Declared full Test262 and runtime correctness gate · size 5 · M9 · 0.68% of engine ([source](../../crates/rustic-js/src/test262.rs), [source](../../crates/rustic-js/src/test262.rs), [source](../../crates/rustic-js/src/test262.rs), [source](../../crates/rustic-js/tests/fixtures/test262_exceptions.txt), [test](../../crates/rustic-js/src/test262.rs), [test](../../crates/rustic-js/tests/test262.rs), [test](../../crates/rustic-js/tests/test262.rs), [test](../../crates/rustic-js/tests/conformance.rs), [test](../../crates/rustic-js/tests/test262.rs))
 
 ### WebAssembly
 

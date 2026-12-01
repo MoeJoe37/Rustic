@@ -32,7 +32,7 @@ pub use bigint::{BigInt, MAX_BITS as MAX_BIGINT_BITS};
 pub(crate) use builtins::async_generator::create_async_from_sync_iterator;
 pub(crate) use builtins::atomics::Waiter;
 pub(crate) use builtins::bigint::{BigIntBinary, BigIntUnary, SameNumeric, same_numeric_types};
-pub use builtins::buffer::{BufferBytes, WasmBufferResize};
+pub use builtins::buffer::{BufferBytes, SharedMemory, WasmBufferResize};
 pub(crate) use builtins::generator::{RESUME_RETURN, RESUME_THROW};
 pub(crate) use builtins::intrinsic_in_function_realm;
 pub(crate) use builtins::iterator_result;
@@ -46,6 +46,7 @@ pub use builtins::structured::{
     CloneError, CloneHost, ErrorName, HostRecord, MAX_CLONE_DEPTH, Serialized, SerializedObject,
     SerializedWithTransfer, Transferred,
 };
+pub use builtins::structured_wire::{WireError, WireHostCodec};
 pub use builtins::web_host::{WebView, WebViewKind};
 pub use completion::Completion;
 pub use convert::{Numeric, PreferredType, string_to_bigint};

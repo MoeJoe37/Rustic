@@ -238,9 +238,40 @@ pub(crate) fn eval_annex_b_names(program: &Program) -> Vec<String> {
 pub(crate) const EVAL_GLOBAL_VARS: u16 = u16::MAX;
 
 /// Set in an [`Op::DirectEval`] operand other than [`EVAL_GLOBAL_VARS`]
-/// when the call is in a parameter list whose environment binds
-/// `arguments`, which sloppy eval code there may not redeclare.
+/// when the call is in a parameter list (defaults or patterns), so sloppy
+/// eval code there may not redeclare any formal parameter.
 pub(crate) const EVAL_PARAMETERS: u16 = 0x8000;
+
+/// Set alongside [`EVAL_PARAMETERS`] when the parameter environment also binds
+/// `arguments`, which sloppy eval code there may not redeclare.
+pub(crate) const EVAL_PARAM_ARGS: u16 = 0x4000;
+
+enum DestructuringTarget {
+    Identifier { name: Box<str>, base: Option<Reg> },
+    Member(MemberTarget),
+}
+
+enum MemberTarget {
+    Call,
+    Named {
+        object: Reg,
+        name: Box<str>,
+    },
+    Computed {
+        object: Reg,
+        key: Reg,
+    },
+    Private {
+        object: Reg,
+        name: Box<str>,
+        span: Span,
+    },
+    Super {
+        base: Reg,
+        key: Reg,
+        this: Reg,
+    },
+}
 
 /// Where a jump that leaves a control structure goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -369,6 +400,11 @@ struct Gen<'a, 't> {
     /// order (FunctionDeclarationInstantiation step 21): reads while
     /// binding the list check the TDZ.
     tdz_params: HashSet<(ScopeId, usize)>,
+    /// `(move_pc, jump_pc)` pairs from `return` statements in a derived
+    /// constructor, patched to the single epilogue emitted in `finish()`.
+    derived_return_exits: Vec<(usize, usize)>,
+    /// Environment depth at the function body root (the depth `finish()` runs at).
+    body_depth: u16,
 }
 
 impl<'a, 't> Gen<'a, 't> {
@@ -426,6 +462,8 @@ impl<'a, 't> Gen<'a, 't> {
             annex_b_approved: None,
             in_parameters: false,
             tdz_params: HashSet::new(),
+            derived_return_exits: Vec::new(),
+            body_depth: 0,
         }
     }
 
@@ -439,15 +477,32 @@ impl<'a, 't> Gen<'a, 't> {
     fn finish(mut self, params: u16, length: u16) -> CResult<CodeId> {
         // Always, even after a final `return`: a jump over that statement
         // (`if (x) return`) lands here.
-        let r = self.temp()?;
         if self.kind == FunctionKind::DerivedConstructor {
-            // The result is `this`, which must be bound by now.
-            self.emit(Op::CallerRealm);
-            self.load_this(r)?;
-        } else {
+            // Allocate a fresh epilogue register above all body registers so
+            // no statement can clobber it, and run derived-return validation
+            // outside every `try`/`catch` handler in the constructor.
+            let r = Reg::try_from(self.max_reg).map_err(|_| CompileError::TooLarge)?;
+            self.max_reg = self.max_reg.checked_add(1).ok_or(CompileError::TooLarge)?;
+            self.next_reg = self.max_reg;
             self.emit(Op::Undefined { dst: r });
+            let epilogue = self.here();
+            for (mv, jmp) in std::mem::take(&mut self.derived_return_exits) {
+                if let Op::Move { dst, .. } = &mut self.ops[mv] {
+                    *dst = r;
+                }
+                self.patch(jmp, epilogue);
+            }
+            self.emit(Op::CallerRealm);
+            self.emit(Op::DerivedResult { src: r });
+            let done = self.emit(Op::JumpIfNotUndefined { src: r, target: 0 });
+            self.load_this(r)?;
+            self.patch_here(done);
+            self.emit(Op::Return { src: r });
+        } else {
+            let r = self.temp()?;
+            self.emit(Op::Undefined { dst: r });
+            self.emit(Op::Return { src: r });
         }
-        self.emit(Op::Return { src: r });
         if self.is_async && !self.generator {
             // Everything after `AsyncStart` rejects the promise on a throw.
             // (An async generator's driver settles its requests instead.)
@@ -1282,6 +1337,16 @@ impl<'a, 't> Gen<'a, 't> {
 
     /// Evaluate a class definition into `dst`.
     fn class_definition(&mut self, c: &Class, dst: Reg, name_hint: Option<&str>) -> CResult<()> {
+        self.class_definition_with_key(c, dst, name_hint, None)
+    }
+
+    fn class_definition_with_key(
+        &mut self,
+        c: &Class,
+        dst: Reg,
+        name_hint: Option<&str>,
+        name_key: Option<Reg>,
+    ) -> CResult<()> {
         self.guard()?;
         let scope = self.tree.scope_of(c).expect("classes are analyzed");
         let outer_scope = self.scope;
@@ -1349,6 +1414,13 @@ impl<'a, 't> Gen<'a, 't> {
             proto,
             derived,
         });
+        if let Some(key) = name_key {
+            self.emit(Op::SetFunctionName {
+                function: f,
+                key,
+                prefix: 0,
+            });
+        }
         let class_index = self.tree.scopes[scope]
             .find(CLASS)
             .expect("declared by the resolver");
@@ -1375,9 +1447,9 @@ impl<'a, 't> Gen<'a, 't> {
                     let target = if *is_static { f } else { proto };
                     let key_name = Self::static_key_name(key);
                     let hint = match method_kind {
-                        MethodKind::Get => key_name.map(|n| format!("get {n}")),
-                        MethodKind::Set => key_name.map(|n| format!("set {n}")),
-                        _ => key_name,
+                        MethodKind::Get => key_name.as_deref().map(|n| format!("get {n}")),
+                        MethodKind::Set => key_name.as_deref().map(|n| format!("set {n}")),
+                        _ => key_name.clone(),
                     };
                     if let PropertyKey::Private(id) = key {
                         // A private method is not a property: it waits
@@ -1404,6 +1476,18 @@ impl<'a, 't> Gen<'a, 't> {
                     self.property_key(key, k)?;
                     self.next_home = Some(*is_static);
                     self.function_expression(function, v, hint.as_deref(), FunctionKind::Method)?;
+                    if key_name.is_none() {
+                        let prefix = match method_kind {
+                            MethodKind::Get => 1,
+                            MethodKind::Set => 2,
+                            _ => 0,
+                        };
+                        self.emit(Op::SetFunctionName {
+                            function: v,
+                            key: k,
+                            prefix,
+                        });
+                    }
                     match method_kind {
                         MethodKind::Get | MethodKind::Set => {
                             self.emit(Op::DefineAccessor {
@@ -1742,19 +1826,31 @@ impl<'a, 't> Gen<'a, 't> {
     }
 
     /// Inside `with`, resolve the reference of an assignment to `name`
-    /// before its value is computed: the register holds the binding
-    /// object, or `undefined` when the name is not found in one.
+    /// Resolve `name` once before computing an assigned value: the register
+    /// holds the resolved `EnvId` as a number, or `undefined` if unresolvable.
     fn name_reference(&mut self, name: &str) -> CResult<Option<Reg>> {
         if self.resolve(name) != Resolution::Dynamic || !self.under_with() {
             return Ok(None);
         }
         let base = self.temp()?;
         let atom = self.atom(name)?;
-        self.emit(Op::WithBase {
+        self.emit(Op::ResolveRef {
             dst: base,
             name: atom,
         });
         Ok(Some(base))
+    }
+
+    /// Read `name` through a reference from [`Self::name_reference`].
+    fn load_name(&mut self, name: &str, dst: Reg, base: Option<Reg>) -> CResult<()> {
+        match base {
+            Some(base) => {
+                let name = self.atom(name)?;
+                self.emit(Op::GetNameIn { dst, base, name });
+                Ok(())
+            }
+            None => self.load_binding(name, dst),
+        }
     }
 
     /// Assign `src` to `name` through a reference from
@@ -1992,6 +2088,7 @@ impl<'a, 't> Gen<'a, 't> {
             }
             let (params, length) = g.parameters(&f.params, f.rest.as_ref())?;
             g.enter_function_body(f)?;
+            g.body_depth = g.depth;
             g.function_prologue(&f.body)?;
             if g.generator {
                 g.emit(Op::GeneratorStart);
@@ -2646,15 +2743,6 @@ impl<'a, 't> Gen<'a, 't> {
                     // An async generator awaits what it returns.
                     self.emit_await(r, r)?;
                 }
-                if self.kind == FunctionKind::DerivedConstructor {
-                    // An object is returned as is; `undefined` means
-                    // `this`; anything else is a TypeError.
-                    self.emit(Op::CallerRealm);
-                    self.emit(Op::DerivedResult { src: r });
-                    let done = self.emit(Op::JumpIfNotUndefined { src: r, target: 0 });
-                    self.load_this(r)?;
-                    self.patch_here(done);
-                }
                 self.emit_exit(Exit::Return, Some(r))?;
             }
             StatementKind::With { object, body } => {
@@ -2842,9 +2930,17 @@ impl<'a, 't> Gen<'a, 't> {
         }
         match exit {
             Exit::Return => {
-                self.emit(Op::Return {
-                    src: value.expect("return value"),
-                });
+                let src = value.expect("return value");
+                if self.kind == FunctionKind::DerivedConstructor {
+                    for _ in 0..self.depth.saturating_sub(self.body_depth) {
+                        self.emit(Op::PopScope);
+                    }
+                    let mv = self.emit(Op::Move { dst: 0, src });
+                    let jmp = self.jump();
+                    self.derived_return_exits.push((mv, jmp));
+                } else {
+                    self.emit(Op::Return { src });
+                }
             }
             Exit::Break(t) => {
                 let pops = self.depth - self.controls[t].break_depth;
@@ -3468,30 +3564,59 @@ impl<'a, 't> Gen<'a, 't> {
                 };
                 for (i, prop) in properties.iter().enumerate() {
                     let inner = self.mark();
-                    let v = self.temp()?;
                     let key_reg = keys.map(|k| k + i as Reg);
-                    match (&prop.key, key_reg) {
-                        (PropertyKey::Identifier(id), None) => {
-                            self.get_named(v, value, &id.name)?;
-                        }
+                    let eval_key = match (&prop.key, key_reg) {
+                        (PropertyKey::Identifier(_), None) => None,
                         (key, _) => {
                             let k = match key_reg {
                                 Some(k) => k,
                                 None => self.temp()?,
                             };
                             self.property_key(key, k)?;
+                            Some(k)
+                        }
+                    };
+                    let (inner_target, default_expr) = match &prop.value.kind {
+                        PatternKind::Assignment { target, default } => {
+                            (target.as_ref(), Some(default.as_ref()))
+                        }
+                        _ => (&prop.value, None),
+                    };
+                    let target_ref = self.eval_destructuring_target(inner_target, init)?;
+                    let v = self.temp()?;
+                    match (&prop.key, eval_key) {
+                        (PropertyKey::Identifier(id), None) => {
+                            self.get_named(v, value, &id.name)?;
+                        }
+                        (_, Some(k)) => {
                             self.emit(Op::GetProp {
                                 dst: v,
                                 object: value,
                                 key: k,
                             });
                         }
+                        _ => unreachable!("key was evaluated"),
                     }
-                    self.bind_pattern(&prop.value, v, init)?;
+                    if let Some(target_ref) = target_ref {
+                        if let Some(default) = default_expr {
+                            let skip = self.emit(Op::JumpIfNotUndefined { src: v, target: 0 });
+                            let hint = match &inner_target.kind {
+                                PatternKind::Identifier(id) => Some(&*id.name),
+                                _ => None,
+                            };
+                            self.expr_named(default, v, hint)?;
+                            self.patch_here(skip);
+                        }
+                        self.put_destructuring_target(target_ref, v, init)?;
+                    } else {
+                        self.bind_pattern(&prop.value, v, init)?;
+                    }
                     self.release(inner.max(self.mark().min(inner)));
                     self.next_reg = inner;
                 }
                 if let Some(rest) = rest {
+                    let inner = self.mark();
+                    let target_ref = self.eval_destructuring_target(rest, init)?;
                     let r = self.temp()?;
                     self.emit(Op::NewObject { dst: r });
                     self.emit(Op::CopyProps {
@@ -3500,7 +3625,12 @@ impl<'a, 't> Gen<'a, 't> {
                         excluded: keys.unwrap_or(0),
                         count: properties.len() as u16,
                     });
-                    self.bind_pattern(rest, r, init)?;
+                    if let Some(target_ref) = target_ref {
+                        self.put_destructuring_target(target_ref, r, init)?;
+                    } else {
+                        self.bind_pattern(rest, r, init)?;
+                    }
+                    self.release(inner);
                 }
                 self.release(mark);
                 Ok(())
@@ -3519,7 +3649,7 @@ impl<'a, 't> Gen<'a, 't> {
                 self.load_bool(done, false);
                 // A throw while binding closes the iterator (a throw from
                 // the iterator itself has cleared it first), and so does a
-                // generator's `return` from a `yield` in a default.
+                // generator's `return` from a `yield` in a target or default.
                 let guard_start = self.here();
                 let scope_depth = self.depth;
                 self.push_control(
@@ -3531,6 +3661,19 @@ impl<'a, 't> Gen<'a, 't> {
                     false,
                 );
                 for element in elements {
+                    let inner = self.mark();
+                    let (target_ref, inner_target, default_expr) = match element {
+                        Some(p) => {
+                            let (t, d) = match &p.kind {
+                                PatternKind::Assignment { target, default } => {
+                                    (target.as_ref(), Some(default.as_ref()))
+                                }
+                                _ => (p, None),
+                            };
+                            (self.eval_destructuring_target(t, init)?, Some(t), d)
+                        }
+                        None => (None, None, None),
+                    };
                     let skip = self.emit(Op::JumpIfTrue {
                         cond: done,
                         target: 0,
@@ -3548,10 +3691,26 @@ impl<'a, 't> Gen<'a, 't> {
                     self.emit(Op::Undefined { dst: v });
                     self.patch_here(have);
                     if let Some(p) = element {
-                        self.bind_pattern(p, v, init)?;
+                        if let Some(target_ref) = target_ref {
+                            if let Some(default) = default_expr {
+                                let skip = self.emit(Op::JumpIfNotUndefined { src: v, target: 0 });
+                                let hint = match inner_target.map(|t| &t.kind) {
+                                    Some(PatternKind::Identifier(id)) => Some(&*id.name),
+                                    _ => None,
+                                };
+                                self.expr_named(default, v, hint)?;
+                                self.patch_here(skip);
+                            }
+                            self.put_destructuring_target(target_ref, v, init)?;
+                        } else {
+                            self.bind_pattern(p, v, init)?;
+                        }
                     }
+                    self.release(inner);
                 }
                 if let Some(rest) = rest {
+                    let inner = self.mark();
+                    let target_ref = self.eval_destructuring_target(rest, init)?;
                     let array = self.temp()?;
                     self.emit(Op::NewArray { dst: array });
                     let skip = self.emit(Op::JumpIfTrue {
@@ -3570,7 +3729,12 @@ impl<'a, 't> Gen<'a, 't> {
                     self.patch_here(step);
                     self.load_bool(done, true);
                     self.patch_here(skip);
-                    self.bind_pattern(rest, array, init)?;
+                    if let Some(target_ref) = target_ref {
+                        self.put_destructuring_target(target_ref, array, init)?;
+                    } else {
+                        self.bind_pattern(rest, array, init)?;
+                    }
+                    self.release(inner);
                 }
                 self.controls.pop();
                 let guard_end = self.here();
@@ -3605,6 +3769,112 @@ impl<'a, 't> Gen<'a, 't> {
         }
     }
 
+    /// Evaluate a simple destructuring target (`Identifier` or `Member`)
+    /// before reading the source value or stepping an iterator
+    /// (§13.15.5.4 / §13.15.5.5).
+    fn eval_destructuring_target(
+        &mut self,
+        p: &Pattern,
+        init: bool,
+    ) -> CResult<Option<DestructuringTarget>> {
+        match &p.kind {
+            PatternKind::Identifier(id) if !init || self.under_with() => {
+                let base = self.name_reference(&id.name)?;
+                Ok(Some(DestructuringTarget::Identifier {
+                    name: id.name.clone(),
+                    base,
+                }))
+            }
+            PatternKind::Member(target) => Ok(Some(DestructuringTarget::Member(
+                self.eval_member_target(target)?,
+            ))),
+            _ => Ok(None),
+        }
+    }
+
+    fn put_destructuring_target(
+        &mut self,
+        target: DestructuringTarget,
+        value: Reg,
+        init: bool,
+    ) -> CResult<()> {
+        match target {
+            DestructuringTarget::Identifier { name, base } => {
+                if init && base.is_none() {
+                    self.store_binding(&name, value, true)
+                } else {
+                    self.store_name(&name, value, base)
+                }
+            }
+            DestructuringTarget::Member(m) => self.put_member_target(m, value),
+        }
+    }
+
+    fn eval_member_target(&mut self, target: &Expression) -> CResult<MemberTarget> {
+        let mut target = target;
+        while let ExpressionKind::Parenthesized(inner) = &target.kind {
+            target = inner;
+        }
+        if self.call_assignment_target(target)? {
+            return Ok(MemberTarget::Call);
+        }
+        match &target.kind {
+            ExpressionKind::Member {
+                object, property, ..
+            } => {
+                let o = self.temp()?;
+                self.expr(object, o)?;
+                match property {
+                    MemberProperty::Name(id) => Ok(MemberTarget::Named {
+                        object: o,
+                        name: id.name.clone(),
+                    }),
+                    MemberProperty::Computed(k) => {
+                        let kr = self.temp()?;
+                        self.expr(k, kr)?;
+                        Ok(MemberTarget::Computed { object: o, key: kr })
+                    }
+                    MemberProperty::Private(id) => Ok(MemberTarget::Private {
+                        object: o,
+                        name: id.name.clone(),
+                        span: target.span,
+                    }),
+                }
+            }
+            ExpressionKind::SuperMember(property) => {
+                let (this, base, key) = (self.temp()?, self.temp()?, self.temp()?);
+                self.load_this(this)?;
+                self.super_key(property, key, target.span)?;
+                self.load_super_base(base, target.span)?;
+                Ok(MemberTarget::Super { base, key, this })
+            }
+            _ => Err(CompileError::Unsupported("assignment target", target.span)),
+        }
+    }
+
+    fn put_member_target(&mut self, target: MemberTarget, value: Reg) -> CResult<()> {
+        match target {
+            MemberTarget::Call => Ok(()),
+            MemberTarget::Named { object, name } => self.set_named(object, &name, value),
+            MemberTarget::Computed { object, key } => {
+                self.emit(Op::SetProp { object, key, value });
+                Ok(())
+            }
+            MemberTarget::Private { object, name, span } => {
+                self.private_set(object, &name, value, span)
+            }
+            MemberTarget::Super { base, key, this } => {
+                self.emit(Op::SetSuper {
+                    object: base,
+                    key,
+                    value,
+                    this,
+                });
+                Ok(())
+            }
+        }
+    }
+
     /// `target = value` where target is a member expression.
     /// A call as an assignment target in sloppy code ("Runtime Errors for
     /// Function Call Assignment Targets", Annex B): the call runs, then a
@@ -3621,50 +3891,8 @@ impl<'a, 't> Gen<'a, 't> {
     }
 
     fn assign_member(&mut self, target: &Expression, value: Reg) -> CResult<()> {
-        if self.call_assignment_target(target)? {
-            return Ok(());
-        }
-        match &target.kind {
-            ExpressionKind::Member {
-                object, property, ..
-            } => {
-                let o = self.temp()?;
-                self.expr(object, o)?;
-                match property {
-                    MemberProperty::Name(id) => self.set_named(o, &id.name, value)?,
-                    MemberProperty::Computed(k) => {
-                        let kr = self.temp()?;
-                        self.expr(k, kr)?;
-                        self.emit(Op::SetProp {
-                            object: o,
-                            key: kr,
-                            value,
-                        });
-                    }
-                    MemberProperty::Private(id) => {
-                        self.private_set(o, &id.name, value, target.span)?;
-                    }
-                }
-                Ok(())
-            }
-            ExpressionKind::SuperMember(property) => {
-                let mark = self.mark();
-                let (this, base, key) = (self.temp()?, self.temp()?, self.temp()?);
-                self.load_this(this)?;
-                self.super_key(property, key, target.span)?;
-                self.load_super_base(base, target.span)?;
-                self.emit(Op::SetSuper {
-                    object: base,
-                    key,
-                    value,
-                    this,
-                });
-                self.release(mark);
-                Ok(())
-            }
-            ExpressionKind::Parenthesized(inner) => self.assign_member(inner, value),
-            _ => Err(CompileError::Unsupported("assignment target", target.span)),
-        }
+        let m = self.eval_member_target(target)?;
+        self.put_member_target(m, value)
     }
 
     // ---- expressions -------------------------------------------------
@@ -3680,6 +3908,34 @@ impl<'a, 't> Gen<'a, 't> {
             }
             // `x = (function () {})` names the function too.
             (ExpressionKind::Parenthesized(inner), Some(_)) => self.expr_named(inner, dst, name),
+            _ => self.expr(e, dst),
+        }
+    }
+
+    fn expr_named_key(&mut self, e: &Expression, dst: Reg, key: Reg) -> CResult<()> {
+        match &e.kind {
+            ExpressionKind::Function(f) if f.id.is_none() => {
+                self.function_expression(f, dst, None, FunctionKind::Normal)?;
+                self.emit(Op::SetFunctionName {
+                    function: dst,
+                    key,
+                    prefix: 0,
+                });
+                Ok(())
+            }
+            ExpressionKind::Arrow(f) => {
+                self.arrow_expression(f, dst, None)?;
+                self.emit(Op::SetFunctionName {
+                    function: dst,
+                    key,
+                    prefix: 0,
+                });
+                Ok(())
+            }
+            ExpressionKind::Class(c) if c.id.is_none() => {
+                self.class_definition_with_key(c, dst, None, Some(key))
+            }
+            ExpressionKind::Parenthesized(inner) => self.expr_named_key(inner, dst, key),
             _ => self.expr(e, dst),
         }
     }
@@ -4341,11 +4597,10 @@ impl<'a, 't> Gen<'a, 't> {
         let f = self.temp()?;
         self.call_target(callee, this, f, &mut exits)?;
         let spread = arguments.iter().any(|a| matches!(a, Argument::Spread(_)));
-        if !optional && !spread && is_direct_eval(callee) {
+        if !optional && is_direct_eval(callee) {
             // The receiver sits just below the callee, where an ordinary
             // call (`eval` is not `%eval%`) finds it.
             debug_assert_eq!(f, this + 1);
-            let (args, argc) = self.arguments(arguments)?;
             let mut var_hops = self.eval_var_hops();
             // The parameters' environment already binds `arguments` (the
             // arguments object or a parameter of that name).
@@ -4358,16 +4613,31 @@ impl<'a, 't> Gen<'a, 't> {
                     )
                 })
             };
-            if self.in_parameters && binds_arguments && var_hops != EVAL_GLOBAL_VARS {
-                var_hops = var_hops.min(EVAL_PARAMETERS - 1) | EVAL_PARAMETERS;
+            if self.in_parameters && var_hops != EVAL_GLOBAL_VARS {
+                let mut flags = EVAL_PARAMETERS;
+                if binds_arguments {
+                    flags |= EVAL_PARAM_ARGS;
+                }
+                var_hops = var_hops.min(EVAL_PARAM_ARGS - 1) | flags;
             }
-            self.emit(Op::DirectEval {
-                dst,
-                callee: f,
-                args,
-                argc,
-                var_hops,
-            });
+            if spread {
+                let array = self.arguments_array(arguments)?;
+                self.emit(Op::DirectEvalSpread {
+                    dst,
+                    callee: f,
+                    array,
+                    var_hops,
+                });
+            } else {
+                let (args, argc) = self.arguments(arguments)?;
+                self.emit(Op::DirectEval {
+                    dst,
+                    callee: f,
+                    args,
+                    argc,
+                    var_hops,
+                });
+            }
             self.release(mark);
             return Ok(());
         }
@@ -4519,11 +4789,11 @@ impl<'a, 't> Gen<'a, 't> {
                 self.patch_here(done);
             }
             ExpressionKind::Identifier(id) => {
-                self.load_binding(&id.name, f)?;
                 if self.resolve(&id.name) == Resolution::Dynamic && self.under_with() {
                     let name = self.atom(&id.name)?;
-                    self.emit(Op::WithBase { dst: this, name });
+                    self.emit(Op::ResolveCallName { dst: f, this, name });
                 } else {
+                    self.load_binding(&id.name, f)?;
                     self.emit(Op::Undefined { dst: this });
                 }
             }
@@ -4616,7 +4886,11 @@ impl<'a, 't> Gen<'a, 't> {
                         continue;
                     }
                     self.property_key(key, k)?;
-                    self.expr_named(value, v, name.as_deref())?;
+                    if let Some(static_name) = name.as_deref() {
+                        self.expr_named(value, v, Some(static_name))?;
+                    } else {
+                        self.expr_named_key(value, v, k)?;
+                    }
                     self.emit(Op::DefineProp {
                         object,
                         key: k,
@@ -4632,12 +4906,24 @@ impl<'a, 't> Gen<'a, 't> {
                     self.property_key(key, k)?;
                     let name = Self::static_key_name(key);
                     let hint = match kind {
-                        MethodKind::Get => name.map(|n| format!("get {n}")),
-                        MethodKind::Set => name.map(|n| format!("set {n}")),
-                        _ => name,
+                        MethodKind::Get => name.as_deref().map(|n| format!("get {n}")),
+                        MethodKind::Set => name.as_deref().map(|n| format!("set {n}")),
+                        _ => name.clone(),
                     };
                     self.next_home_object = true;
                     self.function_expression(function, v, hint.as_deref(), FunctionKind::Method)?;
+                    if name.is_none() {
+                        let prefix = match kind {
+                            MethodKind::Get => 1,
+                            MethodKind::Set => 2,
+                            _ => 0,
+                        };
+                        self.emit(Op::SetFunctionName {
+                            function: v,
+                            key: k,
+                            prefix,
+                        });
+                    }
                     self.emit(Op::SetHome {
                         function: v,
                         home: object,
@@ -4684,6 +4970,15 @@ impl<'a, 't> Gen<'a, 't> {
         match op {
             UnaryOp::Delete => {
                 match &arg.kind {
+                    ExpressionKind::SuperMember(property) => {
+                        let this = self.temp()?;
+                        self.load_this(this)?;
+                        if let MemberProperty::Computed(x) = property {
+                            self.effect(x)?;
+                        }
+                        let message = self.atom("cannot delete a super property")?;
+                        self.emit(Op::ReferenceError { message });
+                    }
                     ExpressionKind::Member {
                         object, property, ..
                     } => {
@@ -4907,7 +5202,7 @@ impl<'a, 't> Gen<'a, 't> {
             PatternKind::Identifier(id) => {
                 let name = id.name.clone();
                 let base = self.name_reference(&name)?;
-                self.load_binding(&name, dst)?;
+                self.load_name(&name, dst, base)?;
                 if logical {
                     let skip = match op {
                         AssignOp::And => self.emit(Op::JumpIfFalse {
@@ -5024,6 +5319,7 @@ impl<'a, 't> Gen<'a, 't> {
             let (this, base, key) = (self.temp()?, self.temp()?, self.temp()?);
             self.load_this(this)?;
             self.super_key(property, key, m.span)?;
+            self.load_super_base(base, m.span)?;
             if read_old && matches!(property, MemberProperty::Computed(_)) {
                 self.emit(Op::Unary {
                     op: UnOp::ToPropertyKey,
@@ -5031,7 +5327,6 @@ impl<'a, 't> Gen<'a, 't> {
                     src: key,
                 });
             }
-            self.load_super_base(base, m.span)?;
             let old = self.temp()?;
             if read_old {
                 self.emit(Op::GetSuper {
@@ -5153,7 +5448,7 @@ impl<'a, 't> Gen<'a, 't> {
             PatternKind::Identifier(id) => {
                 let base = self.name_reference(&id.name)?;
                 let old = self.temp()?;
-                self.load_binding(&id.name, old)?;
+                self.load_name(&id.name, old, base)?;
                 self.emit(Op::Unary {
                     op: UnOp::ToNumeric,
                     dst: old,

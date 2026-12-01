@@ -247,6 +247,7 @@ impl Agent {
     /// caller's lexical environment; `var_hops` leads from it to the
     /// variable environment, or is `None` for the global environment.
     /// Returns the code to run on `env` with the caller's `this`.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one PerformEval")]
     pub(crate) fn prepare_eval(
         &mut self,
         text: StringId,
@@ -255,6 +256,7 @@ impl Agent {
         strict_caller: bool,
         in_function: bool,
         in_parameters: bool,
+        forbid_arguments: bool,
     ) -> JsResult<CodeId> {
         self.ensure_can_compile_strings()?;
         self.heap.flatten(text)?;
@@ -279,6 +281,7 @@ impl Agent {
             strict_caller,
             in_function,
             in_parameters,
+            forbid_arguments,
         );
         self.heap.release_transient(charged);
         result
@@ -296,6 +299,7 @@ impl Agent {
         strict_caller: bool,
         in_function: bool,
         in_parameters: bool,
+        forbid_arguments: bool,
     ) -> JsResult<CodeId> {
         let syntax_error =
             |agent: &mut Agent, message: &str| Err(agent.throw(ErrorKind::SyntaxError, message));
@@ -315,7 +319,7 @@ impl Agent {
         let (function_names, var_names) = compile::eval_var_names(&program);
         // Eval code in a parameter list may not declare `arguments`
         // (§19.2.1.3 step 3.a: the parameters' environment would get it).
-        if in_parameters
+        if forbid_arguments
             && function_names
                 .iter()
                 .chain(&var_names)
@@ -336,6 +340,18 @@ impl Agent {
             Some(hops) => self.env_outer_n(env, hops),
             None => global,
         };
+        // A var in a parameter default's eval may not redeclare a formal
+        // parameter (§19.2.1.3 step 5.d).
+        if in_parameters {
+            for &name in &names {
+                if self.has_non_deletable_binding(var_env, name) {
+                    return syntax_error(
+                        self,
+                        "eval in a parameter list cannot redeclare a parameter",
+                    );
+                }
+            }
+        }
         // A var may not hoist past a lexical declaration of the same name
         // (step 3 for the global environment, step 4 for the rest).
         if var_env == global {
@@ -442,7 +458,7 @@ impl Agent {
             return Ok(x);
         };
         let env = self.global_env;
-        let code = self.prepare_eval(text, env, None, false, false, false)?;
+        let code = self.prepare_eval(text, env, None, false, false, false, false)?;
         self.run_eval(code, env)
     }
 }

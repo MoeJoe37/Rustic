@@ -10,12 +10,17 @@
 use std::{
     cell::Ref,
     ops::{Deref, Range},
+    sync::{
+        Arc, Condvar, Mutex, RwLock, RwLockReadGuard,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
-use rustic_base::LinearBytes;
+use rustic_base::{CancellationToken, LinearBytes};
 
 use super::{arg, install_constructor, install_methods, method, prototype_from_new_target};
-use crate::runtime::agent::{Agent, ErrorKind, JsResult};
+use crate::runtime::agent::{Abrupt, Agent, ErrorKind, JsResult};
 use crate::runtime::number::{to_integer_or_infinity, to_uint32};
 use crate::runtime::object::{Class, Internal, Object, PropertyDescriptor};
 use crate::runtime::shape::PropertyKey;
@@ -26,11 +31,323 @@ use crate::runtime::value::{ObjectId, Value};
 /// usually the tighter limit.
 pub(crate) const MAX_BUFFER_BYTES: usize = i32::MAX as usize;
 
+/// Outcome of a synchronous `Atomics.wait` on [`SharedMemory`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WaitSyncResult {
+    NotEqual,
+    Ok,
+    TimedOut,
+}
+
+/// Outcome of registering an asynchronous `Atomics.waitAsync` waiter on
+/// [`SharedMemory`].
+pub(crate) enum AsyncRegisterResult {
+    NotEqual,
+    TimedOut,
+    Registered { id: u64, woken: Arc<AtomicBool> },
+}
+
+/// Cross-thread shared byte storage and waiter list for a `SharedArrayBuffer`
+/// (§25.2, §25.4.1).
+///
+/// Multiple [`Agent`] instances on separate OS threads can wrap clones of the
+/// same `SharedMemory` in their own `SharedArrayBuffer` objects. All reads,
+/// writes, atomic read-modify-writes, growths, waits and notifications
+/// synchronize through this backing store in safe Rust.
+#[derive(Clone, Debug)]
+pub struct SharedMemory {
+    inner: Arc<SharedMemoryInner>,
+}
+
+#[derive(Debug)]
+struct SharedMemoryInner {
+    bytes: RwLock<Vec<u8>>,
+    max: Option<usize>,
+    waiters: Mutex<WaiterQueue>,
+    condvar: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct WaiterQueue {
+    next_id: u64,
+    entries: Vec<WaiterEntry>,
+}
+
+#[derive(Debug)]
+struct WaiterEntry {
+    id: u64,
+    byte_index: usize,
+    woken: Arc<AtomicBool>,
+    is_sync: bool,
+}
+
+impl SharedMemory {
+    /// Allocate a zero-initialized shared backing store of `length` bytes
+    /// with optional growable limit `max`.
+    pub(crate) fn new(length: usize, max: Option<usize>) -> Self {
+        Self {
+            inner: Arc::new(SharedMemoryInner {
+                bytes: RwLock::new(vec![0; length]),
+                max,
+                waiters: Mutex::new(WaiterQueue::default()),
+                condvar: Condvar::new(),
+            }),
+        }
+    }
+
+    /// Current byte length of the shared backing store.
+    pub fn byte_len(&self) -> usize {
+        self.inner
+            .bytes
+            .read()
+            .expect("shared memory lock not poisoned")
+            .len()
+    }
+
+    /// Maximum byte length if this buffer is growable.
+    pub fn max_byte_len(&self) -> Option<usize> {
+        self.inner.max
+    }
+
+    /// Whether another agent or handle currently shares this backing store.
+    pub fn is_shared_across_agents(&self) -> bool {
+        Arc::strong_count(&self.inner) > 1
+    }
+
+    pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
+    fn has_external_owner(&self, local_refs: usize) -> bool {
+        Arc::strong_count(&self.inner) > local_refs
+    }
+
+    fn read_bytes(&self) -> RwLockReadGuard<'_, Vec<u8>> {
+        self.inner
+            .bytes
+            .read()
+            .expect("shared memory lock not poisoned")
+    }
+
+    pub(crate) fn read_le(&self, at: usize, size: usize) -> u64 {
+        let bytes = self.read_bytes();
+        let mut raw = [0u8; 8];
+        raw[..size].copy_from_slice(&bytes[at..at + size]);
+        u64::from_le_bytes(raw)
+    }
+
+    pub(crate) fn rmw_le(
+        &self,
+        at: usize,
+        size: usize,
+        op: impl FnOnce(u64) -> Option<u64>,
+    ) -> u64 {
+        let mut bytes = self
+            .inner
+            .bytes
+            .write()
+            .expect("shared memory lock not poisoned");
+        let mut raw = [0u8; 8];
+        raw[..size].copy_from_slice(&bytes[at..at + size]);
+        let old = u64::from_le_bytes(raw);
+        if let Some(new) = op(old) {
+            bytes[at..at + size].copy_from_slice(&new.to_le_bytes()[..size]);
+        }
+        old
+    }
+
+    pub(crate) fn grow(&self, new_length: usize) -> Result<usize, ()> {
+        let max = self.inner.max.ok_or(())?;
+        let mut bytes = self
+            .inner
+            .bytes
+            .write()
+            .expect("shared memory lock not poisoned");
+        if new_length > max || new_length < bytes.len() {
+            return Err(());
+        }
+        let delta = new_length - bytes.len();
+        bytes.resize(new_length, 0);
+        Ok(delta)
+    }
+
+    /// Synchronous `Atomics.wait` (§25.4.13) synchronized on this buffer's
+    /// waiter list critical section.
+    #[allow(clippy::too_many_arguments, reason = "internal sync wait parameters")]
+    pub(crate) fn wait_sync(
+        &self,
+        at: usize,
+        size: usize,
+        expected: u64,
+        timeout: f64,
+        cancel: Option<&CancellationToken>,
+        fixed_clock: Option<&mut f64>,
+        local_refs: usize,
+    ) -> Result<WaitSyncResult, Abrupt> {
+        let mask = if size == 8 {
+            u64::MAX
+        } else {
+            (1u64 << (8 * size)) - 1
+        };
+        let mut queue = self
+            .inner
+            .waiters
+            .lock()
+            .expect("waiter queue lock not poisoned");
+        if self.read_le(at, size) != (expected & mask) {
+            return Ok(WaitSyncResult::NotEqual);
+        }
+        if timeout == 0.0 {
+            return Ok(WaitSyncResult::TimedOut);
+        }
+        if !self.has_external_owner(local_refs) {
+            if let Some(clock) = fixed_clock {
+                if timeout.is_infinite() {
+                    return Err(Abrupt::Cancelled);
+                }
+                *clock += timeout;
+                return Ok(WaitSyncResult::TimedOut);
+            }
+            if timeout.is_infinite() {
+                return Err(Abrupt::Cancelled);
+            }
+        }
+        let id = queue.next_id;
+        queue.next_id = queue.next_id.wrapping_add(1);
+        let woken = Arc::new(AtomicBool::new(false));
+        queue.entries.push(WaiterEntry {
+            id,
+            byte_index: at,
+            woken: Arc::clone(&woken),
+            is_sync: true,
+        });
+        // Cap absurdly huge finite timeouts (over ~1 year) to avoid Instant overflow.
+        let deadline = if timeout.is_finite() && timeout < 31_536_000_000.0 {
+            Instant::now().checked_add(Duration::from_secs_f64(timeout / 1000.0))
+        } else {
+            None
+        };
+        while !woken.load(Ordering::SeqCst) {
+            if cancel.is_some_and(CancellationToken::is_cancelled) {
+                queue.entries.retain(|entry| entry.id != id);
+                return Err(Abrupt::Cancelled);
+            }
+            let wait_dur = match deadline {
+                Some(dl) => {
+                    let now = Instant::now();
+                    if now >= dl {
+                        if woken.load(Ordering::SeqCst) {
+                            return Ok(WaitSyncResult::Ok);
+                        }
+                        queue.entries.retain(|entry| entry.id != id);
+                        return Ok(WaitSyncResult::TimedOut);
+                    }
+                    (dl - now).min(Duration::from_millis(25))
+                }
+                None => {
+                    if !self.has_external_owner(local_refs) {
+                        queue.entries.retain(|entry| entry.id != id);
+                        return Err(Abrupt::Cancelled);
+                    }
+                    Duration::from_millis(25)
+                }
+            };
+            let (next_queue, _) = self
+                .inner
+                .condvar
+                .wait_timeout(queue, wait_dur)
+                .expect("waiter queue lock not poisoned");
+            queue = next_queue;
+        }
+        Ok(WaitSyncResult::Ok)
+    }
+
+    /// Atomically verify the element value and enqueue an async waiter.
+    pub(crate) fn register_async_waiter(
+        &self,
+        at: usize,
+        size: usize,
+        expected: u64,
+        timeout: f64,
+    ) -> AsyncRegisterResult {
+        let mask = if size == 8 {
+            u64::MAX
+        } else {
+            (1u64 << (8 * size)) - 1
+        };
+        let mut queue = self
+            .inner
+            .waiters
+            .lock()
+            .expect("waiter queue lock not poisoned");
+        if self.read_le(at, size) != (expected & mask) {
+            return AsyncRegisterResult::NotEqual;
+        }
+        if timeout == 0.0 {
+            return AsyncRegisterResult::TimedOut;
+        }
+        let id = queue.next_id;
+        queue.next_id = queue.next_id.wrapping_add(1);
+        let woken = Arc::new(AtomicBool::new(false));
+        queue.entries.push(WaiterEntry {
+            id,
+            byte_index: at,
+            woken: Arc::clone(&woken),
+            is_sync: false,
+        });
+        AsyncRegisterResult::Registered { id, woken }
+    }
+
+    /// Cancel an async waiter on timeout. Returns `true` if `notify` already
+    /// woke it before cancellation (so the promise must resolve with `"ok"`).
+    pub(crate) fn cancel_async_waiter(&self, id: u64, woken: &AtomicBool) -> bool {
+        let mut queue = self
+            .inner
+            .waiters
+            .lock()
+            .expect("waiter queue lock not poisoned");
+        if woken.load(Ordering::SeqCst) {
+            return true;
+        }
+        queue.entries.retain(|entry| entry.id != id);
+        false
+    }
+
+    /// Wake up to `count` waiters on `byte_index`, oldest first, across both
+    /// synchronous and asynchronous waiters (§25.4.15).
+    pub(crate) fn notify(&self, at: usize, count: f64) -> usize {
+        let mut queue = self
+            .inner
+            .waiters
+            .lock()
+            .expect("waiter queue lock not poisoned");
+        let mut woken_count = 0usize;
+        let mut wake_sync = false;
+        queue.entries.retain(|entry| {
+            if entry.byte_index == at && (woken_count as f64) < count {
+                entry.woken.store(true, Ordering::SeqCst);
+                wake_sync |= entry.is_sync;
+                woken_count += 1;
+                false
+            } else {
+                true
+            }
+        });
+        if wake_sync {
+            self.inner.condvar.notify_all();
+        }
+        woken_count
+    }
+}
+
 /// `[[ArrayBufferData]]` and friends.
 #[derive(Clone, Debug)]
 pub(crate) struct BufferData {
-    /// The bytes; `None` once detached.
+    /// The bytes of a non-shared inline ArrayBuffer; `None` once detached or
+    /// when backed by `wasm` or `shared_mem`.
     pub bytes: Option<Vec<u8>>,
+    /// Cross-thread shared byte storage of a JS `SharedArrayBuffer`.
+    pub shared_mem: Option<SharedMemory>,
     wasm: Option<Box<WasmBuffer>>,
     /// `[[ArrayBufferMaxByteLength]]` of a resizable or growable buffer.
     pub max: Option<usize>,
@@ -70,6 +387,11 @@ pub struct BufferBytes<'a>(BufferRead<'a>);
 enum BufferRead<'a> {
     Inline(&'a [u8]),
     Wasm(Ref<'a, [u8]>),
+    Shared {
+        guard: RwLockReadGuard<'a, Vec<u8>>,
+        start: usize,
+        end: usize,
+    },
 }
 
 impl Deref for BufferBytes<'_> {
@@ -79,6 +401,7 @@ impl Deref for BufferBytes<'_> {
         match &self.0 {
             BufferRead::Inline(bytes) => bytes,
             BufferRead::Wasm(bytes) => bytes,
+            BufferRead::Shared { guard, start, end } => &guard[*start..*end],
         }
     }
 }
@@ -88,6 +411,16 @@ impl BufferBytes<'_> {
         Self(match self.0 {
             BufferRead::Inline(bytes) => BufferRead::Inline(&bytes[range]),
             BufferRead::Wasm(bytes) => BufferRead::Wasm(Ref::map(bytes, |bytes| &bytes[range])),
+            BufferRead::Shared { guard, start, end } => {
+                let new_start = start + range.start;
+                let new_end = start + range.end;
+                assert!(new_end <= end, "BufferBytes subrange out of bounds");
+                BufferRead::Shared {
+                    guard,
+                    start: new_start,
+                    end: new_end,
+                }
+            }
         })
     }
 }
@@ -106,17 +439,24 @@ impl BufferData {
     }
 
     fn read(&self) -> Option<BufferBytes<'_>> {
-        let read = match &self.wasm {
-            Some(wasm) => {
-                let bytes = wasm.bytes.read()?;
-                match wasm.length {
-                    Some(length) => {
-                        BufferRead::Wasm(Ref::map(bytes, |bytes| &bytes[..length.min(bytes.len())]))
-                    }
-                    None => BufferRead::Wasm(bytes),
+        let read = if let Some(wasm) = &self.wasm {
+            let bytes = wasm.bytes.read()?;
+            match wasm.length {
+                Some(length) => {
+                    BufferRead::Wasm(Ref::map(bytes, |bytes| &bytes[..length.min(bytes.len())]))
                 }
+                None => BufferRead::Wasm(bytes),
             }
-            None => BufferRead::Inline(self.bytes.as_deref()?),
+        } else if let Some(shared) = &self.shared_mem {
+            let guard = shared.read_bytes();
+            let end = guard.len();
+            BufferRead::Shared {
+                guard,
+                start: 0,
+                end,
+            }
+        } else {
+            BufferRead::Inline(self.bytes.as_deref()?)
         };
         Some(BufferBytes(read))
     }
@@ -126,6 +466,13 @@ impl BufferData {
             let mut bytes = wasm.bytes.write().expect("attached Wasm buffer");
             let length = wasm.length.unwrap_or(bytes.len()).min(bytes.len());
             write(&mut bytes[..length]);
+        } else if let Some(shared) = &self.shared_mem {
+            let mut bytes = shared
+                .inner
+                .bytes
+                .write()
+                .expect("shared memory lock not poisoned");
+            write(&mut bytes);
         } else {
             write(self.bytes.as_deref_mut().expect("attached ArrayBuffer"));
         }
@@ -139,6 +486,7 @@ impl BufferData {
 
     pub(crate) fn storage_bytes(&self) -> usize {
         self.bytes.as_ref().map_or(0, Vec::len)
+            + self.shared_mem.as_ref().map_or(0, SharedMemory::byte_len)
             + usize::from(self.wasm.is_some()) * WasmBuffer::STORAGE_BYTES
     }
 }
@@ -481,6 +829,35 @@ impl Agent {
         Ok(())
     }
 
+    /// Atomic read-modify-write of `size` bytes at `at`, returning the old
+    /// little-endian bits. For a `SharedArrayBuffer` backed by
+    /// [`SharedMemory`], the read and conditional write happen under a single
+    /// write lock so concurrent threads observe atomic updates.
+    pub(crate) fn buffer_rmw(
+        &mut self,
+        o: ObjectId,
+        at: usize,
+        size: usize,
+        op: impl FnOnce(u64) -> Option<u64>,
+    ) -> JsResult<u64> {
+        self.require_mutable_buffer(o)?;
+        if let Some(shared) = self.buffer_data(o).and_then(|d| d.shared_mem.clone()) {
+            return Ok(shared.rmw_le(at, size, op));
+        }
+        let mut old = 0u64;
+        self.buffer_data_mut(o)
+            .expect("an attached buffer")
+            .write(|bytes| {
+                let mut raw = [0u8; 8];
+                raw[..size].copy_from_slice(&bytes[at..at + size]);
+                old = u64::from_le_bytes(raw);
+                if let Some(new) = op(old) {
+                    bytes[at..at + size].copy_from_slice(&new.to_le_bytes()[..size]);
+                }
+            });
+        Ok(old)
+    }
+
     pub(crate) fn buffer_is_immutable(&self, buffer: ObjectId) -> bool {
         self.buffer_data(buffer).is_some_and(|data| data.immutable)
     }
@@ -555,8 +932,14 @@ impl Agent {
             return Err(self.throw(ErrorKind::RangeError, "Array buffer allocation failed"));
         }
         let mut object = Object::new(Class::ArrayBuffer, Some(prototype));
+        let (bytes, shared_mem) = if shared {
+            (None, Some(SharedMemory::new(length, max)))
+        } else {
+            (Some(vec![0; length]), None)
+        };
         object.extra_mut().internal = Some(Internal::ArrayBuffer(Box::new(BufferData {
-            bytes: Some(vec![0; length]),
+            bytes,
+            shared_mem,
             wasm: None,
             max,
             shared,
@@ -565,12 +948,47 @@ impl Agent {
         Ok(self.heap.alloc_object(object)?)
     }
 
-    /// A new `SharedArrayBuffer` of `length` zero bytes. Its memory is
-    /// shared between the typed arrays and views of this agent only:
-    /// there is no other agent to share it with yet (TD-115).
+    /// A new `SharedArrayBuffer` of `length` zero bytes backed by a
+    /// thread-safe [`SharedMemory`] that can be shared with other agents.
     pub fn new_shared_array_buffer(&mut self, length: usize) -> JsResult<ObjectId> {
         let prototype = self.intrinsics.shared_array_buffer_prototype;
         self.allocate_shared_array_buffer(prototype, length, None)
+    }
+
+    /// Extract the shared backing store of a JS `SharedArrayBuffer` so it can
+    /// be wrapped in another [`Agent`] on another thread.
+    pub fn shared_array_buffer_memory(&self, buffer: ObjectId) -> Option<SharedMemory> {
+        self.buffer_data(buffer)?.shared_mem.clone()
+    }
+
+    /// Wrap an existing cross-thread [`SharedMemory`] as a `SharedArrayBuffer`
+    /// in the current realm.
+    pub fn new_shared_array_buffer_from_memory(
+        &mut self,
+        memory: SharedMemory,
+    ) -> JsResult<ObjectId> {
+        let length = memory.byte_len();
+        let max = memory.max_byte_len();
+        if length > MAX_BUFFER_BYTES
+            || max.is_some_and(|m| m > MAX_BUFFER_BYTES)
+            || self
+                .heap
+                .charge(length + std::mem::size_of::<crate::runtime::Extra>())
+                .is_err()
+        {
+            return Err(self.throw(ErrorKind::RangeError, "Array buffer allocation failed"));
+        }
+        let prototype = self.intrinsics.shared_array_buffer_prototype;
+        let mut object = Object::new(Class::ArrayBuffer, Some(prototype));
+        object.extra_mut().internal = Some(Internal::ArrayBuffer(Box::new(BufferData {
+            bytes: None,
+            shared_mem: Some(memory),
+            wasm: None,
+            max,
+            shared: true,
+            immutable: false,
+        })));
+        Ok(self.heap.alloc_object(object)?)
     }
 
     /// Whether `o` is a SharedArrayBuffer (`IsSharedArrayBuffer`).
@@ -636,6 +1054,7 @@ impl Agent {
         let mut object = Object::new(Class::ArrayBuffer, Some(prototype));
         object.extra_mut().internal = Some(Internal::ArrayBuffer(Box::new(BufferData {
             bytes: None,
+            shared_mem: None,
             wasm: Some(Box::new(WasmBuffer {
                 bytes,
                 owner,
@@ -675,6 +1094,7 @@ impl Agent {
         let mut object = Object::new(Class::ArrayBuffer, Some(prototype));
         object.extra_mut().internal = Some(Internal::ArrayBuffer(Box::new(BufferData {
             bytes: None,
+            shared_mem: None,
             wasm: Some(Box::new(WasmBuffer {
                 bytes,
                 owner,
@@ -1156,13 +1576,16 @@ fn shared_grow(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value
         (resize.grow)(agent, owner, new_length)?;
         return Ok(Value::UNDEFINED);
     }
-    let Some(max) = agent.buffer_data(buffer).and_then(|d| d.max) else {
+    let Some(shared_mem) = agent
+        .buffer_data(buffer)
+        .filter(|d| d.max.is_some())
+        .and_then(|d| d.shared_mem.clone())
+    else {
         return agent.type_error("SharedArrayBuffer.prototype.grow: the buffer is not growable");
     };
+    let max = shared_mem.max_byte_len().expect("checked above");
     let new_length = agent.to_index(arg(args, 0))?;
-    let old_length = agent
-        .buffer_len(buffer)
-        .expect("shared buffers stay attached");
+    let old_length = shared_mem.byte_len();
     let new_length = match usize::try_from(new_length) {
         Ok(n) if n <= max && n >= old_length => n,
         _ => {
@@ -1175,11 +1598,12 @@ fn shared_grow(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value
     if agent.heap.charge(new_length - old_length).is_err() {
         return Err(agent.throw(ErrorKind::RangeError, "Array buffer allocation failed"));
     }
-    agent
-        .buffer_data_mut(buffer)
-        .and_then(|d| d.bytes.as_mut())
-        .expect("shared buffers stay attached")
-        .resize(new_length, 0);
+    if shared_mem.grow(new_length).is_err() {
+        return Err(agent.throw(
+            ErrorKind::RangeError,
+            "SharedArrayBuffer.prototype.grow: the length is below the current length or above maxByteLength",
+        ));
+    }
     Ok(Value::UNDEFINED)
 }
 
@@ -1213,11 +1637,10 @@ fn shared_slice(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Valu
     }
     if first < last {
         let source = agent.array_buffer_bytes(buffer).expect("attached")[first..last].to_vec();
-        let target = agent
+        agent
             .buffer_data_mut(new)
-            .and_then(|d| d.bytes.as_mut())
-            .expect("attached");
-        target[..source.len()].copy_from_slice(&source);
+            .expect("attached")
+            .write(|target| target[..source.len()].copy_from_slice(&source));
     }
     Ok(created)
 }

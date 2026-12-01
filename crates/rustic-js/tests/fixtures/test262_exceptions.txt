@@ -1,0 +1,466 @@
+# Reviewed Test262 exceptions manifest for gated execution suites.
+# Revision: 48221d7c1f7745dc13e420a2e850a248c0b2afb4 of https://github.com/tc39/test262
+# Columns (tab-separated): path<TAB>category<TAB>tracking<TAB>justification
+# Declared pass rates (gated suites at pinned revision):
+#   test/language: 22330 pass, 97 fail (99.57%; 63 non-TCO)
+#   test/language (--modules): 696 pass, 0 fail (100.00%)
+#   test/built-ins (58 BUILT_IN_DIRS): 18587 pass, 274 fail (98.55%; 5 non-proposal)
+#   test/intl402 (20 gated dirs): 1240 pass, 86 fail (93.51%; 17 non-Temporal)
+#   Combined gated total: 42853 pass, 457 fail (98.94% overall; 99.81% excluding Stage 3 proposals and TCO)
+test/built-ins/Array/S15.4_A1.1_T10.js	heap-budget-64m-gate	bounded-64m-heap-gate	ES2025 §23.1 large array allocation exceeds 64 MiB deterministic gate heap cap
+test/built-ins/ArrayBuffer/prototype/immutable/return-immutable.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/resize/this-is-immutable-arraybuffer-object.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/argument-coercion.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/modify-source-after-return.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/not-a-constructor.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/prop-desc.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/this-becomes-detached.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/this-grows.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/this-has-no-arraybufferdata-internal.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/this-is-not-object.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/this-is-sharedarraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/this-shrinks.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transfer/this-is-immutable-arraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToFixedLength/this-is-immutable-arraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/new-length-coercion.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/not-a-constructor.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/prop-desc.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/this-has-no-arraybufferdata-internal.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/this-is-not-detachable.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/this-is-not-object.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/this-is-sharedarraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/to-larger.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/to-same-or-smaller.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/add/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/and/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/compareExchange/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/exchange/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/notify/immutable-buffer-returns-0.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/or/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/store/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/sub/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Atomics/xor/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setBigInt64/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setBigUint64/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setFloat16/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setFloat32/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setFloat64/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setInt16/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setInt32/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setInt8/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setUint16/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setUint32/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/DataView/prototype/setUint8/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Date/prototype/toTemporalInstant/length.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Date/prototype/toTemporalInstant/name.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Date/prototype/toTemporalInstant/not-a-constructor.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Date/prototype/toTemporalInstant/prop-desc.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Date/prototype/toTemporalInstant/this-value-invalid-date.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Date/prototype/toTemporalInstant/this-value-non-date.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Date/prototype/toTemporalInstant/this-value-non-object.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Date/prototype/toTemporalInstant/this-value-valid-date.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal proposal (Date.prototype.toTemporalInstant)
+test/built-ins/Function/prototype/toString/line-terminator-normalisation-CR.js	function-toString-source	TD-106	ES2025 §20.2.3.5 Function.prototype.toString source text fidelity
+test/built-ins/Function/prototype/toString/method-computed-property-name.js	function-toString-source	TD-106	ES2025 §20.2.3.5 Function.prototype.toString source text fidelity
+test/built-ins/Iterator/prototype/chunks/argument-effect-order.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/argument-validation-failure-close-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/argument-validation-failure-closes-underlying.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/callable.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/chunkSize-out-of-range.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/chunks-evenly-divisible.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/chunks-last-chunk-partial.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/chunks-size-1.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/chunks-size-larger-than-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/completed-after-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/exhaustion-does-not-call-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/get-next-method-only-once.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/get-next-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/get-return-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/is-function.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/iterator-already-exhausted.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/iterator-return-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/length.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/name.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/next-method-returns-non-object.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/next-method-returns-throwing-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/next-method-returns-throwing-value-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/next-method-returns-throwing-value.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/next-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/prop-desc.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/proto.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/result-is-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/return-is-forwarded-to-underlying-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/return-is-not-forwarded-after-exhaustion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/this-non-callable-next.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/this-plain-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/throws-typeerror-when-generator-is-running.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/underlying-iterator-advanced-in-parallel.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/underlying-iterator-closed-in-parallel.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/underlying-iterator-not-closed-when-step-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/chunks/yields-distinct-arrays.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/argument-effect-order.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/argument-validation-failure-closes-underlying.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/basic-match-and-miss.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/callable.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/closes-on-match.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/exhaustion-does-not-call-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/get-next-method-only-once.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/get-next-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/get-return-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/infinite-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/is-function.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/iterator-already-exhausted.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/iterator-has-no-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/iterator-return-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/length.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/name.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/next-method-returns-throwing-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/next-method-returns-throwing-value-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/next-method-returns-throwing-value.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/next-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/object-identity.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/prop-desc.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/proto.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/result-is-boolean.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/samevaluezero-nan.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/samevaluezero-zeroes.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-default.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-max-safe-integer.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-nan-typeerror.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-negative-infinity-rangeerror.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-negative-integral-rangeerror.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-no-coercion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-non-integral-typeerror.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-not-a-number.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-positive-infinity.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-positive-integral.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-too-large-rangeerror.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/skipped-elements-zero-and-negative-zero.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/symbol-identity.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/includes/this-plain-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/closes-on-contents-coercion-exception.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/closes-on-separator-coercion-exception.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/contents-nullish.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/contents-tostring.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/descriptor.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/does-not-close-on-iterator-error.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/does-not-close-on-iterator-exhaustion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/does-not-close-on-next-getter-error.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/length.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/name.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/next-lookup-after-separator-tostring.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/not-a-constructor.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/results-empty-separator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/results-no-separator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/results-nonempty-separator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/join/separator-tostring.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/argument-effect-order.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/argument-validation-failure-close-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/argument-validation-failure-closes-underlying.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/callable.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/completed-after-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/exhaustion-does-not-call-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/get-next-method-only-once.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/get-next-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/get-return-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/is-function.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/iterator-already-exhausted.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/iterator-return-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/length.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/name.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/next-method-returns-non-object.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/next-method-returns-throwing-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/next-method-returns-throwing-value-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/next-method-returns-throwing-value.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/next-method-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/prop-desc.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/proto.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/result-is-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/return-is-forwarded-to-underlying-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/return-is-not-forwarded-after-exhaustion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/this-non-callable-next.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/this-plain-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/throws-typeerror-when-generator-is-running.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/underlying-iterator-advanced-in-parallel.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/underlying-iterator-closed-in-parallel.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/underlying-iterator-not-closed-when-step-throws.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/undersized-default.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/windowSize-out-of-range.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/windows-allow-partial.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/windows-basic.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/windows-size-1.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/windows-size-3.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/prototype/windows/yields-distinct-arrays.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/basic-longest.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/basic-shortest.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/basic-strict.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/is-function.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterables-containing-string-objects.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterables-iteration-after-reading-options.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterables-iteration-get-iterator-flattenable-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterables-iteration-iterator-step-value-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterables-iteration.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-iterator-close-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-iterator-step-value-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-longest-iterator-close-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-strict-checks-remaining-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-step-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/iterator-zip-iteration.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/length.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/name.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/options-mode.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/options-padding.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/options.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/padding-iteration-get-iterator-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/padding-iteration-iterator-close-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/padding-iteration-iterator-step-value-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/padding-iteration.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/prop-desc.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/proto.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/result-arrays-are-fresh.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/result-is-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/suspended-start-iterator-close-calls-next.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/suspended-start-iterator-close-calls-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/suspended-yield-iterator-close-calls-next.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zip/suspended-yield-iterator-close-calls-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/basic-longest.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/basic-shortest.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/basic-strict.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/is-function.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-containing-string-objects.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-after-reading-options.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-deleted.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-enumerable.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-get-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-get-iterator-flattenable-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-get-own-property-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-inherited.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-symbol-key.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration-undefined.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterables-iteration.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-iterator-close-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-iterator-step-value-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-longest-iterator-close-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-strict-checks-remaining-done.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration-strict-iterator-step-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/iterator-zip-iteration.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/length.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/name.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/options-mode.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/options-padding.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/options.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/padding-iteration-get-abrupt-completion.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/padding-iteration.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/prop-desc.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/proto.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/result-is-iterator.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/result-objects-are-fresh.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/results-object-from-array.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/results-object-has-default-attributes.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/results-object-has-no-undefined-iterables-properties.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/suspended-start-iterator-close-calls-next.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/suspended-start-iterator-close-calls-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/suspended-yield-iterator-close-calls-next.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/Iterator/zipKeyed/suspended-yield-iterator-close-calls-return.js	stage3-iterator-helpers	TD-143	TC39 Stage 3 Iterator sequencing/chunking/zip/join/includes proposals
+test/built-ins/TypedArray/prototype/copyWithin/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArray/prototype/fill/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArray/prototype/filter/speciesctor-destination-backed-by-immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArray/prototype/map/speciesctor-destination-backed-by-immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArray/prototype/reverse/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArray/prototype/set/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArray/prototype/slice/speciesctor-destination-backed-by-immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArray/prototype/sort/immutable-buffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArrayConstructors/from/custom-ctor-returns-immutable-arraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/TypedArrayConstructors/of/custom-ctor-returns-immutable-arraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Uint8Array/prototype/setFromBase64/throws-when-target-is-backed-by-immutable-arraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/Uint8Array/prototype/setFromHex/throws-when-target-is-backed-by-immutable-arraybuffer.js	stage3-immutable-arraybuffer	TD-143	TC39 Stage 3 Immutable ArrayBuffer proposal
+test/built-ins/decodeURI/S15.1.3.1_A2.5_T1.js	step-budget-400m-gate	bounded-5m-step-gate	ES2025 §19.2.6 exhaustive supplementary-scalar loop; passes in dedicated 400M-step gate
+test/built-ins/decodeURIComponent/S15.1.3.2_A2.5_T1.js	step-budget-400m-gate	bounded-5m-step-gate	ES2025 §19.2.6 exhaustive supplementary-scalar loop; passes in dedicated 400M-step gate
+test/intl402/Collator/prototype/resolvedOptions/resolved-collation-unicode-extensions-and-options.js	intl-collation-tailoring	TD-107	ECMA-402 §10 Intl.Collator locale collation tailorings
+test/intl402/DateTimeFormat/prototype/format/numbering-system.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/format/related-year-zh.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-format-weekday-long.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-format-with-era.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-ignore-timezone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-no-time-clip-non-latin-numerals.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-no-time-clip-weekday.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-no-time-clip.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-not-overlapping-options.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-objects-resolved-time-zone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plaindate-formatting-datetime-style.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plaindate-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plaindatetime-formatting-datetime-style.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plaindatetime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plainmonthday-formatting-datetime-style.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plainmonthday-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plaintime-formatting-datetime-style.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plaintime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plainyearmonth-formatting-datetime-style.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-plainyearmonth-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/format/temporal-zoneddatetime-not-supported.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/fails-on-distinct-temporal-types.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-objects-format-with-era.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-objects-ignore-timezone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-objects-no-time-clip-weekday.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-objects-no-time-clip.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-objects-not-overlapping-options.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-objects-resolved-time-zone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-objects-throws-with-different-calendars.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-plaindate-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-plaindatetime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-plainmonthday-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-plaintime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-plainyearmonth-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/temporal-zoneddatetime-not-supported.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRange/to-datetime-formattable-with-different-arg-kinds.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/chinese-calendar-dates.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/dangi-calendar-dates.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/fails-on-distinct-temporal-types.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/pattern-on-calendar.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-format-with-era.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-ignore-timezone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-no-time-clip-weekday.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-no-time-clip.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-not-overlapping-options.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-resolved-time-zone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-throws-typeerror-with-dissimilar-types.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-objects-throws-with-different-calendars.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-plaindate-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-plaindatetime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-plainmonthday-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-plaintime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-plainyearmonth-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/temporal-zoneddatetime-not-supported.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatRangeToParts/to-datetime-formattable-with-different-arg-kinds.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/chinese-calendar-dates.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatToParts/compare-to-temporal-lunisolar.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/compare-to-temporal.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/dangi-calendar-dates.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/era.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatToParts/lunisolar-leap-months.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatToParts/pattern-on-calendar.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatToParts/related-year-zh.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatToParts/related-year.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-objects-format-with-era.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-objects-ignore-timezone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-objects-no-time-clip-weekday.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-objects-no-time-clip.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-objects-not-overlapping-options.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-objects-resolved-time-zone.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-plaindate-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-plaindatetime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-plainmonthday-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-plaintime-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-plainyearmonth-formatting-timezonename.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/formatToParts/temporal-zoneddatetime-not-supported.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DateTimeFormat/prototype/resolvedOptions/calendar.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/DurationFormat/prototype/format/taint-temporal-duration-prototype.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DurationFormat/prototype/format/temporal-duration-object-arg.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DurationFormat/prototype/format/temporal-duration-string-arg.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DurationFormat/prototype/formatToParts/taint-temporal-duration-prototype.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DurationFormat/prototype/formatToParts/temporal-duration-object-arg.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/DurationFormat/prototype/formatToParts/temporal-duration-string-arg.js	stage3-temporal	TD-143	TC39 Stage 3 Temporal / ECMA-402 Temporal integration
+test/intl402/Intl/supportedValuesOf/calendars-required-by-intl-era-monthcode.js	intl-calendars-and-zones	TD-122	ECMA-402 §11 Intl.DateTimeFormat non-Gregorian calendars, lunisolar relatedYear, eras and zone names
+test/intl402/Locale/prototype/getCollations/collations-supported-by-collator.js	intl-collation-tailoring	TD-107	ECMA-402 §10 Intl.Collator locale collation tailorings
+test/language/arguments-object/10.6-13-a-2.js	language-edge-semantics	TD-141	ES2025 §10.4.4 / §14.3 / §16.1 arguments-object and global/var binding edge semantics
+test/language/arguments-object/10.6-13-a-3.js	language-edge-semantics	TD-141	ES2025 §10.4.4 / §14.3 / §16.1 arguments-object and global/var binding edge semantics
+test/language/eval-code/direct/new.target-arrow.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/eval-code/direct/super-prop-method.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/assignment/fn-name-lhs-cover.js	fn-name-inference	TD-141	ES2025 §13.15.2 NamedEvaluation for cover-grammar assignment target
+test/language/expressions/call/tco-call-args.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/call/tco-member-args.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/call/tco-non-eval-function-dynamic.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/call/tco-non-eval-function.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/call/tco-non-eval-global.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/call/tco-non-eval-with.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/class/elements/arrow-body-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/arrow-body-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/arrow-body-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/arrow-body-private-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/arrow-body-private-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/arrow-body-private-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/nested-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/nested-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/nested-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/nested-private-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/nested-private-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/nested-private-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/private-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/private-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/class/elements/private-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/coalesce/tco-pos-null.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/coalesce/tco-pos-undefined.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/comma/tco-final.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/conditional/tco-cond.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/conditional/tco-pos.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/logical-and/tco-right.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/logical-or/tco-right.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/super/prop-dot-cls-val-from-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/super/prop-dot-obj-val-from-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/super/prop-expr-cls-val-from-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/super/prop-expr-obj-val-from-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/expressions/tagged-template/tco-call.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/tagged-template/tco-member.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/expressions/tco-pos.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/function-code/S10.2.1_A2.js	language-edge-semantics	TD-141	ES2025 §10.4.4 / §14.3 / §16.1 arguments-object and global/var binding edge semantics
+test/language/function-code/S10.2.1_A3.js	language-edge-semantics	TD-141	ES2025 §10.4.4 / §14.3 / §16.1 arguments-object and global/var binding edge semantics
+test/language/identifier-resolution/assign-to-global-undefined.js	language-edge-semantics	TD-141	ES2025 §10.4.4 / §14.3 / §16.1 arguments-object and global/var binding edge semantics
+test/language/statements/block/tco-stmt-list.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/block/tco-stmt.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/class/elements/arrow-body-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/arrow-body-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/arrow-body-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/arrow-body-private-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/arrow-body-private-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/arrow-body-private-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/nested-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/nested-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/nested-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/nested-private-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/nested-private-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/nested-private-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-class-field-on-nonextensible-objects.js	class-private-nonextensible	TD-141	ES2025 §7.3.30 PrivateElementAdd on non-extensible objects
+test/language/statements/class/elements/private-derived-cls-direct-eval-contains-superproperty-1.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-derived-cls-direct-eval-contains-superproperty-2.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-direct-eval-err-contains-arguments.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-field-visible-to-direct-eval-on-initializer.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-field-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-getter-visible-to-direct-eval-on-initializer.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-getter-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-method-visible-to-direct-eval-on-initializer.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-method-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-setter-visible-to-direct-eval-on-initializer.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-setter-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-static-field-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-static-getter-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-static-method-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/elements/private-static-setter-visible-to-direct-eval.js	direct-eval-class-context	TD-141	ES2025 §19.2.1.3 PerformEval in class fields/methods (super, arguments, private names, new.target)
+test/language/statements/class/subclass/private-class-field-on-nonextensible-return-override.js	class-private-nonextensible	TD-141	ES2025 §7.3.30 PrivateElementAdd on non-extensible objects
+test/language/statements/do-while/tco-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/for/tco-const-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/for/tco-let-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/for/tco-lhs-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/for/tco-var-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/if/tco-else-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/if/tco-if-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/labeled/tco.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/return/tco.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/switch/tco-case-body-dflt.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/switch/tco-case-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/switch/tco-dftl-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/try/tco-catch-finally.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/try/tco-catch.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/try/tco-finally.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)
+test/language/statements/variable/binding-resolution.js	language-edge-semantics	TD-141	ES2025 §10.4.4 / §14.3 / §16.1 arguments-object and global/var binding edge semantics
+test/language/statements/while/tco-body.js	proper-tail-calls	TD-144	ES2025 §15.10 Tail Position Calls (unimplemented by design, matching V8/SpiderMonkey)

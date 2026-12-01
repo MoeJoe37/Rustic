@@ -16,6 +16,17 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## M9 JavaScript — Test262 conformance gate (42,853/43,310), `$262` host and structured wire codec
+
+- **Test262 execution gates (`js.conformance`, pinned to `48221d7c1f7745dc13e420a2e850a248c0b2afb4`):**
+  - `test/language`: **22,330** pass, 97 fail (**99.57%**; 99.72% excluding 34 TCO tests; +391 over prior baseline).
+  - `test/language` (`--modules`): **696** pass, 0 fail (**100.00%**).
+  - `test/built-ins` (58 gated directories): **18,587** pass, 274 fail (**98.55%**; 99.97% excluding 269 Stage 3 proposal tests; +848; `RegExp` 1,879/1,879, ES2025 `Atomics` 380/380, `FinalizationRegistry` 47/47, `WeakRef` 29/29).
+  - `test/intl402` (20 gated directories): **1,240** pass, 86 fail (**93.51%**; 98.65% excluding 71 Temporal tests).
+  - **Combined gated total:** **42,853** pass, 457 justified exceptions (**98.94%** overall; **99.81%** excluding Stage 3 proposals and TCO). Every remaining failure is justified in `crates/rustic-js/tests/fixtures/test262_exceptions.txt` and verified offline (`test262_exceptions_manifest_is_valid_and_disjoint_from_passing_lists`) and online. Pays TD-105, TD-110, TD-139, TD-140.
+- **`$262` host object (`crates/rustic-js/src/test262.rs`, `crates/rustic-js/tests/conformance.rs`):** Full `INTERPRETING.md` host (`global`, `evalScript`, `createRealm`, `detachArrayBuffer`, `gc` with `call_from_host` timer turns, `IsHTMLDDA`, and multi-threaded `$262.agent` with `Atomics.wait`/`waitAsync`/`notify` and timer/cleanup turn draining).
+- **Structured-clone binary wire codec (`crates/rustic-js/src/runtime/builtins/structured_wire.rs`, re-exported from `rustic_js::runtime`):** Canonical little-endian `RSCL` v1 codec (`Serialized::{encode_binary, encode_binary_with, decode_binary, decode_binary_with}`, `WireError`, `WireHostCodec`) bounded by `MAX_CLONE_DEPTH` and caller byte budgets for IndexedDB and Workers.
+
 ## M9 Text & fonts — CSS Text 3/4, CSS Fonts 4/5 conformance and platform parity
 
 - **WPT `css-text` / `css-fonts` reftest gate (`text.conformance`):** Raised

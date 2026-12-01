@@ -182,9 +182,14 @@ pub enum Op {
     DeleteName { dst: Reg, name: u32 },
     /// Enter a `with` body: an object environment for `object`.
     PushWith { object: Reg },
-    /// `dst = this` for a name call through a `with` object, else
-    /// undefined.
-    WithBase { dst: Reg, name: u32 },
+    /// Resolve `name` through the environment chain once: `dst` receives the
+    /// resolved `EnvId` as a number, or `undefined` when unresolvable.
+    ResolveRef { dst: Reg, name: u32 },
+    /// Read `name` through a reference resolved earlier by [`Op::ResolveRef`].
+    GetNameIn { dst: Reg, base: Reg, name: u32 },
+    /// Resolve `name` once for a call expression: `dst` receives its value and
+    /// `this` receives `WithBaseObject(env)` or `undefined`.
+    ResolveCallName { dst: Reg, this: Reg, name: u32 },
 
     /// `dst = object[key]`
     GetProp { dst: Reg, object: Reg, key: Reg },
@@ -211,6 +216,9 @@ pub enum Op {
     /// Define a class method: a writable, configurable, non-enumerable
     /// data property.
     DefineMethod { object: Reg, key: Reg, value: Reg },
+    /// `SetFunctionName(function, key, prefix)` (§10.2.9) where `prefix` is
+    /// 0 (none), 1 (`"get"`), or 2 (`"set"`).
+    SetFunctionName { function: Reg, key: Reg, prefix: u8 },
     /// Wire up a class: `proto` becomes a new prototype object, whose
     /// `constructor` is `ctor` and which `ctor.prototype` names. With
     /// `derived`, `heritage` (a constructor or null) supplies the
@@ -380,6 +388,13 @@ pub enum Op {
         callee: Reg,
         args: Reg,
         argc: u16,
+        var_hops: u16,
+    },
+    /// `dst = eval(...array)`: direct eval with spread arguments.
+    DirectEvalSpread {
+        dst: Reg,
+        callee: Reg,
+        array: Reg,
         var_hops: u16,
     },
     /// `dst = new callee(args)`

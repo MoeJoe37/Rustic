@@ -20,11 +20,11 @@ use super::bytecode::{
     BinOp, CacheKind, CodeId, FunctionCode, FunctionKind, Op, Reg, SiteCache, UNMAPPED_PARAMETER,
     UnOp, declare,
 };
-use super::compile::{EVAL_GLOBAL_VARS, EVAL_PARAMETERS};
+use super::compile::{EVAL_GLOBAL_VARS, EVAL_PARAM_ARGS, EVAL_PARAMETERS};
 use crate::runtime::{
     Abrupt, Agent, BINDING_IMPORT, BINDING_MUTABLE, BINDING_STRICT, BigIntBinary, BigIntUnary,
     Class, EnvId, ErrorKind, FLAG_EXTENSIBLE, FLAG_PROTOTYPE, Generator, GeneratorState, Internal,
-    Job, JsResult, Kind, NativeFn, ObjectId, PropertyDescriptor, PropertyKey, Reference,
+    Job, JsResult, JsStr, Kind, NativeFn, ObjectId, PropertyDescriptor, PropertyKey, Reference,
     ReferenceBase, SameNumeric, ShapeId, StringId, Tracer, Value, iterator_result,
     same_numeric_types,
 };
@@ -156,6 +156,12 @@ pub(crate) struct VmState {
     pub(crate) can_block: bool,
     /// `Atomics.waitAsync` promises that have not settled, oldest first.
     pub(crate) waiters: Vec<crate::runtime::Waiter>,
+    /// Values kept alive until the end of the current job turn by
+    /// `WeakRef.prototype.deref` (`[[KeptAlive]]`, §9.9.1).
+    pub(crate) kept_objects: Vec<Value>,
+    /// Set by host/script explicit GC requests when called from a nested
+    /// non-collectable native frame; serviced at the next safe point.
+    pub(crate) gc_requested: bool,
 }
 
 fn stack_address() -> usize {
@@ -191,6 +197,9 @@ impl VmState {
         for waiter in &self.waiters {
             tracer.value(Value::object(waiter.buffer));
             tracer.value(Value::object(waiter.promise));
+        }
+        for &value in &self.kept_objects {
+            tracer.value(value);
         }
     }
 }
@@ -1106,7 +1115,10 @@ impl Agent {
     fn safepoint(&mut self) -> JsResult<()> {
         self.check_native_work()?;
         self.charge_stacks()?;
-        if self.vm.native_depth == self.vm.collect_floor && self.should_collect() {
+        if self.vm.native_depth == self.vm.collect_floor
+            && (self.should_collect() || self.vm.gc_requested)
+        {
+            self.vm.gc_requested = false;
             self.collect_at_safe_point()?;
         }
         // Ropes flattened since the last allocation are charged late.
@@ -1324,21 +1336,31 @@ impl Agent {
                 Op::SetNameIn { base, src, name } => {
                     let name = self.name_of(code, name);
                     let value = reg!(src);
-                    match reg!(base).as_object() {
-                        // §9.1.1.2.5: the binding object, even if the
-                        // property is gone by now.
-                        Some(o) => {
-                            let key = PropertyKey::String(name);
-                            if code.strict && !t!(self.has_property(o, key)) {
-                                t!(Err(self.reference_error_for(name, "is not defined")));
-                            }
-                            t!(self.set(o, key, value, code.strict));
-                        }
-                        None => {
-                            let reference = t!(self.resolve_binding(env, name, code.strict));
-                            t!(self.put_value(&reference, value));
-                        }
-                    }
+                    let ref_base = match reg!(base).as_number() {
+                        Some(n) => ReferenceBase::Environment(EnvId(n as u32)),
+                        None => ReferenceBase::Unresolvable,
+                    };
+                    let reference = Reference {
+                        base: ref_base,
+                        name: PropertyKey::String(name),
+                        strict: code.strict,
+                        this_value: None,
+                    };
+                    t!(self.put_value(&reference, value));
+                }
+                Op::GetNameIn { dst, base, name } => {
+                    let name = self.name_of(code, name);
+                    let ref_base = match reg!(base).as_number() {
+                        Some(n) => ReferenceBase::Environment(EnvId(n as u32)),
+                        None => ReferenceBase::Unresolvable,
+                    };
+                    let reference = Reference {
+                        base: ref_base,
+                        name: PropertyKey::String(name),
+                        strict: code.strict,
+                        this_value: None,
+                    };
+                    reg!(dst) = t!(self.get_value(&reference));
                 }
                 Op::GetGlobal { dst, site } => {
                     reg!(dst) = t!(self.get_global(code, site));
@@ -1413,10 +1435,19 @@ impl Agent {
                     frame.env = env;
                     frame.depth += 1;
                 }
-                Op::WithBase { dst, name } => {
+                Op::ResolveRef { dst, name } => {
                     let name = self.name_of(code, name);
                     let reference = t!(self.resolve_binding(env, name, code.strict));
                     reg!(dst) = match reference.base {
+                        ReferenceBase::Environment(e) => Value::number(f64::from(e.0)),
+                        _ => Value::UNDEFINED,
+                    };
+                }
+                Op::ResolveCallName { dst, this, name } => {
+                    let name = self.name_of(code, name);
+                    let reference = t!(self.resolve_binding(env, name, code.strict));
+                    reg!(dst) = t!(self.get_value(&reference));
+                    reg!(this) = match reference.base {
                         ReferenceBase::Environment(e) => self.with_base_object(e),
                         _ => Value::UNDEFINED,
                     };
@@ -1489,6 +1520,46 @@ impl Agent {
                     let desc = PropertyDescriptor::data_with(v, true, false, true);
                     t!(self.define_property_or_throw(o, key, desc));
                 }
+                Op::SetFunctionName {
+                    function,
+                    key,
+                    prefix,
+                } => {
+                    let (f, k) = (reg!(function), reg!(key));
+                    if let Some(f) = f.as_object() {
+                        let prop_key = t!(self.to_property_key(k));
+                        let mut units: Vec<u16> = Vec::new();
+                        match prefix {
+                            1 => units.extend("get ".encode_utf16()),
+                            2 => units.extend("set ".encode_utf16()),
+                            _ => {}
+                        }
+                        match prop_key {
+                            PropertyKey::String(s) => {
+                                t!(self.heap.flatten(s));
+                                units.extend(self.heap.string(s).units());
+                            }
+                            PropertyKey::Index(i) => {
+                                units.extend(i.to_string().encode_utf16());
+                            }
+                            PropertyKey::Symbol(sym) => {
+                                if let Some(desc) = self.heap.symbol(sym).description {
+                                    t!(self.heap.flatten(desc));
+                                    units.push(u16::from(b'['));
+                                    units.extend(self.heap.string(desc).units());
+                                    units.push(u16::from(b']'));
+                                }
+                            }
+                        }
+                        let name_val = t!(self.string_from(JsStr::from_units(&units)));
+                        let name_key = PropertyKey::String(self.names.name);
+                        t!(self.define_property_or_throw(
+                            f,
+                            name_key,
+                            PropertyDescriptor::data_with(name_val, false, false, true),
+                        ));
+                    }
+                }
                 Op::ClassSetup {
                     ctor,
                     heritage,
@@ -1533,7 +1604,7 @@ impl Agent {
                         unreachable!("the error returned");
                     };
                     let key = t!(self.to_property_key(k));
-                    if !t!(self.set_with_receiver(home, key, v, this)) {
+                    if !t!(self.set_with_receiver(home, key, v, this)) && code.strict {
                         t!(self.type_error::<()>(
                             "cannot assign to a read-only property through super"
                         ));
@@ -1947,7 +2018,9 @@ impl Agent {
                                     (frame.this, frame.function, frame.new_target);
                                 let global = var_hops == EVAL_GLOBAL_VARS;
                                 let in_parameters = !global && var_hops & EVAL_PARAMETERS != 0;
-                                let var_hops = (!global).then_some(var_hops & !EVAL_PARAMETERS);
+                                let forbid_arguments = !global && var_hops & EVAL_PARAM_ARGS != 0;
+                                let var_hops = (!global)
+                                    .then_some(var_hops & !(EVAL_PARAMETERS | EVAL_PARAM_ARGS));
                                 let in_function = function != Value::UNDEFINED;
                                 let code_id = t!(self.prepare_eval(
                                     text,
@@ -1955,7 +2028,89 @@ impl Agent {
                                     var_hops,
                                     code.strict,
                                     in_function,
-                                    in_parameters
+                                    in_parameters,
+                                    forbid_arguments
+                                ));
+                                let top = self.vm.stack.len();
+                                t!(self.push_frame_for(
+                                    code_id, env, this, function, new_target, top, 0, dst, false,
+                                    top
+                                ));
+                                let caller = self.vm.frames.len() - 2;
+                                self.vm.frames[caller].pc = pc as u32;
+                                return Ok(Flow::Switch);
+                            }
+                        }
+                    }
+                }
+                Op::DirectEvalSpread {
+                    dst,
+                    callee,
+                    array,
+                    var_hops,
+                } => {
+                    t!(self.safepoint());
+                    let (f, array) = (reg!(callee), reg!(array));
+                    let args_at = self.vm.stack.len();
+                    let argc = self.push_array_elements(array);
+                    if f != Value::object(self.intrinsics.eval) {
+                        let this = reg!(callee - 1);
+                        match self.callee(f) {
+                            Callee::Closure(o) => {
+                                if let Err(e) = self.push_closure_frame(
+                                    o,
+                                    this,
+                                    Value::UNDEFINED,
+                                    args_at,
+                                    argc,
+                                    dst,
+                                    false,
+                                    args_at,
+                                ) {
+                                    self.vm.stack.truncate(args_at);
+                                    t!(Err(e));
+                                }
+                                let caller = self.vm.frames.len() - 2;
+                                self.vm.frames[caller].pc = pc as u32;
+                                return Ok(Flow::Switch);
+                            }
+                            Callee::Native(behavior, o) => {
+                                let result = self.call_native_at(behavior, o, this, args_at, argc);
+                                self.vm.stack.truncate(args_at);
+                                reg!(dst) = t!(result);
+                            }
+                            Callee::NotCallable => {
+                                self.vm.stack.truncate(args_at);
+                                t!(self.type_error::<()>("value is not a function"));
+                            }
+                        }
+                    } else {
+                        let x = if argc == 0 {
+                            Value::UNDEFINED
+                        } else {
+                            self.vm.stack[args_at]
+                        };
+                        self.vm.stack.truncate(args_at);
+                        match x.as_string() {
+                            None => reg!(dst) = x,
+                            Some(text) => {
+                                let frame = self.vm.frames.last().expect("running");
+                                let (this, function, new_target) =
+                                    (frame.this, frame.function, frame.new_target);
+                                let global = var_hops == EVAL_GLOBAL_VARS;
+                                let in_parameters = !global && var_hops & EVAL_PARAMETERS != 0;
+                                let forbid_arguments = !global && var_hops & EVAL_PARAM_ARGS != 0;
+                                let var_hops = (!global)
+                                    .then_some(var_hops & !(EVAL_PARAMETERS | EVAL_PARAM_ARGS));
+                                let in_function = function != Value::UNDEFINED;
+                                let code_id = t!(self.prepare_eval(
+                                    text,
+                                    env,
+                                    var_hops,
+                                    code.strict,
+                                    in_function,
+                                    in_parameters,
+                                    forbid_arguments
                                 ));
                                 let top = self.vm.stack.len();
                                 t!(self.push_frame_for(
@@ -3282,6 +3437,20 @@ impl Agent {
         let result = self.collect_at_safe_point();
         self.vm.stack.truncate(at);
         result
+    }
+
+    /// Perform a full garbage collection immediately if called from a
+    /// collectable site (top-level host or direct bytecode call such as
+    /// `$262.gc()`), or defer it to the next bytecode safe point when nested
+    /// inside another native call that may hold unrooted handles.
+    pub fn request_gc(&mut self) -> JsResult<()> {
+        if self.vm.native_depth == self.vm.collect_floor || self.resume_is_collectable() {
+            self.vm.gc_requested = false;
+            self.collect_at_safe_point()?;
+        } else {
+            self.vm.gc_requested = true;
+        }
+        Ok(())
     }
 
     /// Run `f` with `value` held on the value stack, where the collector

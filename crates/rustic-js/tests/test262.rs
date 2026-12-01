@@ -22,6 +22,7 @@ const BUILT_INS_PASSING: &str = include_str!("fixtures/test262_built_ins_passing
 
 const MODULE_VERDICTS: &str = include_str!("fixtures/test262_modules.txt");
 const INTL_PASSING: &str = include_str!("fixtures/test262_intl_passing.txt");
+const EXCEPTIONS: &str = include_str!("fixtures/test262_exceptions.txt");
 
 fn pinned_revision() -> &'static str {
     EXPECTED
@@ -111,6 +112,110 @@ fn module_expectations() -> impl Iterator<Item = (&'static str, &'static str)> {
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| line.split_once('\t').expect("path and verdict"))
+}
+
+const VALID_EXCEPTION_CATEGORIES: &[&str] = &[
+    "class-private-nonextensible",
+    "direct-eval-class-context",
+    "fn-name-inference",
+    "function-toString-source",
+    "heap-budget-64m-gate",
+    "intl-calendars-and-zones",
+    "intl-collation-tailoring",
+    "language-edge-semantics",
+    "proper-tail-calls",
+    "stage3-immutable-arraybuffer",
+    "stage3-iterator-helpers",
+    "stage3-temporal",
+    "step-budget-400m-gate",
+];
+
+fn exception_entries()
+-> impl Iterator<Item = (&'static str, &'static str, &'static str, &'static str)> {
+    EXCEPTIONS
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| {
+            let mut cols = line.split('\t');
+            let path = cols.next().expect("exception path");
+            let category = cols.next().expect("exception category");
+            let tracking = cols.next().expect("exception tracking");
+            let justification = cols.next().expect("exception justification");
+            assert!(cols.next().is_none(), "unexpected extra column in {line}");
+            (path, category, tracking, justification)
+        })
+}
+
+#[test]
+fn test262_exceptions_manifest_is_valid_and_disjoint_from_passing_lists() {
+    let revision = EXCEPTIONS
+        .lines()
+        .find_map(|line| line.strip_prefix("# Revision: "))
+        .and_then(|rest| rest.split_whitespace().next());
+    assert_eq!(revision, Some(pinned_revision()));
+
+    let entries: Vec<_> = exception_entries().collect();
+    assert!(!entries.is_empty(), "exceptions manifest must not be empty");
+    assert!(
+        entries.windows(2).all(|w| w[0].0 < w[1].0),
+        "exceptions manifest must be strictly sorted and unique"
+    );
+
+    let mut lang_pass: BTreeSet<String> = PASSING
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| format!("test/language/{l}"))
+        .collect();
+    let built_ins_pass: BTreeSet<String> = BUILT_INS_PASSING
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| format!("test/built-ins/{l}"))
+        .collect();
+    let intl_pass: BTreeSet<String> = INTL_PASSING
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| format!("test/intl402/{l}"))
+        .collect();
+    for (path, verdict) in module_expectations() {
+        if verdict == "pass" {
+            lang_pass.insert(format!("test/language/{path}"));
+        }
+    }
+
+    let (mut lang_exc, mut built_ins_exc, mut intl_exc) = (0usize, 0usize, 0usize);
+    for (path, category, tracking, justification) in &entries {
+        assert!(path.ends_with(".js"), "invalid path: {path}");
+        assert!(
+            VALID_EXCEPTION_CATEGORIES.contains(category),
+            "unknown exception category '{category}' for {path}"
+        );
+        assert!(
+            tracking.starts_with("TD-") || tracking.starts_with("bounded-"),
+            "exception tracking '{tracking}' must cite a TD-NN or bounded gate for {path}"
+        );
+        assert!(
+            !justification.trim().is_empty(),
+            "empty justification for {path}"
+        );
+        assert!(
+            !lang_pass.contains(*path)
+                && !built_ins_pass.contains(*path)
+                && !intl_pass.contains(*path),
+            "exception {path} is also listed as passing"
+        );
+        if path.starts_with("test/language/") {
+            lang_exc += 1;
+        } else if path.starts_with("test/built-ins/") {
+            built_ins_exc += 1;
+        } else if path.starts_with("test/intl402/") {
+            intl_exc += 1;
+        } else {
+            panic!("exception outside gated suites: {path}");
+        }
+    }
+    assert_eq!(lang_exc, 97, "test/language exception count");
+    assert_eq!(built_ins_exc, 274, "test/built-ins exception count");
+    assert_eq!(intl_exc, 86, "test/intl402 exception count");
 }
 
 #[test]
@@ -375,6 +480,12 @@ fn check_trees(trees: &[&str], prefix: &str, passing: &str, fixture: &str, title
         .filter(|p| !regressed.iter().any(|r| r.starts_with(**p)))
         .collect();
     let improved: Vec<&&str> = actual.difference(&expected).collect();
+    let documented_exceptions: BTreeSet<&str> = exception_entries().map(|(p, ..)| p).collect();
+    let unexplained: Vec<String> = failed
+        .iter()
+        .filter(|(path, _)| !documented_exceptions.contains(path.as_str()))
+        .map(|(path, reason)| format!("{path}: {reason}"))
+        .collect();
     assert!(
         regressed.is_empty(),
         "regressions:\n{}",
@@ -386,5 +497,10 @@ fn check_trees(trees: &[&str], prefix: &str, passing: &str, fixture: &str, title
         "{} files now pass; bless the list (first: {:?})",
         improved.len(),
         improved.iter().take(10).collect::<Vec<_>>()
+    );
+    assert!(
+        unexplained.is_empty(),
+        "unexplained failures missing from test262_exceptions.txt:\n{}",
+        unexplained.join("\n")
     );
 }

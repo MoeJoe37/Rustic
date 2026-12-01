@@ -1095,6 +1095,17 @@ impl Agent {
         })
     }
 
+    /// Whether `env` is a declarative record holding a non-deletable binding
+    /// named `name` (such as a formal parameter, as distinct from a deletable
+    /// `eval`-created `var`).
+    pub(crate) fn has_non_deletable_binding(&self, env: EnvId, name: StringId) -> bool {
+        self.heap.env(env).declarative().is_some_and(|d| {
+            d.names
+                .iter()
+                .any(|&(n, flags)| n == name && flags & DELETABLE == 0)
+        })
+    }
+
     /// The environment `hops` steps out from `env`.
     pub(crate) fn env_outer_n(&self, mut env: EnvId, hops: u16) -> EnvId {
         for _ in 0..hops {

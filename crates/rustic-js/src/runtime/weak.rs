@@ -168,18 +168,41 @@ impl Agent {
 
     // ---- FinalizationRegistry ---------------------------------------
 
-    /// An empty FinalizationRegistry. Its cleanup callback is the
-    /// built-in's concern (JS-05); the heap only queues held values.
+    /// An empty FinalizationRegistry with no script cleanup callback (for
+    /// low-level GC tests that poll [`Self::registry_take_finalized`]).
     pub fn new_finalization_registry(&mut self) -> JsResult<ObjectId> {
+        self.new_finalization_registry_with_callback(Value::UNDEFINED)
+    }
+
+    /// An empty FinalizationRegistry with its `[[CleanupCallback]]`.
+    pub(crate) fn new_finalization_registry_with_callback(
+        &mut self,
+        callback: Value,
+    ) -> JsResult<ObjectId> {
         let proto = self.intrinsics.object_prototype;
         self.new_internal(
             Class::FinalizationRegistry,
             Some(proto),
             Internal::Registry {
+                callback,
                 cells: Vec::new(),
                 pending: Vec::new(),
             },
         )
+    }
+
+    /// `AddToKeptObjects` (§9.9.1): keep `value` alive until the end of the
+    /// current job turn ([`Self::clear_kept_objects`]).
+    pub(crate) fn add_to_kept_objects(&mut self, value: Value) {
+        if value != Value::UNDEFINED && value != Value::UNINITIALIZED {
+            self.vm.kept_objects.push(value);
+        }
+    }
+
+    /// `ClearKeptObjects` (§9.9.2): release values kept alive by
+    /// `WeakRef.prototype.deref` during the finished job turn.
+    pub fn clear_kept_objects(&mut self) {
+        self.vm.kept_objects.clear();
     }
 
     /// `FinalizationRegistry.prototype.register`.
@@ -257,5 +280,67 @@ impl Agent {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Invoke `CleanupFinalizationRegistry` (§9.13) for every live
+    /// `FinalizationRegistry` that has finalized held values and a callable
+    /// cleanup callback. Returns the number of callbacks invoked.
+    pub fn run_finalization_cleanups(&mut self) -> JsResult<usize> {
+        let mut work: Vec<(Value, Vec<Value>)> = Vec::new();
+        let registries: Vec<ObjectId> = self
+            .heap
+            .objects
+            .iter()
+            .filter_map(|(idx, object)| {
+                if object.class != Class::FinalizationRegistry {
+                    return None;
+                }
+                match object.internal() {
+                    Some(Internal::Registry {
+                        callback, pending, ..
+                    }) if *callback != Value::UNDEFINED && !pending.is_empty() => {
+                        Some(ObjectId(idx))
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+        for registry in registries {
+            let callback = match self.heap.object(registry).internal() {
+                Some(Internal::Registry { callback, .. }) => *callback,
+                _ => continue,
+            };
+            let held = self.registry_take_finalized(registry);
+            if !held.is_empty() {
+                work.push((callback, held));
+            }
+        }
+        if work.is_empty() {
+            return Ok(0);
+        }
+        let mut roots = Vec::new();
+        for (callback, held) in &work {
+            roots.push(self.root(*callback)?);
+            for &value in held {
+                roots.push(self.root(value)?);
+            }
+        }
+        let mut invoked = 0usize;
+        let mut outcome: JsResult<()> = Ok(());
+        'outer: for (callback, held) in work {
+            for value in held {
+                invoked += 1;
+                if let Err(err) = self.call(callback, Value::UNDEFINED, &[value]) {
+                    if !matches!(err, super::Abrupt::Throw(_)) {
+                        outcome = Err(err);
+                        break 'outer;
+                    }
+                }
+            }
+        }
+        for root in roots {
+            self.unroot(root);
+        }
+        outcome.map(|()| invoked)
     }
 }

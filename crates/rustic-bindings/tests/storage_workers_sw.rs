@@ -784,6 +784,54 @@ fn service_worker_lifecycle_fetch_interception_and_storage_manager() {
 }
 
 #[test]
+fn service_workers_need_a_secure_context_and_a_fetchable_script() {
+    let profile = Rc::new(RefCell::new(Profile::ephemeral(Quotas::default())));
+    let insecure_host = MockFetchHost::new("http://plain.example/index.html");
+    insecure_host.add_text("http://plain.example/sw.js", "self.onfetch = () => {};");
+    let mut insecure = setup_page(
+        "http://plain.example",
+        "http://plain.example",
+        Rc::clone(&profile),
+        Some(Rc::clone(&insecure_host)),
+    );
+    eval_void(
+        &mut insecure,
+        r#"
+        globalThis.out = "pending";
+        navigator.serviceWorker.register("/sw.js").then(
+            () => { out = "registered"; },
+            (e) => { out = e.name; });
+        "#,
+    );
+    assert_eq!(eval_str(&mut insecure, "globalThis.out"), "SecurityError");
+
+    // A script that cannot be fetched leaves no registration behind.
+    let host = MockFetchHost::new("https://app.example/index.html");
+    let mut agent = setup_page(
+        "https://app.example",
+        "https://app.example",
+        Rc::clone(&profile),
+        Some(Rc::clone(&host)),
+    );
+    eval_void(
+        &mut agent,
+        r#"
+        globalThis.out = "pending";
+        (async () => {
+            try {
+                await navigator.serviceWorker.register("/missing.js");
+                out = "registered";
+            } catch (e) {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                out = e.name + ":" + regs.length;
+            }
+        })();
+        "#,
+    );
+    assert_eq!(eval_str(&mut agent, "globalThis.out"), "TypeError:0");
+}
+
+#[test]
 fn storage_cross_origin_and_third_party_partition_isolation() {
     let profile = Rc::new(RefCell::new(Profile::ephemeral(Quotas::default())));
 

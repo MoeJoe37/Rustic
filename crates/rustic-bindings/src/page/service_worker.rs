@@ -511,12 +511,24 @@ fn container_register(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<V
         }
     };
     let scope_url = reg.scope_url.clone();
+    // Service Workers §4.3 Update: when the script cannot be fetched and the
+    // registration has no older worker, the registration is removed again.
+    let brand_new = reg.waiting.is_none() && reg.active.is_none();
+    let forget_new = |profile: &Rc<RefCell<rustic_storage::Profile>>| {
+        if brand_new {
+            let _ = profile
+                .borrow_mut()
+                .service_workers_mut()
+                .unregister(&key, &scope_url);
+        }
+    };
 
     // 2. Fetch the Service Worker script.
     let script_source =
         match fetch_script_text(&resolved_script_url, fetch_host.as_deref(), &blobs_snapshot) {
             Ok(src) => src,
             Err(msg) => {
+                forget_new(&profile);
                 let reason = match agent.throw(ErrorKind::TypeError, &msg) {
                     Abrupt::Throw(v) => v,
                     other => return Err(other),
@@ -531,6 +543,7 @@ fn container_register(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<V
         &scope_url,
         Some(script_source.as_bytes().to_vec()),
     ) {
+        forget_new(&profile);
         let reason = sw_error_to_value(agent, &err)?;
         return rejected_promise(agent, reason);
     }

@@ -544,6 +544,30 @@ fn sw_scope_normalization_security_and_longest_prefix_matching() {
         ),
         Err(SwError::SecurityError(_))
     ));
+    // Only secure contexts register: plain http is refused, loopback is not.
+    for (origin, allowed) in [
+        ("http://example.com", false),
+        ("http://127.0.0.1:8080", true),
+        ("http://localhost", true),
+        ("http://app.localhost:3000", true),
+        ("http://[::1]:8000", true),
+        ("http://127.example.com", false),
+    ] {
+        let key = skey(origin, origin);
+        let result = profile.sw_register(
+            &key,
+            &format!("{origin}/sw.js"),
+            RegistrationOptions::default(),
+        );
+        if allowed {
+            assert!(result.is_ok(), "{origin}: {result:?}");
+        } else {
+            assert!(
+                matches!(result, Err(SwError::SecurityError(_))),
+                "{origin}: {result:?}"
+            );
+        }
+    }
     // Encoded slash rejected.
     assert!(matches!(
         profile.sw_register(

@@ -1360,8 +1360,14 @@ fn check_computed(cascade: &Cascade) -> Result<(), String> {
         if !size.is_finite() || size < 0.0 {
             return Err(format!("computed font size {size}"));
         }
+        // Custom properties keep their declared tokens, so `--x: inf` is
+        // text, not a number; check only the computed standard properties.
         let dump = style.computed.dump_non_initial();
-        if dump.contains("NaN") || dump.contains("inf") {
+        if dump
+            .lines()
+            .filter(|line| !line.starts_with("--"))
+            .any(|line| line.contains("NaN") || line.contains("inf"))
+        {
             return Err(format!("non-finite computed value in {dump:?}"));
         }
     }

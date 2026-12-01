@@ -321,6 +321,38 @@ fn url_origin(normalized_url: &str) -> Option<&str> {
     Some(&normalized_url[..path_start])
 }
 
+/// Secure Contexts §3.1 "potentially trustworthy origin" for a normalized
+/// `scheme://host[:port]` origin: `https`, or a loopback host (`127.0.0.0/8`,
+/// `[::1]`, `localhost` and its subdomains).
+fn is_potentially_trustworthy_origin(origin: &str) -> bool {
+    let Some((scheme, authority)) = origin.split_once("://") else {
+        return false;
+    };
+    if scheme == "https" {
+        return true;
+    }
+    let host = if authority.starts_with('[') {
+        authority.split_inclusive(']').next().unwrap_or(authority)
+    } else {
+        authority
+            .rsplit_once(':')
+            .map_or(authority, |(host, _)| host)
+    };
+    if host == "[::1]" {
+        return true;
+    }
+    let host = host.strip_suffix('.').unwrap_or(host);
+    if host == "localhost" || host.ends_with(".localhost") {
+        return true;
+    }
+    let octets: Vec<&str> = host.split('.').collect();
+    octets.len() == 4
+        && octets[0] == "127"
+        && octets
+            .iter()
+            .all(|o| !o.is_empty() && o.parse::<u8>().is_ok())
+}
+
 fn normalize_origin_str(origin: &str) -> Result<String, SwError> {
     let normalized = normalize_scope_url(origin)?;
     url_origin(&normalized)
@@ -595,6 +627,14 @@ impl ServiceWorkerStore {
         if script_origin != key_origin || scope_origin != key_origin {
             return Err(SwError::SecurityError(
                 "Service Worker script and scope must share the storage key's origin".into(),
+            ));
+        }
+        // Service Workers §4.2.1 [SecureContext], Register §3: a worker on a
+        // plain `http:` origin would let a network attacker persist script
+        // that intercepts the origin's later loads.
+        if !is_potentially_trustworthy_origin(&key_origin) {
+            return Err(SwError::SecurityError(
+                "Service Workers need a secure context (https or localhost)".into(),
             ));
         }
 

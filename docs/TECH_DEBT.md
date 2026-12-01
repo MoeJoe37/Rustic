@@ -63,7 +63,7 @@ Scheduled 2026-11-17; the M5 rows were rescheduled by the 2026-11-19 M5 completi
 | M9, text and codecs | TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81 | Locale resources, advanced shaping cases, rare codec modes and animation |
 | M9, language and web APIs | TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-89, TD-99, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-118, TD-135, TD-137, TD-138, TD-194, TD-152, TD-130, TD-178, TD-173 | Test262 full-rate work (`js.conformance`), Annex B block functions, function source text, Intl data and tailorings, workers and DOM name storage |
 | M9, extensions and content filtering | TD-237, TD-238, TD-239, TD-240, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-259 | Host APIs the Rustic MV2 platform and Rustic Block need beyond their first release (ADR 0102): streaming filters, world styles, string-interned filter memory and hardware energy telemetry |
-| M10 (beta) | TD-262, TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
+| M10 (beta) | TD-263, TD-262, TD-197, TD-15, TD-166, TD-175, TD-191, TD-199 | Platform input methods (IBus or Fcitx, TSF, macOS text input) driving pages in CI; DevTools parse diagnostics, real-profile locking, packaging, per-frame accessibility and the AccessKit upgrade before the beta ships |
 | M11 (parity) | TD-205, TD-206, TD-207 | Anchor positioning, scroll-driven animation and view transition parity with other engines, measured by their WPT directories |
 | M12 (performance leadership) | TD-235, TD-224, TD-261, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process and finer compositor layers |
 | M14 (Android and iOS devices, ADR 0067) | None yet; the device and simulator half of the hosted-CI row's mobile entry is paid here | Device, simulator and Apple-entitlement work deferred to the last milestone; mobile compile checks and the Android emulator job stay in CI meanwhile |
@@ -289,6 +289,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-253 | Deliberate | Network | A `WebSocket` stays rooted until its `close` event whatever its listeners, `MessageEvent` accepts only the Window as `source` (no `MessagePort` yet), and the CLI's manual clock runs due timers before it waits for socket events | Open, `network.protocols` (M9) |
 | TD-261 | Deliberate | Network | HTTP/3 is tried before TCP instead of raced against it, so the first request to a blackholed `Alt-Svc` alternative waits `connect_timeout` before falling back; QUIC sessions are not resumed (no 0-RTT) and connection migration is off | Open, M12 |
 | TD-262 | Deliberate | Network | `Alt-Svc` alternatives and their broken marks live only in the transport's pool memory: they are not persisted with the profile, so each session rediscovers HTTP/3 over TCP | Open, M10 |
+| TD-263 | Accidental | Web APIs | Window has no secure-context notion: `isSecureContext` is missing and `[SecureContext]` members (`caches`, `navigator.storage`, `navigator.serviceWorker` and others) are exposed on plain `http:` pages. Service Worker registration itself refuses insecure origins (M9 review) | Open, M10 |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
@@ -4075,6 +4076,22 @@ like the HTTP cache.
 by origin and network partition, cleared with site data and never written
 in private mode.
 **Trigger:** profile persistence work in M10.
+
+### TD-263 — No secure-context gating in Window bindings
+
+Secure Contexts §3 and WebIDL `[SecureContext]` hide powerful features
+from documents that are not secure contexts. `rustic-bindings` installs
+every interface on every Window, so an `http:` page sees `caches`,
+`navigator.storage`, `navigator.serviceWorker` and the other
+`[SecureContext]` members, and `self.isSecureContext` is undefined. The
+M9 review closed the dangerous case, a persistent Service Worker on a
+plain-`http:` origin, in `ServiceWorkerStore::register`, which also guards
+the storage broker; the rest is exposure that browsers do not offer.
+**Pay:** compute the document's secure context from its origin and its
+parent's (`rustic_net::mixed_content::is_secure_context`), expose
+`isSecureContext`, and skip `[SecureContext]` members when it is false,
+with WPT `secure-contexts` coverage.
+**Trigger:** before the M10 beta, or any new `[SecureContext]` API.
 
 ### TD-242 — AbortSignal.any() dependents are held strongly
 

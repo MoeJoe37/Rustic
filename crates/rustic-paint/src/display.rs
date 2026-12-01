@@ -150,6 +150,10 @@ pub enum ItemRole {
     Outline,
     /// One `box-shadow`.
     Shadow,
+    /// A native part of a form control (a `meter` or `progress` value bar,
+    /// a range track or thumb, a color swatch, a check mark), painted over
+    /// the control's own background.
+    Control,
 }
 
 /// A filled area in CSS pixels. Edges are not snapped to device pixels.
@@ -1213,7 +1217,7 @@ impl Builder<'_> {
             self.push(DisplayItem {
                 source_box: source,
                 node: fragment.node,
-                role: ItemRole::Background,
+                role: ItemRole::Control,
                 shape,
                 color,
                 clip: fragment.clip,
@@ -3229,6 +3233,7 @@ impl DisplayList {
                 ItemRole::Decoration => "decoration",
                 ItemRole::Outline => "outline",
                 ItemRole::Shadow => "shadow",
+                ItemRole::Control => "control",
             };
             let shape = shape_text(item.shape);
             // Unclipped items keep the REN-04a line format.

@@ -8,8 +8,16 @@
       "layout": "ba329d15814f9994c0679a2c024cf604c70b4bdd60152cd1ca8ccec8b84cd99c",
       "outcome": "pass"
     },
+    "article_reader": {
+      "layout": "7add2e1a4a971e04713eaaff2d77dfeea006eb7c47f6f48a60239686c3a90558",
+      "outcome": "pass"
+    },
     "blog": {
       "layout": "72acfcad85f4ea00722e5a36d95e282008e9e0843a3d2c59d9b0aa0d5e0a87a7",
+      "outcome": "pass"
+    },
+    "ecommerce_form": {
+      "layout": "f016d8a096491d05bb6e2f1416da64085c8e03af4a5d920935be08b52b719f58",
       "outcome": "pass"
     },
     "editor": {
@@ -26,6 +34,10 @@
     },
     "print": {
       "layout": "16d0ac1e79cf9145fa02b2afec2b2c7e718cd249bab266582eb6303cf69e463e",
+      "outcome": "pass"
+    },
+    "spa_dashboard": {
+      "layout": "093d71191b45abca2cc39011c1649258df527f8d7d57a60360477be8396e99d2",
       "outcome": "pass"
     },
     "table": {

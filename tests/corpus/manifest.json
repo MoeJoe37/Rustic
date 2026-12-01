@@ -20,6 +20,13 @@
       "args": []
     },
     {
+      "id": "article_reader",
+      "kind": "static",
+      "pattern": "editorial reader: sticky masthead, flexbox sidebar, blockquote typography, data table and ARIA landmarks",
+      "scope": "headless",
+      "args": []
+    },
+    {
       "id": "blog",
       "kind": "static",
       "pattern": "blog index: floated sidebar and thumbnails beside posts",
@@ -31,6 +38,13 @@
       "kind": "dynamic",
       "pattern": "documentation: sticky header and footer, scroll handlers",
       "scope": "window",
+      "args": []
+    },
+    {
+      "id": "ecommerce_form",
+      "kind": "dynamic",
+      "pattern": "storefront checkout: custom elements, dynamic filtering, constraint validation, modal dialog and popover",
+      "scope": "headless",
       "args": []
     },
     {
@@ -72,6 +86,13 @@
       "id": "print",
       "kind": "dynamic",
       "pattern": "printable document: print media rules, page breaks, print events",
+      "scope": "headless",
+      "args": []
+    },
+    {
+      "id": "spa_dashboard",
+      "kind": "dynamic",
+      "pattern": "telemetry dashboard: CSS Grid, Canvas 2D readback, Navigation API and Streams pipeline",
       "scope": "headless",
       "args": []
     },

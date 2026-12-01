@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corpus: article_reader</title>
+<link rel="stylesheet" href="corpus.css">
+<style>
+.masthead {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #1b2a4a;
+  color: #fff;
+  padding: 10px 20px;
+}
+.masthead nav a {
+  color: #cfe0ff;
+  margin-left: 12px;
+  text-decoration: none;
+}
+.reader-shell {
+  display: flex;
+  gap: 20px;
+  max-width: 820px;
+  margin: 16px auto;
+  padding: 0 16px;
+}
+.reader-main {
+  flex: 1 1 540px;
+  line-height: 1.5;
+}
+.reader-aside {
+  flex: 0 0 200px;
+  background: #f4f6f9;
+  padding: 12px;
+  border-left: 3px solid #1b2a4a;
+}
+blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 4px solid #4a6fa5;
+  font-style: italic;
+}
+.metrics {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+.metrics th, .metrics td {
+  border: 1px solid #cbd5e1;
+  padding: 6px 10px;
+  text-align: left;
+}
+.metrics th {
+  background: #e2e8f0;
+}
+.reader-footer {
+  max-width: 820px;
+  margin: 16px auto;
+  padding: 10px 16px;
+  border-top: 1px solid #cbd5e1;
+  font-size: 13px;
+  color: #475569;
+}
+</style>
+</head>
+<body>
+<header id="masthead" class="masthead" role="banner">
+  <strong id="brand">Northern Review</strong>
+  <nav id="topnav" role="navigation" aria-label="Primary">
+    <a href="#overview">Overview</a>
+    <a href="#benchmarks">Benchmarks</a>
+    <a href="#notes">Notes</a>
+  </nav>
+</header>
+<div id="shell" class="reader-shell">
+  <main id="article-main" class="reader-main" role="main">
+    <h1 id="headline">Long-Form Typography and Structured Tables</h1>
+    <p id="lede">
+      Modern editorial layouts combine sticky mastheads, readable measure widths,
+      semantic ARIA landmarks, pull quotes, and tabular summaries that stay aligned
+      across narrow and wide viewports.
+    </p>
+    <blockquote id="quote">
+      Legible hierarchy depends on predictable line height, clear contrast, and
+      consistent column alignment.
+    </blockquote>
+    <table id="metrics" class="metrics" aria-label="Quarterly Figures">
+      <thead>
+        <tr><th id="col-region">Region</th><th id="col-readers">Readers</th><th id="col-growth">Growth</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>North</td><td id="r1">14,200</td><td>+8%</td></tr>
+        <tr><td>South</td><td id="r2">11,850</td><td>+5%</td></tr>
+        <tr><td>West</td><td id="r3">19,430</td><td>+12%</td></tr>
+      </tbody>
+    </table>
+  </main>
+  <aside id="sidebar" class="reader-aside" role="complementary" aria-label="Article Notes">
+    <h2>Editor Notes</h2>
+    <p id="note-text">Published in the winter edition with verified figures.</p>
+  </aside>
+</div>
+<footer id="colophon" class="reader-footer" role="contentinfo">
+  Edition 42 &mdash; Semantic Reader Fixture
+</footer>
+<div id="status"></div>
+<script src="corpus.js"></script>
+<script>
+var header = corpus.box('masthead');
+var mainBox = corpus.box('article-main');
+var asideBox = corpus.box('sidebar');
+var footerBox = corpus.box('colophon');
+var quoteBox = corpus.box('quote');
+
+corpus.check(header.height >= 20, 'masthead rendered ' + header.height);
+corpus.check(mainBox.width > asideBox.width, 'main wider than sidebar ' + mainBox.width + ' vs ' + asideBox.width);
+corpus.check(asideBox.left >= mainBox.right - 1, 'sidebar placed beside main');
+corpus.check(quoteBox.height > 16, 'blockquote rendered');
+corpus.check(footerBox.top >= mainBox.bottom - 1, 'footer below main');
+
+var colHead = corpus.box('col-readers');
+var cell1 = corpus.box('r1');
+var cell3 = corpus.box('r3');
+corpus.check(Math.abs(colHead.left - cell1.left) < 1, 'table column header aligns');
+corpus.check(Math.abs(cell1.left - cell3.left) < 1 && cell3.top > cell1.top, 'table column rows stack');
+
+var landmarks = document.querySelectorAll('[role="banner"], [role="navigation"], [role="main"], [role="complementary"], [role="contentinfo"]');
+corpus.check(landmarks.length === 5, 'five ARIA landmarks present: ' + landmarks.length);
+corpus.check(document.getElementById('topnav').getAttribute('aria-label') === 'Primary', 'nav aria-label preserved');
+corpus.pass();
+</script>
+</body>
+</html>

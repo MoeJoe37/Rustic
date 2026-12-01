@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 72.72%** = 71.85% verified complete + 0.87% partial credit. 176/246 capabilities complete, 3 in progress.
+**Overall completion: 73.34%** = 72.30% verified complete + 1.04% partial credit. 178/246 capabilities complete, 4 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `62cd89ec3a82b524cd9512c1a1e8135d5682021ba8d3ba75668093fef39a5a40`.
+Catalog: `engine-v6`. Source fingerprint: `c29cce65c2015e48da8fc744e952c1188a804988bdcf855eb0995e739fa63f7b`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -19,10 +19,10 @@ Catalog: `engine-v6`. Source fingerprint: `62cd89ec3a82b524cd9512c1a1e8135d56820
 | M7 Isolation & security | 7/7 | 100.00% | 100.00% | 3.13% |
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
 | M9 Compatibility expansion | 58/58 | 100.00% | 100.00% | 23.38% |
-| M10 Embedding & beta release | 4/9 | 61.29% | 40.73% | 3.10% |
+| M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
-| M13 Desktop engine 1.0 | 1/15 | 5.32% | 5.32% | 2.27% |
+| M13 Desktop engine 1.0 | 1/18 | 25.42% | 3.30% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
 ## Subsystems
@@ -45,7 +45,7 @@ Catalog: `engine-v6`. Source fingerprint: `62cd89ec3a82b524cd9512c1a1e8135d56820
 | Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
 | Network & navigation | 7/8 | 0 | 90.62% | 90.62% | 4% | 3.62 |
 | Storage & workers | 7/8 | 0 | 88.00% | 88.00% | 3% | 2.64 |
-| Security & IPC | 9/11 | 1 | 86.04% | 81.39% | 5% | 4.30 |
+| Security & IPC | 9/11 | 2 | 89.53% | 81.39% | 5% | 4.47 |
 | Compositor & GPU | 3/5 | 1 | 76.92% | 61.53% | 3% | 2.30 |
 | Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
 | Accessibility | 4/6 | 1 | 79.41% | 70.58% | 2% | 1.58 |
@@ -54,7 +54,7 @@ Catalog: `engine-v6`. Source fingerprint: `62cd89ec3a82b524cd9512c1a1e8135d56820
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 1/14 | 0 | 4.68% | 4.68% | 8% | 0.37 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
-| Embedding & release | 3/10 | 0 | 25.00% | 25.00% | 2% | 0.50 |
+| Embedding & release | 5/10 | 0 | 47.22% | 47.22% | 2% | 0.94 |
 
 ## Capability evidence
 
@@ -276,7 +276,9 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
   - [ ] iOS: the same on a device with Apple's browser-engine entitlement (needs Apple approval and a device)
 - **complete** `security.permissions` — Trusted permissions, activation, files and downloads · size 3 · M7 · 0.34% of engine ([source](../../crates/rustic-bindings/src/page/activation.rs), [test](../../crates/rustic-engine/tests/input.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/network.rs), [source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [source](../../crates/rustic-cli/src/chrome.rs), [source](../../crates/rustic-shell/src/lib.rs), [test](../../crates/rustic-cli/src/chrome.rs), [test](../../crates/rustic-cli/src/chrome.rs), [test](../../crates/rustic-shell/src/lib.rs))
 - **complete** `security.recovery` — Renderer/service crash recovery without stale authority · size 3 · M7 · 0.34% of engine ([source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [source](../../crates/rustic-cli/src/broker.rs), [source](../../crates/rustic-cli/src/netproc.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-cli/tests/isolation.rs))
-- **planned** `security.brave` — Versioned Brave security comparison and independent external security review · size 3 · M10 · 0.34% of engine · **external dependency:** Needs security reviewers outside the project; the review packet is docs/reviews/2026-11-22-m7-external-review-packet.md
+- **in progress 50.00%** `security.brave` — Versioned Brave security comparison and independent external security review · size 3 · M13 · 0.34% of engine · **external dependency:** Needs security reviewers outside the project; the refreshed M10 review packet is docs/reviews/2026-12-01-m10-external-review-packet.md
+  - [x] Versioned Brave security comparison, automated security matrix gate and refreshed M10 external review packet ([source](../../docs/reviews/2026-12-01-brave-security-comparison.md), [source](../../docs/reviews/2026-12-01-m10-external-review-packet.md), [test](../../crates/rustic-cli/tests/security_matrix.rs), [test](../../crates/rustic-cli/tests/security_matrix.rs))
+  - [ ] Independent external security review by outside reviewers (external)
 - **complete** `security.privacy` — Default tracking/bounce/fingerprinting defenses and privacy matrix · size 5 · M10 · 0.58% of engine ([source](../../crates/rustic-net/src/privacy.rs), [source](../../crates/rustic-net/src/privacy.rs), [source](../../crates/rustic-bindings/src/page/privacy.rs), [source](../../crates/rustic-bindings/src/page/privacy.rs), [test](../../crates/rustic-net/tests/privacy.rs), [test](../../crates/rustic-net/tests/privacy.rs), [test](../../crates/rustic-bindings/tests/privacy.rs), [test](../../crates/rustic-bindings/tests/privacy.rs))
 - **complete** `security.updates` — Authenticated updates, incident response and vulnerability triage · size 3 · M10 · 0.34% of engine ([source](../../crates/rustic-cli/src/updates.rs), [source](../../crates/rustic-cli/src/updates.rs), [source](../../SECURITY.md), [test](../../crates/rustic-cli/tests/updates.rs), [test](../../crates/rustic-cli/tests/updates.rs), [test](../../crates/rustic-cli/tests/updates.rs))
 - **complete** `security.audit` — Fuzz/native-memory review, external review packet and internal security gate · size 5 · M7 · 0.58% of engine ([source](../../crates/rustic-fuzz/src/net.rs), [source](../../crates/rustic-fuzz/src/ipc.rs), [test](../../crates/rustic-fuzz/tests/harness.rs), [source](../../docs/reviews/2026-11-20-m7-security-review.md), [source](../../docs/reviews/2026-11-20-m7-security-review.md), [test](../../crates/rustic-net/tests/tls.rs), [source](../../crates/rustic-cli/src/renderer.rs), [test](../../crates/rustic-cli/tests/isolation.rs), [test](../../crates/rustic-storage/tests/profile.rs), [source](../../docs/reviews/2026-11-22-m7-external-review-packet.md))
@@ -287,7 +289,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `compositor.backend` — Desktop GPU adapters and CPU fallback · size 3 · M8 · 0.69% of engine ([source](../../crates/rustic-gpu/src/lib.rs), [source](../../crates/rustic-gpu/src/lib.rs), [test](../../crates/rustic-cli/tests/gpu.rs), [source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-sandbox/src/seccomp.rs), [test](../../crates/rustic-cli/tests/gpu.rs), [source](../../crates/rustic-sandbox/src/windows.rs), [source](../../crates/rustic-sandbox/src/seatbelt.rs), [test](../../crates/rustic-sandbox/src/seatbelt.rs), [test](../../crates/rustic-cli/tests/gpu.rs))
 - **planned** `compositor.mobile` — Android and iOS GPU adapters verified on devices · size 2 · M14 · 0.46% of engine
 - **complete** `compositor.recovery` — Surface/device loss, GPU process crash/restart and resource recovery · size 2 · M8 · 0.46% of engine ([source](../../crates/rustic-cli/src/gpuproc.rs), [test](../../crates/rustic-cli/tests/gpu.rs), [test](../../crates/rustic-cli/tests/gpu.rs), [source](../../crates/rustic-shell/src/window.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-cli/src/gpuproc.rs), [test](../../crates/rustic-gpu/tests/parity.rs), [test](../../crates/rustic-cli/tests/gpu.rs))
-- **in progress 66.66%** `compositor.parity` — GPU/reference parity, performance and energy gates · size 3 · M10 · 0.69% of engine · **external dependency:** Needs a machine with a hardware GPU and power counters (self-hosted runner or contributor hardware): no GitHub-hosted runner has either; the benchmark and budgets are ready (docs/PERFORMANCE.md, "GPU frame budgets")
+- **in progress 66.66%** `compositor.parity` — GPU/reference parity, performance and energy gates · size 3 · M13 · 0.69% of engine · **external dependency:** Needs a machine with a hardware GPU and power counters (self-hosted runner or contributor hardware): no GitHub-hosted runner has either; the benchmark and budgets are ready (docs/PERFORMANCE.md, "GPU frame budgets")
   - [x] Byte-exact GPU/reference parity gate, required in Linux CI on lavapipe ([test](../../crates/rustic-gpu/tests/parity.rs), [source](../../.github/workflows/ci.yml))
   - [x] Frame-time gate for GPU compositing: software-adapter (lavapipe) regression gate required in CI, hardware budgets and GPU-to-CPU ratio in the reference-device harness ([source](../../crates/rustic-gpu/examples/gpu_frame_bench.rs), [source](../../.github/workflows/ci.yml), [source](../../tools/cross_engine_bench.py), [test](../../tools/tests/test_cross_engine_bench.py))
   - [ ] Frame-time and energy-per-frame measurements on hardware GPUs within the hardware budgets
@@ -311,7 +313,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **planned** `a11y.mobile` — Android TalkBack and iOS VoiceOver bridges verified on devices · size 2 · M14 · 0.23% of engine
 - **complete** `a11y.editing` — Keyboard/IME, focus and assistive editing flows · size 3 · M8 · 0.35% of engine ([source](../../crates/rustic-bindings/src/page/events/editing.rs), [source](../../crates/rustic-bindings/src/page/events/editing.rs), [source](../../crates/rustic-ipc/src/protocol.rs), [test](../../crates/rustic-engine/tests/editing.rs), [test](../../crates/rustic-engine/tests/editing.rs), [test](../../crates/rustic-engine/tests/editing.rs), [test](../../crates/rustic-engine/tests/editing.rs), [test](../../crates/rustic-cli/tests/a11y.rs))
 - **complete** `a11y.parity` — Accessibility parity for rich editing: editing hosts as text boxes with value, selection and assistive actions · size 3 · M9 · 0.35% of engine ([source](../../crates/rustic-a11y/src/tree.rs), [source](../../crates/rustic-bindings/src/page/editing.rs), [source](../../crates/rustic-bindings/src/page/editing.rs), [test](../../crates/rustic-a11y/tests/semantics.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs))
-- **in progress 50.00%** `a11y.acceptance` — Assistive-technology and accessibility acceptance · size 3 · M10 · 0.35% of engine · **external dependency:** Needs screen-reader users (NVDA and Narrator on Windows, VoiceOver on macOS, Orca on Linux) to accept real browsing sessions; automated probes through each platform API run in CI
+- **in progress 50.00%** `a11y.acceptance` — Assistive-technology and accessibility acceptance · size 3 · M13 · 0.35% of engine · **external dependency:** Needs screen-reader users (NVDA and Narrator on Windows, VoiceOver on macOS, Orca on Linux) to accept real browsing sessions; automated probes through each platform API run in CI
   - [x] Automated checks of a running window through AT-SPI, UI Automation and NSAccessibility in CI on Linux, Windows and macOS (x64 and ARM64) ([source](../../.github/workflows/ci.yml), [source](../../tests/a11y/probe.html), [test](../../tools/a11y_probe_linux.py), [test](../../tools/a11y_probe_windows.ps1), [test](../../tools/a11y_probe_macos.py))
   - [ ] Acceptance sessions with real screen-reader users on each desktop platform (external)
 
@@ -385,8 +387,8 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 
 - **complete** `release.embedding` — Versioned ownership/thread/cancellation embedding contract · size 3 · M10 · 0.16% of engine ([source](../../crates/rustic-engine/src/embedding.rs), [source](../../crates/rustic-engine/examples/embed_host.rs), [source](../../docs/EMBEDDING.md), [test](../../crates/rustic-engine/tests/embedding_contract.rs), [test](../../crates/rustic-engine/tests/embedding_contract.rs))
 - **complete** `release.sites` — Versioned representative site corpus with regression triage · size 3 · M9 · 0.16% of engine ([source](../../tools/site_corpus.py), [source](../../tests/corpus/manifest.json), [test](../../tools/tests/test_site_corpus.py), [test](../../tools/tests/test_site_corpus.py))
-- **planned** `release.compatibility` — Representative sites and complete declared conformance gates · size 5 · M10 · 0.27% of engine
-- **planned** `release.performance` — Measured time, memory, reliability and energy budgets for the beta · size 3 · M10 · 0.16% of engine
+- **complete** `release.compatibility` — Representative sites and complete declared conformance gates · size 5 · M10 · 0.27% of engine ([source](../../tools/conformance_gate.py), [source](../../tests/corpus/manifest.json), [source](../../tests/corpus/ecommerce_form.html), [source](../../docs/reviews/2026-12-01-m10-conformance-report.md), [test](../../tools/tests/test_site_corpus.py), [test](../../tools/tests/test_conformance_gate.py), [test](../../tests/corpus/expectations.json))
+- **complete** `release.performance` — Measured time, memory, reliability and energy budgets for the beta · size 3 · M10 · 0.16% of engine ([source](../../docs/reviews/2026-12-01-m10-performance-report.md), [source](../../docs/PERFORMANCE.md), [test](../../crates/rustic-cli/tests/beta_budgets.rs), [test](../../crates/rustic-cli/tests/beta_budgets.rs), [test](../../crates/rustic-cli/tests/beta_budgets.rs))
 - **complete** `release.artifacts` — Reproducible signed desktop artifacts and updates · size 3 · M10 · 0.16% of engine ([source](../../tools/release_bundle.py), [source](../../tools/release_bundle.py), [source](../../docs/RELEASING.md), [test](../../tools/tests/test_release_bundle.py), [test](../../tools/tests/test_release_bundle.py))
 - **planned** `release.comparison` — Published controlled Blink/Gecko/WebKit speed, memory and energy comparison reports · size 3 · M12 · 0.16% of engine
 - **planned** `release.complete` — Desktop 1.0 acceptance on Windows, macOS and Linux · size 5 · M13 · 0.27% of engine

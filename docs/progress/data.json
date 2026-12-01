@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "62cd89ec3a82b524cd9512c1a1e8135d5682021ba8d3ba75668093fef39a5a40",
-  "percent": "72.72",
-  "verified_percent": "71.85",
-  "partial_percent": "0.87",
-  "completed": 176,
-  "in_progress": 3,
+  "source_fingerprint": "c29cce65c2015e48da8fc744e952c1188a804988bdcf855eb0995e739fa63f7b",
+  "percent": "73.34",
+  "verified_percent": "72.30",
+  "partial_percent": "1.04",
+  "completed": 178,
+  "in_progress": 4,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -104,12 +104,12 @@
     {
       "id": "M10",
       "label": "Embedding & beta release",
-      "share": "3.10",
-      "completed": 4,
-      "total": 9,
-      "percent": "61.29",
-      "verified_percent": "40.73",
-      "partial_percent": "20.56"
+      "share": "1.70",
+      "completed": 6,
+      "total": 6,
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "M11",
@@ -134,12 +134,12 @@
     {
       "id": "M13",
       "label": "Desktop engine 1.0",
-      "share": "2.27",
+      "share": "3.67",
       "completed": 1,
-      "total": 15,
-      "percent": "5.32",
-      "verified_percent": "5.32",
-      "partial_percent": "0.00"
+      "total": 18,
+      "percent": "25.42",
+      "verified_percent": "3.30",
+      "partial_percent": "22.12"
     },
     {
       "id": "M14",
@@ -8549,11 +8549,44 @@
           "id": "security.brave",
           "label": "Versioned Brave security comparison and independent external security review",
           "size": 3,
-          "milestone": "M10",
-          "status": "planned",
+          "milestone": "M13",
+          "status": "in_progress",
           "evidence": [],
-          "external": "Needs security reviewers outside the project; the review packet is docs/reviews/2026-11-22-m7-external-review-packet.md",
-          "credit": "0.00",
+          "external": "Needs security reviewers outside the project; the refreshed M10 review packet is docs/reviews/2026-12-01-m10-external-review-packet.md",
+          "steps": [
+            {
+              "label": "Versioned Brave security comparison, automated security matrix gate and refreshed M10 external review packet",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-01-brave-security-comparison.md",
+                  "marker": "# Brave security and privacy comparison (2026-12-01, M10 beta)"
+                },
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-01-m10-external-review-packet.md",
+                  "marker": "# M10 external security review packet (2026-12-01)"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/security_matrix.rs",
+                  "marker": "fn security_matrix_privacy_defaults_tracking_bounce_gpc_and_referrer"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/security_matrix.rs",
+                  "marker": "fn security_matrix_signed_updates_and_anti_rollback"
+                }
+              ]
+            },
+            {
+              "label": "Independent external security review by outside reviewers (external)",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "50.00",
           "engine_share": "0.34"
         },
         {
@@ -8712,12 +8745,12 @@
       ],
       "points": 43,
       "completed": 9,
-      "in_progress": 1,
+      "in_progress": 2,
       "total": 11,
-      "contribution": "4.30",
-      "percent": "86.04",
+      "contribution": "4.47",
+      "percent": "89.53",
       "verified_percent": "81.39",
-      "partial_percent": "4.65"
+      "partial_percent": "8.14"
     },
     {
       "id": "compositor",
@@ -8951,7 +8984,7 @@
           "id": "compositor.parity",
           "label": "GPU/reference parity, performance and energy gates",
           "size": 3,
-          "milestone": "M10",
+          "milestone": "M13",
           "status": "in_progress",
           "evidence": [],
           "steps": [
@@ -9681,7 +9714,7 @@
           "id": "a11y.acceptance",
           "label": "Assistive-technology and accessibility acceptance",
           "size": 3,
-          "milestone": "M10",
+          "milestone": "M13",
           "status": "in_progress",
           "evidence": [],
           "external": "Needs screen-reader users (NVDA and Narrator on Windows, VoiceOver on macOS, Orca on Linux) to accept real browsing sessions; automated probes through each platform API run in CI",
@@ -10922,9 +10955,45 @@
           "label": "Representative sites and complete declared conformance gates",
           "size": 5,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/conformance_gate.py",
+              "marker": "def evaluate_all("
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/manifest.json",
+              "marker": "\"id\": \"spa_dashboard\""
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/ecommerce_form.html",
+              "marker": "customElements.define('price-badge', PriceBadge);"
+            },
+            {
+              "kind": "source",
+              "path": "docs/reviews/2026-12-01-m10-conformance-report.md",
+              "marker": "## Unified Conformance Gate"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_site_corpus.py",
+              "marker": "def test_the_pinned_manifest_is_valid"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_conformance_gate.py",
+              "marker": "def test_repository_manifests_pass_all_conformance_gates"
+            },
+            {
+              "kind": "test",
+              "path": "tests/corpus/expectations.json",
+              "marker": "\"spa_dashboard\":"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.27"
         },
         {
@@ -10932,9 +11001,35 @@
           "label": "Measured time, memory, reliability and energy budgets for the beta",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "docs/reviews/2026-12-01-m10-performance-report.md",
+              "marker": "## Measured M10 Beta Budgets"
+            },
+            {
+              "kind": "source",
+              "path": "docs/PERFORMANCE.md",
+              "marker": "## M10 beta budgets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_page_pipeline_time_and_memory_budgets()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_reliability_navigation_soak_and_gc_bounds()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_js_and_wasm_throughput_budgets()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.16"
         },
         {
@@ -11025,12 +11120,12 @@
         }
       ],
       "points": 36,
-      "completed": 3,
+      "completed": 5,
       "in_progress": 0,
       "total": 10,
-      "contribution": "0.50",
-      "percent": "25.00",
-      "verified_percent": "25.00",
+      "contribution": "0.94",
+      "percent": "47.22",
+      "verified_percent": "47.22",
       "partial_percent": "0.00"
     }
   ]

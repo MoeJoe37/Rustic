@@ -30,6 +30,11 @@ status is the [progress summary](progress/summary.md).
   - `crates/rustic-cli/src/updates.rs` implements Ed25519-signed `UpdateManifest` verification (key rotation, revocation, anti-rollback sequence numbers, expiry, channel/target/HTTPS/size/SHA-256 checks) and atomic `stage_and_apply_update` with automatic rollback on failed smoke checks (`crates/rustic-cli/tests/updates.rs`, `SECURITY.md`).
   - `tools/release_bundle.py` packages bit-for-bit reproducible `.tar.gz` archives (`SOURCE_DATE_EPOCH`, sorted normalized entries), CycloneDX 1.5 SBOMs from `Cargo.lock`, `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`, and canonical update manifests (`tools/tests/test_release_bundle.py`, `docs/RELEASING.md`).
   - `tools/conformance_gate.py` aggregates and verifies all 7 pinned conformance suites (`tools/tests/test_conformance_gate.py`).
+- **Site compatibility corpus & beta performance/reliability budgets (`release.compatibility`, `release.performance`):**
+  - Expanded `tests/corpus/` (`sites-v1`) from 12 to 15 representative pages (`article_reader.html`, `ecommerce_form.html`, `spa_dashboard.html` covering Grid, Canvas 2D, Navigation API, Streams, Custom Elements, `<dialog>`, Popover API, ARIA landmarks; 12/12 headless passing in `tools/site_corpus.py`, 7/7 suites passing `tools/conformance_gate.py --check`, `docs/reviews/2026-12-01-m10-conformance-report.md`).
+  - `crates/rustic-cli/tests/beta_budgets.rs` gates end-to-end scripted page pipeline time and Linux `VmRSS` growth, a 24-iteration lifecycle soak & single-agent GC plateau (0-byte post-GC growth), and `rustic-js`/`rustic-wasm` throughput budgets (`docs/reviews/2026-12-01-m10-performance-report.md`, `docs/PERFORMANCE.md#m10-beta-budgets`).
+- **Brave security comparison, security matrix gate & ADRs 0110/0111 (`security.brave` step 1):**
+  - Added `crates/rustic-cli/tests/security_matrix.rs` (4 integration tests), `docs/reviews/2026-12-01-brave-security-comparison.md`, refreshed `docs/reviews/2026-12-01-m10-external-review-packet.md`, `docs/adr/0110-default-privacy-and-antifingerprinting.md`, and `docs/adr/0111-embedding-api-contract.md` (indexed in `docs/adr/README.md`).
 
 ## M9 Storage, Workers, Service Workers, IPC v4 and Canvas page compositing
 

@@ -16,87 +16,61 @@ Android and iOS hosts, on-device rendering, input and runtime validation are
 still planned; a first desktop window host exists (`rustic view`). See
 [platform support](docs/PLATFORMS.md) and the [mobile plan](docs/MOBILE.md).
 
-**Current stage: M8 desktop alpha.** M1–M7 are complete
-for their declared scope. Rustic's own pipeline turns a local HTML file into a PNG
-through parsing, the CSS cascade, block/inline/flex layout, OpenType text,
-image decoding and a CPU rasterizer, with resize/zoom and hit testing. M4
-added Rustic's own ECMAScript engine: parser, garbage-collected heap and
-bytecode interpreter with the full standard library, realms, modules, BigInt,
-Proxy, typed arrays and Atomics, and ECMA-402 Intl (number, date and time,
-relative time, duration, list, plural, collation, display names and
-segmentation) over pinned CLDR and time zone data. It is designed around
-memory use and interpreter speed
-([plan](docs/ROADMAP.md#memory-and-performance-design)); the
-[JavaScript notes](docs/JS.md) give the Test262 results, the benchmark corpus
-and what is left for later milestones.
+**Current stage: M10 reference desktop beta complete (next: M11 web platform parity).**
+M1–M10 are complete for their declared scope. Rustic's own pipeline turns HTML
+into pixels through parsing, the CSS cascade, block/inline/flex/grid/table
+layout, incremental relayout and containment, OpenType/variable/color text
+shaping, image decoding, Canvas 2D, and both CPU and GPU compositors, with
+resize/zoom, hit testing, and printing.
 
-M5 connected that engine to documents. A host can queue scripts and
-trusted input against a parsed document: script sees a live `window` and
-`document`, creates, moves and queries nodes, dispatches events, and uses
-timers and `requestAnimationFrame`, with one garbage collector tracing the DOM
-and the JavaScript heap together ([scripted documents](docs/SCRIPTING.md)).
-A rendering turn gives the host the live tree to render again in full. Hosts
-can opt into running inline and local external classics and static JavaScript
-modules, with document and script readiness events. `rustic render --run-scripts`
-can render the resulting page. Scripts can observe mutations with
-`MutationObserver`, report errors to `window.onerror`, move focus and
-validate and submit forms without navigation, and watch element sizes with
-`ResizeObserver`. A pinned web-platform-tests selection runs through
-upstream `testharness.js`, and a [first cross-engine report](docs/reviews/2026-11-19-perf-01-m5.md)
-compares the JavaScript engine with V8, SpiderMonkey and JavaScriptCore
-([M5 review](docs/reviews/2026-11-19-m5-completion.md)).
-M6 added controlled networking: Rustic's own HTTP/1.1 transport with TLS,
-Fetch and `fetch()`, CORS, cookies, the HTTP cache, CSP and mixed content,
-profiles and Web Storage, all 40 [Encoding Standard](docs/ENCODING.md)
-encodings, and loading documents and subresources from origins the command
-line grants ([M6 review](docs/reviews/2026-11-20-m6-completion.md)).
+- **M1–M4 (Core, Layout, Text, Paint, JavaScript):** Arena-owned DOM, HTML5
+  tokenizer/tree builder, CSS cascade and layout, OpenType shaping, image
+  codecs, and Rustic's own ECMAScript engine (parser, tracing GC heap, bytecode
+  VM, modules, BigInt, Proxy, TypedArrays/Atomics, and ECMA-402 Intl over
+  pinned CLDR/TZ data; see [JS.md](docs/JS.md)).
+- **M5–M6 (Scripted Documents & Networking):** Live `window`/`document`
+  bindings, events, timers, `MutationObserver`/`ResizeObserver`, forms,
+  HTTP/1.1–2–3 with TLS, Fetch, CORS, cookies, HTTP cache, CSP, mixed content,
+  profiles, Web Storage, and all 40 [Encoding Standard](docs/ENCODING.md)
+  encodings ([SCRIPTING.md](docs/SCRIPTING.md)).
+- **M7–M8 (Process Isolation & Desktop Alpha):** Multi-process broker,
+  confined renderer (bubblewrap+seccomp on Linux, AppContainer on Windows,
+  Seatbelt on macOS), confined network process, confined wgpu GPU compositor
+  process with byte-exact CPU parity and crash recovery, native desktop shell
+  (`rustic view`) on Linux/Windows/macOS, AccessKit accessibility bridges,
+  DevTools/automation (`rustic automate`), and cross-engine performance harness
+  ([M7 review](docs/reviews/2026-11-22-m7-completion.md),
+  [M8 review](docs/reviews/2026-11-23-m8-completion.md)).
+- **M9 (Compatibility Expansion — 58/58 capabilities):** WPT URL/encoding,
+  cookies (929/930), HTTP cache (106/106), `css-text`/`css-fonts` reftests
+  (1,079/1,573) and platform parity, Test262 (42,853/43,310 with reviewed
+  exceptions manifest and full `$262` host), WebAssembly 3.0 core
+  (61,406/61,406 spec assertions, 6.02× safe-Rust acceleration tier, GC/
+  `i31ref`/`exnref` JS boundary, differential fuzzing), Canvas 2D +
+  `OffscreenCanvas` + `ImageBitmap`, transferable streams and `Response.clone()`,
+  Pointer/Touch/Drag&Drop/Fullscreen/Navigation APIs, IndexedDB 3.0 + WAL,
+  Cache API, Dedicated/Shared/Service Workers (ADRs 0107–0109), and Rustic MV2
+  extensions + Rustic Block content filtering
+  ([M9 review](docs/reviews/2026-12-01-m9-completion.md),
+  [independent audit](docs/reviews/2026-12-01-m9-review.md)).
+- **M10 (Reference Desktop Beta):** Default privacy & anti-fingerprinting
+  defenses (tracking-parameter stripping, bounce-tracking mitigation,
+  `Sec-GPC: 1`, cross-site referrer trimming, deterministic Canvas 2D farbling,
+  bucketed navigator surfaces, `isSecureContext` + `[SecureContext]` gating;
+  [ADR 0110](docs/adr/0110-default-privacy-and-antifingerprinting.md)),
+  Ed25519-authenticated updates & atomic rollback ([SECURITY.md](SECURITY.md)),
+  versioned Rust embedding contract exercised by two hosts
+  ([EMBEDDING.md](docs/EMBEDDING.md), [ADR 0111](docs/adr/0111-embedding-api-contract.md)),
+  expanded 15-site compatibility corpus & unified conformance gate, beta
+  performance/reliability budgets, versioned Brave security comparison &
+  refreshed external security review packet, and bit-for-bit reproducible
+  desktop bundles with CycloneDX 1.5 SBOMs ([RELEASING.md](docs/RELEASING.md),
+  [M10 review](docs/reviews/2026-12-01-m10-completion.md)).
+- **Mobile platforms (M14):** **Android and iOS are deferred to the last
+  milestone (M14)**, not dropped — every Android and iOS target is
+  compile-checked in CI and the Android isolated renderer service runs on an
+  emulator there ([ADR 0067](docs/adr/0067-mobile-devices-last.md)).
 
-M7 split the engine into processes: every document
-command runs its page in a renderer child over bounded, versioned IPC, and the
-broker answers each file, network and storage request from its own grant.
-Renderers are confined by default on Linux (bubblewrap and seccomp), Windows
-(a capability-less AppContainer) and macOS (Seatbelt); sockets, TLS and HTTP
-run in a separate, confined network process; iframes and popups get renderers
-of their own with site process keys, COOP, COEP and ORB; and crashed or
-misbehaving children are replaced without stale authority. Remote origins can
-be granted and resolve only to public addresses
-([M7 review](docs/reviews/2026-11-22-m7-completion.md)). An independent
-external security review is still wanted before the beta; the
-[review packet](docs/reviews/2026-11-22-m7-external-review-packet.md) is ready.
-
-M8, the current milestone, is the desktop alpha: `rustic view` already opens a
-page in a native Linux window with a trusted address and permission strip the
-page cannot paint over, and out-of-process frames are composited in a
-confined GPU process that is replaced if it crashes, hangs or misbehaves,
-with the CPU compositor as fallback ([ADR 0068](docs/adr/0068-gpu-process.md),
-[ROADMAP §18](docs/ROADMAP.md#18-current-implementation-queue)).
-Pages are exposed to screen readers through UI Automation, NSAccessibility
-and AT-SPI, with text editing, selection and IME composition in the engine
-([accessibility](docs/ACCESSIBILITY.md), [ADR 0073](docs/adr/0073-accessibility.md)).
-M9 JavaScript compatibility work includes [`Math.sumPrecise`](docs/JS.md#mathsumprecise-m9),
-[binary and JSON data interchange](docs/JS.md#uint8array-and-json-data-interchange-m9),
-and [`Array.fromAsync`](docs/JS.md#arrayfromasync-m9).
-The CSS and style subsystem's animation and modern-CSS items are complete:
-CSS transitions and animations with their events, the Web Animations API,
-scroll-driven animations, anchor positioning, view transitions, implicit
-and nested `@scope` and a read-only CSSOM
-([CSS.md](docs/CSS.md#transitions-and-animations)).
-CSS Grid layout is implemented for horizontal writing modes: grid
-containers place, size and align their items with the full track sizing
-algorithm, baseline alignment, grid-area containing blocks for positioned
-children and subgrids ([LAYOUT.md](docs/LAYOUT.md#grid-layoutgrid-m9)).
-Rustic-native Manifest V2 extensions run with signed packages, isolated
-content-script worlds and blocking request hooks in the network broker, and
-Rustic Block, an original Rust implementation of the uBlock Origin
-filtering model, filters every fetch with static and dynamic rules,
-cosmetic and procedural filters and authenticated filter lists
-([extensions](docs/EXTENSIONS.md), [ADR 0102](docs/adr/0102-extensions-and-content-filtering.md)).
-**Android and iOS are deferred to the last milestone (M14)**, not dropped:
-they stay release platforms, every Android and iOS target is still
-compile-checked in CI and the Android isolated renderer service runs on an
-emulator there, but device work, Apple's browser-engine entitlement and
-mobile shipping come after the desktop engine
-([ADR 0067](docs/adr/0067-mobile-devices-last.md)).
 See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 <!-- rustic-progress:start -->
@@ -105,7 +79,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 [![Rustic engine progress map](docs/progress/engine.svg)](docs/progress/summary.md)
 
-**Overall engine completion: 72.72%** (71.85% verified complete + 0.87% partial credit) — 176/246 capabilities complete and 3 in progress across 26 subsystems. Current milestone: **M10 Embedding & beta release**, 61.29% done.
+**Overall engine completion: 73.34%** (72.30% verified complete + 1.04% partial credit) — 178/246 capabilities complete and 4 in progress across 26 subsystems. Current milestone: **M11 Web platform parity**, 4.24% done.
 
 100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).
 
@@ -116,6 +90,9 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 | Document | Purpose |
 | --- | --- |
 | [Documentation index](docs/README.md) | Reading order and current implementation inventory |
+| [Security policy & incident response](SECURITY.md) | Vulnerability reporting, triage SLAs, update signing and incident response |
+| [Embedding contract](docs/EMBEDDING.md) | Versioned Rust host embedding API, thread affinity, cancellation and shutdown |
+| [Releasing & reproducible builds](docs/RELEASING.md) | Reproducible desktop bundles, CycloneDX 1.5 SBOMs and signed update manifests |
 | [Full-engine product requirements](docs/PRODUCT.md) | Brave-level security/privacy, broad site/CSS/JS compatibility, competitive targets, GPU and Wasm |
 | [Rustic extensions and uBO port](docs/EXTENSIONS.md) | Rustic-only Manifest V2 ecosystem, blocking APIs and the planned uBlock Origin port |
 | [Implementation progress](docs/IMPLEMENTATION.md) | Completed tasks, tested contracts, and the next implementation work |

@@ -8007,10 +8007,43 @@
           "id": "security.brave",
           "label": "Versioned Brave security comparison and independent external security review",
           "size": 3,
-          "milestone": "M10",
-          "status": "planned",
+          "milestone": "M13",
+          "status": "in_progress",
           "evidence": [],
-          "external": "Needs security reviewers outside the project; the review packet is docs/reviews/2026-11-22-m7-external-review-packet.md"
+          "external": "Needs security reviewers outside the project; the refreshed M10 review packet is docs/reviews/2026-12-01-m10-external-review-packet.md",
+          "steps": [
+            {
+              "label": "Versioned Brave security comparison, automated security matrix gate and refreshed M10 external review packet",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-01-brave-security-comparison.md",
+                  "marker": "# Brave security and privacy comparison (2026-12-01, M10 beta)"
+                },
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-01-m10-external-review-packet.md",
+                  "marker": "# M10 external security review packet (2026-12-01)"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/security_matrix.rs",
+                  "marker": "fn security_matrix_privacy_defaults_tracking_bounce_gpc_and_referrer"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/security_matrix.rs",
+                  "marker": "fn security_matrix_signed_updates_and_anti_rollback"
+                }
+              ]
+            },
+            {
+              "label": "Independent external security review by outside reviewers (external)",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "security.privacy",
@@ -8385,7 +8418,7 @@
           "id": "compositor.parity",
           "label": "GPU/reference parity, performance and energy gates",
           "size": 3,
-          "milestone": "M10",
+          "milestone": "M13",
           "status": "in_progress",
           "evidence": [],
           "steps": [
@@ -9069,7 +9102,7 @@
           "id": "a11y.acceptance",
           "label": "Assistive-technology and accessibility acceptance",
           "size": 3,
-          "milestone": "M10",
+          "milestone": "M13",
           "status": "in_progress",
           "evidence": [],
           "external": "Needs screen-reader users (NVDA and Narrator on Windows, VoiceOver on macOS, Orca on Linux) to accept real browsing sessions; automated probes through each platform API run in CI",
@@ -10154,16 +10187,78 @@
           "label": "Representative sites and complete declared conformance gates",
           "size": 5,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/conformance_gate.py",
+              "marker": "def evaluate_all("
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/manifest.json",
+              "marker": "\"id\": \"spa_dashboard\""
+            },
+            {
+              "kind": "source",
+              "path": "tests/corpus/ecommerce_form.html",
+              "marker": "customElements.define('price-badge', PriceBadge);"
+            },
+            {
+              "kind": "source",
+              "path": "docs/reviews/2026-12-01-m10-conformance-report.md",
+              "marker": "## Unified Conformance Gate"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_site_corpus.py",
+              "marker": "def test_the_pinned_manifest_is_valid"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_conformance_gate.py",
+              "marker": "def test_repository_manifests_pass_all_conformance_gates"
+            },
+            {
+              "kind": "test",
+              "path": "tests/corpus/expectations.json",
+              "marker": "\"spa_dashboard\":"
+            }
+          ]
         },
         {
           "id": "release.performance",
           "label": "Measured time, memory, reliability and energy budgets for the beta",
           "size": 3,
           "milestone": "M10",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "docs/reviews/2026-12-01-m10-performance-report.md",
+              "marker": "## Measured M10 Beta Budgets"
+            },
+            {
+              "kind": "source",
+              "path": "docs/PERFORMANCE.md",
+              "marker": "## M10 beta budgets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_page_pipeline_time_and_memory_budgets()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_reliability_navigation_soak_and_gc_bounds()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/beta_budgets.rs",
+              "marker": "fn m10_beta_js_and_wasm_throughput_budgets()"
+            }
+          ]
         },
         {
           "id": "release.artifacts",

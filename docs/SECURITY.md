@@ -162,3 +162,30 @@ Record evidence per platform and committed SHA. Re-run affected gates after
 changes to authority, process assignment, serialization, native dependencies or
 exposed APIs. External review is desirable; absence of known bugs does not prove
 the browser safe.
+
+## M10 privacy matrix and Brave comparison
+
+M10 adds default-on privacy and anti-fingerprinting defenses
+([ADR 0110](adr/0110-default-privacy-and-antifingerprinting.md)), authenticated
+Ed25519 updates with monotonic anti-rollback and atomic smoke-check rollback
+(`crates/rustic-cli/src/updates.rs`), and an automated cross-crate security and
+privacy matrix gate (`crates/rustic-cli/tests/security_matrix.rs`).
+
+- **Versioned Brave comparison**:
+  [2026-12-01-brave-security-comparison.md](reviews/2026-12-01-brave-security-comparison.md)
+  compares Rustic M10 beta against Brave's published desktop baseline across
+  process/site isolation, memory safety, network defenses, Rustic Block content
+  filtering, default tracking/bounce/GPC/referrer defenses, `StorageKey`
+  partitioning, canvas farbling and navigator bucketing, `[SecureContext]`
+  enforcement (`TD-263`), signed extensions/updates, and open gaps.
+- **Refreshed external security review packet**:
+  [2026-12-01-m10-external-review-packet.md](reviews/2026-12-01-m10-external-review-packet.md)
+  extends the M7 scope to cover M8–M10 attack surfaces (confined GPU process,
+  HTTP/2 and HTTP/3 QUIC, `Alt-Svc` persistence `TD-262`, WebAssembly 3.0,
+  IndexedDB WAL, Workers/Service Workers, Rustic MV2 extensions, Rustic Block,
+  default privacy, and authenticated updates).
+- **Embedding boundary and vulnerability reporting**:
+  [ADR 0111](adr/0111-embedding-api-contract.md) records the versioned Rust
+  embedding contract; follow the root [security policy](../SECURITY.md) for
+  private vulnerability reporting and triage.
+

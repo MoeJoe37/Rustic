@@ -14,6 +14,7 @@ mod frames;
 mod png;
 mod raster;
 mod scene;
+pub mod webgl;
 
 pub use compare::{Difference, compare};
 pub use damage::damage;

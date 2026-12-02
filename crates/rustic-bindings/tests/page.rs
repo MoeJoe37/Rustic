@@ -2281,8 +2281,14 @@ fn wasm_standalone_table64_checks_full_indices_and_growth_after_reentry() {
 #[test]
 fn wasm_standalone_table_growth_respects_the_heap_budget() {
     let document = Document::new(DocumentLimits::default()).unwrap();
-    // Leave room to install the Window interfaces and compile the test script.
-    let mut agent = Agent::with_heap_limit(896 * 1024).unwrap();
+    // Measure the baseline Window installation footprint and leave 128 KiB of
+    // headroom to compile the test script, keeping table.grow(65535) (~512 KiB)
+    // above the heap budget on both 32-bit and 64-bit targets.
+    let probe_doc = Document::new(DocumentLimits::default()).unwrap();
+    let mut probe = Agent::new().unwrap();
+    page::install(&mut probe, Rc::new(Tree(RefCell::new(probe_doc)))).unwrap();
+    let baseline = probe.heap.bytes_used();
+    let mut agent = Agent::with_heap_limit(baseline + 128 * 1024).unwrap();
     page::install(&mut agent, Rc::new(Tree(RefCell::new(document)))).unwrap();
     let outcome = agent.evaluate(
         r#"

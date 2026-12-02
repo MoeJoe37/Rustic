@@ -31,6 +31,7 @@ mod computed_style;
 mod creation;
 mod cssom;
 mod custom_elements;
+mod devices;
 mod documents;
 mod dom_parsing;
 mod dom_rect;
@@ -42,17 +43,20 @@ mod encoding;
 mod events;
 mod fetch;
 mod file_reader;
+mod filesystem;
 mod fonts;
 mod fullscreen;
 mod html_collections;
 mod indexeddb;
 mod inline_style;
+mod media;
 mod media_queries;
 mod messaging;
 mod mixins;
 mod mutation_observer;
 mod navigation;
 mod node_tree;
+mod performance;
 mod pointer_touch;
 mod popups;
 mod printing;
@@ -74,6 +78,8 @@ mod url;
 mod view_transitions;
 mod wasm;
 mod web_storage;
+mod webgl;
+mod webgpu;
 mod websocket;
 mod window;
 mod workers;
@@ -81,6 +87,14 @@ mod workers;
 pub use activation::{
     TRANSIENT_ACTIVATION, consume as consume_user_activation,
     has_transient as has_transient_activation,
+};
+pub use devices::{
+    AppBadgeState, HardwareApiPolicy, MAX_SENSOR_FREQUENCY_HZ, MockGamepad, MockGamepadButton,
+    MockGeolocationPosition, NotificationPermission, ShareRecord, app_badge, enqueue_launch_params,
+    last_sensor_frequency, last_shared, set_clipboard_permission, set_geolocation_permission,
+    set_hardware_api_policy, set_install_prompt_outcome, set_mock_gamepads,
+    set_mock_geolocation_position, set_mock_sensor_reading, set_notification_permission,
+    set_sensor_permission, set_speech_recognition_permission, set_window_controls_overlay,
 };
 pub use events::LifecycleEvent;
 pub use events::{
@@ -94,7 +108,9 @@ pub use fetch::{
     DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse,
     read_script_body,
 };
+pub use filesystem::{attach_opfs, set_opfs_limits};
 pub use fonts::ScriptFontFace;
+pub use performance::{ResourceTimingInit, queue_report, record_resource_timing};
 pub use popups::{POPUP_CAPACITY, PopupRequest};
 pub use privacy::{PrivacySettings, derive_site_farble_seed, farble_rgba};
 /// The wake-up a host gives helper compilations ([`attach_compilation_signal`]).
@@ -430,6 +446,16 @@ struct Page {
     service_worker: service_worker::ServiceWorkerStateMap,
     /// Per-page privacy, farbling, and `[SecureContext]` state.
     privacy: RefCell<privacy::PrivacyState>,
+    /// Per-page Performance Timeline, `PerformanceObserver`, and `ReportingObserver` state.
+    performance: performance::PerformanceState,
+    /// Per-page OPFS and Storage Buckets state.
+    filesystem: filesystem::FilesystemState,
+    /// Per-page WebGPU adapter/device/resource state.
+    webgpu: webgpu::WebGpuState,
+    /// Per-page Web Audio, WebCodecs, Media Capabilities, MSE, and EME state.
+    media: media::MediaState,
+    /// Per-page Device & App APIs state.
+    devices: devices::DevicesState,
 }
 
 impl ExecutionHost for Page {
@@ -867,11 +893,18 @@ fn install_page(
     let navigation = navigation::NavigationState::new(agent, "about:blank")?;
     let navigation_object = navigation.object();
     canvas::install(agent)?;
+    webgl::install(agent)?;
     let canvases = canvas::CanvasRegistry::new(agent)?;
     indexeddb::install(agent)?;
     cache_api::install(agent)?;
     workers::install(agent)?;
     service_worker::install(agent)?;
+    performance::install(agent)?;
+    let performance = performance::PerformanceState::new(agent, "about:blank")?;
+    filesystem::install(agent)?;
+    webgpu::install(agent)?;
+    media::install(agent)?;
+    devices::install(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
@@ -936,6 +969,11 @@ fn install_page(
         workers: workers::WorkersState::default(),
         service_worker: service_worker::ServiceWorkerStateMap::default(),
         privacy: RefCell::new(privacy),
+        performance,
+        filesystem: filesystem::FilesystemState::default(),
+        webgpu: webgpu::WebGpuState::default(),
+        media: media::MediaState::default(),
+        devices: devices::DevicesState::default(),
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1036,6 +1074,7 @@ pub(super) fn install_worker_page(
     indexeddb::install(agent)?;
     cache_api::install(agent)?;
     workers::install(agent)?;
+    let performance = performance::PerformanceState::new(agent, "about:blank")?;
     let privacy = privacy::install_worker(agent)?;
 
     // Remove Window-only globals so workers do not expose `Window`, `Document`, `HTMLElement`, `customElements`, `navigation`, or Window `postMessage`.
@@ -1134,6 +1173,11 @@ pub(super) fn install_worker_page(
         workers: workers::WorkersState::default(),
         service_worker: service_worker::ServiceWorkerStateMap::default(),
         privacy: RefCell::new(privacy),
+        performance,
+        filesystem: filesystem::FilesystemState::default(),
+        webgpu: webgpu::WebGpuState::default(),
+        media: media::MediaState::default(),
+        devices: devices::DevicesState::default(),
     }))
 }
 

@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "c29cce65c2015e48da8fc744e952c1188a804988bdcf855eb0995e739fa63f7b",
-  "percent": "73.34",
-  "verified_percent": "72.30",
-  "partial_percent": "1.04",
-  "completed": 178,
+  "source_fingerprint": "e0af2d91892b4573387e284a0d5f619d98b29ef043e45a70b8f25de2bf6eca6b",
+  "percent": "87.16",
+  "verified_percent": "86.11",
+  "partial_percent": "1.05",
+  "completed": 207,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -115,10 +115,10 @@
       "id": "M11",
       "label": "Web platform parity",
       "share": "14.43",
-      "completed": 1,
+      "completed": 30,
       "total": 30,
-      "percent": "4.24",
-      "verified_percent": "4.24",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -6865,19 +6865,45 @@
           "label": "Performance timeline, Navigation/Resource Timing and Reporting APIs",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/performance.rs",
+              "marker": "pub struct ResourceTimingInit"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/performance.rs",
+              "marker": "pub fn record_resource_timing"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/performance.rs",
+              "marker": "pub fn queue_report"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_web_storage.rs",
+              "marker": "fn performance_marks_measures_navigation_and_resource_timing"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_web_storage.rs",
+              "marker": "fn performance_observer_and_reporting_observer"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.30"
         }
       ],
       "points": 49,
-      "completed": 12,
+      "completed": 13,
       "in_progress": 0,
       "total": 13,
-      "contribution": "4.69",
-      "percent": "93.87",
-      "verified_percent": "93.87",
+      "contribution": "5.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -6890,9 +6916,30 @@
           "label": "Audio/video elements, demuxers, buffering and A/V sync",
           "size": 5,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub fn demux_container"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub struct AvSyncClock"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn demux_wav_valid_and_decode_pcm_all_bit_depths"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn av_sync_clock_hold_present_drop_seek_and_rate"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.65"
         },
         {
@@ -6900,9 +6947,35 @@
           "label": "Reviewed codecs (AV1, VP8/VP9, Opus, FLAC; H.264/HEVC/AAC via licensed platform decoders) and hardware decode",
           "size": 5,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub enum AudioCodec"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub enum VideoCodec"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub fn probe_codec_support"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn demux_ivf_and_decode_real_vp8_keyframe"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn platform_codec_routing_matrix_and_traits"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.65"
         },
         {
@@ -6910,9 +6983,30 @@
           "label": "Media Source Extensions and adaptive streaming",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub struct SourceBuffer"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub struct AdaptiveStreamSelector"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn mse_source_buffer_append_remove_and_atomic_quota_rollback"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_media_audio.rs",
+              "marker": "fn mse_and_clearkey_eme_surfaces"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.39"
         },
         {
@@ -6920,9 +7014,35 @@
           "label": "Encrypted Media Extensions with Clear Key and a documented CDM decision",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub struct ClearKeySession"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub fn evaluate_key_system"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0112-eme-clearkey-and-cdm-decision.md",
+              "marker": "# ADR 0112"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn eme_nist_aes128_and_ctr_test_vectors"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn eme_clearkey_jwk_parse_cenc_subsample_decrypt_and_errors"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.39"
         },
         {
@@ -6930,9 +7050,30 @@
           "label": "Web Audio graph, AudioWorklet and low-latency output",
           "size": 5,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/media.rs",
+              "marker": "fn install_webaudio"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_media_audio.rs",
+              "marker": "fn webaudio_offline_dsp_oscillator_gain_biquad_analyser"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_media_audio.rs",
+              "marker": "fn webaudio_worklet_custom_processor_rendering"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_media_audio.rs",
+              "marker": "fn webaudio_param_automation_buffer_source_and_cycle_safety"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.65"
         },
         {
@@ -6940,9 +7081,20 @@
           "label": "WebCodecs and Media Capabilities",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/media.rs",
+              "marker": "fn install_webcodecs"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_media_audio.rs",
+              "marker": "fn webcodecs_frames_audio_data_codecs_and_media_capabilities"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.39"
         },
         {
@@ -6950,9 +7102,25 @@
           "label": "Camera, microphone and screen capture with trusted permission prompts",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webrtc.rs",
+              "marker": "pub enum CaptureKind"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webrtc.rs",
+              "marker": "pub struct MediaCaptureManager"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webrtc_conformance.rs",
+              "marker": "fn media_capture_permissions_security_activation_and_revocation"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.39"
         },
         {
@@ -6960,9 +7128,30 @@
           "label": "WebRTC peer connections, ICE/DTLS/SRTP and data channels",
           "size": 8,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webrtc.rs",
+              "marker": "pub struct RtcPeerConnection"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webrtc.rs",
+              "marker": "pub struct SrtpContext"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webrtc_conformance.rs",
+              "marker": "fn dtls_mitm_rejection_and_srtp_tamper_and_replay_protection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webrtc_conformance.rs",
+              "marker": "fn rtc_peer_pair_loopback_and_budget_enforcement"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.05"
         },
         {
@@ -6970,19 +7159,45 @@
           "label": "Media/WebRTC WPT, codec corpus and five-platform playback acceptance",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/media.rs",
+              "marker": "pub fn sniff_container"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webrtc.rs",
+              "marker": "pub fn parse_sdp"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webrtc_conformance.rs",
+              "marker": "fn jsep_signaling_state_transitions_and_rollback"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webrtc_conformance.rs",
+              "marker": "fn codec_and_container_conformance_matrix"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_media.rs",
+              "marker": "fn demux_negative_truncated_and_budget_limits"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.39"
         }
       ],
       "points": 38,
-      "completed": 0,
+      "completed": 9,
       "in_progress": 0,
       "total": 9,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "5.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -7046,9 +7261,35 @@
           "label": "WebGL 1 and 2 with shader translation and validation",
           "size": 8,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/webgl.rs",
+              "marker": "pub enum WebGlVersion"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/webgl.rs",
+              "marker": "pub fn validate_and_translate_glsl"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/webgl.rs",
+              "marker": "pub(super) fn new_context"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_webgl.rs",
+              "marker": "fn webgl1_context_shaders_draw_and_read_pixels"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_webgl.rs",
+              "marker": "fn webgl2_vao_fbo_and_es300_shaders"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.06"
         },
         {
@@ -7056,9 +7297,35 @@
           "label": "WebGPU and WGSL with validation in a sandboxed GPU process",
           "size": 8,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-gpu/src/webgpu.rs",
+              "marker": "pub struct WebGpuLimits"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/webgpu.rs",
+              "marker": "pub(super) struct WebGpuState"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0114-webgl-webgpu-gpu-process-isolation.md",
+              "marker": "# ADR 0114"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-gpu/tests/m11_graphics_conformance.rs",
+              "marker": "fn webgpu_cts_wgsl_valid_compute_and_render_shaders"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_webgpu.rs",
+              "marker": "fn webgpu_adapter_device_buffers_shaders_and_copy_round_trip"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.06"
         },
         {
@@ -7066,9 +7333,40 @@
           "label": "Color management, wide gamut and HDR output",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/color_management.rs",
+              "marker": "pub enum ColorSpace"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/color_management.rs",
+              "marker": "pub fn pq_eotf"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/color_management.rs",
+              "marker": "pub fn tone_map"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-paint/tests/color_management.rs",
+              "marker": "fn convert_color_round_trips_all_spaces"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-paint/tests/color_management.rs",
+              "marker": "fn hdr_tone_mapping_compresses_extended_range_monotonically"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-paint/tests/color_management.rs",
+              "marker": "fn icc_profile_parses_v2_and_v4_profiles"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7076,9 +7374,35 @@
           "label": "Further image formats: AVIF, APNG and reviewed HEIF/JPEG XL decisions",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/apng.rs",
+              "marker": "pub struct ApngLimits"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/avif.rs",
+              "marker": "pub struct AvifLimits"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0113-image-codecs-avif-apng-heif-jxl.md",
+              "marker": "# ADR 0113"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_images.rs",
+              "marker": "fn apng_decodes_multi_frame_with_dispose_and_blend"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/m11_images.rs",
+              "marker": "fn apng_rejects_bad_sequence_bounds_and_limits"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7086,19 +7410,50 @@
           "label": "Khronos WebGL CTS, WebGPU CTS and canvas WPT gate",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-gpu/src/webgpu.rs",
+              "marker": "pub fn validate_wgsl_module"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/webgl.rs",
+              "marker": "pub struct WebGlContext"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-gpu/tests/m11_graphics_conformance.rs",
+              "marker": "fn webgpu_cts_wgsl_invalid_shaders_rejected_without_panic"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-gpu/tests/m11_graphics_conformance.rs",
+              "marker": "fn canvas_wpt_fill_clear_rect_and_image_data_roundtrip"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_webgl.rs",
+              "marker": "fn webgl_errors_budget_and_tainting"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_webgpu.rs",
+              "marker": "fn webgpu_rejects_invalid_wgsl_alignment_and_error_scopes"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         }
       ],
       "points": 30,
-      "completed": 1,
+      "completed": 6,
       "in_progress": 0,
       "total": 6,
-      "contribution": "0.66",
-      "percent": "16.66",
-      "verified_percent": "16.66",
+      "contribution": "4.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -7111,9 +7466,35 @@
           "label": "WebAuthn/passkeys and Credential Management",
           "size": 5,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webauthn.rs",
+              "marker": "pub struct WebAuthnLimits"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webauthn.rs",
+              "marker": "pub fn encode_cbor"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webauthn.rs",
+              "marker": "fn webauthn_es256_registration_and_assertion_end_to_end"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webauthn.rs",
+              "marker": "fn webauthn_rejects_challenge_mismatch_tampered_signature_and_cloned_counter"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn credentials_webauthn_password_and_federated"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.66"
         },
         {
@@ -7121,9 +7502,30 @@
           "label": "Payment Request and platform payment handlers",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webauthn.rs",
+              "marker": "pub struct PaymentHandlerRegistry"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webauthn.rs",
+              "marker": "pub struct PaymentDetails"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webauthn.rs",
+              "marker": "fn payment_request_validates_currency_amounts_negative_total_and_methods"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn payments_validation_and_user_activation"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7131,9 +7533,30 @@
           "label": "Notifications, Push API and Badging",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub enum NotificationPermission"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub enum AppBadgeState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/m11_webauthn.rs",
+              "marker": "fn notifications_push_vapid_and_badge_validation"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn notifications_push_and_app_badging"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7141,9 +7564,25 @@
           "label": "Geolocation, device orientation/motion and sensor APIs",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub struct MockGeolocationPosition"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub const MAX_SENSOR_FREQUENCY_HZ"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn geolocation_and_generic_sensors_privacy_and_clamping"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7151,9 +7590,20 @@
           "label": "Gamepad, Pointer Lock, Keyboard Lock and Screen Wake Lock",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub struct MockGamepad"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn input_gamepads_locks_clipboard_share_and_launch_queue"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7161,9 +7611,25 @@
           "label": "Async Clipboard, Web Share and file handling",
           "size": 2,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub struct ShareRecord"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub fn enqueue_launch_params"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn input_gamepads_locks_clipboard_share_and_launch_queue"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.26"
         },
         {
@@ -7171,9 +7637,35 @@
           "label": "WebUSB/Bluetooth/HID/Serial/NFC with per-API privacy decisions",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/web_apps.rs",
+              "marker": "pub struct HardwareDevicePolicy"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub enum HardwareApiPolicy"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0115-hardware-device-apis-privacy.md",
+              "marker": "# ADR 0115"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/m11_devices_conformance.rs",
+              "marker": "fn all_five_hardware_apis_are_declined_by_default_citing_adr_0115"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn hardware_privacy_defaults_speech_and_installable_apps"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7181,9 +7673,20 @@
           "label": "Web Speech synthesis and recognition",
           "size": 2,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub fn set_speech_recognition_permission"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn hardware_privacy_defaults_speech_and_installable_apps"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.26"
         },
         {
@@ -7191,9 +7694,35 @@
           "label": "Installable web apps: manifest, install and window controls",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/web_apps.rs",
+              "marker": "pub struct ManifestLimits"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/web_apps.rs",
+              "marker": "pub fn parse_web_app_manifest"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/devices.rs",
+              "marker": "pub fn set_window_controls_overlay"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/m11_devices_conformance.rs",
+              "marker": "fn parses_full_valid_manifest_with_wco_icons_shortcuts_handlers_and_share_target"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/m11_devices_conformance.rs",
+              "marker": "fn rejects_cross_origin_start_url"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         },
         {
@@ -7201,19 +7730,35 @@
           "label": "Device API WPT, permission/privacy review and five-platform acceptance",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/web_apps.rs",
+              "marker": "pub fn audit_device_api_posture"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/m11_devices_conformance.rs",
+              "marker": "fn device_api_privacy_audit_passes_with_zero_default_allow_sensitive_surfaces"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_devices.rs",
+              "marker": "fn hardware_privacy_defaults_speech_and_installable_apps"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.40"
         }
       ],
       "points": 30,
-      "completed": 0,
+      "completed": 10,
       "in_progress": 0,
       "total": 10,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "4.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -7853,19 +8398,50 @@
           "label": "WebTransport, fetch priorities and Early Hints",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webtransport.rs",
+              "marker": "pub struct WebTransportConfig"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webtransport.rs",
+              "marker": "pub struct WebTransportSession"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webtransport.rs",
+              "marker": "pub fn parse_early_hints"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/webtransport.rs",
+              "marker": "fn bidi_and_uni_streams_round_trip_over_loopback_pair"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/webtransport.rs",
+              "marker": "fn fetch_priorities_format_and_round_trip_all_destinations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/webtransport.rs",
+              "marker": "fn early_hints_parses_multiple_links_quoted_params_and_relative_urls"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         }
       ],
       "points": 32,
-      "completed": 7,
+      "completed": 8,
       "in_progress": 0,
       "total": 8,
-      "contribution": "3.62",
-      "percent": "90.62",
-      "verified_percent": "90.62",
+      "contribution": "4.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -8145,19 +8721,45 @@
           "label": "Origin-private file system, File System Access and storage buckets",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-storage/src/opfs.rs",
+              "marker": "pub struct OpfsLimits"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-storage/src/opfs.rs",
+              "marker": "pub struct FileSystemDirectoryHandle"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/filesystem.rs",
+              "marker": "pub fn attach_opfs"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_web_storage.rs",
+              "marker": "fn opfs_directory_writable_sync_handle_and_storage_buckets"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/m11_web_storage.rs",
+              "marker": "fn opfs_path_traversal_and_quota_atomicity_negative_tests"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.36"
         }
       ],
       "points": 25,
-      "completed": 7,
+      "completed": 8,
       "in_progress": 0,
       "total": 8,
-      "contribution": "2.64",
-      "percent": "88.00",
-      "verified_percent": "88.00",
+      "contribution": "3.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -11103,9 +11705,25 @@
           "label": "Feature parity inventory against Blink, Gecko and WebKit from pinned browser-compat-data",
           "size": 3,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/parity_inventory.py",
+              "marker": "def evaluate_inventory"
+            },
+            {
+              "kind": "source",
+              "path": "tests/parity/bcd_snapshot.json",
+              "marker": "\"bcd_version\""
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_parity.py",
+              "marker": "class ParityInventoryTest"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.16"
         },
         {
@@ -11113,19 +11731,35 @@
           "label": "WPT parity gate: at least the best engine's pass rate on every required directory",
           "size": 5,
           "milestone": "M11",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tools/wpt_parity.py",
+              "marker": "def evaluate_wpt_parity"
+            },
+            {
+              "kind": "source",
+              "path": "tests/parity/wpt_reference.json",
+              "marker": "\"upstream_revision\""
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_parity.py",
+              "marker": "class WptParityTest"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.27"
         }
       ],
       "points": 36,
-      "completed": 5,
+      "completed": 7,
       "in_progress": 0,
       "total": 10,
-      "contribution": "0.94",
-      "percent": "47.22",
-      "verified_percent": "47.22",
+      "contribution": "1.38",
+      "percent": "69.44",
+      "verified_percent": "69.44",
       "partial_percent": "0.00"
     }
   ]

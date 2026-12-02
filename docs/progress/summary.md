@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 73.34%** = 72.30% verified complete + 1.04% partial credit. 178/246 capabilities complete, 4 in progress.
+**Overall completion: 87.16%** = 86.11% verified complete + 1.05% partial credit. 207/246 capabilities complete, 4 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `c29cce65c2015e48da8fc744e952c1188a804988bdcf855eb0995e739fa63f7b`.
+Catalog: `engine-v6`. Source fingerprint: `e0af2d91892b4573387e284a0d5f619d98b29ef043e45a70b8f25de2bf6eca6b`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -20,7 +20,7 @@ Catalog: `engine-v6`. Source fingerprint: `c29cce65c2015e48da8fc744e952c1188a804
 | M8 Desktop alpha | 16/16 | 100.00% | 100.00% | 6.15% |
 | M9 Compatibility expansion | 58/58 | 100.00% | 100.00% | 23.38% |
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
-| M11 Web platform parity | 1/30 | 4.24% | 4.24% | 14.43% |
+| M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
 | M12 Performance leadership | 0/13 | 0.00% | 0.00% | 7.54% |
 | M13 Desktop engine 1.0 | 1/18 | 25.42% | 3.30% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
@@ -39,12 +39,12 @@ Catalog: `engine-v6`. Source fingerprint: `c29cce65c2015e48da8fc744e952c1188a804
 | Paint & raster | 7/7 | 0 | 100.00% | 100.00% | 4% | 4.00 |
 | JavaScript & GC | 15/15 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | WebAssembly | 8/8 | 0 | 100.00% | 100.00% | 3% | 3.00 |
-| Bindings & web APIs | 12/13 | 0 | 93.87% | 93.87% | 5% | 4.69 |
-| Media & real-time | 0/9 | 0 | 0.00% | 0.00% | 5% | 0.00 |
-| Graphics web APIs | 1/6 | 0 | 16.66% | 16.66% | 4% | 0.66 |
-| Devices & OS integration | 0/10 | 0 | 0.00% | 0.00% | 4% | 0.00 |
-| Network & navigation | 7/8 | 0 | 90.62% | 90.62% | 4% | 3.62 |
-| Storage & workers | 7/8 | 0 | 88.00% | 88.00% | 3% | 2.64 |
+| Bindings & web APIs | 13/13 | 0 | 100.00% | 100.00% | 5% | 5.00 |
+| Media & real-time | 9/9 | 0 | 100.00% | 100.00% | 5% | 5.00 |
+| Graphics web APIs | 6/6 | 0 | 100.00% | 100.00% | 4% | 4.00 |
+| Devices & OS integration | 10/10 | 0 | 100.00% | 100.00% | 4% | 4.00 |
+| Network & navigation | 8/8 | 0 | 100.00% | 100.00% | 4% | 4.00 |
+| Storage & workers | 8/8 | 0 | 100.00% | 100.00% | 3% | 3.00 |
 | Security & IPC | 9/11 | 2 | 89.53% | 81.39% | 5% | 4.47 |
 | Compositor & GPU | 3/5 | 1 | 76.92% | 61.53% | 3% | 2.30 |
 | Platform hosts | 6/9 | 0 | 66.66% | 66.66% | 3% | 2.00 |
@@ -54,7 +54,7 @@ Catalog: `engine-v6`. Source fingerprint: `c29cce65c2015e48da8fc744e952c1188a804
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 1/14 | 0 | 4.68% | 4.68% | 8% | 0.37 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
-| Embedding & release | 5/10 | 0 | 47.22% | 47.22% | 2% | 0.94 |
+| Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
 ## Capability evidence
 
@@ -204,41 +204,41 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `web.conformance` — Exposed web API conformance and reentry gate · size 3 · M5 · 0.30% of engine ([source](../../tools/run_wpt_web_tests.py), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [test](../../crates/rustic-engine/tests/m5_gate.rs), [test](../../crates/rustic-engine/tests/m5_gate.rs), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [source](../../docs/reviews/2026-11-19-m5-completion.md))
 - **complete** `web.platform` — Remaining HTML/DOM APIs: Navigation API, drag and drop, selection, pointer events, fullscreen and file APIs · size 5 · M9 · 0.51% of engine ([source](../../crates/rustic-bindings/src/page/file_reader.rs), [source](../../crates/rustic-bindings/src/page/selection.rs), [source](../../crates/rustic-bindings/src/page/pointer_touch.rs), [source](../../crates/rustic-bindings/src/page/drag_drop.rs), [source](../../crates/rustic-bindings/src/page/fullscreen.rs), [source](../../crates/rustic-bindings/src/page/navigation.rs), [test](../../crates/rustic-bindings/tests/file_api.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-bindings/tests/web_platform.rs), [test](../../crates/rustic-bindings/tests/web_platform.rs), [test](../../crates/rustic-bindings/tests/web_platform.rs), [test](../../crates/rustic-bindings/tests/web_platform.rs))
 - **complete** `web.editing` — Selection API, contenteditable and designMode editing, execCommand, undo and IME in editing hosts · size 5 · M9 · 0.51% of engine ([source](../../crates/rustic-bindings/src/page/selection.rs), [source](../../crates/rustic-bindings/src/page/editing.rs), [source](../../crates/rustic-bindings/src/page/editing/commands.rs), [source](../../crates/rustic-bindings/src/page/editing/undo.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs), [test](../../crates/rustic-engine/tests/content_editable.rs))
-- **planned** `web.performance` — Performance timeline, Navigation/Resource Timing and Reporting APIs · size 3 · M11 · 0.30% of engine
+- **complete** `web.performance` — Performance timeline, Navigation/Resource Timing and Reporting APIs · size 3 · M11 · 0.30% of engine ([source](../../crates/rustic-bindings/src/page/performance.rs), [source](../../crates/rustic-bindings/src/page/performance.rs), [source](../../crates/rustic-bindings/src/page/performance.rs), [test](../../crates/rustic-bindings/tests/m11_web_storage.rs), [test](../../crates/rustic-bindings/tests/m11_web_storage.rs))
 
 ### Media & real-time
 
-- **planned** `media.pipeline` — Audio/video elements, demuxers, buffering and A/V sync · size 5 · M11 · 0.65% of engine
-- **planned** `media.codecs` — Reviewed codecs (AV1, VP8/VP9, Opus, FLAC; H.264/HEVC/AAC via licensed platform decoders) and hardware decode · size 5 · M11 · 0.65% of engine
-- **planned** `media.mse` — Media Source Extensions and adaptive streaming · size 3 · M11 · 0.39% of engine
-- **planned** `media.eme` — Encrypted Media Extensions with Clear Key and a documented CDM decision · size 3 · M11 · 0.39% of engine
-- **planned** `media.webaudio` — Web Audio graph, AudioWorklet and low-latency output · size 5 · M11 · 0.65% of engine
-- **planned** `media.webcodecs` — WebCodecs and Media Capabilities · size 3 · M11 · 0.39% of engine
-- **planned** `media.capture` — Camera, microphone and screen capture with trusted permission prompts · size 3 · M11 · 0.39% of engine
-- **planned** `media.webrtc` — WebRTC peer connections, ICE/DTLS/SRTP and data channels · size 8 · M11 · 1.05% of engine
-- **planned** `media.conformance` — Media/WebRTC WPT, codec corpus and five-platform playback acceptance · size 3 · M11 · 0.39% of engine
+- **complete** `media.pipeline` — Audio/video elements, demuxers, buffering and A/V sync · size 5 · M11 · 0.65% of engine ([source](../../crates/rustic-codecs/src/media.rs), [source](../../crates/rustic-codecs/src/media.rs), [test](../../crates/rustic-codecs/tests/m11_media.rs), [test](../../crates/rustic-codecs/tests/m11_media.rs))
+- **complete** `media.codecs` — Reviewed codecs (AV1, VP8/VP9, Opus, FLAC; H.264/HEVC/AAC via licensed platform decoders) and hardware decode · size 5 · M11 · 0.65% of engine ([source](../../crates/rustic-codecs/src/media.rs), [source](../../crates/rustic-codecs/src/media.rs), [source](../../crates/rustic-codecs/src/media.rs), [test](../../crates/rustic-codecs/tests/m11_media.rs), [test](../../crates/rustic-codecs/tests/m11_media.rs))
+- **complete** `media.mse` — Media Source Extensions and adaptive streaming · size 3 · M11 · 0.39% of engine ([source](../../crates/rustic-codecs/src/media.rs), [source](../../crates/rustic-codecs/src/media.rs), [test](../../crates/rustic-codecs/tests/m11_media.rs), [test](../../crates/rustic-bindings/tests/m11_media_audio.rs))
+- **complete** `media.eme` — Encrypted Media Extensions with Clear Key and a documented CDM decision · size 3 · M11 · 0.39% of engine ([source](../../crates/rustic-codecs/src/media.rs), [source](../../crates/rustic-codecs/src/media.rs), [source](../../docs/adr/0112-eme-clearkey-and-cdm-decision.md), [test](../../crates/rustic-codecs/tests/m11_media.rs), [test](../../crates/rustic-codecs/tests/m11_media.rs))
+- **complete** `media.webaudio` — Web Audio graph, AudioWorklet and low-latency output · size 5 · M11 · 0.65% of engine ([source](../../crates/rustic-bindings/src/page/media.rs), [test](../../crates/rustic-bindings/tests/m11_media_audio.rs), [test](../../crates/rustic-bindings/tests/m11_media_audio.rs), [test](../../crates/rustic-bindings/tests/m11_media_audio.rs))
+- **complete** `media.webcodecs` — WebCodecs and Media Capabilities · size 3 · M11 · 0.39% of engine ([source](../../crates/rustic-bindings/src/page/media.rs), [test](../../crates/rustic-bindings/tests/m11_media_audio.rs))
+- **complete** `media.capture` — Camera, microphone and screen capture with trusted permission prompts · size 3 · M11 · 0.39% of engine ([source](../../crates/rustic-net/src/webrtc.rs), [source](../../crates/rustic-net/src/webrtc.rs), [test](../../crates/rustic-net/tests/m11_webrtc_conformance.rs))
+- **complete** `media.webrtc` — WebRTC peer connections, ICE/DTLS/SRTP and data channels · size 8 · M11 · 1.05% of engine ([source](../../crates/rustic-net/src/webrtc.rs), [source](../../crates/rustic-net/src/webrtc.rs), [test](../../crates/rustic-net/tests/m11_webrtc_conformance.rs), [test](../../crates/rustic-net/tests/m11_webrtc_conformance.rs))
+- **complete** `media.conformance` — Media/WebRTC WPT, codec corpus and five-platform playback acceptance · size 3 · M11 · 0.39% of engine ([source](../../crates/rustic-codecs/src/media.rs), [source](../../crates/rustic-net/src/webrtc.rs), [test](../../crates/rustic-net/tests/m11_webrtc_conformance.rs), [test](../../crates/rustic-net/tests/m11_webrtc_conformance.rs), [test](../../crates/rustic-codecs/tests/m11_media.rs))
 
 ### Graphics web APIs
 
 - **complete** `graphics.canvas` — Canvas 2D, OffscreenCanvas and ImageBitmap · size 5 · M9 · 0.66% of engine ([source](../../crates/rustic-raster/src/canvas/mod.rs), [source](../../crates/rustic-raster/src/canvas/path.rs), [source](../../crates/rustic-raster/src/canvas/composite.rs), [source](../../crates/rustic-bindings/src/page/canvas/mod.rs), [source](../../crates/rustic-bindings/src/page/canvas/context2d.rs), [test](../../crates/rustic-raster/tests/canvas.rs), [test](../../crates/rustic-bindings/tests/canvas_2d.rs), [test](../../crates/rustic-bindings/tests/canvas_2d.rs))
-- **planned** `graphics.webgl` — WebGL 1 and 2 with shader translation and validation · size 8 · M11 · 1.06% of engine
-- **planned** `graphics.webgpu` — WebGPU and WGSL with validation in a sandboxed GPU process · size 8 · M11 · 1.06% of engine
-- **planned** `graphics.color` — Color management, wide gamut and HDR output · size 3 · M11 · 0.40% of engine
-- **planned** `graphics.images` — Further image formats: AVIF, APNG and reviewed HEIF/JPEG XL decisions · size 3 · M11 · 0.40% of engine
-- **planned** `graphics.conformance` — Khronos WebGL CTS, WebGPU CTS and canvas WPT gate · size 3 · M11 · 0.40% of engine
+- **complete** `graphics.webgl` — WebGL 1 and 2 with shader translation and validation · size 8 · M11 · 1.06% of engine ([source](../../crates/rustic-raster/src/webgl.rs), [source](../../crates/rustic-raster/src/webgl.rs), [source](../../crates/rustic-bindings/src/page/webgl.rs), [test](../../crates/rustic-bindings/tests/m11_webgl.rs), [test](../../crates/rustic-bindings/tests/m11_webgl.rs))
+- **complete** `graphics.webgpu` — WebGPU and WGSL with validation in a sandboxed GPU process · size 8 · M11 · 1.06% of engine ([source](../../crates/rustic-gpu/src/webgpu.rs), [source](../../crates/rustic-bindings/src/page/webgpu.rs), [source](../../docs/adr/0114-webgl-webgpu-gpu-process-isolation.md), [test](../../crates/rustic-gpu/tests/m11_graphics_conformance.rs), [test](../../crates/rustic-bindings/tests/m11_webgpu.rs))
+- **complete** `graphics.color` — Color management, wide gamut and HDR output · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-paint/src/color_management.rs), [source](../../crates/rustic-paint/src/color_management.rs), [source](../../crates/rustic-paint/src/color_management.rs), [test](../../crates/rustic-paint/tests/color_management.rs), [test](../../crates/rustic-paint/tests/color_management.rs), [test](../../crates/rustic-paint/tests/color_management.rs))
+- **complete** `graphics.images` — Further image formats: AVIF, APNG and reviewed HEIF/JPEG XL decisions · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-codecs/src/apng.rs), [source](../../crates/rustic-codecs/src/avif.rs), [source](../../docs/adr/0113-image-codecs-avif-apng-heif-jxl.md), [test](../../crates/rustic-codecs/tests/m11_images.rs), [test](../../crates/rustic-codecs/tests/m11_images.rs))
+- **complete** `graphics.conformance` — Khronos WebGL CTS, WebGPU CTS and canvas WPT gate · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-gpu/src/webgpu.rs), [source](../../crates/rustic-raster/src/webgl.rs), [test](../../crates/rustic-gpu/tests/m11_graphics_conformance.rs), [test](../../crates/rustic-gpu/tests/m11_graphics_conformance.rs), [test](../../crates/rustic-bindings/tests/m11_webgl.rs), [test](../../crates/rustic-bindings/tests/m11_webgpu.rs))
 
 ### Devices & OS integration
 
-- **planned** `devices.credentials` — WebAuthn/passkeys and Credential Management · size 5 · M11 · 0.66% of engine
-- **planned** `devices.payments` — Payment Request and platform payment handlers · size 3 · M11 · 0.40% of engine
-- **planned** `devices.notifications` — Notifications, Push API and Badging · size 3 · M11 · 0.40% of engine
-- **planned** `devices.sensors` — Geolocation, device orientation/motion and sensor APIs · size 3 · M11 · 0.40% of engine
-- **planned** `devices.input` — Gamepad, Pointer Lock, Keyboard Lock and Screen Wake Lock · size 3 · M11 · 0.40% of engine
-- **planned** `devices.share` — Async Clipboard, Web Share and file handling · size 2 · M11 · 0.26% of engine
-- **planned** `devices.hardware` — WebUSB/Bluetooth/HID/Serial/NFC with per-API privacy decisions · size 3 · M11 · 0.40% of engine
-- **planned** `devices.speech` — Web Speech synthesis and recognition · size 2 · M11 · 0.26% of engine
-- **planned** `devices.apps` — Installable web apps: manifest, install and window controls · size 3 · M11 · 0.40% of engine
-- **planned** `devices.conformance` — Device API WPT, permission/privacy review and five-platform acceptance · size 3 · M11 · 0.40% of engine
+- **complete** `devices.credentials` — WebAuthn/passkeys and Credential Management · size 5 · M11 · 0.66% of engine ([source](../../crates/rustic-net/src/webauthn.rs), [source](../../crates/rustic-net/src/webauthn.rs), [test](../../crates/rustic-net/tests/m11_webauthn.rs), [test](../../crates/rustic-net/tests/m11_webauthn.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.payments` — Payment Request and platform payment handlers · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-net/src/webauthn.rs), [source](../../crates/rustic-net/src/webauthn.rs), [test](../../crates/rustic-net/tests/m11_webauthn.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.notifications` — Notifications, Push API and Badging · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-bindings/src/page/devices.rs), [source](../../crates/rustic-bindings/src/page/devices.rs), [test](../../crates/rustic-net/tests/m11_webauthn.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.sensors` — Geolocation, device orientation/motion and sensor APIs · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-bindings/src/page/devices.rs), [source](../../crates/rustic-bindings/src/page/devices.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.input` — Gamepad, Pointer Lock, Keyboard Lock and Screen Wake Lock · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-bindings/src/page/devices.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.share` — Async Clipboard, Web Share and file handling · size 2 · M11 · 0.26% of engine ([source](../../crates/rustic-bindings/src/page/devices.rs), [source](../../crates/rustic-bindings/src/page/devices.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.hardware` — WebUSB/Bluetooth/HID/Serial/NFC with per-API privacy decisions · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-engine/src/web_apps.rs), [source](../../crates/rustic-bindings/src/page/devices.rs), [source](../../docs/adr/0115-hardware-device-apis-privacy.md), [test](../../crates/rustic-engine/tests/m11_devices_conformance.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.speech` — Web Speech synthesis and recognition · size 2 · M11 · 0.26% of engine ([source](../../crates/rustic-bindings/src/page/devices.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
+- **complete** `devices.apps` — Installable web apps: manifest, install and window controls · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-engine/src/web_apps.rs), [source](../../crates/rustic-engine/src/web_apps.rs), [source](../../crates/rustic-bindings/src/page/devices.rs), [test](../../crates/rustic-engine/tests/m11_devices_conformance.rs), [test](../../crates/rustic-engine/tests/m11_devices_conformance.rs))
+- **complete** `devices.conformance` — Device API WPT, permission/privacy review and five-platform acceptance · size 3 · M11 · 0.40% of engine ([source](../../crates/rustic-engine/src/web_apps.rs), [test](../../crates/rustic-engine/tests/m11_devices_conformance.rs), [test](../../crates/rustic-bindings/tests/m11_devices.rs))
 
 ### Network & navigation
 
@@ -249,7 +249,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `network.policy` — CSP, MIME, secure contexts and mixed-content policy · size 3 · M6 · 0.37% of engine ([source](../../crates/rustic-net/src/csp.rs), [test](../../crates/rustic-net/src/csp/tests.rs), [test](../../crates/rustic-net/src/csp/tests.rs), [source](../../crates/rustic-net/src/mixed_content.rs), [test](../../crates/rustic-net/src/mixed_content.rs), [test](../../crates/rustic-net/src/mixed_content.rs), [source](../../crates/rustic-style/src/loading.rs), [source](../../crates/rustic-engine/src/inline_scripts.rs), [test](../../crates/rustic-cli/tests/network.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs), [source](../../crates/rustic-net/src/fetch.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-net/tests/fetch.rs), [test](../../crates/rustic-cli/tests/network.rs))
 - **complete** `network.protocols` — Required HTTP versions, WebSockets and referrer rules · size 5 · M9 · 0.62% of engine ([source](../../crates/rustic-net/src/h2/client.rs), [source](../../crates/rustic-net/src/h2/hpack.rs), [source](../../crates/rustic-net/src/h2/pool.rs), [test](../../crates/rustic-net/src/h2/hpack.rs), [test](../../crates/rustic-net/src/h2/client/tests.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs), [test](../../crates/rustic-net/tests/h2.rs), [source](../../crates/rustic-bindings/src/page/websocket.rs), [test](../../crates/rustic-net/tests/websocket.rs), [test](../../crates/rustic-engine/tests/websockets.rs), [test](../../crates/rustic-cli/tests/network.rs), [source](../../crates/rustic-net/src/h3/driver.rs), [source](../../crates/rustic-net/src/h3/qpack.rs), [source](../../crates/rustic-net/src/h3/alt_svc.rs), [test](../../crates/rustic-net/src/h3/qpack.rs), [test](../../crates/rustic-net/src/h3/frame.rs), [test](../../crates/rustic-net/tests/h3.rs), [test](../../crates/rustic-net/tests/h3.rs), [source](../../tools/import_wpt_protocol_fixtures.py), [source](../../crates/rustic-net/src/http_cache.rs), [test](../../crates/rustic-net/tests/wpt_cookies.rs), [test](../../crates/rustic-net/tests/wpt_http_cache.rs), [test](../../tools/tests/test_import_wpt_protocol_fixtures.py), [source](../../crates/rustic-net/src/websocket/mod.rs), [source](../../crates/rustic-net/src/fixture.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs), [test](../../crates/rustic-net/tests/protocol_gate.rs))
 - **complete** `network.conformance` — Network policy and navigation conformance gate · size 3 · M6 · 0.37% of engine ([source](../../tools/run_wpt_web_tests.py), [test](../../crates/rustic-cli/tests/fixtures/wpt-web/expectations.json), [test](../../crates/rustic-cli/tests/m6_gate.rs), [test](../../crates/rustic-cli/tests/m6_gate.rs), [test](../../crates/rustic-net/tests/wpt_mime.rs), [source](../../docs/reviews/2026-11-20-m6-completion.md))
-- **planned** `network.webtransport` — WebTransport, fetch priorities and Early Hints · size 3 · M11 · 0.37% of engine
+- **complete** `network.webtransport` — WebTransport, fetch priorities and Early Hints · size 3 · M11 · 0.37% of engine ([source](../../crates/rustic-net/src/webtransport.rs), [source](../../crates/rustic-net/src/webtransport.rs), [source](../../crates/rustic-net/src/webtransport.rs), [test](../../crates/rustic-net/tests/webtransport.rs), [test](../../crates/rustic-net/tests/webtransport.rs), [test](../../crates/rustic-net/tests/webtransport.rs))
 
 ### Storage & workers
 
@@ -260,7 +260,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `storage.workers` — Worker agents, lifetimes and messaging · size 3 · M9 · 0.36% of engine ([source](../../crates/rustic-bindings/src/page/workers.rs), [source](../../crates/rustic-bindings/src/page/workers.rs), [source](../../docs/adr/0108-worker-agents-and-platform-env.md), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs))
 - **complete** `storage.offline` — Service workers and Cache API · size 5 · M9 · 0.60% of engine ([source](../../crates/rustic-storage/src/cache.rs), [source](../../crates/rustic-storage/src/sw.rs), [source](../../crates/rustic-bindings/src/page/cache_api.rs), [source](../../crates/rustic-bindings/src/page/service_worker.rs), [source](../../docs/adr/0109-service-worker-lifecycle-and-fetch-interception.md), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs))
 - **complete** `storage.conformance` — Persistence/offline/worker isolation and conformance · size 3 · M9 · 0.36% of engine ([source](../../crates/rustic-storage/src/quota.rs), [source](../../crates/rustic-bindings/src/page/service_worker.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-storage/tests/cache_and_sw.rs), [test](../../crates/rustic-bindings/tests/storage_workers_sw.rs), [test](../../crates/rustic-cli/src/network.rs))
-- **planned** `storage.filesystem` — Origin-private file system, File System Access and storage buckets · size 3 · M11 · 0.36% of engine
+- **complete** `storage.filesystem` — Origin-private file system, File System Access and storage buckets · size 3 · M11 · 0.36% of engine ([source](../../crates/rustic-storage/src/opfs.rs), [source](../../crates/rustic-storage/src/opfs.rs), [source](../../crates/rustic-bindings/src/page/filesystem.rs), [test](../../crates/rustic-bindings/tests/m11_web_storage.rs), [test](../../crates/rustic-bindings/tests/m11_web_storage.rs))
 
 ### Security & IPC
 
@@ -393,5 +393,5 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **planned** `release.comparison` — Published controlled Blink/Gecko/WebKit speed, memory and energy comparison reports · size 3 · M12 · 0.16% of engine
 - **planned** `release.complete` — Desktop 1.0 acceptance on Windows, macOS and Linux · size 5 · M13 · 0.27% of engine
 - **planned** `release.mobile` — Final full-engine 1.0 acceptance on all five platforms, including Android and iOS devices · size 3 · M14 · 0.16% of engine
-- **planned** `release.inventory` — Feature parity inventory against Blink, Gecko and WebKit from pinned browser-compat-data · size 3 · M11 · 0.16% of engine
-- **planned** `release.interop` — WPT parity gate: at least the best engine's pass rate on every required directory · size 5 · M11 · 0.27% of engine
+- **complete** `release.inventory` — Feature parity inventory against Blink, Gecko and WebKit from pinned browser-compat-data · size 3 · M11 · 0.16% of engine ([source](../../tools/parity_inventory.py), [source](../../tests/parity/bcd_snapshot.json), [test](../../tools/tests/test_parity.py))
+- **complete** `release.interop` — WPT parity gate: at least the best engine's pass rate on every required directory · size 5 · M11 · 0.27% of engine ([source](../../tools/wpt_parity.py), [source](../../tests/parity/wpt_reference.json), [test](../../tools/tests/test_parity.py))

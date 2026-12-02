@@ -121,6 +121,10 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0109](0109-service-worker-lifecycle-and-fetch-interception.md) | Service Worker registration persistence, 6-state lifecycle (`install`/`activate`/`waitUntil`/`skipWaiting`/`clients.claim`), brokered `FetchEvent.respondWith` and `Clear-Site-Data`/partition isolation | Accepted for M9 |
 | [0110](0110-default-privacy-and-antifingerprinting.md) | Default privacy policy (tracking-parameter stripping, bounce-tracking mitigation, `Sec-GPC: 1`, cross-site referrer trimming), deterministic canvas farbling, bucketed navigator surfaces and `[SecureContext]` enforcement (`TD-263`) | Accepted for M10 |
 | [0111](0111-embedding-api-contract.md) | Versioned Rust embedding contract (`EMBEDDING_API_VERSION = 1`), single-thread `!Send`/`!Sync` ownership with `Send + Sync` cancellation, deterministic event-loop phases, `EmbedderError` taxonomy and two-host verification | Accepted for M10 |
+| [0112](0112-eme-clearkey-and-cdm-decision.md) | In-tree W3C Clear Key EME (`org.w3.clearkey`, AES-128-CTR CENC) in safe Rust; proprietary CDMs (Widevine/PlayReady/FairPlay) explicitly vendor-gated | Accepted for M11 |
+| [0113](0113-image-codecs-avif-apng-heif-jxl.md) | In-tree safe-Rust APNG and AVIF container/AV1 OBU pipeline; HEIF/HEIC (patent encumbrance) and JPEG XL (ecosystem status) declined with revisit triggers | Accepted for M11 |
+| [0114](0114-webgl-webgpu-gpu-process-isolation.md) | WebGL 1/2 GLSL ES -> WGSL translation and WebGPU/WGSL validation across the sandboxed GPU process boundary (`rustic-gpu` decoupled from `rustic-bindings`) | Accepted for M11 |
+| [0115](0115-hardware-device-apis-privacy.md) | Brave-comparable default-off privacy policy for WebUSB, WebBluetooth, WebHID, WebSerial and WebNFC with an explicit opt-in secure-context + chooser host boundary | Accepted for M11 |
 
 ## Records by area
 
@@ -148,6 +152,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Storage, workers and offline (M9) | 0107, 0108, 0109 |
 | Extensions and content filtering (M9) | 0102 |
 | Default privacy and embedding (M10) | 0110, 0111 |
+| Web platform parity: media, graphics and device privacy (M11) | 0112, 0113, 0114, 0115 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

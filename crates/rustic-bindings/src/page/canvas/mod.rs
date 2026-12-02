@@ -73,14 +73,23 @@ impl CanvasBacking {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CanvasContextKind {
+    TwoD,
+    WebGl1,
+    WebGl2,
+}
+
 struct ElementCanvasSlot {
     backing: Rc<CanvasBacking>,
     transferred: bool,
     has_context: bool,
+    context_kind: Option<CanvasContextKind>,
+    webgl: Option<Rc<RefCell<rustic_raster::webgl::WebGlContext>>>,
 }
 
 /// Page-level registry mapping `<canvas>` DOM `NodeId`s to their backing stores
-/// and cached 2D context objects.
+/// and cached 2D / WebGL context objects.
 #[derive(Debug)]
 pub(super) struct CanvasRegistry {
     slots: RefCell<HashMap<NodeId, ElementCanvasSlot>>,
@@ -92,6 +101,7 @@ impl std::fmt::Debug for ElementCanvasSlot {
         f.debug_struct("ElementCanvasSlot")
             .field("transferred", &self.transferred)
             .field("has_context", &self.has_context)
+            .field("context_kind", &self.context_kind)
             .finish()
     }
 }
@@ -142,6 +152,14 @@ pub(super) fn collect_canvas_images(agent: &mut Agent) -> HashMap<NodeId, Arc<Im
 pub(super) fn mark_canvas_tainted(agent: &mut Agent, node: NodeId) -> JsResult<()> {
     let backing = ensure_element_backing(agent, node)?;
     backing.origin_clean.set(false);
+    with_page(agent, |_, page| {
+        if let Some(slot) = page.canvases.slots.borrow().get(&node) {
+            if let Some(gl) = &slot.webgl {
+                gl.borrow_mut().mark_tainted();
+            }
+        }
+        Ok(())
+    })?;
     Ok(())
 }
 
@@ -530,6 +548,8 @@ fn ensure_element_backing(agent: &mut Agent, node: NodeId) -> JsResult<Rc<Canvas
                 backing: Rc::clone(&backing),
                 transferred: false,
                 has_context: false,
+                context_kind: None,
+                webgl: None,
             },
         );
         Ok(())
@@ -573,6 +593,14 @@ fn canvas_set_width(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<
     backing
         .resize(w, h)
         .map_err(|e| canvas_error_to_abrupt(agent, e))?;
+    with_page(agent, |_, page| {
+        if let Some(slot) = page.canvases.slots.borrow().get(&node) {
+            if let Some(gl) = &slot.webgl {
+                let _ = gl.borrow_mut().resize(w, h);
+            }
+        }
+        Ok(())
+    })?;
     with_tree_write(agent, |doc| {
         if let Ok(qn) = QualifiedName::from_parsed(None, None, "width") {
             let _ = doc.set_attribute(node, qn, DomString::from(w.to_string().as_str()));
@@ -616,6 +644,14 @@ fn canvas_set_height(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult
     backing
         .resize(w, h)
         .map_err(|e| canvas_error_to_abrupt(agent, e))?;
+    with_page(agent, |_, page| {
+        if let Some(slot) = page.canvases.slots.borrow().get(&node) {
+            if let Some(gl) = &slot.webgl {
+                let _ = gl.borrow_mut().resize(w, h);
+            }
+        }
+        Ok(())
+    })?;
     with_tree_write(agent, |doc| {
         if let Ok(qn) = QualifiedName::from_parsed(None, None, "height") {
             let _ = doc.set_attribute(node, qn, DomString::from(h.to_string().as_str()));
@@ -630,16 +666,19 @@ fn canvas_get_context(agent: &mut Agent, this: Value, args: &[Value]) -> JsResul
     let id_val = required_arg(agent, args, 0)?;
     let id_str = coerce_string(agent, id_val)?;
     let id_text = agent.heap.string(id_str).to_text();
-    if id_text != "2d" {
-        return Ok(Value::NULL);
-    }
-    let transferred = with_page(agent, |_, page| {
-        Ok(page
-            .canvases
-            .slots
-            .borrow()
-            .get(&node)
-            .is_some_and(|s| s.transferred))
+    let requested = match id_text.as_str() {
+        "2d" => CanvasContextKind::TwoD,
+        "webgl" | "experimental-webgl" => CanvasContextKind::WebGl1,
+        "webgl2" => CanvasContextKind::WebGl2,
+        _ => return Ok(Value::NULL),
+    };
+    let (transferred, existing_kind) = with_page(agent, |_, page| {
+        let slots = page.canvases.slots.borrow();
+        let slot = slots.get(&node);
+        Ok((
+            slot.is_some_and(|s| s.transferred),
+            slot.and_then(|s| s.context_kind),
+        ))
     })?;
     if transferred {
         let err = dom_exception::new(
@@ -649,17 +688,55 @@ fn canvas_get_context(agent: &mut Agent, this: Value, args: &[Value]) -> JsResul
         )?;
         return Err(Abrupt::Throw(err));
     }
-    let cached = with_page(agent, |agent, page| {
-        Ok(agent.weak_map_get(page.canvases.contexts, this))
-    })?;
-    if cached != Value::UNDEFINED {
-        return Ok(cached);
+    if let Some(kind) = existing_kind {
+        if kind != requested {
+            return Ok(Value::NULL);
+        }
+        let cached = with_page(agent, |agent, page| {
+            Ok(agent.weak_map_get(page.canvases.contexts, this))
+        })?;
+        if cached != Value::UNDEFINED {
+            return Ok(cached);
+        }
     }
     let backing = ensure_element_backing(agent, node)?;
-    let ctx = context2d::new_context(agent, CONTEXT_2D, this, backing)?;
+    let (ctx, gl_ref) = match requested {
+        CanvasContextKind::TwoD => (
+            context2d::new_context(agent, CONTEXT_2D, this, backing)?,
+            None,
+        ),
+        CanvasContextKind::WebGl1 => {
+            let (val, gl) = super::webgl::new_context(
+                agent,
+                rustic_raster::webgl::WebGlVersion::WebGl1,
+                this,
+                backing.width(),
+                backing.height(),
+            )?;
+            if !backing.origin_clean.get() {
+                gl.borrow_mut().mark_tainted();
+            }
+            (val, Some(gl))
+        }
+        CanvasContextKind::WebGl2 => {
+            let (val, gl) = super::webgl::new_context(
+                agent,
+                rustic_raster::webgl::WebGlVersion::WebGl2,
+                this,
+                backing.width(),
+                backing.height(),
+            )?;
+            if !backing.origin_clean.get() {
+                gl.borrow_mut().mark_tainted();
+            }
+            (val, Some(gl))
+        }
+    };
     with_page(agent, |agent, page| {
         if let Some(slot) = page.canvases.slots.borrow_mut().get_mut(&node) {
             slot.has_context = true;
+            slot.context_kind = Some(requested);
+            slot.webgl = gl_ref;
         }
         agent.weak_map_set(page.canvases.contexts, this, ctx)?;
         Ok(())

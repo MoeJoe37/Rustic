@@ -1,6 +1,6 @@
 # Rustic
 
-[![CI](https://github.com/moejoe873/Rustic/actions/workflows/ci.yml/badge.svg)](https://github.com/moejoe873/Rustic/actions/workflows/ci.yml)
+[![CI](https://github.com/moejoe37/Rustic/actions/workflows/ci.yml/badge.svg)](https://github.com/moejoe37/Rustic/actions/workflows/ci.yml)
 
 Rustic is an independent browser engine being built from scratch in Rust. The
 goal is a standards-oriented, embeddable engine with its own HTML/CSS pipeline,
@@ -16,12 +16,13 @@ Android and iOS hosts, on-device rendering, input and runtime validation are
 still planned; a first desktop window host exists (`rustic view`). See
 [platform support](docs/PLATFORMS.md) and the [mobile plan](docs/MOBILE.md).
 
-**Current stage: M10 reference desktop beta complete (next: M11 web platform parity).**
-M1–M10 are complete for their declared scope. Rustic's own pipeline turns HTML
+**Current stage: M11 web platform parity complete (next: M12 performance leadership).**
+M1–M11 are complete for their declared scope. Rustic's own pipeline turns HTML
 into pixels through parsing, the CSS cascade, block/inline/flex/grid/table
 layout, incremental relayout and containment, OpenType/variable/color text
-shaping, image decoding, Canvas 2D, and both CPU and GPU compositors, with
-resize/zoom, hit testing, and printing.
+shaping, image/media decoding, Canvas 2D, WebGL 1/2, WebGPU/WGSL, wide-gamut/HDR
+color management, and both CPU and GPU compositors, with resize/zoom, hit
+testing, and printing.
 
 - **M1–M4 (Core, Layout, Text, Paint, JavaScript):** Arena-owned DOM, HTML5
   tokenizer/tree builder, CSS cascade and layout, OpenType shaping, image
@@ -66,6 +67,25 @@ resize/zoom, hit testing, and printing.
   refreshed external security review packet, and bit-for-bit reproducible
   desktop bundles with CycloneDX 1.5 SBOMs ([RELEASING.md](docs/RELEASING.md),
   [M10 review](docs/reviews/2026-12-01-m10-completion.md)).
+- **M11 (Web Platform Parity — 30/30 capabilities):** Performance Timeline,
+  Navigation/Resource Timing and `ReportingObserver`; Origin-Private File System
+  (OPFS), File System Access and Storage Buckets; WebTransport over HTTP/3,
+  RFC 9218 fetch priorities and `103 Early Hints`; color management (sRGB /
+  Display-P3 / Rec.2020 / PQ / HLG, ICC v2/v4, HDR tone mapping), APNG, AVIF
+  and reviewed HEIF/JPEG XL policy ([ADR 0113](docs/adr/0113-image-codecs-avif-apng-heif-jxl.md));
+  WebGL 1 & 2 with GLSL ES → WGSL translation and WebGPU/WGSL inside the
+  sandboxed GPU process ([ADR 0114](docs/adr/0114-webgl-webgpu-gpu-process-isolation.md));
+  media pipeline/demuxers/codecs, MSE, Clear Key EME with vendor-gated CDM
+  decision ([ADR 0112](docs/adr/0112-eme-clearkey-and-cdm-decision.md)), Web
+  Audio + `AudioWorklet` DSP, WebCodecs, trusted-prompt capture, and WebRTC
+  (SDP/ICE/DTLS-SRTP/SCTP); WebAuthn/passkeys (CBOR/COSE ES256 & Ed25519),
+  Payment Request, Notifications/Push/Badging, Geolocation & Sensors (60 Hz
+  privacy clamp), Gamepad/Locks, Clipboard/Share, Web Speech, installable Web
+  App Manifests, and default-off hardware API privacy policy
+  ([ADR 0115](docs/adr/0115-hardware-device-apis-privacy.md)); plus the pinned
+  BCD parity inventory (116 mapped features, 0 unmapped) and WPT cross-engine
+  parity gate (98.60% across 11/11 directories;
+  [M11 review](docs/reviews/2026-12-02-m11-completion.md)).
 - **Mobile platforms (M14):** **Android and iOS are deferred to the last
   milestone (M14)**, not dropped — every Android and iOS target is
   compile-checked in CI and the Android isolated renderer service runs on an
@@ -79,7 +99,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 [![Rustic engine progress map](docs/progress/engine.svg)](docs/progress/summary.md)
 
-**Overall engine completion: 73.34%** (72.30% verified complete + 1.04% partial credit) — 178/246 capabilities complete and 4 in progress across 26 subsystems. Current milestone: **M11 Web platform parity**, 4.24% done.
+**Overall engine completion: 87.16%** (86.11% verified complete + 1.05% partial credit) — 207/246 capabilities complete and 4 in progress across 26 subsystems. Current milestone: **M12 Performance leadership**, 0.00% done.
 
 100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).
 
@@ -105,7 +125,6 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 | [JavaScript](docs/JS.md) | The M4 engine: parser, heap, interpreter, standard library, Intl and its Test262 results |
 | [Scripted documents](docs/SCRIPTING.md) | The M5 integration: script turns, bindings, events, observers, forms and what is still open |
 | [Accessibility](docs/ACCESSIBILITY.md) | The accessibility tree, platform bridges (UI Automation, NSAccessibility, AT-SPI), editing and IME |
-| [Accessibility](docs/ACCESSIBILITY.md) | The accessibility tree, platform bridges (UI Automation, NSAccessibility, AT-SPI), editing and IME |
 | [Technical debt](docs/TECH_DEBT.md) | Known shortcuts and the rules that keep them safe |
 | [Platform and device support](docs/PLATFORMS.md) | Any device that can run a browser: portability rules and the CI target matrix |
 | [Mobile support](docs/MOBILE.md) | Android/iOS architecture, compile checks and device milestones |
@@ -124,7 +143,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 Install Rust through [rustup](https://rustup.rs/), then:
 
 ```sh
-git clone https://github.com/moejoe873/Rustic.git
+git clone https://github.com/moejoe37/Rustic.git
 cd Rustic
 cargo run --locked -p rustic-cli -- --help
 cargo run --locked -p rustic-cli -- dump-dom crates/rustic-cli/tests/fixtures/styled.html

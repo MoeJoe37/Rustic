@@ -2731,7 +2731,7 @@ impl BadgeState {
     /// Apply `navigator.setAppBadge(contents)` per W3C Badging API §4:
     /// - `None` transitions to [`BadgeState::Flag`].
     /// - `Some(0)` transitions to [`BadgeState::Cleared`].
-    /// - `Some(n)` (`n > 0`) transitions to [`BadgeState::Count(n)`].
+    /// - `Some(n)` (`n > 0`) transitions to [`BadgeState::Count`]`(n)`.
     pub fn set(&mut self, contents: Option<u64>) {
         *self = match contents {
             None => Self::Flag,

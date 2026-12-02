@@ -2148,6 +2148,9 @@ fn validate_wgsl_source(source: &str) -> Result<Vec<(String, u32)>, String> {
     if source.as_bytes().contains(&0) {
         return Err("WGSL source must not contain NUL bytes".into());
     }
+    if source.contains('#') {
+        return Err("WGSL does not allow preprocessor '#' directives".into());
+    }
     let mut stack: Vec<char> = Vec::new();
     for ch in source.chars() {
         match ch {

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "bcd_version": "5.6.24",
-  "pinned_date": "2026-12-01",
+  "pinned_date": "2026-12-02",
   "source": "mdn/browser-compat-data pinned parity inventory snapshot",
   "engines": [
     "chrome",
@@ -12,783 +12,1194 @@
     {
       "bcd_path": "html.elements.dialog",
       "category": "html",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "html.elements",
       "decision": "implemented"
     },
     {
       "bcd_path": "html.elements.details",
       "category": "html",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "html.elements",
       "decision": "implemented"
     },
     {
       "bcd_path": "html.elements.template",
       "category": "html",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "html.tables",
       "decision": "implemented"
     },
     {
       "bcd_path": "html.elements.picture",
       "category": "html",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "html.elements",
       "decision": "implemented"
     },
     {
       "bcd_path": "html.global_attributes.popover",
       "category": "html",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "html.elements",
       "decision": "implemented"
     },
     {
       "bcd_path": "html.elements.iframe.loading",
       "category": "html",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "html.elements",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.at-rules.layer",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "css.cascade",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.at-rules.container",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "css.queries",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.at-rules.property",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "css.values",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.at-rules.scope",
       "category": "css",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "css.modern",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.selectors.has",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "css.selectors",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.selectors.nesting",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "css.syntax",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.properties.display.grid",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "layout.grid",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.properties.display.flex",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "layout.flex",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.properties.anchor-name",
       "category": "css",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "css.modern",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.properties.animation-timeline",
       "category": "css",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "css.modern",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.properties.writing-mode",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "text.writing",
       "decision": "implemented"
     },
     {
       "bcd_path": "css.at-rules.font-palette-values",
       "category": "css",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "text.color",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Document",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.window",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Element",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.window",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.EventTarget",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "dom.events",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.MutationObserver",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "dom.observers",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.ResizeObserver",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.observers",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.IntersectionObserver",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.observers",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.ShadowRoot",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "dom.shadow",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.CustomElementRegistry",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "dom.shadow",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Range",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "dom.ranges",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.DOMParser",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "dom.parsing",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Selection",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.editing",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Navigation",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox"],
+      "shipped_in": [
+        "chrome",
+        "firefox"
+      ],
       "catalog_id": "web.platform",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.ViewTransition",
       "category": "dom",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "css.modern",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.PointerEvent",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.platform",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Element.requestFullscreen",
       "category": "dom",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.platform",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.PerformanceObserver",
       "category": "performance",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.performance",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.PerformanceNavigationTiming",
       "category": "performance",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.performance",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.PerformanceResourceTiming",
       "category": "performance",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.performance",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.ReportingObserver",
       "category": "performance",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "web.performance",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "javascript.builtins.Promise",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.jobs",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.Proxy",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.advanced",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.BigInt",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.advanced",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.ArrayBuffer",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.buffers",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.SharedArrayBuffer",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.buffers",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.Intl.DateTimeFormat",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.intl",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.Intl.Segmenter",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.intl",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.WeakRef",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.heap",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.builtins.Map",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.builtins",
       "decision": "implemented"
     },
     {
       "bcd_path": "javascript.statements.import",
       "category": "javascript",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "js.modules",
       "decision": "implemented"
     },
     {
       "bcd_path": "webassembly.api.Module",
       "category": "webassembly",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "wasm.decode",
       "decision": "implemented"
     },
     {
       "bcd_path": "webassembly.api.Instance",
       "category": "webassembly",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "wasm.instances",
       "decision": "implemented"
     },
     {
       "bcd_path": "webassembly.api.instantiateStreaming",
       "category": "webassembly",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "wasm.web",
       "decision": "implemented"
     },
     {
       "bcd_path": "webassembly.simd",
       "category": "webassembly",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "wasm.features",
       "decision": "implemented"
     },
     {
       "bcd_path": "webassembly.garbage-collection",
       "category": "webassembly",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "wasm.features",
       "decision": "implemented"
     },
     {
       "bcd_path": "webassembly.exception-handling",
       "category": "webassembly",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "wasm.features",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.URL",
       "category": "url",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "url.setters",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.URLSearchParams",
       "category": "url",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "url.setters",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.TextEncoder",
       "category": "encoding",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.encoding",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.TextDecoder",
       "category": "encoding",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.encoding",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Blob",
       "category": "streams",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.blob_data",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.ReadableStream",
       "category": "streams",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.streams",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.fetch",
       "category": "network",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "network.fetch",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Headers",
       "category": "network",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "network.fetch",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.WebSocket",
       "category": "network",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "network.protocols",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.WebTransport",
       "category": "network",
-      "shipped_in": ["chrome", "firefox"],
+      "shipped_in": [
+        "chrome",
+        "firefox"
+      ],
       "catalog_id": "network.webtransport",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.Request.priority",
       "category": "network",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "network.webtransport",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "http.status.103",
       "category": "network",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "network.webtransport",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "http.headers.Set-Cookie",
       "category": "network",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "network.cookies",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Window.localStorage",
       "category": "storage",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "storage.webstorage",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.IDBDatabase",
       "category": "storage",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "storage.indexeddb",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.CacheStorage",
       "category": "storage",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "storage.offline",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.ServiceWorker",
       "category": "workers",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "storage.offline",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Worker",
       "category": "workers",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "storage.workers",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.BroadcastChannel",
       "category": "workers",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "web.streams",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.FileSystemDirectoryHandle",
       "category": "storage",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "storage.filesystem",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.StorageBucketManager",
       "category": "storage",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "storage.filesystem",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.CanvasRenderingContext2D",
       "category": "graphics",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "graphics.canvas",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.OffscreenCanvas",
       "category": "graphics",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "graphics.canvas",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.ImageBitmap",
       "category": "graphics",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "graphics.canvas",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.WebGLRenderingContext",
       "category": "graphics",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "graphics.webgl",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.WebGL2RenderingContext",
       "category": "graphics",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "graphics.webgl",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.GPU",
       "category": "graphics",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "graphics.webgpu",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "css.types.color.color",
       "category": "graphics",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "graphics.color",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "html.elements.img.avif",
       "category": "graphics",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "graphics.images",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.HTMLMediaElement",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.pipeline",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.MediaSource",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.mse",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.MediaKeys",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.eme",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.AudioContext",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.webaudio",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.AudioWorklet",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.webaudio",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.VideoDecoder",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.webcodecs",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.MediaDevices.getUserMedia",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.capture",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.RTCPeerConnection",
       "category": "media",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "media.webrtc",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.CredentialsContainer",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.credentials",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.PublicKeyCredential",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.credentials",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.PaymentRequest",
       "category": "devices",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "devices.payments",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.Notification",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.notifications",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.PushManager",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.notifications",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.Geolocation",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.sensors",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.Gamepad",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.input",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.WakeLock",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.input",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.Clipboard",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.share",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.Navigator.share",
       "category": "devices",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "devices.share",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.SpeechSynthesis",
       "category": "devices",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "devices.speech",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "manifests.webapp",
       "category": "devices",
-      "shipped_in": ["chrome", "safari"],
+      "shipped_in": [
+        "chrome",
+        "safari"
+      ],
       "catalog_id": "devices.apps",
-      "decision": "planned",
+      "decision": "implemented",
       "milestone": "M11"
     },
     {
       "bcd_path": "api.Window.isSecureContext",
       "category": "security",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "security.privacy",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Navigator.globalPrivacyControl",
       "category": "security",
-      "shipped_in": ["firefox"],
+      "shipped_in": [
+        "firefox"
+      ],
       "catalog_id": "security.privacy",
       "decision": "implemented"
     },
     {
       "bcd_path": "http.headers.Content-Security-Policy",
       "category": "security",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "network.policy",
       "decision": "implemented"
     },
     {
       "bcd_path": "http.headers.Referrer-Policy",
       "category": "security",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "security.privacy",
       "decision": "implemented"
     },
     {
       "bcd_path": "api.Navigator.plugins",
       "category": "security",
-      "shipped_in": ["chrome", "firefox", "safari"],
+      "shipped_in": [
+        "chrome",
+        "firefox",
+        "safari"
+      ],
       "catalog_id": "security.privacy",
       "decision": "declined",
       "adr": "docs/adr/0110-default-privacy-and-antifingerprinting.md",
@@ -797,7 +1208,9 @@
     {
       "bcd_path": "api.USB",
       "category": "hardware",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "devices.hardware",
       "decision": "declined",
       "adr": "docs/adr/0115-hardware-device-apis-privacy.md",
@@ -806,7 +1219,9 @@
     {
       "bcd_path": "api.Bluetooth",
       "category": "hardware",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "devices.hardware",
       "decision": "declined",
       "adr": "docs/adr/0115-hardware-device-apis-privacy.md",
@@ -815,7 +1230,9 @@
     {
       "bcd_path": "api.HID",
       "category": "hardware",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "devices.hardware",
       "decision": "declined",
       "adr": "docs/adr/0115-hardware-device-apis-privacy.md",
@@ -824,7 +1241,9 @@
     {
       "bcd_path": "api.Serial",
       "category": "hardware",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "devices.hardware",
       "decision": "declined",
       "adr": "docs/adr/0115-hardware-device-apis-privacy.md",
@@ -833,7 +1252,9 @@
     {
       "bcd_path": "api.NDEFReader",
       "category": "hardware",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "devices.hardware",
       "decision": "declined",
       "adr": "docs/adr/0115-hardware-device-apis-privacy.md",
@@ -842,7 +1263,9 @@
     {
       "bcd_path": "api.BatteryManager",
       "category": "security",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "security.privacy",
       "decision": "declined",
       "adr": "docs/adr/0110-default-privacy-and-antifingerprinting.md",
@@ -851,11 +1274,35 @@
     {
       "bcd_path": "api.NetworkInformation",
       "category": "security",
-      "shipped_in": ["chrome"],
+      "shipped_in": [
+        "chrome"
+      ],
       "catalog_id": "security.privacy",
       "decision": "declined",
       "adr": "docs/adr/0110-default-privacy-and-antifingerprinting.md",
       "reason": "Fine-grained network link characteristics leak connection fingerprinting entropy across origins."
+    },
+    {
+      "bcd_path": "html.elements.img.heif",
+      "category": "graphics",
+      "shipped_in": [
+        "safari"
+      ],
+      "catalog_id": "graphics.images",
+      "decision": "declined",
+      "adr": "docs/adr/0113-image-codecs-avif-apng-heif-jxl.md",
+      "reason": "HEIF/HEIC relies on patent-encumbered HEVC; declined per ADR 0113 in favor of royalty-free AVIF/WebP/APNG."
+    },
+    {
+      "bcd_path": "html.elements.img.jxl",
+      "category": "graphics",
+      "shipped_in": [
+        "safari"
+      ],
+      "catalog_id": "graphics.images",
+      "decision": "declined",
+      "adr": "docs/adr/0113-image-codecs-avif-apng-heif-jxl.md",
+      "reason": "JPEG XL is not shipped by default in Blink or Gecko; declined for M11 per ADR 0113 with a revisit trigger."
     }
   ]
 }

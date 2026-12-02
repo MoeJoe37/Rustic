@@ -66,7 +66,7 @@ class ParityInventoryTest(unittest.TestCase):
         self.assertTrue(report.ok, f"inventory check failed unexpectedly: {report.errors}")
         self.assertGreaterEqual(report.total_features, 80)
         self.assertGreater(report.decision_counts["implemented"], 0)
-        self.assertGreater(report.decision_counts["planned"], 0)
+        self.assertEqual(report.decision_counts["planned"], 0)
         self.assertGreater(report.decision_counts["declined"], 0)
         self.assertGreater(report.engine_tier_counts["all_three"], 0)
         self.assertGreater(report.engine_tier_counts["one_engine"], 0)

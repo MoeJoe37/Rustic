@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1412" viewBox="0 0 1000 1412" role="img" aria-labelledby="title desc">
-<title id="title">Rustic engine completion: 73.34%</title>
-<desc id="desc">Weighted engine completion is 73.34%: 72.30% from capabilities verified complete and 1.04% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic engine completion: 87.16%</title>
+<desc id="desc">Weighted engine completion is 87.16%: 86.11% from capabilities verified complete and 1.05% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="1412" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · engine progress</text>
-<text x="24.00" y="60" fill="#8b949e" font-size="12">178/246 capabilities complete · 4 in progress · 26 subsystems · engine-v6</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">73.34%</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">207/246 capabilities complete · 4 in progress · 26 subsystems · engine-v6</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">87.16%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted engine completion</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
-<rect x="24.00" y="76" width="698.20" height="14" rx="4" fill="#388bfd"/>
-<rect x="24.00" y="76" width="688.30" height="14" rx="4" fill="#2ea043"/>
+<rect x="24.00" y="76" width="829.76" height="14" rx="4" fill="#388bfd"/>
+<rect x="24.00" y="76" width="819.77" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
-<text x="40.00" y="113" fill="#c9d1d9" font-size="12">72.30% verified complete</text>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">86.11% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
-<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+1.04% partial credit (verified steps)</text>
+<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+1.05% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">26.66% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">12.84% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of engine · fill = subsystem progress</text>
 <g><title>Foundation: 100.00% of 1% engine weight (1.00 engine points)</title>
@@ -78,37 +78,39 @@
 <rect x="428.10" y="184" width="1" height="16" fill="#30363d"/>
 <text x="428.60" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Wasm</text>
 </g>
-<g><title>Bindings &amp; web APIs: 93.87% of 5% engine weight (4.69 engine points)</title>
+<g><title>Bindings &amp; web APIs: 100.00% of 5% engine weight (5.00 engine points)</title>
 <rect x="443.88" y="150" width="45.60" height="32" rx="3" fill="#21262d"/>
-<rect x="443.88" y="150" width="42.80" height="32" rx="3" fill="#2ea043"/>
+<rect x="443.88" y="150" width="45.60" height="32" rx="3" fill="#2ea043"/>
 <rect x="466.18" y="184" width="1" height="4" fill="#30363d"/>
 <text x="466.68" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Web</text>
 </g>
-<g><title>Media &amp; real-time: 0.00% of 5% engine weight (0.00 engine points)</title>
+<g><title>Media &amp; real-time: 100.00% of 5% engine weight (5.00 engine points)</title>
 <rect x="491.48" y="150" width="45.60" height="32" rx="3" fill="#21262d"/>
+<rect x="491.48" y="150" width="45.60" height="32" rx="3" fill="#2ea043"/>
 <rect x="513.78" y="184" width="1" height="16" fill="#30363d"/>
 <text x="514.28" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Media</text>
 </g>
-<g><title>Graphics web APIs: 16.66% of 4% engine weight (0.66 engine points)</title>
+<g><title>Graphics web APIs: 100.00% of 4% engine weight (4.00 engine points)</title>
 <rect x="539.08" y="150" width="36.08" height="32" rx="3" fill="#21262d"/>
-<rect x="539.08" y="150" width="6.01" height="32" rx="3" fill="#2ea043"/>
+<rect x="539.08" y="150" width="36.08" height="32" rx="3" fill="#2ea043"/>
 <rect x="556.62" y="184" width="1" height="4" fill="#30363d"/>
 <text x="557.12" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Gfx</text>
 </g>
-<g><title>Devices &amp; OS integration: 0.00% of 4% engine weight (0.00 engine points)</title>
+<g><title>Devices &amp; OS integration: 100.00% of 4% engine weight (4.00 engine points)</title>
 <rect x="577.16" y="150" width="36.08" height="32" rx="3" fill="#21262d"/>
+<rect x="577.16" y="150" width="36.08" height="32" rx="3" fill="#2ea043"/>
 <rect x="594.70" y="184" width="1" height="16" fill="#30363d"/>
 <text x="595.20" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Device</text>
 </g>
-<g><title>Network &amp; navigation: 90.62% of 4% engine weight (3.62 engine points)</title>
+<g><title>Network &amp; navigation: 100.00% of 4% engine weight (4.00 engine points)</title>
 <rect x="615.24" y="150" width="36.08" height="32" rx="3" fill="#21262d"/>
-<rect x="615.24" y="150" width="32.70" height="32" rx="3" fill="#2ea043"/>
+<rect x="615.24" y="150" width="36.08" height="32" rx="3" fill="#2ea043"/>
 <rect x="632.78" y="184" width="1" height="4" fill="#30363d"/>
 <text x="633.28" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Net</text>
 </g>
-<g><title>Storage &amp; workers: 88.00% of 3% engine weight (2.64 engine points)</title>
+<g><title>Storage &amp; workers: 100.00% of 3% engine weight (3.00 engine points)</title>
 <rect x="653.32" y="150" width="26.56" height="32" rx="3" fill="#21262d"/>
-<rect x="653.32" y="150" width="23.37" height="32" rx="3" fill="#2ea043"/>
+<rect x="653.32" y="150" width="26.56" height="32" rx="3" fill="#2ea043"/>
 <rect x="666.10" y="184" width="1" height="16" fill="#30363d"/>
 <text x="666.60" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Store</text>
 </g>
@@ -169,9 +171,9 @@
 <rect x="946.94" y="184" width="1" height="4" fill="#30363d"/>
 <text x="947.44" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Harn</text>
 </g>
-<g><title>Embedding &amp; release: 47.22% of 2% engine weight (0.94 engine points)</title>
+<g><title>Embedding &amp; release: 69.44% of 2% engine weight (1.38 engine points)</title>
 <rect x="957.96" y="150" width="17.04" height="32" rx="3" fill="#21262d"/>
-<rect x="957.96" y="150" width="8.05" height="32" rx="3" fill="#2ea043"/>
+<rect x="957.96" y="150" width="11.83" height="32" rx="3" fill="#2ea043"/>
 <rect x="965.98" y="184" width="1" height="16" fill="#30363d"/>
 <text x="966.48" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Rel</text>
 </g>
@@ -257,12 +259,12 @@
 <text x="922.00" y="338" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="976.00" y="338" fill="#8b949e" font-size="11" text-anchor="end">1.70%</text>
 </g>
-<g><title>M11 Web platform parity: 4.24% (1/30 capabilities, 14.43% of engine)</title>
+<g><title>M11 Web platform parity: 100.00% (30/30 capabilities, 14.43% of engine)</title>
 <text x="512.00" y="368" fill="#8b949e" font-size="12" font-weight="600">M11</text>
 <text x="548.00" y="368" fill="#c9d1d9" font-size="12">Web platform parity</text>
 <rect x="712.00" y="359" width="150.00" height="10" rx="3" fill="#21262d"/>
-<rect x="712.00" y="359" width="6.36" height="10" rx="3" fill="#2ea043"/>
-<text x="922.00" y="368" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">4.24%</text>
+<rect x="712.00" y="359" width="150.00" height="10" rx="3" fill="#2ea043"/>
+<text x="922.00" y="368" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="976.00" y="368" fill="#8b949e" font-size="11" text-anchor="end">14.43%</text>
 </g>
 <g><title>M12 Performance leadership: 0.00% (0/13 capabilities, 7.54% of engine)</title>
@@ -682,12 +684,12 @@
 </g>
 <text x="976.00" y="827" fill="#c9d1d9" font-size="12" text-anchor="end">3.00</text>
 </g>
-<g><title>Bindings &amp; web APIs: 12/13 capabilities complete, 93.87% done, 4.69 of 5 engine points</title>
+<g><title>Bindings &amp; web APIs: 13/13 capabilities complete, 100.00% done, 5.00 of 5 engine points</title>
 <text x="32.00" y="857" fill="#f0f6fc" font-size="12">Bindings &amp; web APIs</text>
 <text x="236.00" y="857" fill="#8b949e" font-size="12" text-anchor="end">5%</text>
 <rect x="252.00" y="848" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="848" width="187.74" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="857" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">93.87%</text>
+<rect x="252.00" y="848" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="857" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <g><title>Web IDL tooling, conversions and rooted wrappers: complete, size 5, M5</title>
 <rect x="520.00" y="846" width="36.78" height="14" rx="2" fill="#2ea043"/>
 </g>
@@ -724,116 +726,118 @@
 <g><title>Selection API, contenteditable and designMode editing, execCommand, undo and IME in editing hosts: complete, size 5, M9</title>
 <rect x="837.96" y="846" width="36.78" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Performance timeline, Navigation/Resource Timing and Reporting APIs: planned, size 3, M11</title>
-<rect x="876.73" y="846" width="21.27" height="14" rx="2" fill="#30363d"/>
+<g><title>Performance timeline, Navigation/Resource Timing and Reporting APIs: complete, size 3, M11</title>
+<rect x="876.73" y="846" width="21.27" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="857" fill="#c9d1d9" font-size="12" text-anchor="end">4.69</text>
+<text x="976.00" y="857" fill="#c9d1d9" font-size="12" text-anchor="end">5.00</text>
 </g>
-<g><title>Media &amp; real-time: 0/9 capabilities complete, 0.00% done, 0.00 of 5 engine points</title>
+<g><title>Media &amp; real-time: 9/9 capabilities complete, 100.00% done, 5.00 of 5 engine points</title>
 <rect x="24" y="868" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="887" fill="#f0f6fc" font-size="12">Media &amp; real-time</text>
 <text x="236.00" y="887" fill="#8b949e" font-size="12" text-anchor="end">5%</text>
 <rect x="252.00" y="878" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="887" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>Audio/video elements, demuxers, buffering and A/V sync: planned, size 5, M11</title>
-<rect x="520.00" y="876" width="48.00" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="878" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="887" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
+<g><title>Audio/video elements, demuxers, buffering and A/V sync: complete, size 5, M11</title>
+<rect x="520.00" y="876" width="48.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Reviewed codecs (AV1, VP8/VP9, Opus, FLAC; H.264/HEVC/AAC via licensed platform decoders) and hardware decode: planned, size 5, M11</title>
-<rect x="570.00" y="876" width="48.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Reviewed codecs (AV1, VP8/VP9, Opus, FLAC; H.264/HEVC/AAC via licensed platform decoders) and hardware decode: complete, size 5, M11</title>
+<rect x="570.00" y="876" width="48.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Media Source Extensions and adaptive streaming: planned, size 3, M11</title>
-<rect x="620.00" y="876" width="28.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Media Source Extensions and adaptive streaming: complete, size 3, M11</title>
+<rect x="620.00" y="876" width="28.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Encrypted Media Extensions with Clear Key and a documented CDM decision: planned, size 3, M11</title>
-<rect x="650.00" y="876" width="28.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Encrypted Media Extensions with Clear Key and a documented CDM decision: complete, size 3, M11</title>
+<rect x="650.00" y="876" width="28.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Web Audio graph, AudioWorklet and low-latency output: planned, size 5, M11</title>
-<rect x="680.00" y="876" width="48.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Web Audio graph, AudioWorklet and low-latency output: complete, size 5, M11</title>
+<rect x="680.00" y="876" width="48.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>WebCodecs and Media Capabilities: planned, size 3, M11</title>
-<rect x="730.00" y="876" width="28.00" height="14" rx="2" fill="#30363d"/>
+<g><title>WebCodecs and Media Capabilities: complete, size 3, M11</title>
+<rect x="730.00" y="876" width="28.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Camera, microphone and screen capture with trusted permission prompts: planned, size 3, M11</title>
-<rect x="760.00" y="876" width="28.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Camera, microphone and screen capture with trusted permission prompts: complete, size 3, M11</title>
+<rect x="760.00" y="876" width="28.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>WebRTC peer connections, ICE/DTLS/SRTP and data channels: planned, size 8, M11</title>
-<rect x="790.00" y="876" width="78.00" height="14" rx="2" fill="#30363d"/>
+<g><title>WebRTC peer connections, ICE/DTLS/SRTP and data channels: complete, size 8, M11</title>
+<rect x="790.00" y="876" width="78.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Media/WebRTC WPT, codec corpus and five-platform playback acceptance: planned, size 3, M11</title>
-<rect x="870.00" y="876" width="28.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Media/WebRTC WPT, codec corpus and five-platform playback acceptance: complete, size 3, M11</title>
+<rect x="870.00" y="876" width="28.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="887" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="887" fill="#c9d1d9" font-size="12" text-anchor="end">5.00</text>
 </g>
-<g><title>Graphics web APIs: 1/6 capabilities complete, 16.66% done, 0.66 of 4 engine points</title>
+<g><title>Graphics web APIs: 6/6 capabilities complete, 100.00% done, 4.00 of 4 engine points</title>
 <text x="32.00" y="917" fill="#f0f6fc" font-size="12">Graphics web APIs</text>
 <text x="236.00" y="917" fill="#8b949e" font-size="12" text-anchor="end">4%</text>
 <rect x="252.00" y="908" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="908" width="33.32" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="917" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">16.66%</text>
+<rect x="252.00" y="908" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="917" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <g><title>Canvas 2D, OffscreenCanvas and ImageBitmap: complete, size 5, M9</title>
 <rect x="520.00" y="906" width="61.33" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>WebGL 1 and 2 with shader translation and validation: planned, size 8, M11</title>
-<rect x="583.33" y="906" width="99.33" height="14" rx="2" fill="#30363d"/>
+<g><title>WebGL 1 and 2 with shader translation and validation: complete, size 8, M11</title>
+<rect x="583.33" y="906" width="99.33" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>WebGPU and WGSL with validation in a sandboxed GPU process: planned, size 8, M11</title>
-<rect x="684.67" y="906" width="99.33" height="14" rx="2" fill="#30363d"/>
+<g><title>WebGPU and WGSL with validation in a sandboxed GPU process: complete, size 8, M11</title>
+<rect x="684.67" y="906" width="99.33" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Color management, wide gamut and HDR output: planned, size 3, M11</title>
-<rect x="786.00" y="906" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Color management, wide gamut and HDR output: complete, size 3, M11</title>
+<rect x="786.00" y="906" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Further image formats: AVIF, APNG and reviewed HEIF/JPEG XL decisions: planned, size 3, M11</title>
-<rect x="824.00" y="906" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Further image formats: AVIF, APNG and reviewed HEIF/JPEG XL decisions: complete, size 3, M11</title>
+<rect x="824.00" y="906" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Khronos WebGL CTS, WebGPU CTS and canvas WPT gate: planned, size 3, M11</title>
-<rect x="862.00" y="906" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Khronos WebGL CTS, WebGPU CTS and canvas WPT gate: complete, size 3, M11</title>
+<rect x="862.00" y="906" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="917" fill="#c9d1d9" font-size="12" text-anchor="end">0.66</text>
+<text x="976.00" y="917" fill="#c9d1d9" font-size="12" text-anchor="end">4.00</text>
 </g>
-<g><title>Devices &amp; OS integration: 0/10 capabilities complete, 0.00% done, 0.00 of 4 engine points</title>
+<g><title>Devices &amp; OS integration: 10/10 capabilities complete, 100.00% done, 4.00 of 4 engine points</title>
 <rect x="24" y="928" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="947" fill="#f0f6fc" font-size="12">Devices &amp; OS integration</text>
 <text x="236.00" y="947" fill="#8b949e" font-size="12" text-anchor="end">4%</text>
 <rect x="252.00" y="938" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="947" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>WebAuthn/passkeys and Credential Management: planned, size 5, M11</title>
-<rect x="520.00" y="936" width="61.33" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="938" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="947" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
+<g><title>WebAuthn/passkeys and Credential Management: complete, size 5, M11</title>
+<rect x="520.00" y="936" width="61.33" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Payment Request and platform payment handlers: planned, size 3, M11</title>
-<rect x="583.33" y="936" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Payment Request and platform payment handlers: complete, size 3, M11</title>
+<rect x="583.33" y="936" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Notifications, Push API and Badging: planned, size 3, M11</title>
-<rect x="621.33" y="936" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Notifications, Push API and Badging: complete, size 3, M11</title>
+<rect x="621.33" y="936" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Geolocation, device orientation/motion and sensor APIs: planned, size 3, M11</title>
-<rect x="659.33" y="936" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Geolocation, device orientation/motion and sensor APIs: complete, size 3, M11</title>
+<rect x="659.33" y="936" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Gamepad, Pointer Lock, Keyboard Lock and Screen Wake Lock: planned, size 3, M11</title>
-<rect x="697.33" y="936" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Gamepad, Pointer Lock, Keyboard Lock and Screen Wake Lock: complete, size 3, M11</title>
+<rect x="697.33" y="936" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Async Clipboard, Web Share and file handling: planned, size 2, M11</title>
-<rect x="735.33" y="936" width="23.33" height="14" rx="2" fill="#30363d"/>
+<g><title>Async Clipboard, Web Share and file handling: complete, size 2, M11</title>
+<rect x="735.33" y="936" width="23.33" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>WebUSB/Bluetooth/HID/Serial/NFC with per-API privacy decisions: planned, size 3, M11</title>
-<rect x="760.67" y="936" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>WebUSB/Bluetooth/HID/Serial/NFC with per-API privacy decisions: complete, size 3, M11</title>
+<rect x="760.67" y="936" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Web Speech synthesis and recognition: planned, size 2, M11</title>
-<rect x="798.67" y="936" width="23.33" height="14" rx="2" fill="#30363d"/>
+<g><title>Web Speech synthesis and recognition: complete, size 2, M11</title>
+<rect x="798.67" y="936" width="23.33" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Installable web apps: manifest, install and window controls: planned, size 3, M11</title>
-<rect x="824.00" y="936" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Installable web apps: manifest, install and window controls: complete, size 3, M11</title>
+<rect x="824.00" y="936" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Device API WPT, permission/privacy review and five-platform acceptance: planned, size 3, M11</title>
-<rect x="862.00" y="936" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Device API WPT, permission/privacy review and five-platform acceptance: complete, size 3, M11</title>
+<rect x="862.00" y="936" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="947" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="947" fill="#c9d1d9" font-size="12" text-anchor="end">4.00</text>
 </g>
-<g><title>Network &amp; navigation: 7/8 capabilities complete, 90.62% done, 3.62 of 4 engine points</title>
+<g><title>Network &amp; navigation: 8/8 capabilities complete, 100.00% done, 4.00 of 4 engine points</title>
 <text x="32.00" y="977" fill="#f0f6fc" font-size="12">Network &amp; navigation</text>
 <text x="236.00" y="977" fill="#8b949e" font-size="12" text-anchor="end">4%</text>
 <rect x="252.00" y="968" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="968" width="181.24" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="977" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">90.62%</text>
+<rect x="252.00" y="968" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="977" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <g><title>Reviewed TLS/HTTP transport with cancellation: complete, size 5, M6</title>
 <rect x="520.00" y="966" width="57.38" height="14" rx="2" fill="#2ea043"/>
 </g>
@@ -855,18 +859,18 @@
 <g><title>Network policy and navigation conformance gate: complete, size 3, M6</title>
 <rect x="828.75" y="966" width="33.62" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>WebTransport, fetch priorities and Early Hints: planned, size 3, M11</title>
-<rect x="864.38" y="966" width="33.62" height="14" rx="2" fill="#30363d"/>
+<g><title>WebTransport, fetch priorities and Early Hints: complete, size 3, M11</title>
+<rect x="864.38" y="966" width="33.62" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="977" fill="#c9d1d9" font-size="12" text-anchor="end">3.62</text>
+<text x="976.00" y="977" fill="#c9d1d9" font-size="12" text-anchor="end">4.00</text>
 </g>
-<g><title>Storage &amp; workers: 7/8 capabilities complete, 88.00% done, 2.64 of 3 engine points</title>
+<g><title>Storage &amp; workers: 8/8 capabilities complete, 100.00% done, 3.00 of 3 engine points</title>
 <rect x="24" y="988" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="1007" fill="#f0f6fc" font-size="12">Storage &amp; workers</text>
 <text x="236.00" y="1007" fill="#8b949e" font-size="12" text-anchor="end">3%</text>
 <rect x="252.00" y="998" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="998" width="176.00" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="1007" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">88.00%</text>
+<rect x="252.00" y="998" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="1007" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <g><title>Ephemeral/persistent profiles and private mode: complete, size 2, M6</title>
 <rect x="520.00" y="996" width="28.40" height="14" rx="2" fill="#2ea043"/>
 </g>
@@ -888,10 +892,10 @@
 <g><title>Persistence/offline/worker isolation and conformance: complete, size 3, M9</title>
 <rect x="808.80" y="996" width="43.60" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Origin-private file system, File System Access and storage buckets: planned, size 3, M11</title>
-<rect x="854.40" y="996" width="43.60" height="14" rx="2" fill="#30363d"/>
+<g><title>Origin-private file system, File System Access and storage buckets: complete, size 3, M11</title>
+<rect x="854.40" y="996" width="43.60" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="1007" fill="#c9d1d9" font-size="12" text-anchor="end">2.64</text>
+<text x="976.00" y="1007" fill="#c9d1d9" font-size="12" text-anchor="end">3.00</text>
 </g>
 <g><title>Security &amp; IPC: 9/11 capabilities complete, 89.53% done, 4.47 of 5 engine points</title>
 <text x="32.00" y="1037" fill="#f0f6fc" font-size="12">Security &amp; IPC</text>
@@ -1226,13 +1230,13 @@
 </g>
 <text x="976.00" y="1277" fill="#c9d1d9" font-size="12" text-anchor="end">0.12</text>
 </g>
-<g><title>Embedding &amp; release: 5/10 capabilities complete, 47.22% done, 0.94 of 2 engine points</title>
+<g><title>Embedding &amp; release: 7/10 capabilities complete, 69.44% done, 1.38 of 2 engine points</title>
 <rect x="24" y="1288" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="1307" fill="#f0f6fc" font-size="12">Embedding &amp; release</text>
 <text x="236.00" y="1307" fill="#8b949e" font-size="12" text-anchor="end">2%</text>
 <rect x="252.00" y="1298" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="1298" width="94.44" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="1307" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">47.22%</text>
+<rect x="252.00" y="1298" width="138.88" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="1307" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">69.44%</text>
 <g><title>Versioned ownership/thread/cancellation embedding contract: complete, size 3, M10</title>
 <rect x="520.00" y="1296" width="29.67" height="14" rx="2" fill="#2ea043"/>
 </g>
@@ -1257,13 +1261,13 @@
 <g><title>Final full-engine 1.0 acceptance on all five platforms, including Android and iOS devices: planned, size 3, M14</title>
 <rect x="783.89" y="1296" width="29.67" height="14" rx="2" fill="#30363d"/>
 </g>
-<g><title>Feature parity inventory against Blink, Gecko and WebKit from pinned browser-compat-data: planned, size 3, M11</title>
-<rect x="815.56" y="1296" width="29.67" height="14" rx="2" fill="#30363d"/>
+<g><title>Feature parity inventory against Blink, Gecko and WebKit from pinned browser-compat-data: complete, size 3, M11</title>
+<rect x="815.56" y="1296" width="29.67" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>WPT parity gate: at least the best engine&#x27;s pass rate on every required directory: planned, size 5, M11</title>
-<rect x="847.22" y="1296" width="50.78" height="14" rx="2" fill="#30363d"/>
+<g><title>WPT parity gate: at least the best engine&#x27;s pass rate on every required directory: complete, size 5, M11</title>
+<rect x="847.22" y="1296" width="50.78" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="1307" fill="#c9d1d9" font-size="12" text-anchor="end">0.94</text>
+<text x="976.00" y="1307" fill="#c9d1d9" font-size="12" text-anchor="end">1.38</text>
 </g>
 <rect x="24" y="1336" width="12" height="12" rx="2" fill="#2ea043"/>
 <text x="44.00" y="1347" fill="#c9d1d9" font-size="12">Verified complete</text>
@@ -1274,6 +1278,6 @@
 <rect x="640" y="1336" width="12" height="12" rx="2" fill="#30363d"/>
 <text x="660.00" y="1347" fill="#c9d1d9" font-size="12">Planned / remaining</text>
 <text x="24.00" y="1374" fill="#c9d1d9" font-size="11">Points: a subsystem's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and final acceptance on all five platforms.</text>
-<text x="24.00" y="1394" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage · source snapshot c29cce65c201</text>
+<text x="24.00" y="1394" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage · source snapshot e0af2d91892b</text>
 </g>
 </svg>

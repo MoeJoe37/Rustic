@@ -947,10 +947,10 @@ acceptance, and overall progress cannot reach 100% without it.
 ## 18. Current implementation queue
 
 Work in order unless a row says it runs in parallel. Status is as of
-2026-12-01; [implementation progress](IMPLEMENTATION.md) records each finished
-contract, [§13](#13-m10--embedding-releases-and-maintenance) has the M10 tasks
-and the [progress summary](progress/summary.md) the measured state. M1 to M10
-are complete; their queues are in the milestone sections above.
+2026-12-02; [implementation progress](IMPLEMENTATION.md) records each finished
+contract, [§14](#14-m11--web-platform-parity) has the M11 tasks and the
+[progress summary](progress/summary.md) the measured state. M1 to M11 are
+complete; their queues are in the milestone sections above.
 
 | Order | Task | Concrete completion test | Status |
 | --- | --- | --- | --- |
@@ -961,10 +961,11 @@ are complete; their queues are in the milestone sections above.
 | done | M8 desktop alpha and completion review | Compositor GPU process, native Linux/Windows/macOS shell, AccessKit bridges, DevTools/automation, performance harness | Done 2026-11-23 ([review](reviews/2026-11-23-m8-completion.md)); GPU energy and screen-reader acceptance moved to M10 as external dependencies |
 | done | M9 compatibility expansion program (58/58 capabilities) | URL/encoding, network protocols, text/fonts WPT 1,079/1,573, Test262 42,853/43,310, WebAssembly 3.0 (61,406/61,406 + 6.02× tier + JS/WebAPI + fuzzing), Canvas 2D, transferable streams & Web Platform APIs, IndexedDB/Cache/Workers/Service Workers (ADR 0107–0109), MV2 extensions & Rustic Block desktop acceptance | Done 2026-12-01 ([review](reviews/2026-12-01-m9-completion.md), [independent review](reviews/2026-12-01-m9-review.md)) |
 | done | M10 reference desktop beta (6/6 engineering capabilities; 3 external-only items rescheduled to M13) | Default privacy/anti-fingerprinting & `[SecureContext]` (ADR 0110), Ed25519 authenticated updates & atomic rollback (`SECURITY.md`), versioned embedding contract across two hosts (`EMBEDDING.md`, ADR 0111), 15-site corpus & unified conformance gate, beta performance/reliability budgets, Brave comparison & M10 external review packet, reproducible signed desktop bundles & CycloneDX 1.5 SBOMs (`RELEASING.md`) | Done 2026-12-01 ([review](reviews/2026-12-01-m10-completion.md)); external human/hardware dependencies (`security.brave`, `compositor.parity`, `a11y.acceptance`) moved to M13 |
+| done | M11 web platform parity (30/30 capabilities) | Performance/Reporting, OPFS/Buckets, WebTransport/Priority/Early Hints, Color/HDR, APNG/AVIF/codec policy (ADR 0113), WebGL 1/2 & WebGPU/WGSL across GPU boundary (ADR 0114), Media pipeline/codecs/MSE/Clear Key EME (ADR 0112)/Web Audio+Worklet/WebCodecs/Capture/WebRTC, WebAuthn/Payments/Push/Sensors/Input/Clipboard/Speech/Apps/Hardware privacy (ADR 0115), BCD parity inventory (116 mapped, 0 unmapped) & WPT parity gate (11/11 dirs >= best engine) | Done 2026-12-02 ([review](reviews/2026-12-02-m11-completion.md)); five-platform hardware/mobile device runs stay tracked in M13/M14 per ADR 0067 |
 | — | Hosted CI | Aggregate `CI` for the change under review | [Active hosted matrix and verified revisions](PLATFORMS.md#verification-status) |
 | — | External security review (`security.brave`, external dependency) | Outside reviewers return findings on the [M10 packet](reviews/2026-12-01-m10-external-review-packet.md); findings fixed or recorded | Waiting for outside reviewers; due before M13 desktop 1.0 |
 | — | Android and iOS devices | M14 ([§17](#17-m14--mobile-devices-and-five-platform-10)) | Deferred by ADR 0067; compile checks and the Android emulator job stay in CI |
-| next | M11 — Web platform parity | [§14](#14-m11--web-platform-parity) | Next milestone |
+| next | M12 — Performance leadership | [§15](#15-m12--performance-leadership) | Next milestone |
 
 Update this table in the same change that finishes a task. When it and the
 [progress summary](progress/summary.md) disagree, the summary is the measured

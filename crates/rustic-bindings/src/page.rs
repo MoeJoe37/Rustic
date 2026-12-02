@@ -48,6 +48,7 @@ mod fullscreen;
 mod html_collections;
 mod indexeddb;
 mod inline_style;
+mod media;
 mod media_queries;
 mod messaging;
 mod mixins;
@@ -442,6 +443,8 @@ struct Page {
     filesystem: filesystem::FilesystemState,
     /// Per-page WebGPU adapter/device/resource state.
     webgpu: webgpu::WebGpuState,
+    /// Per-page Web Audio, WebCodecs, Media Capabilities, MSE, and EME state.
+    media: media::MediaState,
 }
 
 impl ExecutionHost for Page {
@@ -889,6 +892,7 @@ fn install_page(
     let performance = performance::PerformanceState::new(agent, "about:blank")?;
     filesystem::install(agent)?;
     webgpu::install(agent)?;
+    media::install(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
@@ -956,6 +960,7 @@ fn install_page(
         performance,
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
+        media: media::MediaState::default(),
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1158,6 +1163,7 @@ pub(super) fn install_worker_page(
         performance,
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
+        media: media::MediaState::default(),
     }))
 }
 

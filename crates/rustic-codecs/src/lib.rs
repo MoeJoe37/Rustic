@@ -16,6 +16,7 @@ mod gzip;
 mod image;
 mod inflate;
 mod jpeg;
+pub mod media;
 mod png;
 mod store;
 mod vp8;

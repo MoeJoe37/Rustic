@@ -9,6 +9,8 @@
 
 #![warn(missing_docs)]
 
+pub mod apng;
+pub mod avif;
 mod gif;
 mod gzip;
 mod image;

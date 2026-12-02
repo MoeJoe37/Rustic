@@ -19,6 +19,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustic_raster::{RasterLimits, Surface};
 
+pub mod webgpu;
+
 /// One frame to composite: `coverage / 255` of `frame`'s pixel at each
 /// offset is added inside the rectangle (`x, y, width, height`) of the
 /// page, exactly as [`Surface::add_frame`] does.

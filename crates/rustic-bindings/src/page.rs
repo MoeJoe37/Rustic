@@ -76,6 +76,8 @@ mod url;
 mod view_transitions;
 mod wasm;
 mod web_storage;
+mod webgl;
+mod webgpu;
 mod websocket;
 mod window;
 mod workers;
@@ -438,6 +440,8 @@ struct Page {
     performance: performance::PerformanceState,
     /// Per-page OPFS and Storage Buckets state.
     filesystem: filesystem::FilesystemState,
+    /// Per-page WebGPU adapter/device/resource state.
+    webgpu: webgpu::WebGpuState,
 }
 
 impl ExecutionHost for Page {
@@ -875,6 +879,7 @@ fn install_page(
     let navigation = navigation::NavigationState::new(agent, "about:blank")?;
     let navigation_object = navigation.object();
     canvas::install(agent)?;
+    webgl::install(agent)?;
     let canvases = canvas::CanvasRegistry::new(agent)?;
     indexeddb::install(agent)?;
     cache_api::install(agent)?;
@@ -883,6 +888,7 @@ fn install_page(
     performance::install(agent)?;
     let performance = performance::PerformanceState::new(agent, "about:blank")?;
     filesystem::install(agent)?;
+    webgpu::install(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
@@ -949,6 +955,7 @@ fn install_page(
         privacy: RefCell::new(privacy),
         performance,
         filesystem: filesystem::FilesystemState::default(),
+        webgpu: webgpu::WebGpuState::default(),
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1150,6 +1157,7 @@ pub(super) fn install_worker_page(
         privacy: RefCell::new(privacy),
         performance,
         filesystem: filesystem::FilesystemState::default(),
+        webgpu: webgpu::WebGpuState::default(),
     }))
 }
 

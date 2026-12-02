@@ -14,6 +14,7 @@
 mod client_rects;
 mod clip;
 mod color;
+pub mod color_management;
 mod colr;
 mod controls;
 mod display;

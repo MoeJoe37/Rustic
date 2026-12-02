@@ -31,6 +31,7 @@ mod computed_style;
 mod creation;
 mod cssom;
 mod custom_elements;
+mod devices;
 mod documents;
 mod dom_parsing;
 mod dom_rect;
@@ -86,6 +87,14 @@ mod workers;
 pub use activation::{
     TRANSIENT_ACTIVATION, consume as consume_user_activation,
     has_transient as has_transient_activation,
+};
+pub use devices::{
+    AppBadgeState, HardwareApiPolicy, MAX_SENSOR_FREQUENCY_HZ, MockGamepad, MockGamepadButton,
+    MockGeolocationPosition, NotificationPermission, ShareRecord, app_badge, enqueue_launch_params,
+    last_sensor_frequency, last_shared, set_clipboard_permission, set_geolocation_permission,
+    set_hardware_api_policy, set_install_prompt_outcome, set_mock_gamepads,
+    set_mock_geolocation_position, set_mock_sensor_reading, set_notification_permission,
+    set_sensor_permission, set_speech_recognition_permission, set_window_controls_overlay,
 };
 pub use events::LifecycleEvent;
 pub use events::{
@@ -445,6 +454,8 @@ struct Page {
     webgpu: webgpu::WebGpuState,
     /// Per-page Web Audio, WebCodecs, Media Capabilities, MSE, and EME state.
     media: media::MediaState,
+    /// Per-page Device & App APIs state.
+    devices: devices::DevicesState,
 }
 
 impl ExecutionHost for Page {
@@ -893,6 +904,7 @@ fn install_page(
     filesystem::install(agent)?;
     webgpu::install(agent)?;
     media::install(agent)?;
+    devices::install(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
@@ -961,6 +973,7 @@ fn install_page(
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
+        devices: devices::DevicesState::default(),
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1164,6 +1177,7 @@ pub(super) fn install_worker_page(
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
+        devices: devices::DevicesState::default(),
     }))
 }
 

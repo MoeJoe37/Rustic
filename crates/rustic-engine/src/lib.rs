@@ -14,6 +14,7 @@ mod local_modules;
 mod scripting;
 mod tasks;
 mod timelines;
+pub mod web_apps;
 mod window_tasks;
 mod worlds;
 

@@ -256,9 +256,13 @@ impl IncrementalLayout {
         {
             return Ok(None);
         }
+        // Flow-node positions.
+        let flow_start = old.fragment_order[bf];
+        let old_flow_end = old.fragment_ends[bf];
+        let sub_flow_count = sub.fragment_ends[1] - sub.fragment_order[1];
         let Some(old_lines) = run(
             old.lines.iter().map(|l| old_frags.contains(&l.block)),
-            || first_after(&old.lines, |l| l.block >= old_frags.end),
+            || first_after(&old.line_order, |&order| order >= old_flow_end),
         ) else {
             return Ok(None);
         };
@@ -274,10 +278,6 @@ impl IncrementalLayout {
         ) else {
             return Ok(None);
         };
-        // Flow-node positions.
-        let flow_start = old.fragment_order[bf];
-        let old_flow_end = old.fragment_ends[bf];
-        let sub_flow_count = sub.fragment_ends[1] - sub.fragment_order[1];
 
         let new_k = sub.fragments.len() - 1;
         let shift = |end: usize, delta: isize| move |i: usize| shifted(i, end, delta);

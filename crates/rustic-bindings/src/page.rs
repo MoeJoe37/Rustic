@@ -42,6 +42,7 @@ mod encoding;
 mod events;
 mod fetch;
 mod file_reader;
+mod filesystem;
 mod fonts;
 mod fullscreen;
 mod html_collections;
@@ -53,6 +54,7 @@ mod mixins;
 mod mutation_observer;
 mod navigation;
 mod node_tree;
+mod performance;
 mod pointer_touch;
 mod popups;
 mod printing;
@@ -94,7 +96,9 @@ pub use fetch::{
     DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse,
     read_script_body,
 };
+pub use filesystem::{attach_opfs, set_opfs_limits};
 pub use fonts::ScriptFontFace;
+pub use performance::{ResourceTimingInit, queue_report, record_resource_timing};
 pub use popups::{POPUP_CAPACITY, PopupRequest};
 pub use privacy::{PrivacySettings, derive_site_farble_seed, farble_rgba};
 /// The wake-up a host gives helper compilations ([`attach_compilation_signal`]).
@@ -430,6 +434,10 @@ struct Page {
     service_worker: service_worker::ServiceWorkerStateMap,
     /// Per-page privacy, farbling, and `[SecureContext]` state.
     privacy: RefCell<privacy::PrivacyState>,
+    /// Per-page Performance Timeline, `PerformanceObserver`, and `ReportingObserver` state.
+    performance: performance::PerformanceState,
+    /// Per-page OPFS and Storage Buckets state.
+    filesystem: filesystem::FilesystemState,
 }
 
 impl ExecutionHost for Page {
@@ -872,6 +880,9 @@ fn install_page(
     cache_api::install(agent)?;
     workers::install(agent)?;
     service_worker::install(agent)?;
+    performance::install(agent)?;
+    let performance = performance::PerformanceState::new(agent, "about:blank")?;
+    filesystem::install(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
@@ -936,6 +947,8 @@ fn install_page(
         workers: workers::WorkersState::default(),
         service_worker: service_worker::ServiceWorkerStateMap::default(),
         privacy: RefCell::new(privacy),
+        performance,
+        filesystem: filesystem::FilesystemState::default(),
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1036,6 +1049,7 @@ pub(super) fn install_worker_page(
     indexeddb::install(agent)?;
     cache_api::install(agent)?;
     workers::install(agent)?;
+    let performance = performance::PerformanceState::new(agent, "about:blank")?;
     let privacy = privacy::install_worker(agent)?;
 
     // Remove Window-only globals so workers do not expose `Window`, `Document`, `HTMLElement`, `customElements`, `navigation`, or Window `postMessage`.
@@ -1134,6 +1148,8 @@ pub(super) fn install_worker_page(
         workers: workers::WorkersState::default(),
         service_worker: service_worker::ServiceWorkerStateMap::default(),
         privacy: RefCell::new(privacy),
+        performance,
+        filesystem: filesystem::FilesystemState::default(),
     }))
 }
 

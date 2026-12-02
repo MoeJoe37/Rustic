@@ -84,6 +84,7 @@ pub(super) fn install(agent: &mut Agent, scheduler: bool) -> JsResult<Value> {
             super::privacy::is_secure_context_getter,
             None,
         ),
+        ("performance", super::performance::performance_getter, None),
     ] {
         let get = Value::object(agent.new_native_function(get, &format!("get {name}"), 0)?);
         let set = match set {
@@ -122,6 +123,31 @@ pub(super) fn install(agent: &mut Agent, scheduler: bool) -> JsResult<Value> {
         key,
         PropertyDescriptor::data_with(Value::object(queue), true, true, true),
     )?;
+    for (name, function, length) in [
+        (
+            "showOpenFilePicker",
+            super::filesystem::show_open_file_picker as NativeFn,
+            0,
+        ),
+        (
+            "showSaveFilePicker",
+            super::filesystem::show_save_file_picker,
+            0,
+        ),
+        (
+            "showDirectoryPicker",
+            super::filesystem::show_directory_picker,
+            0,
+        ),
+    ] {
+        let value = Value::object(agent.new_native_function(function, name, length)?);
+        let key = agent.heap.key(name)?;
+        agent.define_property_or_throw(
+            global,
+            key,
+            PropertyDescriptor::data_with(value, true, true, true),
+        )?;
+    }
     if scheduler {
         for (name, function, length) in [
             ("setTimeout", set_timer::<false> as NativeFn, 1),

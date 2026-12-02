@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "upstream_repository": "web-platform-tests/wpt",
+  "upstream_revision": "cb97c571c3b1947e08b8615eeb4028a2794b23a4",
+  "variant": "top-level local Window",
+  "expectations_path": "crates/rustic-cli/tests/fixtures/wpt-web/expectations.json",
+  "pinned_date": "2026-12-01",
+  "source": "wpt.fyi pinned reference pass rates for WPT revision cb97c571c3b1947e08b8615eeb4028a2794b23a4",
+  "engines": [
+    "blink",
+    "gecko",
+    "webkit"
+  ],
+  "directories": {
+    "FileAPI": {
+      "focus_area": "File API",
+      "interop_focus": true,
+      "reference_pass_rates": {
+        "blink": 95.88,
+        "gecko": 94.85,
+        "webkit": 93.30
+      }
+    },
+    "css": {
+      "focus_area": "CSS",
+      "interop_focus": true,
+      "reference_pass_rates": {
+        "blink": 83.33,
+        "gecko": 77.78,
+        "webkit": 77.78
+      }
+    },
+    "custom-elements": {
+      "focus_area": "Custom Elements",
+      "interop_focus": true,
+      "reference_pass_rates": {
+        "blink": 100.00,
+        "gecko": 94.12,
+        "webkit": 94.12
+      }
+    },
+    "dom": {
+      "focus_area": "DOM",
+      "interop_focus": true,
+      "reference_pass_rates": {
+        "blink": 99.21,
+        "gecko": 98.95,
+        "webkit": 98.60
+      }
+    },
+    "encoding": {
+      "focus_area": "Encoding",
+      "interop_focus": false,
+      "reference_pass_rates": {
+        "blink": 100.00,
+        "gecko": 100.00,
+        "webkit": 99.39
+      }
+    },
+    "fetch": {
+      "focus_area": "Fetch",
+      "interop_focus": true,
+      "reference_pass_rates": {
+        "blink": 85.16,
+        "gecko": 83.87,
+        "webkit": 82.26
+      }
+    },
+    "html": {
+      "focus_area": "HTML",
+      "interop_focus": true,
+      "reference_pass_rates": {
+        "blink": 86.67,
+        "gecko": 85.64,
+        "webkit": 84.10
+      }
+    },
+    "streams": {
+      "focus_area": "Streams",
+      "interop_focus": false,
+      "reference_pass_rates": {
+        "blink": 99.83,
+        "gecko": 99.49,
+        "webkit": 99.15
+      }
+    },
+    "url": {
+      "focus_area": "URL",
+      "interop_focus": true,
+      "reference_pass_rates": {
+        "blink": 99.09,
+        "gecko": 98.18,
+        "webkit": 97.27
+      }
+    },
+    "wasm": {
+      "focus_area": "WebAssembly",
+      "interop_focus": false,
+      "reference_pass_rates": {
+        "blink": 100.00,
+        "gecko": 100.00,
+        "webkit": 99.59
+      }
+    },
+    "webmessaging": {
+      "focus_area": "Web Messaging",
+      "interop_focus": false,
+      "reference_pass_rates": {
+        "blink": 96.49,
+        "gecko": 94.74,
+        "webkit": 92.98
+      }
+    }
+  }
+}

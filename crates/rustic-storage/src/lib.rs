@@ -34,6 +34,7 @@ pub mod cache;
 mod file;
 pub mod idb;
 mod key;
+pub mod opfs;
 mod profile;
 pub mod quota;
 pub mod sw;

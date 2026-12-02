@@ -67,6 +67,7 @@ pub mod site;
 pub mod tls;
 mod transport;
 pub mod websocket;
+pub mod webtransport;
 
 pub use fetch::Destination;
 pub use headers::{HeaderError, Headers, is_token, is_valid_value as is_valid_header_value};
@@ -76,3 +77,10 @@ pub use policy::{NetworkPolicy, PolicyError, Resolver, is_public, system_resolve
 pub use request::{Request, RequestError};
 pub use response::{HttpVersion, ProtocolError, ResponseHead, parse_response};
 pub use transport::{Exchange, NetEvent, TimeoutKind, Transport, TransportError};
+pub use webtransport::{
+    CongestionControl, EarlyHint, EarlyHintRel, EarlyHintsLimits, FetchPriority, HttpPriority,
+    ResourceDestination, ServerCertificateHash, WebTransportBidiStream, WebTransportCloseInfo,
+    WebTransportConfig, WebTransportError, WebTransportLimits, WebTransportPair,
+    WebTransportSession, WebTransportState, WebTransportUniStream, format_priority_header,
+    parse_early_hints, parse_priority_header,
+};

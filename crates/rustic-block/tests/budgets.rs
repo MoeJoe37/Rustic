@@ -468,8 +468,13 @@ fn pinned_real_list_profile_meets_ubo_reference_budgets() {
         } else {
             MAX_P99_DECIDE
         };
+        let max_plan = if cfg!(debug_assertions) {
+            Duration::from_millis(500)
+        } else {
+            MAX_PLAN
+        };
         assert!(build <= Duration::from_secs(25), "build took {build:?}");
         assert!(p99 <= max_p99, "p99 decide {p99:?}");
-        assert!(plan_time <= MAX_PLAN, "cosmetic plan {plan_time:?}");
+        assert!(plan_time <= max_plan, "cosmetic plan {plan_time:?}");
     }
 }

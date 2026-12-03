@@ -56,7 +56,7 @@ pub(crate) use env::{
 pub use env::{EnvId, Environment, FunctionExtra, Reference, ReferenceBase, ThisStatus};
 pub(crate) use gc::Tracer;
 pub use gc::{GcStats, HostRoot, HostTracer, MIN_GC_THRESHOLD, Roots};
-pub use heap::{DEFAULT_HEAP_BYTES, Heap, OutOfMemory, Symbol};
+pub use heap::{DEFAULT_HEAP_BYTES, GcMode, GcPause, GcPauseKind, Heap, OutOfMemory, Symbol};
 pub use host::ExecutionHost;
 pub use host_indexed::{LiveIndexAccess, LiveNameAccess};
 pub use host_named::NamedPropertyAccess;

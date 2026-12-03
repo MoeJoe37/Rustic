@@ -194,6 +194,40 @@ a reviewed, published exception; p95 interaction latency is never worse than the
 best engine. A stage gate missed on one device class blocks the stage. Results
 are published per device and engine; an aggregate never hides a lost metric.
 
+### Leadership gate input
+
+`tools/leadership_gate.py` (PERF-13, catalog `perf.gate`) applies the M12
+rules above to measured results and exits non-zero unless every rule passes
+on every desktop reference class (`windows-x64`, `windows-arm64`,
+`macos-arm64`, `macos-x64`, `linux-x64`, `linux-aarch64`; the mobile classes
+are M14's). It measures nothing itself. Its input is one JSON document:
+
+```json
+{"devices": {"linux-x64": {"settings": "default", "metrics": {
+  "speedometer3": {"engines": {
+      "rustic": {"median": 0, "low": 0, "high": 0},
+      "chrome": {"...": 0}, "firefox": {"...": 0}, "webkit": {"...": 0}},
+    "subtests": {"<name>": {"rustic": {"median": 0}, "chrome": {"median": 0}}}}}}}}
+```
+
+Metrics are `speedometer3`, `jetstream2`, `motionmark1.3` (scores, higher is
+better), `page_load`, `interaction_p95`, `scroll_dropped_frames`,
+`memory_peak`, `memory_resident` and `energy` (lower is better). A missing
+device, metric, engine, interval or subtest is a failure, never a pass;
+`webkit` may be absent only on the Windows classes, where neither Safari nor
+WebKitGTK/WPE runs. A subtest more than 5% worse than the best engine passes
+only with an entry in the `--exceptions` file that is marked `reviewed` and
+links its published explanation. Results measured with weakened
+compatibility, privacy or security settings (`settings` other than
+`default`) fail.
+
+**Status (2026-12-03).** The gate has not been run against real results:
+the browser-hosted Speedometer/JetStream/MotionMark, page-load, interaction,
+memory and energy runs of Chrome, Firefox and Safari on the reference
+devices need hardware and browser installs the project does not have yet
+(see [Reference devices](#reference-devices)). `perf.gate` and
+`release.comparison` stay open until those runs exist and pass.
+
 ## M8 budgets
 
 The desktop alpha adds page-level budgets measured by the page pipeline

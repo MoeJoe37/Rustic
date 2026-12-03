@@ -7,10 +7,9 @@
 
 pub(crate) mod bytecode;
 mod compile;
-pub mod fast_path;
+pub(crate) mod fast_path;
 pub(crate) mod interp;
 mod scope;
-pub mod snapshot;
 
 use std::collections::HashSet;
 use std::fmt;
@@ -18,6 +17,7 @@ use std::fmt;
 pub use bytecode::CodeId;
 pub use compile::CompileError;
 pub(crate) use compile::{ModuleCode, compile_module};
+pub use fast_path::FastPathStats;
 pub use interp::VmLimits;
 pub(crate) use interp::{LoopCollect, exponentiate};
 pub(crate) use scope::DEFAULT_EXPORT;

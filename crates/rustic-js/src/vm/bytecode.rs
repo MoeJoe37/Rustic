@@ -5,7 +5,7 @@
 //! functions and a table of exception handlers. Registers hold [`Value`]s;
 //! the frame lives on the agent's value stack, not the Rust stack.
 //! Operands are `u16` register numbers and `u32` pool or code indices, so
-//! an op is 12 bytes on every target.
+//! an op is 16 bytes on every target.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -528,7 +528,92 @@ pub enum Op {
     /// A `debugger` statement compiled with a debugger attached: always
     /// pauses while one is attached.
     DebuggerStep { point: u32 },
+
+    // ---- quickened forms (PERF-02, ADR 0120) ---------------------------
+    //
+    // The interpreter writes these over a generic op in place once it has
+    // seen Number operands there; each checks its guard and, when it
+    // fails, writes the generic op back and runs it (a deoptimization).
+    // The compiler never emits them.
+    /// [`Op::Binary`] `+` on two Numbers.
+    AddNum { dst: Reg, a: Reg, b: Reg },
+    /// [`Op::Binary`] `-` on two Numbers.
+    SubNum { dst: Reg, a: Reg, b: Reg },
+    /// [`Op::Binary`] `*` on two Numbers.
+    MulNum { dst: Reg, a: Reg, b: Reg },
+    /// [`Op::BinaryInt`] `+` on a Number.
+    AddIntNum { dst: Reg, a: Reg, value: i32 },
+    /// [`Op::BinaryInt`] `-` on a Number.
+    SubIntNum { dst: Reg, a: Reg, value: i32 },
+    /// [`Op::BinaryInt`] `&` on a Number.
+    BitAndIntNum { dst: Reg, a: Reg, value: i32 },
+    /// [`Op::JumpUnless`] `<` on two Numbers.
+    JumpUnlessLtNum { a: Reg, b: Reg, target: u32 },
+    /// [`Op::JumpUnless`] `<=` on two Numbers.
+    JumpUnlessLtEqNum { a: Reg, b: Reg, target: u32 },
+    /// [`Op::JumpUnless`] `>` on two Numbers.
+    JumpUnlessGtNum { a: Reg, b: Reg, target: u32 },
+    /// [`Op::JumpUnless`] `>=` on two Numbers.
+    JumpUnlessGtEqNum { a: Reg, b: Reg, target: u32 },
+    /// [`Op::JumpUnlessInt`] `<` on a Number.
+    JumpUnlessIntLtNum { a: Reg, value: i32, target: u32 },
+    /// [`Op::JumpUnlessInt`] `<=` on a Number.
+    JumpUnlessIntLtEqNum { a: Reg, value: i32, target: u32 },
+    /// [`Op::JumpUnlessInt`] `>` on a Number.
+    JumpUnlessIntGtNum { a: Reg, value: i32, target: u32 },
+    /// [`Op::JumpUnlessInt`] `>=` on a Number.
+    JumpUnlessIntGtEqNum { a: Reg, value: i32, target: u32 },
+    /// [`Op::Unary`] `Inc` on a Number.
+    IncNum { dst: Reg, src: Reg },
+    /// [`Op::Unary`] `Dec` on a Number.
+    DecNum { dst: Reg, src: Reg },
+
+    // ---- superinstructions (PERF-02, ADR 0120) -------------------------
+    //
+    // The compiler writes one of these over the first op of a frequent
+    // pair and leaves the second op where it was, so jump targets, handler
+    // ranges and debug points keep their indices: a jump to the second op
+    // runs it alone, and the fused op runs both and skips it. An exception
+    // in the second half is reported at the second op.
+    /// `Move { dst, src }` then `GetNamed { dst, object: dst, site }`.
+    MoveGetNamed { dst: Reg, src: Reg, site: u16 },
+    /// `Move { dst, src }` then `Move { dst: dst2, src: src2 }`.
+    MoveMove {
+        dst: Reg,
+        src: Reg,
+        dst2: Reg,
+        src2: Reg,
+    },
+    /// `Binary { op, dst, a, b }` then `Move { dst: to, src: dst }`.
+    BinaryMove {
+        op: BinOp,
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+        to: Reg,
+    },
+    /// `Int { dst, value }` then `Move { dst: to, src: dst }`.
+    IntMove { dst: Reg, to: Reg, value: i32 },
+    /// `Const { dst, index }` then `Move { dst: to, src: dst }`.
+    ConstMove { dst: Reg, to: Reg, index: u32 },
+    /// `Unary { op: Inc, dst, src }` then `Loop { target }`.
+    IncLoop { dst: Reg, src: Reg, target: u32 },
+
+    // ---- call inline cache (PERF-02, ADR 0120) -------------------------
+    /// [`Op::Call`] whose `this` is in `callee - 1` and arguments start at
+    /// `callee + 1`, through the inline cache `call_sites[site]`, which
+    /// remembers the last function called there.
+    CallIc {
+        dst: Reg,
+        callee: Reg,
+        argc: u16,
+        site: u16,
+    },
 }
+
+// Every op stays 16 bytes (on 64-bit and 32-bit targets alike): quickening
+// rewrites ops in place, and new forms must not grow the enum.
+const _: [(); 16] = [(); std::mem::size_of::<Op>()];
 
 /// Declaration kinds for global script instantiation.
 pub mod declare {
@@ -603,8 +688,10 @@ impl FunctionKind {
 /// A compiled function.
 #[derive(Debug)]
 pub struct FunctionCode {
-    /// Instructions.
-    pub ops: Vec<Op>,
+    /// Instructions. Cells, because the interpreter quickens ops in place
+    /// (PERF-02): a quickened op always has the meaning of the generic op
+    /// it replaced.
+    pub ops: Box<[Cell<Op>]>,
     /// Constant pool: numbers, strings and atoms (property names and
     /// binding names, as interned strings).
     pub constants: Vec<Value>,
@@ -633,6 +720,12 @@ pub struct FunctionCode {
     pub is_async: bool,
     /// Named property access sites with their inline caches.
     pub sites: Box<[NamedSite]>,
+    /// Call sites of [`Op::CallIc`] with their inline caches.
+    pub call_sites: Box<[Cell<CallCache>]>,
+    /// Quickened ops of this code that fell back to their generic form.
+    /// Past [`MAX_DEOPTS`] the code is no longer quickened, so an op whose
+    /// operand types keep changing does not flip forever.
+    pub deopts: Cell<u16>,
     /// Tagged template sites.
     pub templates: Box<[TemplateSite]>,
     /// For a function with a mapped arguments object (§10.4.4), the
@@ -721,13 +814,79 @@ pub struct SiteCache {
     pub proto: u32,
 }
 
-/// One `object.name` access site and its one-entry inline cache.
+/// One `object.name` access site and its inline cache: one entry inline,
+/// and up to [`POLY_ENTRIES`] more once the site has seen a second shape
+/// (a polymorphic site, PERF-02).
 #[derive(Debug)]
 pub struct NamedSite {
     /// The property name (an atom).
     pub name: StringId,
-    /// The site's cache.
+    /// The site's most recently written cache entry.
     pub cache: Cell<SiteCache>,
+    /// Older entries of a polymorphic site, most recent first; allocated
+    /// (and charged to the heap) when the site first sees a second shape.
+    pub poly: std::cell::OnceCell<Box<[Cell<SiteCache>; POLY_ENTRIES]>>,
+}
+
+impl NamedSite {
+    /// A site for `name` with an empty cache.
+    pub fn new(name: StringId) -> Self {
+        Self {
+            name,
+            cache: Cell::default(),
+            poly: std::cell::OnceCell::new(),
+        }
+    }
+}
+
+/// Entries a polymorphic site keeps beside its inline one: a site sees at
+/// most `1 + POLY_ENTRIES` shapes before it starts replacing the oldest.
+pub const POLY_ENTRIES: usize = 3;
+
+/// Bytes a site's polymorphic entries are charged for.
+pub(crate) const POLY_BYTES: usize = POLY_ENTRIES * std::mem::size_of::<SiteCache>();
+
+/// Deoptimizations of one function's code after which the interpreter
+/// stops quickening it.
+pub const MAX_DEOPTS: u16 = 64;
+
+/// What a call site's inline cache remembers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CallCacheKind {
+    /// Nothing yet.
+    #[default]
+    Empty,
+    /// A closure that is not an arrow function or a class constructor:
+    /// its code, environment and realm.
+    Closure,
+    /// A built-in function's behavior.
+    Native,
+}
+
+/// The one-entry inline cache of an [`Op::CallIc`] site.
+///
+/// An entry is trusted only for the same function object in the
+/// collection epoch that wrote it: a function's code, environment, realm
+/// and behavior never change, and an object id is reused only after a
+/// collection.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CallCache {
+    /// What the entry says.
+    pub kind: CallCacheKind,
+    /// The closure's code is strict (its `this` is never coerced).
+    pub strict: bool,
+    /// The closure's realm.
+    pub realm: u16,
+    /// The collection epoch the entry was written in.
+    pub epoch: u32,
+    /// The function object.
+    pub callee: u32,
+    /// The closure's code.
+    pub code: u32,
+    /// The closure's environment.
+    pub env: u32,
+    /// The built-in's behavior.
+    pub native: Option<crate::runtime::NativeFn>,
 }
 
 impl FunctionCode {
@@ -741,6 +900,8 @@ impl FunctionCode {
             + self.scopes.iter().map(|s| 16 + s.len() * 8).sum::<usize>()
             + self.handlers.len() * std::mem::size_of::<Handler>()
             + self.sites.len() * std::mem::size_of::<NamedSite>()
+            + self.sites.iter().filter(|s| s.poly.get().is_some()).count() * POLY_BYTES
+            + self.call_sites.len() * std::mem::size_of::<CallCache>()
             + self.templates.len() * std::mem::size_of::<TemplateSite>()
             + self.debug.as_ref().map_or(0, |debug| {
                 std::mem::size_of::<DebugTables>()
@@ -759,7 +920,7 @@ impl FunctionCode {
     pub(crate) fn debug_point_before(&self, pc: u32) -> Option<crate::debug::DebugPoint> {
         let debug = self.debug.as_ref()?;
         let end = (pc as usize).min(self.ops.len());
-        self.ops[..end].iter().rev().find_map(|op| match op {
+        self.ops[..end].iter().rev().find_map(|op| match &op.get() {
             Op::Step { point } | Op::DebuggerStep { point } => {
                 debug.points.get(*point as usize).copied()
             }

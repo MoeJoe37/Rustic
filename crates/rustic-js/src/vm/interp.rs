@@ -17,10 +17,11 @@ use std::rc::Rc;
 use rustic_base::CancellationToken;
 
 use super::bytecode::{
-    BinOp, CacheKind, CodeId, FunctionCode, FunctionKind, Op, Reg, SiteCache, UNMAPPED_PARAMETER,
-    UnOp, declare,
+    BinOp, CacheKind, CallCache, CallCacheKind, CodeId, FunctionCode, FunctionKind, MAX_DEOPTS,
+    NamedSite, Op, POLY_BYTES, POLY_ENTRIES, Reg, SiteCache, UNMAPPED_PARAMETER, UnOp, declare,
 };
 use super::compile::{EVAL_GLOBAL_VARS, EVAL_PARAM_ARGS, EVAL_PARAMETERS};
+use super::fast_path::{self, FastPathStats};
 use crate::runtime::{
     Abrupt, Agent, BINDING_IMPORT, BINDING_MUTABLE, BINDING_STRICT, BigIntBinary, BigIntUnary,
     Class, EnvId, ErrorKind, FLAG_EXTENSIBLE, FLAG_PROTOTYPE, Generator, GeneratorState, Internal,
@@ -129,6 +130,11 @@ pub(crate) struct VmState {
     steps_left: Option<u64>,
     /// When set, every cache epoch is unique, so no site ever hits.
     caches_off: Option<std::cell::Cell<u32>>,
+    /// The PERF-02 fast paths (quickening, superinstructions, polymorphic
+    /// property caches, call caches) are off: the reference path.
+    fast_paths_off: bool,
+    /// Counts of fast-path rewrites.
+    fast_path_stats: FastPathStats,
     /// `NewTarget` of the running native function: `None` when it was
     /// called rather than constructed.
     native_new_target: Option<ObjectId>,
@@ -318,6 +324,45 @@ impl Agent {
         } else {
             Some(std::cell::Cell::new(0))
         };
+    }
+
+    /// Turn the interpreter fast paths of PERF-02 off or on: quickening,
+    /// superinstructions, polymorphic property caches and call caches.
+    /// Results must not depend on it; with them off the interpreter runs
+    /// the reference path the differential tests compare against. Code
+    /// compiled while they were on keeps its superinstructions and call
+    /// sites (each has the meaning of the generic ops it stands for).
+    pub fn set_fast_paths(&mut self, enabled: bool) {
+        self.vm.fast_paths_off = !enabled;
+    }
+
+    /// Whether the interpreter fast paths are on (the default).
+    pub fn fast_paths(&self) -> bool {
+        !self.vm.fast_paths_off
+    }
+
+    /// Counts of the fast-path rewrites this agent has made.
+    pub fn fast_path_stats(&self) -> FastPathStats {
+        self.vm.fast_path_stats
+    }
+
+    /// Record superinstructions the compiler wrote.
+    pub(crate) fn note_fused(&mut self, fused: usize) {
+        self.vm.fast_path_stats.fused += fused as u64;
+    }
+
+    /// The ops of a function compiled from source, as debug text, for
+    /// tests that check what the fast paths did to its code.
+    #[doc(hidden)]
+    pub fn debug_function_ops(&self, f: Value) -> Option<Vec<String>> {
+        let closure = self.heap.closure(f.as_object()?)?;
+        let code = self.heap.code(closure.code);
+        Some(
+            code.ops
+                .iter()
+                .map(|op| format!("{:?}", op.get()))
+                .collect(),
+        )
     }
 
     /// The cancellation token running script polls, if any.
@@ -1171,6 +1216,136 @@ impl Agent {
             .wrapping_add(1)
     }
 
+    /// The op at `at` has just run on Number operands: write its quickened
+    /// form over it, unless the fast paths are off or this code has
+    /// deoptimized too often.
+    #[inline]
+    fn quicken_at(&mut self, code: &FunctionCode, at: usize) {
+        if self.vm.fast_paths_off || code.deopts.get() >= MAX_DEOPTS {
+            return;
+        }
+        let cell = &code.ops[at];
+        if let Some(quick) = fast_path::quicken(cell.get()) {
+            cell.set(quick);
+            self.vm.fast_path_stats.quickened += 1;
+        }
+    }
+
+    /// The guard of the quickened op at `at` failed: write its generic op
+    /// back.
+    #[cold]
+    fn deopt_at(&mut self, code: &FunctionCode, at: usize) {
+        let cell = &code.ops[at];
+        cell.set(fast_path::generic(cell.get()));
+        code.deopts.set(code.deopts.get().saturating_add(1));
+        self.vm.fast_path_stats.deopts += 1;
+    }
+
+    /// The key that makes a call cache entry trustworthy: a function
+    /// object's id is reused only after a collection. `None` while caches
+    /// or fast paths are off.
+    fn call_epoch(&self) -> Option<u32> {
+        if self.vm.caches_off.is_some() || self.vm.fast_paths_off {
+            return None;
+        }
+        // Wrapping is fine for the reason given in `cache_epoch`.
+        Some((self.heap.collections() as u32).wrapping_add(1))
+    }
+
+    /// Remember the function a call site is about to call, if the cached
+    /// path can call it: a built-in, or a closure that is neither an arrow
+    /// function (its `this` is its own) nor a class constructor (a call
+    /// throws).
+    fn fill_call_cache(&mut self, cell: &std::cell::Cell<CallCache>, f: Value) {
+        let (Some(epoch), Some(o)) = (self.call_epoch(), f.as_object()) else {
+            return;
+        };
+        let entry = match self.callee(f) {
+            Callee::Closure(_) => {
+                let closure = self.heap.closure(o).expect("a closure");
+                let code = self.heap.code(closure.code);
+                if code.kind == FunctionKind::Arrow || code.kind.is_class_constructor() {
+                    return;
+                }
+                CallCache {
+                    kind: CallCacheKind::Closure,
+                    strict: code.strict,
+                    realm: self.heap.object(o).realm,
+                    epoch,
+                    callee: o.0,
+                    code: closure.code.0,
+                    env: closure.env.0,
+                    native: None,
+                }
+            }
+            Callee::Native(behavior, _) => CallCache {
+                kind: CallCacheKind::Native,
+                epoch,
+                callee: o.0,
+                native: Some(behavior),
+                ..CallCache::default()
+            },
+            Callee::NotCallable => return,
+        };
+        cell.set(entry);
+        self.vm.fast_path_stats.call_cache_fills += 1;
+    }
+
+    /// The entry of `site` that describes a receiver with `shape` and
+    /// prototype `proto` in cache epoch `epoch`: the inline entry, or one
+    /// of a polymorphic site's older ones.
+    #[inline]
+    fn site_probe(
+        &self,
+        site: &NamedSite,
+        shape: u32,
+        proto: u32,
+        epoch: u32,
+    ) -> Option<SiteCache> {
+        let hit = |entry: &SiteCache| {
+            entry.kind != CacheKind::Empty
+                && entry.shape == shape
+                && entry.epoch == epoch
+                && (entry.kind == CacheKind::Own || entry.proto == proto)
+        };
+        let primary = site.cache.get();
+        if hit(&primary) {
+            return Some(primary);
+        }
+        if self.vm.fast_paths_off {
+            return None;
+        }
+        site.poly.get()?.iter().map(std::cell::Cell::get).find(hit)
+    }
+
+    /// Write `entry` as the inline entry of `site`. A live inline entry
+    /// for another shape moves to the polymorphic entries (allocated and
+    /// charged on first use), the oldest of which is dropped.
+    fn site_fill(&mut self, site: &NamedSite, entry: SiteCache) {
+        let primary = site.cache.get();
+        let displace = !self.vm.fast_paths_off
+            && primary.kind != CacheKind::Empty
+            && primary.epoch == entry.epoch
+            && primary.shape != entry.shape;
+        if displace {
+            let poly = match site.poly.get() {
+                Some(poly) => Some(poly),
+                None if self.heap.charge(POLY_BYTES).is_ok() => {
+                    self.vm.fast_path_stats.polymorphic_sites += 1;
+                    Some(site.poly.get_or_init(Box::default))
+                }
+                None => None,
+            };
+            if let Some(poly) = poly {
+                for i in (1..POLY_ENTRIES).rev() {
+                    poly[i].set(poly[i - 1].get());
+                }
+                poly[0].set(primary);
+            }
+        }
+        site.cache.set(entry);
+    }
+
     fn name_of(&self, code: &FunctionCode, index: u32) -> StringId {
         code.constants[index as usize]
             .as_string()
@@ -1215,9 +1390,18 @@ impl Agent {
                 self.vm.frames.last_mut().expect("a frame to run")
             };
         }
+        // A quickened op's guard failed: write its generic op back and run
+        // that instead (PERF-02).
+        macro_rules! deopt {
+            () => {{
+                pc -= 1;
+                self.deopt_at(code, pc);
+                continue;
+            }};
+        }
 
         loop {
-            let op = code.ops[pc];
+            let op = code.ops[pc].get();
             pc += 1;
             match op {
                 Op::Const { dst, index } => reg!(dst) = code.constants[index as usize],
@@ -1845,8 +2029,14 @@ impl Agent {
                     let v = reg!(src);
                     reg!(dst) = match (op, v.as_number()) {
                         (UnOp::Neg, Some(n)) => Value::number(-n),
-                        (UnOp::Inc, Some(n)) => Value::number(n + 1.0),
-                        (UnOp::Dec, Some(n)) => Value::number(n - 1.0),
+                        (UnOp::Inc, Some(n)) => {
+                            self.quicken_at(code, pc - 1);
+                            Value::number(n + 1.0)
+                        }
+                        (UnOp::Dec, Some(n)) => {
+                            self.quicken_at(code, pc - 1);
+                            Value::number(n - 1.0)
+                        }
                         (UnOp::Plus | UnOp::ToNumeric, Some(_)) => v,
                         (UnOp::Not, _) => Value::boolean(!self.to_boolean(v)),
                         _ => t!(self.unary(op, v)),
@@ -1856,6 +2046,7 @@ impl Agent {
                     let (x, y) = (reg!(a), reg!(b));
                     reg!(dst) = match (x.as_number(), y.as_number()) {
                         (Some(x), Some(y)) if !matches!(op, BinOp::In | BinOp::Instanceof) => {
+                            self.quicken_at(code, pc - 1);
                             number_binary(op, x, y)
                         }
                         _ => t!(self.binary(op, x, y)),
@@ -1866,7 +2057,10 @@ impl Agent {
                     let x = reg!(a);
                     let y = f64::from(value);
                     reg!(dst) = match x.as_number() {
-                        Some(x) => number_binary(op, x, y),
+                        Some(x) => {
+                            self.quicken_at(code, pc - 1);
+                            number_binary(op, x, y)
+                        }
                         None => t!(self.binary(op, x, Value::number(y))),
                     };
                 }
@@ -1884,7 +2078,10 @@ impl Agent {
                 Op::JumpUnless { op, a, b, target } => {
                     let (x, y) = (reg!(a), reg!(b));
                     let holds = match (x.as_number(), y.as_number()) {
-                        (Some(x), Some(y)) => number_compare(op, x, y),
+                        (Some(x), Some(y)) => {
+                            self.quicken_at(code, pc - 1);
+                            number_compare(op, x, y)
+                        }
                         _ => t!(self.binary(op, x, y)) == Value::TRUE,
                     };
                     if !holds {
@@ -1900,7 +2097,10 @@ impl Agent {
                     let x = reg!(a);
                     let y = f64::from(value);
                     let holds = match x.as_number() {
-                        Some(x) => number_compare(op, x, y),
+                        Some(x) => {
+                            self.quicken_at(code, pc - 1);
+                            number_compare(op, x, y)
+                        }
                         None => t!(self.binary(op, x, Value::number(y))) == Value::TRUE,
                     };
                     if !holds {
@@ -1939,6 +2139,87 @@ impl Agent {
                     let (f, this) = (reg!(callee), reg!(this));
                     let args_at = base + usize::from(args);
                     let argc = usize::from(argc);
+                    match self.callee(f) {
+                        Callee::Closure(o) => {
+                            let top = self.vm.stack.len();
+                            t!(self.push_closure_frame(
+                                o,
+                                this,
+                                Value::UNDEFINED,
+                                args_at,
+                                argc,
+                                dst,
+                                false,
+                                top
+                            ));
+                            let caller = self.vm.frames.len() - 2;
+                            self.vm.frames[caller].pc = pc as u32;
+                            return Ok(Flow::Switch);
+                        }
+                        Callee::Native(behavior, o) => {
+                            self.vm.safe_site = true;
+                            reg!(dst) = t!(self.call_native_at(behavior, o, this, args_at, argc));
+                        }
+                        Callee::NotCallable => {
+                            t!(self.type_error::<()>("value is not a function"));
+                        }
+                    }
+                }
+                Op::CallIc {
+                    dst,
+                    callee,
+                    argc,
+                    site,
+                } => {
+                    t!(self.safepoint());
+                    let (f, this) = (reg!(callee), reg!(callee - 1));
+                    let args_at = base + usize::from(callee) + 1;
+                    let argc = usize::from(argc);
+                    let cell = &code.call_sites[usize::from(site)];
+                    let entry = cell.get();
+                    let hit = entry.kind != CallCacheKind::Empty
+                        && f.as_object().is_some_and(|o| o.0 == entry.callee)
+                        && self.call_epoch() == Some(entry.epoch);
+                    if hit {
+                        match entry.kind {
+                            // The callee's realm is the running one and its
+                            // `this` needs no coercion: exactly the frame
+                            // `push_closure_frame` would push, without its
+                            // lookups and checks.
+                            CallCacheKind::Closure
+                                if entry.realm == self.heap.realm
+                                    && (entry.strict || this.as_object().is_some()) =>
+                            {
+                                let top = self.vm.stack.len();
+                                t!(self.push_frame_for(
+                                    CodeId(entry.code),
+                                    EnvId(entry.env),
+                                    this,
+                                    f,
+                                    Value::UNDEFINED,
+                                    args_at,
+                                    argc,
+                                    dst,
+                                    false,
+                                    top
+                                ));
+                                let caller = self.vm.frames.len() - 2;
+                                self.vm.frames[caller].pc = pc as u32;
+                                return Ok(Flow::Switch);
+                            }
+                            CallCacheKind::Native => {
+                                let behavior = entry.native.expect("a native entry has one");
+                                let o = ObjectId(entry.callee);
+                                self.vm.safe_site = true;
+                                reg!(dst) =
+                                    t!(self.call_native_at(behavior, o, this, args_at, argc));
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    } else {
+                        self.fill_call_cache(cell, f);
+                    }
                     match self.callee(f) {
                         Callee::Closure(o) => {
                             let top = self.vm.stack.len();
@@ -2519,6 +2800,143 @@ impl Agent {
                     jump!(target);
                 }
                 Op::Nop => {}
+
+                // ---- quickened ops (PERF-02) ---------------------------
+                Op::AddNum { dst, a, b } => match (reg!(a).as_number(), reg!(b).as_number()) {
+                    (Some(x), Some(y)) => reg!(dst) = number_binary(BinOp::Add, x, y),
+                    _ => deopt!(),
+                },
+                Op::SubNum { dst, a, b } => match (reg!(a).as_number(), reg!(b).as_number()) {
+                    (Some(x), Some(y)) => reg!(dst) = number_binary(BinOp::Sub, x, y),
+                    _ => deopt!(),
+                },
+                Op::MulNum { dst, a, b } => match (reg!(a).as_number(), reg!(b).as_number()) {
+                    (Some(x), Some(y)) => reg!(dst) = number_binary(BinOp::Mul, x, y),
+                    _ => deopt!(),
+                },
+                Op::AddIntNum { dst, a, value } => match reg!(a).as_number() {
+                    Some(x) => reg!(dst) = number_binary(BinOp::Add, x, f64::from(value)),
+                    None => deopt!(),
+                },
+                Op::SubIntNum { dst, a, value } => match reg!(a).as_number() {
+                    Some(x) => reg!(dst) = number_binary(BinOp::Sub, x, f64::from(value)),
+                    None => deopt!(),
+                },
+                Op::BitAndIntNum { dst, a, value } => match reg!(a).as_number() {
+                    Some(x) => reg!(dst) = number_binary(BinOp::BitAnd, x, f64::from(value)),
+                    None => deopt!(),
+                },
+                Op::JumpUnlessLtNum { a, b, target } => {
+                    match (reg!(a).as_number(), reg!(b).as_number()) {
+                        (Some(x), Some(y)) if number_compare(BinOp::Lt, x, y) => {}
+                        (Some(_), Some(_)) => jump!(target),
+                        _ => deopt!(),
+                    }
+                }
+                Op::JumpUnlessLtEqNum { a, b, target } => {
+                    match (reg!(a).as_number(), reg!(b).as_number()) {
+                        (Some(x), Some(y)) if number_compare(BinOp::LtEq, x, y) => {}
+                        (Some(_), Some(_)) => jump!(target),
+                        _ => deopt!(),
+                    }
+                }
+                Op::JumpUnlessGtNum { a, b, target } => {
+                    match (reg!(a).as_number(), reg!(b).as_number()) {
+                        (Some(x), Some(y)) if number_compare(BinOp::Gt, x, y) => {}
+                        (Some(_), Some(_)) => jump!(target),
+                        _ => deopt!(),
+                    }
+                }
+                Op::JumpUnlessGtEqNum { a, b, target } => {
+                    match (reg!(a).as_number(), reg!(b).as_number()) {
+                        (Some(x), Some(y)) if number_compare(BinOp::GtEq, x, y) => {}
+                        (Some(_), Some(_)) => jump!(target),
+                        _ => deopt!(),
+                    }
+                }
+                Op::JumpUnlessIntLtNum { a, value, target } => match reg!(a).as_number() {
+                    Some(x) if number_compare(BinOp::Lt, x, f64::from(value)) => {}
+                    Some(_) => jump!(target),
+                    None => deopt!(),
+                },
+                Op::JumpUnlessIntLtEqNum { a, value, target } => match reg!(a).as_number() {
+                    Some(x) if number_compare(BinOp::LtEq, x, f64::from(value)) => {}
+                    Some(_) => jump!(target),
+                    None => deopt!(),
+                },
+                Op::JumpUnlessIntGtNum { a, value, target } => match reg!(a).as_number() {
+                    Some(x) if number_compare(BinOp::Gt, x, f64::from(value)) => {}
+                    Some(_) => jump!(target),
+                    None => deopt!(),
+                },
+                Op::JumpUnlessIntGtEqNum { a, value, target } => match reg!(a).as_number() {
+                    Some(x) if number_compare(BinOp::GtEq, x, f64::from(value)) => {}
+                    Some(_) => jump!(target),
+                    None => deopt!(),
+                },
+                Op::IncNum { dst, src } => match reg!(src).as_number() {
+                    Some(n) => reg!(dst) = Value::number(n + 1.0),
+                    None => deopt!(),
+                },
+                Op::DecNum { dst, src } => match reg!(src).as_number() {
+                    Some(n) => reg!(dst) = Value::number(n - 1.0),
+                    None => deopt!(),
+                },
+
+                // ---- superinstructions (PERF-02) -----------------------
+                // Each runs its first op, steps over the second op (which
+                // stays in place for jumps into it) and runs that, so a
+                // throw from the second half is reported at the second op.
+                Op::MoveGetNamed { dst, src, site } => {
+                    let o = reg!(src);
+                    reg!(dst) = o;
+                    pc += 1;
+                    reg!(dst) = t!(self.get_named(code, site, o));
+                }
+                Op::MoveMove {
+                    dst,
+                    src,
+                    dst2,
+                    src2,
+                } => {
+                    reg!(dst) = reg!(src);
+                    reg!(dst2) = reg!(src2);
+                    pc += 1;
+                }
+                Op::BinaryMove { op, dst, a, b, to } => {
+                    let (x, y) = (reg!(a), reg!(b));
+                    let value = match (x.as_number(), y.as_number()) {
+                        (Some(x), Some(y)) if !matches!(op, BinOp::In | BinOp::Instanceof) => {
+                            number_binary(op, x, y)
+                        }
+                        _ => t!(self.binary(op, x, y)),
+                    };
+                    reg!(dst) = value;
+                    pc += 1;
+                    reg!(to) = value;
+                }
+                Op::IntMove { dst, to, value } => {
+                    let value = Value::number(f64::from(value));
+                    reg!(dst) = value;
+                    pc += 1;
+                    reg!(to) = value;
+                }
+                Op::ConstMove { dst, to, index } => {
+                    let value = code.constants[index as usize];
+                    reg!(dst) = value;
+                    pc += 1;
+                    reg!(to) = value;
+                }
+                Op::IncLoop { dst, src, target } => {
+                    let v = reg!(src);
+                    reg!(dst) = match v.as_number() {
+                        Some(n) => Value::number(n + 1.0),
+                        None => t!(self.unary(UnOp::Inc, v)),
+                    };
+                    pc += 1;
+                    t!(self.safepoint());
+                    jump!(target);
+                }
                 Op::Step { point } | Op::DebuggerStep { point } => {
                     if let (Some(_), Some(tables)) = (&self.debug, &code.debug) {
                         frame!().pc = pc as u32;
@@ -2851,12 +3269,12 @@ impl Agent {
             }
             return self.get_v(object, key);
         };
-        let cache = site.cache.get();
+        let epoch = self.cache_epoch();
         let receiver = self.heap.object(o);
-        if cache.shape == receiver.shape.0 && cache.epoch == self.cache_epoch() {
+        if let Some(cache) = self.site_probe(site, receiver.shape.0, receiver.proto_raw(), epoch) {
             match cache.kind {
                 CacheKind::Own => return Ok(receiver.slots[cache.slot as usize]),
-                CacheKind::Inherited if cache.proto == receiver.proto_raw() => {
+                CacheKind::Inherited => {
                     let holder = self.heap.object(ObjectId(cache.other));
                     return Ok(holder.slots[cache.slot as usize]);
                 }
@@ -2873,13 +3291,17 @@ impl Agent {
         }
         let (shape, proto) = (receiver.shape.0, receiver.proto_raw());
         if let Some(slot) = self.own_data_slot(o, key, false) {
-            site.cache.set(SiteCache {
-                kind: CacheKind::Own,
-                epoch: self.cache_epoch(),
-                shape,
-                slot,
-                ..SiteCache::default()
-            });
+            let epoch = self.cache_epoch();
+            self.site_fill(
+                site,
+                SiteCache {
+                    kind: CacheKind::Own,
+                    epoch,
+                    shape,
+                    slot,
+                    ..SiteCache::default()
+                },
+            );
             return Ok(self.heap.object(o).slots[slot as usize]);
         }
         if self
@@ -2894,14 +3316,18 @@ impl Agent {
             let mut current = self.heap.object(o).proto();
             while let Some(holder) = current {
                 if let Some(slot) = self.own_data_slot(holder, key, false) {
-                    site.cache.set(SiteCache {
-                        kind: CacheKind::Inherited,
-                        epoch: self.cache_epoch(),
-                        shape,
-                        slot,
-                        other: holder.0,
-                        proto,
-                    });
+                    let epoch = self.cache_epoch();
+                    self.site_fill(
+                        site,
+                        SiteCache {
+                            kind: CacheKind::Inherited,
+                            epoch,
+                            shape,
+                            slot,
+                            other: holder.0,
+                            proto,
+                        },
+                    );
                     return Ok(self.heap.object(holder).slots[slot as usize]);
                 }
                 if self.chain_link_has(holder, key) {
@@ -2940,23 +3366,23 @@ impl Agent {
             }
             return self.set_on_primitive(object, key, value, code.strict);
         };
-        let cache = site.cache.get();
         let epoch = self.cache_epoch();
-        let receiver = self.heap.object_mut(o);
+        let receiver = self.heap.object(o);
         // A prototype's own writes go the slow way, which moves the epoch.
-        if cache.shape == receiver.shape.0
-            && cache.epoch == epoch
-            && !receiver.has_flag(FLAG_PROTOTYPE)
-        {
+        let probe = if receiver.has_flag(FLAG_PROTOTYPE) {
+            None
+        } else {
+            self.site_probe(site, receiver.shape.0, receiver.proto_raw(), epoch)
+        };
+        if let Some(cache) = probe {
+            let receiver = self.heap.object_mut(o);
             match cache.kind {
                 CacheKind::Own => {
                     receiver.slots[cache.slot as usize] = value;
                     return Ok(());
                 }
                 CacheKind::Add
-                    if cache.proto == receiver.proto_raw()
-                        && receiver.has_flag(FLAG_EXTENSIBLE)
-                        && receiver.dictionary().is_none() =>
+                    if receiver.has_flag(FLAG_EXTENSIBLE) && receiver.dictionary().is_none() =>
                 {
                     receiver.shape = ShapeId(cache.other);
                     receiver.slots.push(value);
@@ -2974,13 +3400,16 @@ impl Agent {
         if let Some(slot) = self.own_data_slot(o, key, true) {
             let shape = self.heap.object(o).shape.0;
             if shape != 0 {
-                site.cache.set(SiteCache {
-                    kind: CacheKind::Own,
-                    epoch,
-                    shape,
-                    slot,
-                    ..SiteCache::default()
-                });
+                self.site_fill(
+                    site,
+                    SiteCache {
+                        kind: CacheKind::Own,
+                        epoch,
+                        shape,
+                        slot,
+                        ..SiteCache::default()
+                    },
+                );
             }
             self.heap.object_mut(o).slots[slot as usize] = value;
             return Ok(());
@@ -3001,14 +3430,17 @@ impl Agent {
                 && after.shape != shape
                 && self.cache_epoch() == epoch
             {
-                site.cache.set(SiteCache {
-                    kind: CacheKind::Add,
-                    epoch,
-                    shape: shape.0,
-                    slot: slots as u32,
-                    other: after.shape.0,
-                    proto,
-                });
+                self.site_fill(
+                    site,
+                    SiteCache {
+                        kind: CacheKind::Add,
+                        epoch,
+                        shape: shape.0,
+                        slot: slots as u32,
+                        other: after.shape.0,
+                        proto,
+                    },
+                );
             }
         }
         Ok(())

@@ -521,8 +521,17 @@ impl<'a, 't> Gen<'a, 't> {
         // wrapped while compiling is rejected here before it can be used.
         u32::try_from(self.ops.len()).map_err(|_| CompileError::TooLarge)?;
         let registers = u16::try_from(self.max_reg).map_err(|_| CompileError::TooLarge)?;
+        // Superinstructions and call caches (PERF-02), unless the agent
+        // runs the reference path.
+        let call_sites = if self.agent.fast_paths() {
+            let report = super::fast_path::fuse(&mut self.ops);
+            self.agent.note_fused(report.fused);
+            report.call_sites
+        } else {
+            0
+        };
         let code = FunctionCode {
-            ops: self.ops,
+            ops: self.ops.into_iter().map(Cell::new).collect(),
             constants: self.constants,
             functions: self.functions,
             scopes: self.scopes,
@@ -536,6 +545,8 @@ impl<'a, 't> Gen<'a, 't> {
             generator: self.generator,
             is_async: self.is_async,
             sites: self.sites.into_boxed_slice(),
+            call_sites: (0..call_sites).map(|_| Cell::default()).collect(),
+            deopts: Cell::new(0),
             templates: self.templates.into_boxed_slice(),
             arguments_map: self.arguments_map,
             debug: (self.debug_script != 0).then(|| {
@@ -728,10 +739,7 @@ impl<'a, 't> Gen<'a, 't> {
         if self.sites.len() >= usize::from(u16::MAX) {
             return Ok(None);
         }
-        self.sites.push(NamedSite {
-            name,
-            cache: std::cell::Cell::default(),
-        });
+        self.sites.push(NamedSite::new(name));
         Ok(Some((self.sites.len() - 1) as u16))
     }
 

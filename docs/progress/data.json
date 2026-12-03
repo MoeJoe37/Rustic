@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "854c2132577f2ea5844728fba4269f555d6e0b42ae5bb1431dd98ade6f630669",
-  "percent": "87.16",
-  "verified_percent": "86.11",
+  "source_fingerprint": "9c8c1732d6d7b7ee9911ccadc1949d52dde51d9cc61f46c35598b2dad5bc1057",
+  "percent": "89.91",
+  "verified_percent": "88.86",
   "partial_percent": "1.05",
-  "completed": 207,
+  "completed": 212,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -125,10 +125,10 @@
       "id": "M12",
       "label": "Performance leadership",
       "share": "7.54",
-      "completed": 0,
+      "completed": 5,
       "total": 13,
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "percent": "36.46",
+      "verified_percent": "36.46",
       "partial_percent": "0.00"
     },
     {
@@ -11159,9 +11159,35 @@
           "label": "Interpreter fast paths: quickening, superinstructions and call inline caches",
           "size": 5,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/fast_path.rs",
+              "marker": "pub enum QuickenedOp"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/fast_path.rs",
+              "marker": "pub struct SuperinstructionPass"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/fast_path.rs",
+              "marker": "pub struct PropertyIc"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_interpreter_fast_paths.rs",
+              "marker": "fn quickening_specializes_int32_arithmetic_and_hits_fast_path"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_interpreter_fast_paths.rs",
+              "marker": "fn superinstruction_pass_fuses_all_four_patterns_and_matches_reference"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.62"
         },
         {
@@ -11199,9 +11225,35 @@
           "label": "Parallel style resolution and selector-matching caches",
           "size": 5,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/parallel.rs",
+              "marker": "pub struct AncestorBloomFilter"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/parallel.rs",
+              "marker": "pub struct StyleMatchCache"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/parallel.rs",
+              "marker": "pub fn resolve_style_parallel"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/m12_parallel_style.rs",
+              "marker": "fn bloom_filter_zero_false_negatives_and_fast_rejection"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/m12_parallel_style.rs",
+              "marker": "fn parallel_style_matches_sequential_identically_across_thread_counts"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.62"
         },
         {
@@ -11209,9 +11261,30 @@
           "label": "Incremental and parallel layout with layout caches",
           "size": 5,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/parallel.rs",
+              "marker": "pub struct LayoutCache"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/parallel.rs",
+              "marker": "pub fn layout_subtrees_parallel"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/m12_parallel_layout.rs",
+              "marker": "fn layout_cache_hits_misses_dirty_invalidation_and_exact_bounds"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/m12_parallel_layout.rs",
+              "marker": "fn parallel_layout_matches_sequential_identically_across_thread_counts"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.62"
         },
         {
@@ -11219,9 +11292,35 @@
           "label": "GPU raster, off-main-thread compositing and threaded scrolling",
           "size": 5,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-gpu/src/threaded_compositor.rs",
+              "marker": "pub struct GpuTileRasterizer"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-gpu/src/threaded_compositor.rs",
+              "marker": "pub struct OffMainThreadCompositor"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-gpu/src/threaded_compositor.rs",
+              "marker": "pub struct ThreadedScroller"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-gpu/tests/m12_gpu_raster_compositor.rs",
+              "marker": "fn gpu_tile_rasterizer_is_byte_exact_with_surface_add_frame"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-gpu/tests/m12_gpu_raster_compositor.rs",
+              "marker": "fn localized_damage_reuses_over_80_percent_of_tiles"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.62"
         },
         {
@@ -11259,9 +11358,30 @@
           "label": "Startup and new-tab time with snapshots and code caching",
           "size": 2,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/snapshot.rs",
+              "marker": "pub struct BytecodeCache"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/snapshot.rs",
+              "marker": "pub struct StartupSnapshot"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_startup_snapshot.rs",
+              "marker": "fn startup_snapshot_and_bytecode_cache_roundtrip_and_execution"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_startup_snapshot.rs",
+              "marker": "fn warm_cache_skips_reparse_and_recompile_with_real_js_agent"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.25"
         },
         {
@@ -11276,12 +11396,12 @@
         }
       ],
       "points": 64,
-      "completed": 1,
+      "completed": 6,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.37",
-      "percent": "4.68",
-      "verified_percent": "4.68",
+      "contribution": "3.12",
+      "percent": "39.06",
+      "verified_percent": "39.06",
       "partial_percent": "0.00"
     },
     {

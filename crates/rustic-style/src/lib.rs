@@ -55,6 +55,7 @@ mod invalidation;
 mod layer;
 mod loading;
 mod matching;
+pub mod parallel;
 mod scope;
 mod sheet;
 mod text;

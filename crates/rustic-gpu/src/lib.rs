@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustic_raster::{RasterLimits, Surface};
 
+pub mod threaded_compositor;
 pub mod webgpu;
 
 /// One frame to composite: `coverage / 255` of `frame`'s pixel at each

@@ -92,26 +92,26 @@ pub enum PositionScheme {
 /// One non-replaced block's immutable, physical used geometry.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlockFragment {
-    node: NodeId,
-    source_box: usize,
-    parent: Option<usize>,
+    pub(crate) node: NodeId,
+    pub(crate) source_box: usize,
+    pub(crate) parent: Option<usize>,
     pub(crate) content: CssRect,
     pub(crate) padding: CssRect,
     pub(crate) border: CssRect,
-    margin: Edges,
-    containing_width: CssPx,
-    scheme: PositionScheme,
-    relative: CssPoint,
-    containing_block: Option<usize>,
-    overflow: (Overflow, Overflow),
-    clip: Clip,
+    pub(crate) margin: Edges,
+    pub(crate) containing_width: CssPx,
+    pub(crate) scheme: PositionScheme,
+    pub(crate) relative: CssPoint,
+    pub(crate) containing_block: Option<usize>,
+    pub(crate) overflow: (Overflow, Overflow),
+    pub(crate) clip: Clip,
     pub(crate) scrollable: Option<CssRect>,
-    line: Option<usize>,
-    sticky: Option<StickyConstraint>,
+    pub(crate) line: Option<usize>,
+    pub(crate) sticky: Option<StickyConstraint>,
     /// For an atomic inline, its enclosing inline fragment on the line.
     pub(crate) inline_parent: Option<usize>,
-    collapsed: Option<[Option<(usize, u8)>; 4]>,
-    hide_box: bool,
+    pub(crate) collapsed: Option<[Option<(usize, u8)>; 4]>,
+    pub(crate) hide_box: bool,
 }
 
 impl BlockFragment {
@@ -231,12 +231,12 @@ impl BlockFragment {
 /// A deterministic block reference layout. No glyphs or pixels yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BlockLayout {
-    fragments: Vec<BlockFragment>,
-    viewport_overflow: (Overflow, Overflow),
-    viewport_scrollable: CssRect,
-    lines: Vec<LineFragment>,
-    texts: Vec<TextFragment>,
-    inlines: Vec<InlineFragment>,
+    pub(crate) fragments: Vec<BlockFragment>,
+    pub(crate) viewport_overflow: (Overflow, Overflow),
+    pub(crate) viewport_scrollable: CssRect,
+    pub(crate) lines: Vec<LineFragment>,
+    pub(crate) texts: Vec<TextFragment>,
+    pub(crate) inlines: Vec<InlineFragment>,
     /// Preorder position (flow node) of each fragment and of the block
     /// (possibly anonymous) that produced each line, for the fragment tree.
     pub(crate) fragment_order: Vec<usize>,
@@ -247,7 +247,19 @@ pub struct BlockLayout {
 }
 
 pub use incremental::{IncrementalLayout, Relayout};
+pub(crate) use incremental::{
+    clean_subtree as incremental_clean_subtree, is_boundary as incremental_is_boundary,
+    subtree as incremental_subtree, subtree_ends as incremental_subtree_ends,
+};
 pub use pagination::{MAX_PAGES, paginate};
+
+pub(crate) fn needs_multicol(tree: &BoxTree) -> bool {
+    multicol::needed(tree)
+}
+
+pub(crate) fn needs_writing_mode(tree: &BoxTree) -> bool {
+    writing::needed(tree)
+}
 
 /// A metered work counter that also polls cancellation.
 pub(crate) struct Work<'c> {
@@ -256,7 +268,15 @@ pub(crate) struct Work<'c> {
     cancellation: &'c CancellationToken,
 }
 
-impl Work<'_> {
+impl<'c> Work<'c> {
+    pub(crate) fn new(limit: usize, cancellation: &'c CancellationToken) -> Self {
+        Self {
+            spent: 0,
+            limit,
+            cancellation,
+        }
+    }
+
     pub(crate) fn cancellation(&self) -> &CancellationToken {
         self.cancellation
     }
@@ -2683,7 +2703,7 @@ impl BlockLayout {
         Self::layout(tree, viewport, limits, Some(fonts), cancellation)
     }
 
-    fn layout(
+    pub(crate) fn layout(
         tree: &BoxTree,
         viewport: CssSize,
         limits: LayoutLimits,
@@ -2704,13 +2724,27 @@ impl BlockLayout {
 
     /// One `horizontal-tb` layout of `tree` (writing modes transpose into
     /// this, [`writing`]).
-    fn layout_flow(
+    pub(crate) fn layout_flow(
         tree: &BoxTree,
         viewport: CssSize,
         limits: LayoutLimits,
         fonts: Option<&FontDatabase>,
         cancellation: &CancellationToken,
     ) -> Result<Self, FlowError> {
+        Self::layout_flow_with_intrinsics(tree, viewport, limits, fonts, cancellation)
+            .map(|(layout, _)| layout)
+    }
+
+    /// [`Self::layout_flow`] also returning the root boundary box's computed
+    /// intrinsic inline sizes (index `1` for synthetic-root subtrees, or `0`
+    /// otherwise).
+    pub(crate) fn layout_flow_with_intrinsics(
+        tree: &BoxTree,
+        viewport: CssSize,
+        limits: LayoutLimits,
+        fonts: Option<&FontDatabase>,
+        cancellation: &CancellationToken,
+    ) -> Result<(Self, Intrinsic), FlowError> {
         cancellation.check().map_err(|_| FlowError::Cancelled)?;
         if tree.boxes().len() > limits.max_nodes {
             return Err(FlowError::NodeLimit);
@@ -2753,7 +2787,13 @@ impl BlockLayout {
             line_sets,
         };
         engine.run()?;
-        engine.finish(viewport_overflow)
+        let intrinsic = engine
+            .nodes
+            .get(1)
+            .or_else(|| engine.nodes.first())
+            .map_or(Intrinsic::default(), |n| n.intrinsic);
+        let layout = engine.finish(viewport_overflow)?;
+        Ok((layout, intrinsic))
     }
 
     /// Physical block fragments, in principal-box preorder.

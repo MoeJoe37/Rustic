@@ -7,8 +7,10 @@
 
 pub(crate) mod bytecode;
 mod compile;
+pub mod fast_path;
 pub(crate) mod interp;
 mod scope;
+pub mod snapshot;
 
 use std::collections::HashSet;
 use std::fmt;

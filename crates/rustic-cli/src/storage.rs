@@ -215,6 +215,45 @@ pub(crate) fn save_settings(
     flush()
 }
 
+/// The profile record holding the browsing history (HAR-06).
+const HISTORY_RECORD: &str = "history";
+
+/// The saved browsing history (empty for a new or private profile).
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn load_history() -> rustic_harness::history::History {
+    let saved = profile()
+        .ok()
+        .and_then(|profile| locked(&profile).record(HISTORY_RECORD).map(<[u8]>::to_vec));
+    saved.map_or_else(rustic_harness::history::History::new, |bytes| {
+        let (history, skipped) =
+            rustic_harness::history::History::from_text(&String::from_utf8_lossy(&bytes));
+        if skipped > 0 {
+            eprintln!("rustic: profile: {skipped} damaged history lines were dropped");
+        }
+        history
+    })
+}
+
+/// Keep the browsing history in the profile, then flush it. A private
+/// profile never writes.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn save_history(history: &rustic_harness::history::History) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile)
+        .set_record(HISTORY_RECORD, history.to_text().into_bytes())
+        .is_err()
+    {
+        eprintln!("rustic: profile: the history is over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// The profile record holding site permission decisions (HAR-05).
 const PERMISSIONS_RECORD: &str = "permissions";
 

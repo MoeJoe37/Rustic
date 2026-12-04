@@ -938,11 +938,7 @@ impl ViewPage {
                 slot.live = true;
                 // A page loaded again needs its own first frame.
                 slot.serial += 1;
-                if let Some(tab) = self.browser.tab_by_id(tab) {
-                    if tab.generation == generation {
-                        tab.committed = committed;
-                    }
-                }
+                self.browser.commit(tab, generation, committed);
             }
             Event::Failed {
                 tab,
@@ -1149,7 +1145,7 @@ impl rustic_shell::Content for ViewPage {
                 let css_height = ((f64::from(size.1) / scale).ceil() as u32).max(1);
                 let html = self
                     .browser
-                    .settings_document(f64::from(css_size.0), f64::from(css_height));
+                    .internal_document(f64::from(css_size.0), f64::from(css_height));
                 return Ok(Painted {
                     surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
                     settled: true,
@@ -1247,6 +1243,12 @@ impl rustic_shell::Content for ViewPage {
             self.browser.permissions.follow(&settings);
             if let Err(error) = crate::storage::save_settings(&settings) {
                 eprintln!("rustic view: cannot save the settings: {error:?}");
+            }
+        }
+        if self.browser.history_dirty {
+            self.browser.history_dirty = false;
+            if let Err(error) = crate::storage::save_history(&self.browser.history) {
+                eprintln!("rustic view: cannot save the history: {error:?}");
             }
         }
         if self.browser.permissions.dirty {
@@ -1590,6 +1592,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
     // Site permissions follow the settings' defaults, and grants a site
     // has not used for `permissions.auto_revoke_days` are revoked.
     browser.permissions.store = crate::storage::load_permissions();
+    browser.history = crate::storage::load_history();
     browser.permissions.follow(&browser.settings);
     let days = browser
         .settings

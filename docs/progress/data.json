@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "ec64bfcda5fe5b0896cdcc07bcebf7a53fc74243379fdf5ff2799f185ab59a6d",
-  "percent": "94.45",
-  "verified_percent": "93.41",
-  "partial_percent": "1.04",
-  "completed": 222,
+  "source_fingerprint": "5a37db48bceee9aa6086d7b5860becdf4044e71e8a9e2b1e52d0eadfb898f3ea",
+  "percent": "94.64",
+  "verified_percent": "93.59",
+  "partial_percent": "1.05",
+  "completed": 223,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 5,
+      "completed": 6,
       "total": 18,
-      "percent": "40.28",
-      "verified_percent": "18.15",
+      "percent": "45.23",
+      "verified_percent": "23.10",
       "partial_percent": "22.13"
     },
     {
@@ -11965,9 +11965,45 @@
           "label": "History, frecency suggestions, inline completion and clearing browsing data (HAR-06)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/history.rs",
+              "marker": "pub fn complete"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/history_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_history"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/history.rs",
+              "marker": "fn suggestions_rank_by_frecency_and_host_prefix"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/history.rs",
+              "marker": "fn suggestions_over_ten_thousand_entries_meet_the_budget"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn history_suggests_and_completes_in_the_address_field"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/history_page.rs",
+              "marker": "fn rows_open_and_remove_and_clear_all_empties_the_page"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -12052,12 +12088,12 @@
         }
       ],
       "points": 33,
-      "completed": 5,
+      "completed": 6,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.66",
-      "percent": "33.33",
-      "verified_percent": "33.33",
+      "contribution": "0.84",
+      "percent": "42.42",
+      "verified_percent": "42.42",
       "partial_percent": "0.00"
     },
     {

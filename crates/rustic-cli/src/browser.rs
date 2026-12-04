@@ -12,6 +12,7 @@ use rustic_shell::{Ime, Input, Key, Modifiers, Response, ScrollInput};
 
 use crate::chrome::{self, AddressView, FindView, Region, Strip, TabView};
 use crate::settings_page::{self, PageState};
+use rustic_harness::history::{Completion, History as Visits};
 use rustic_harness::omnibox::{InternalPage, Interpretation};
 use rustic_harness::settings::Settings;
 use rustic_harness::tokens::{self, Theme};
@@ -48,9 +49,10 @@ impl Target {
             let search = rustic_harness::omnibox::engine("duckduckgo");
             return match rustic_harness::omnibox::interpret(text, search) {
                 Interpretation::Internal(InternalPage::NewTab, _) => Ok(Self::Blank),
-                Interpretation::Internal(InternalPage::Settings, _) => {
-                    Ok(Self::Internal(InternalPage::Settings))
-                }
+                Interpretation::Internal(
+                    page @ (InternalPage::Settings | InternalPage::History),
+                    _,
+                ) => Ok(Self::Internal(page)),
                 Interpretation::Internal(page, _) => {
                     Err(format!("{} is not available yet", page.url()))
                 }
@@ -211,6 +213,7 @@ impl Tab {
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             (None, Target::Internal(InternalPage::Settings)) => "Settings".to_owned(),
+            (None, Target::Internal(InternalPage::History)) => "History".to_owned(),
             (None, target) => target.label(),
         }
     }
@@ -391,6 +394,16 @@ pub struct Browser {
     pub settings_dirty: bool,
     /// Whether the site panel is open.
     site_panel: bool,
+    /// The browsing history (HAR-06).
+    pub history: Visits,
+    /// History changed since the last save.
+    pub history_dirty: bool,
+    /// Suggestions and inline completion for the address being edited.
+    completion: Completion,
+    /// The highlighted suggestion.
+    selected: Option<usize>,
+    /// Tabs whose current navigation the user typed.
+    typed: Vec<u64>,
 }
 
 impl Browser {
@@ -418,7 +431,66 @@ impl Browser {
             page: PageState::default(),
             settings_dirty: false,
             site_panel: false,
+            history: Visits::new(),
+            history_dirty: false,
+            completion: Completion::default(),
+            selected: None,
+            typed: Vec::new(),
         }
+    }
+
+    /// Most suggestions under the address field.
+    const SUGGESTIONS: usize = 6;
+
+    /// Tab `id`'s navigation `generation` committed `url`: show it, and
+    /// keep the visit in the history (typed if the user typed it).
+    pub fn commit(&mut self, id: u64, generation: u64, url: Option<rustic_url::Url>) {
+        let typed = self.typed.contains(&id);
+        let Some(tab) = self.tab_by_id(id) else {
+            return;
+        };
+        if tab.generation != generation {
+            return;
+        }
+        tab.committed = url;
+        let Some(url) = tab.committed.clone() else {
+            return;
+        };
+        let title = tab.title();
+        self.typed.retain(|&t| t != id);
+        let before = self.history.len();
+        self.history.record(
+            &url.serialize_without_fragment(),
+            &title,
+            typed,
+            chrome::epoch_seconds(),
+        );
+        self.history_dirty |= self.history.len() != before || !self.history.is_empty();
+    }
+
+    /// Recompute the suggestions for the address text; `inline` asks for
+    /// an inline completion (not after deleting, as other browsers do).
+    fn refresh_completion(&mut self, inline: bool) {
+        let text = self.address.text().to_owned();
+        let view = self.address.view();
+        let at_end = view.caret == text.chars().count() && !view.selected;
+        self.completion =
+            if text.trim().is_empty() || text.contains("://") && !text.starts_with("http") {
+                Completion::default()
+            } else {
+                self.history
+                    .complete(&text, chrome::epoch_seconds(), Self::SUGGESTIONS)
+            };
+        if !(inline && at_end) {
+            self.completion.inline = None;
+        }
+        self.selected = None;
+    }
+
+    /// Forget the suggestions.
+    fn close_suggestions(&mut self) {
+        self.completion = Completion::default();
+        self.selected = None;
     }
 
     /// The active page's origin for site permissions ("" without one).
@@ -472,16 +544,64 @@ impl Browser {
         self.tab().entry().target == Target::Internal(InternalPage::Settings)
     }
 
-    /// The settings page as a document `width` by `height` CSS pixels.
-    pub fn settings_document(&self, width: f64, height: f64) -> String {
+    /// Whether the active tab shows the history page.
+    fn on_history(&self) -> bool {
+        self.tab().entry().target == Target::Internal(InternalPage::History)
+    }
+
+    /// The active browser page as a document `width` by `height` CSS
+    /// pixels.
+    pub fn internal_document(&self, width: f64, height: f64) -> String {
+        let scroll = self.tab().entry().scroll.1;
+        if self.on_history() {
+            return crate::history_page::document(
+                &self.history,
+                width,
+                height,
+                scroll,
+                chrome::epoch_seconds(),
+                &self.theme(),
+            );
+        }
         settings_page::document(
             &self.settings,
             &self.page,
             width,
             height,
-            self.tab().entry().scroll.1,
+            scroll,
             &self.theme(),
         )
+    }
+
+    /// A click on the history page at page coordinates.
+    fn history_click(&mut self, x: f64, y: f64, width: f64) -> Effect {
+        use crate::history_page::{Hit, hit, url_at};
+        let scroll = self.tab().entry().scroll.1;
+        let redraw = Effect {
+            redraw: true,
+            close: false,
+        };
+        match hit(&self.history, width, x, y + scroll) {
+            Some(Hit::ClearAll) => {
+                self.history.clear(rustic_harness::history::Range::All);
+                self.history_dirty = true;
+                redraw
+            }
+            Some(Hit::Remove(index)) => {
+                if let Some(url) = url_at(&self.history, index) {
+                    self.history.remove(&url);
+                    self.history_dirty = true;
+                }
+                redraw
+            }
+            Some(Hit::Open(index)) => {
+                match url_at(&self.history, index).map(|url| Target::from_entry(&url, &self.base)) {
+                    Some(Ok(target)) => self.apply(Command::Navigate(target)),
+                    _ => Effect::default(),
+                }
+            }
+            None => Effect::default(),
+        }
     }
 
     /// A click on the settings page at page coordinates.
@@ -554,6 +674,7 @@ impl Browser {
             },
         };
         self.address = LineEdit::selected(&shown);
+        self.close_suggestions();
         self.focus = Focus::Address;
     }
 
@@ -700,6 +821,7 @@ impl Browser {
 
     fn leave_address(&mut self) {
         self.entry_error = None;
+        self.close_suggestions();
         if self.focus == Focus::Address {
             self.focus = Focus::Page;
         }
@@ -729,6 +851,7 @@ impl Browser {
                 Focus::Address => {
                     self.address.insert(text);
                     self.entry_error = None;
+                    self.refresh_completion(true);
                     handled(Effect {
                         redraw: true,
                         close: false,
@@ -753,6 +876,7 @@ impl Browser {
             Input::Ime(ime) => match self.focus {
                 Focus::Address => {
                     compose(&mut self.address, ime);
+                    self.refresh_completion(matches!(ime, Ime::Commit(_)));
                     handled(Effect {
                         redraw: true,
                         close: false,
@@ -778,6 +902,12 @@ impl Browser {
                     Some(region) => handled(self.click(region)),
                     None => (Response::HANDLED, Effect::default()),
                 }
+            }
+            Input::PageClick(x, y, _) if self.on_history() => {
+                self.focus = Focus::Page;
+                self.entry_error = None;
+                let effect = self.history_click(*x, *y, strip_width);
+                handled(effect)
             }
             Input::PageClick(x, y, _) if self.on_settings() => {
                 self.focus = Focus::Page;
@@ -834,10 +964,43 @@ impl Browser {
         };
         match self.focus {
             Focus::Address => match key {
+                Key::Down | Key::Up if !self.completion.suggestions.is_empty() => {
+                    let count = self.completion.suggestions.len();
+                    self.selected = Some(match (self.selected, key) {
+                        (None, Key::Down) => 0,
+                        (None, _) => count - 1,
+                        (Some(at), Key::Down) => (at + 1) % count,
+                        (Some(at), _) => (at + count - 1) % count,
+                    });
+                    done(redraw)
+                }
+                Key::Right | Key::End if self.completion.inline.is_some() => {
+                    // Accept the inline completion.
+                    if let Some(rest) = self.completion.inline.take() {
+                        self.address.insert(&rest);
+                    }
+                    self.refresh_completion(false);
+                    done(redraw)
+                }
                 Key::Enter => {
-                    let typed = self.address.text().to_owned();
+                    let chosen = self
+                        .selected
+                        .and_then(|at| self.completion.suggestions.get(at))
+                        .map(|s| s.url.clone());
+                    let typed = match (chosen, &self.completion.inline) {
+                        (Some(url), _) => url,
+                        (None, Some(rest)) => format!("{}{rest}", self.address.text()),
+                        (None, None) => self.address.text().to_owned(),
+                    };
+                    self.close_suggestions();
                     match Target::from_entry(&typed, &self.base) {
-                        Ok(target) => done(self.apply(Command::Navigate(target))),
+                        Ok(target) => {
+                            let id = self.tab().id;
+                            if !self.typed.contains(&id) {
+                                self.typed.push(id);
+                            }
+                            done(self.apply(Command::Navigate(target)))
+                        }
                         Err(error) => {
                             self.entry_error = Some(error);
                             done(redraw)
@@ -855,8 +1018,16 @@ impl Browser {
                 other => {
                     // Typed characters arrive as text; their key presses
                     // are used here so the page does not scroll.
+                    if self.completion.inline.is_some()
+                        && matches!(other, Key::Backspace | Key::Delete)
+                    {
+                        // Deleting first removes the completion itself.
+                        self.completion.inline = None;
+                        return done(redraw);
+                    }
                     if edit(&mut self.address, other) {
                         self.entry_error = None;
+                        self.refresh_completion(false);
                     }
                     done(redraw)
                 }
@@ -953,6 +1124,18 @@ impl Browser {
                 }
             }
             Region::DownloadClose => self.apply(Command::CloseDownload),
+            Region::Suggestion(index) => {
+                let url = self
+                    .completion
+                    .suggestions
+                    .get(index)
+                    .map(|s| s.url.clone());
+                self.close_suggestions();
+                match url.map(|url| Target::from_entry(&url, &self.base)) {
+                    Some(Ok(target)) => self.apply(Command::Navigate(target)),
+                    _ => redraw,
+                }
+            }
             Region::SiteInfo => {
                 self.site_panel = !self.site_panel;
                 redraw
@@ -988,7 +1171,9 @@ impl Browser {
                 selected,
                 preedit,
             } = self.address.view();
+            let inline = self.completion.inline.clone().unwrap_or_default();
             AddressView::Editing {
+                inline,
                 text,
                 caret,
                 selected,
@@ -1043,6 +1228,16 @@ impl Browser {
             rtl: chrome::interface_rtl(),
             theme: self.theme(),
             site: self.site_view(),
+            suggestions: if self.focus == Focus::Address {
+                self.completion
+                    .suggestions
+                    .iter()
+                    .map(|s| (s.title.clone(), s.url.clone()))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            selected: self.selected,
         };
         f(&strip)
     }
@@ -1148,11 +1343,16 @@ impl Browser {
     /// Apply a scroll input to the active tab; `page` is the page area's
     /// height in CSS pixels. Returns whether the position changed.
     pub fn scroll(&mut self, input: &ScrollInput, scale: f64, page: f64) -> bool {
-        // The settings page knows its own height.
-        let limit = self.on_settings().then(|| {
+        // The browser's own pages know their height.
+        let limit = if self.on_settings() {
             let (_, total) = settings_page::layout(&self.settings, &self.page, 1000.0);
-            (total - page).max(0.0)
-        });
+            Some((total - page).max(0.0))
+        } else if self.on_history() {
+            let (_, total) = crate::history_page::layout(&self.history, 1000.0);
+            Some((total - page).max(0.0))
+        } else {
+            None
+        };
         let entry = self.tab_mut().entry_mut();
         let mut next = rustic_shell::scrolled_by(input, entry.scroll, scale, page);
         if let Some(limit) = limit {
@@ -1477,6 +1677,63 @@ mod tests {
         assert_eq!(
             store.site("https://a.test"),
             vec![(chrome::Permission::Camera, true)]
+        );
+    }
+
+    /// HAR-06: committed pages become history; typing in the address
+    /// field suggests them, completes inline and Enter opens the
+    /// completion or the highlighted suggestion.
+    #[test]
+    fn history_suggests_and_completes_in_the_address_field() {
+        let mut b = browser();
+        let generation = b.tab().generation;
+        let id = b.tab().id;
+        let url = rustic_url::Url::parse("https://docs.rustic.example/harness", None).unwrap();
+        b.commit(id, generation, Some(url));
+        assert_eq!(b.history.len(), 1);
+        assert!(b.history_dirty);
+        b.history.record(
+            "https://news.example.com/",
+            "News",
+            false,
+            chrome::epoch_seconds(),
+        );
+        b.apply(Command::FocusAddress);
+        b.input(&Input::Text("doc".into()), 800.0);
+        let (inline, suggestions) = b.with_strip(|strip| {
+            let inline = match &strip.address {
+                AddressView::Editing { inline, .. } => inline.clone(),
+                AddressView::Committed(_) => String::new(),
+            };
+            (inline, strip.suggestions.clone())
+        });
+        assert_eq!(inline, "s.rustic.example");
+        assert_eq!(suggestions.len(), 1);
+        // The suggestions hang from the plate and grow the strip.
+        assert_eq!(
+            b.with_strip(chrome::strip_height),
+            chrome::BASE + chrome::ROW
+        );
+        // Backspace removes the completion first.
+        b.input(&Input::Key(Key::Backspace, Modifiers::default()), 800.0);
+        assert_eq!(b.address.text(), "doc");
+        assert!(b.with_strip(|strip| matches!(&strip.address,
+            AddressView::Editing { inline, .. } if inline.is_empty())));
+        // Enter opens what the completion makes of the text.
+        b.input(&Input::Text("s".into()), 800.0);
+        b.input(&Input::Key(Key::Enter, Modifiers::default()), 800.0);
+        assert_eq!(
+            b.tab().entry().target,
+            Target::Url("https://docs.rustic.example/".into())
+        );
+        // A highlighted suggestion wins over the text.
+        b.apply(Command::FocusAddress);
+        b.input(&Input::Text("new".into()), 800.0);
+        b.input(&Input::Key(Key::Down, Modifiers::default()), 800.0);
+        b.input(&Input::Key(Key::Enter, Modifiers::default()), 800.0);
+        assert_eq!(
+            b.tab().entry().target,
+            Target::Url("https://news.example.com/".into())
         );
     }
 

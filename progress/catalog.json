@@ -11227,8 +11227,44 @@
           "label": "History, frecency suggestions, inline completion and clearing browsing data (HAR-06)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/history.rs",
+              "marker": "pub fn complete"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/history_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_history"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/history.rs",
+              "marker": "fn suggestions_rank_by_frecency_and_host_prefix"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/history.rs",
+              "marker": "fn suggestions_over_ten_thousand_entries_meet_the_budget"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn history_suggests_and_completes_in_the_address_field"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/history_page.rs",
+              "marker": "fn rows_open_and_remove_and_clear_all_empties_the_page"
+            }
+          ]
         },
         {
           "id": "harness.bookmarks",

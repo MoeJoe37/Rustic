@@ -20,6 +20,8 @@ mod devtools;
 mod find;
 mod fonts;
 mod gpuproc;
+#[cfg(feature = "window")]
+mod history_page;
 mod images;
 mod live;
 #[doc(hidden)]

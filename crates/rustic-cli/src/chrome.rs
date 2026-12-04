@@ -330,6 +330,8 @@ pub enum Region {
     SiteInfo,
     /// Reset the site panel's decision at this index.
     SiteReset(usize),
+    /// The history suggestion at this index.
+    Suggestion(usize),
 }
 
 /// One tab as the strip shows it.
@@ -358,6 +360,9 @@ pub enum AddressView {
         selected: bool,
         /// The IME composition, shown at the caret.
         preedit: String,
+        /// The inline completion after the text (selected; typing
+        /// replaces it), empty for none.
+        inline: String,
     },
 }
 
@@ -406,11 +411,17 @@ pub struct Strip<'a> {
     pub theme: Theme,
     /// The site panel, when open.
     pub site: Option<SiteView>,
+    /// History suggestions under the address field while it is edited:
+    /// each title and URL.
+    pub suggestions: Vec<(String, String)>,
+    /// The highlighted suggestion.
+    pub selected: Option<usize>,
 }
 
 /// The strip's height in CSS pixels for these rows.
 pub fn strip_height(strip: &Strip<'_>) -> u32 {
-    let rows = u32::from(strip.find.is_some())
+    let rows = u32::try_from(strip.suggestions.len()).unwrap_or(u32::MAX)
+        + u32::from(strip.find.is_some())
         + u32::from(strip.prompt.is_some())
         + site_rows(strip)
         + u32::from(strip.download.is_some());
@@ -518,6 +529,14 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
     ));
     let mut next = f64::from(BASE);
     let inner_top = |next: f64| next + (row - SMALL_BUTTON) / 2.0;
+    // Suggestions hang from the plate while the address is edited.
+    for index in 0..strip.suggestions.len() {
+        regions.push((
+            Region::Suggestion(index),
+            (plate_left, next, plate_width, row),
+        ));
+        next += row;
+    }
     if strip.find.is_some() {
         let top = inner_top(next);
         let field = (width * 0.4).clamp(120.0, 320.0);
@@ -925,11 +944,21 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
                 caret,
                 selected,
                 preedit,
+                inline,
             } => {
                 if *selected && preedit.is_empty() {
                     format!(
                         "<b style=\"background:{accent};color:{accent_ink}\">{}</b>",
                         escape(&fit(text, room))
+                    )
+                } else if !inline.is_empty() && preedit.is_empty() {
+                    // The completion is selected after what was typed.
+                    let typed = fit(text, room);
+                    let left = room.saturating_sub(typed.chars().count());
+                    format!(
+                        "<b>{}</b><b style=\"background:{accent};color:{accent_ink}\">{}</b>",
+                        escape(&typed),
+                        escape(&fit(inline, left))
                     )
                 } else {
                     edited(text, *caret, preedit, room)
@@ -976,6 +1005,52 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
     }
     let row = ROW;
     let mut next = BASE;
+    if !strip.suggestions.is_empty() {
+        let (plate_left, plate_width) = plate_span(width_f);
+        let card_left = if rtl {
+            (width_f - plate_left - plate_width).max(0.0)
+        } else {
+            plate_left
+        };
+        let count = strip.suggestions.len();
+        for (index, (title, url)) in strip.suggestions.iter().enumerate() {
+            let chosen = strip.selected == Some(index);
+            let background = if chosen { sunken } else { raised };
+            let corners = if index + 1 == count {
+                format!("border-radius:0 0 {float}px {float}px;")
+            } else {
+                String::new()
+            };
+            let room = ((plate_width - 48.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+            let shown_url = url
+                .split_once("://")
+                .map_or(url.as_str(), |(_, rest)| rest)
+                .trim_end_matches('/');
+            let title_room = room.min(title.chars().count());
+            let title_part = if title.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<b>{}</b>  ",
+                    escape(&fit(title, title_room.min(room / 2).max(8)))
+                )
+            };
+            let url_room = room.saturating_sub(title_part.len().min(room));
+            let mark = if chosen {
+                format!("border-{start}:4px solid {accent};")
+            } else {
+                format!("border-{start}:4px solid {raised};")
+            };
+            let _ = write!(
+                html,
+                "<div dir=\"ltr\" style=\"top:{next}px;height:{row}px;left:{card_left}px;width:{plate_width}px;\
+                 line-height:{row}px;background:{background};{mark}border-bottom:1px solid {sunken};{corners}\">\
+                 <b>    </b>{title_part}<i>{}</i></div>",
+                escape(&fit(shown_url, url_room.max(12)))
+            );
+            next += row;
+        }
+    }
     if let Some(find) = &strip.find {
         let _ = write!(
             html,
@@ -1853,6 +1928,8 @@ mod tests {
             rtl: false,
             theme: theme(),
             site: None,
+            suggestions: Vec::new(),
+            selected: None,
         }
     }
 

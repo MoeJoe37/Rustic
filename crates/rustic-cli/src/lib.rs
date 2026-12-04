@@ -29,6 +29,7 @@ mod network;
 mod print;
 mod reftest;
 mod renderer;
+mod speculation;
 mod srcset;
 mod storage;
 mod stylesheets;
@@ -153,6 +154,9 @@ back/forward, + - 0 zoom, F find (Enter/Shift+Enter next/previous). The
 wheel, arrows, Page Up/Down, space, Home and End scroll; Escape on an idle
 page closes. view uses the system's fonts (--system-fonts, any command;
 --test-fonts for the bundled ones). --exit-after N closes after N frames.
+Leaving a page keeps up to three pages frozen for back and forward unless
+they have an unload listener, a WebSocket, an open IndexedDB connection or
+Cache-Control: no-store (ADR 0118); --no-bfcache always loads them again.
 render --find TEXT [--find-index N] marks the matches and prints
 a line: find COUNT ACTIVE TOP BOTTOM.
 
@@ -209,6 +213,10 @@ of the platform store; certificate errors are never bypassed. A response
 without a BOM, charset or <meta> declaration decodes with the --locale TAG
 fallback encoding (HTML's table; default en, windows-1252); a declaration
 found after the prescanned prefix reloads the document once in it.
+While the parser waits for a script, a preload scanner starts the requests
+it finds ahead (through the same checks), and requests carry RFC 9218
+Priority headers (ADR 0118); --no-speculative-loading turns both off, and
+--loading-stats prints each document's preload counts.
 
 Content filtering (Rustic Block, ADR 0102): --filter-list FILE adds a uBlock
 Origin-syntax filter list (repeat up to 16; each at most 16 MiB; !#include is

@@ -521,6 +521,9 @@ fn prepare(command: &str, args: &[OsString]) -> Result<Prepared, u8> {
     if let Some(locale) = crate::network::configured_locale() {
         renderer_args.extend(["--locale".to_owned(), locale.to_owned()]);
     }
+    if !crate::network::speculative_loading() {
+        renderer_args.push("--no-speculative-loading".to_owned());
+    }
     renderer_args.extend(args.iter().map(|arg| arg.to_string_lossy().into_owned()));
     let factor = matches!(command, "render" | "reftest")
         .then(|| crate::parse_render_args(args).ok())
@@ -675,6 +678,7 @@ enum Answer {
     Painted(rustic_ipc::protocol::Painted),
     Handled,
     Accessibility(Vec<u8>),
+    Hidden(u8),
 }
 
 impl<'a> LivePage<'a> {
@@ -753,6 +757,47 @@ impl<'a> LivePage<'a> {
         }
         self.exchange(&PageInput::Assistive { node, request })
             .map(drop)
+    }
+
+    /// The user navigated away (ADR 0118): ask whether the page may enter
+    /// the back/forward cache and, when it may, have it fire `pagehide`
+    /// with `persisted` true and freeze. Returns why it may not (empty
+    /// when it was frozen). A page served with `Cache-Control: no-store`
+    /// is not asked; a renderer that fails here is not replaced.
+    pub fn hide(&mut self) -> Result<Vec<&'static str>, String> {
+        use rustic_ipc::protocol::{
+            BFCACHE_BLOCKED_INDEXEDDB, BFCACHE_BLOCKED_UNLOAD, BFCACHE_BLOCKED_WEBSOCKET,
+        };
+        if let Grant::Network(session) = &self.prepared.grant {
+            if session.no_store() {
+                return Ok(vec!["cache-control-no-store"]);
+            }
+        }
+        let Some(running) = self.running.as_mut() else {
+            return Ok(vec!["not-loaded"]);
+        };
+        match Self::serve_one(running, &PageInput::Hide, self.prepared.limits) {
+            Ok(Answer::Hidden(bits)) => Ok([
+                (BFCACHE_BLOCKED_UNLOAD, "unload-listener"),
+                (BFCACHE_BLOCKED_WEBSOCKET, "websocket"),
+                (BFCACHE_BLOCKED_INDEXEDDB, "indexeddb"),
+            ]
+            .into_iter()
+            .filter(|(bit, _)| bits & bit != 0)
+            .map(|(_, reason)| reason)
+            .collect()),
+            Ok(_) => Err("the page did not answer the hide request".into()),
+            Err(why) => {
+                self.running = None;
+                Err(format!("the page's renderer {why}"))
+            }
+        }
+    }
+
+    /// The user went back or forward to this cached page: fire `pageshow`
+    /// with `persisted` true (ADR 0118).
+    pub fn show(&mut self) -> Result<(), String> {
+        self.exchange(&PageInput::Show).map(drop)
     }
 
     /// The page's accessibility tree now, decoded as hostile input
@@ -899,6 +944,7 @@ impl<'a> LivePage<'a> {
         });
         let frame = matches!(input, PageInput::Frame(_));
         let tree = matches!(input, PageInput::Accessibility);
+        let hide = matches!(input, PageInput::Hide);
         let result = (|| -> Result<Answer, IpcError> {
             running.channel.send(&BrokerMessage::Page(input.clone()))?;
             loop {
@@ -914,8 +960,14 @@ impl<'a> LivePage<'a> {
                     RendererMessage::Accessibility(bytes) if tree => {
                         return Ok(Answer::Accessibility(bytes));
                     }
-                    RendererMessage::Handled if !frame && !tree => return Ok(Answer::Handled),
+                    RendererMessage::PageHidden { blockers } if hide => {
+                        return Ok(Answer::Hidden(blockers));
+                    }
+                    RendererMessage::Handled if !frame && !tree && !hide => {
+                        return Ok(Answer::Handled);
+                    }
                     RendererMessage::Painted(_)
+                    | RendererMessage::PageHidden { .. }
                     | RendererMessage::Accessibility(_)
                     | RendererMessage::Handled
                     | RendererMessage::Surface(_)
@@ -2161,9 +2213,9 @@ impl<'a> Broker<'a> {
                 self.prefetch(requests);
                 BrokerMessage::Prefetched { id }
             }
-            RendererMessage::DocumentChunk { id } => BrokerMessage::DocumentChunk {
+            RendererMessage::DocumentChunk { id, wait } => BrokerMessage::DocumentChunk {
                 id,
-                result: self.document_chunk(),
+                result: self.document_chunk(wait),
             },
             RendererMessage::Resource {
                 id,
@@ -2241,6 +2293,7 @@ impl<'a> Broker<'a> {
             | RendererMessage::Surface(_)
             | RendererMessage::Painted(_)
             | RendererMessage::Handled
+            | RendererMessage::PageHidden { .. }
             | RendererMessage::Accessibility(_)
             | RendererMessage::AutomationOutput(_)
             | RendererMessage::AutomationRead { .. }
@@ -2252,27 +2305,38 @@ impl<'a> Broker<'a> {
     }
 
     /// The next piece of a streamed network document (TD-165).
-    fn document_chunk(&self) -> Result<Option<Vec<u8>>, rustic_ipc::protocol::DocumentFailure> {
+    fn document_chunk(
+        &self,
+        wait: bool,
+    ) -> Result<Option<Vec<u8>>, rustic_ipc::protocol::DocumentFailure> {
         let Grant::Network(session) = &self.grant else {
             return Ok(None);
         };
-        session.next_document_chunk().map_err(|error| match error {
-            crate::network::NetworkLoadError::TooLarge(_) => {
-                rustic_ipc::protocol::DocumentFailure::TooLarge
-            }
-            error => rustic_ipc::protocol::DocumentFailure::Failed(error.to_string()),
-        })
+        session
+            .read_document_chunk(wait)
+            .map_err(|error| match error {
+                crate::network::NetworkLoadError::TooLarge(_) => {
+                    rustic_ipc::protocol::DocumentFailure::TooLarge
+                }
+                error => rustic_ipc::protocol::DocumentFailure::Failed(error.to_string()),
+            })
     }
 
     /// Start a network document's subresource fetches side by side
     /// (TD-165); a local document reads its files on request.
-    fn prefetch(&self, requests: Vec<(String, rustic_ipc::protocol::ResourceKind)>) {
+    fn prefetch(&self, requests: Vec<(String, rustic_ipc::protocol::ResourceKind, u8)>) {
         let Grant::Network(session) = &self.grant else {
             return;
         };
         let requests: Vec<_> = requests
             .into_iter()
-            .filter_map(|(url, kind)| Some((Url::parse(&url, None).ok()?, resource_kind(kind))))
+            .filter_map(|(url, kind, priority)| {
+                Some((
+                    Url::parse(&url, None).ok()?,
+                    resource_kind(kind),
+                    crate::network::priority_from_byte(priority),
+                ))
+            })
             .collect();
         session.prefetch(&requests);
     }

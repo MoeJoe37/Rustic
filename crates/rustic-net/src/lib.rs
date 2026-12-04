@@ -52,6 +52,7 @@ pub mod http_cache;
 pub mod intercept;
 pub mod isolation;
 mod limits;
+pub mod loading;
 pub mod mime;
 pub mod mixed_content;
 pub mod navigation;

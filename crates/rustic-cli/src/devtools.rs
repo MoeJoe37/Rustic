@@ -1442,7 +1442,7 @@ impl NetworkSession for ObservedSession {
         self.inner.document_url()
     }
 
-    fn prefetch(&self, requests: &[(Url, ResourceKind)]) {
+    fn prefetch(&self, requests: &[crate::network::Preload]) {
         self.inner.prefetch(requests);
     }
 

@@ -1,10 +1,11 @@
-//! `MessageEvent` (HTML §9.4.3) and `CloseEvent` (WebSockets §5), with
-//! helpers that create them trusted for native callers (WebSockets,
-//! message ports, `postMessage`).
+//! `MessageEvent` (HTML §9.4.3), `CloseEvent` (WebSockets §5),
+//! `ProgressEvent` and `PageTransitionEvent` (HTML §7.4.6.1), with helpers
+//! that create them trusted for native callers (WebSockets, message ports,
+//! `postMessage`, the back/forward cache).
 //!
 //! The event-specific fields live in the event record's extra slot behind a
 //! tag: `[MESSAGE, data, origin, lastEventId, source, ports]` and
-//! `[CLOSE, wasClean, code, reason]`. `ports` is one frozen array, returned
+//! `[CLOSE, wasClean, code, reason]`, `[PAGE_TRANSITION, persisted]`. `ports` is one frozen array, returned
 //! by every read of the attribute.
 //!
 //! [HTML §9.4.3]: https://html.spec.whatwg.org/multipage/comms.html#the-messageevent-interface
@@ -24,10 +25,12 @@ use super::{PrivateArray, define_method, option, with_root};
 pub(in crate::page) const MESSAGE_EVENT: &str = "MessageEvent";
 pub(in crate::page) const CLOSE_EVENT: &str = "CloseEvent";
 pub(in crate::page) const PROGRESS_EVENT: &str = "ProgressEvent";
+pub(in crate::page) const PAGE_TRANSITION_EVENT: &str = "PageTransitionEvent";
 
 const MESSAGE: f64 = 1.0;
 const CLOSE: f64 = 2.0;
 const PROGRESS: f64 = 3.0;
+const PAGE_TRANSITION: f64 = 4.0;
 
 pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     install_interface(
@@ -73,6 +76,15 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
             ("loaded", "get loaded", progress_field::<2>),
             ("total", "get total", progress_field::<3>),
         ],
+        |_, _| Ok(()),
+    )?;
+    install_interface(
+        agent,
+        PAGE_TRANSITION_EVENT,
+        Some("Event"),
+        construct_page_transition,
+        1,
+        &[("persisted", "get persisted", page_transition_field::<1>)],
         |_, _| Ok(()),
     )
 }
@@ -445,5 +457,71 @@ pub(in crate::page) fn progress_event(
     )?;
     with_root(agent, extra.value(), |agent| {
         state::trusted_event(agent, PROGRESS_EVENT, kind, 0, Value::NULL, extra.value())
+    })
+}
+
+fn construct_page_transition(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let Some(new_target) = agent.new_target() else {
+        return agent.type_error("PageTransitionEvent constructor requires new");
+    };
+    let event_type = required_arg(agent, args, 0)?;
+    let event_type = Value::string(coerce_string(agent, event_type)?);
+    with_root(agent, event_type, |agent| {
+        let options = args.get(1).copied().unwrap_or(Value::UNDEFINED);
+        let (flags, _) = state::init_options::<false>(agent, options)?;
+        let persisted = match options.as_object() {
+            Some(object) => {
+                let value = option(agent, object, "persisted")?;
+                agent.to_boolean(value)
+            }
+            None => false,
+        };
+        let extra = PrivateArray::new(
+            agent,
+            &[Value::number(PAGE_TRANSITION), Value::boolean(persisted)],
+        )?;
+        with_root(agent, extra.value(), |agent| {
+            let prototype =
+                agent.host_prototype_from_new_target(PAGE_TRANSITION_EVENT, new_target)?;
+            state::create(
+                agent,
+                prototype,
+                event_type,
+                flags,
+                Value::NULL,
+                extra.value(),
+            )
+        })
+    })
+}
+
+fn page_transition_field<const SLOT: u32>(
+    agent: &mut Agent,
+    this: Value,
+    _: &[Value],
+) -> JsResult<Value> {
+    fields(agent, this, PAGE_TRANSITION, PAGE_TRANSITION_EVENT)?.get(agent, SLOT)
+}
+
+/// A trusted `pageshow` or `pagehide` `PageTransitionEvent` (not bubbling,
+/// not cancelable; HTML "fire a page transition event").
+pub(in crate::page) fn page_transition_event(
+    agent: &mut Agent,
+    kind: &str,
+    persisted: bool,
+) -> JsResult<Value> {
+    let extra = PrivateArray::new(
+        agent,
+        &[Value::number(PAGE_TRANSITION), Value::boolean(persisted)],
+    )?;
+    with_root(agent, extra.value(), |agent| {
+        state::trusted_event(
+            agent,
+            PAGE_TRANSITION_EVENT,
+            kind,
+            0,
+            Value::NULL,
+            extra.value(),
+        )
     })
 }

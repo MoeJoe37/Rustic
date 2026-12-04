@@ -496,6 +496,8 @@ pub(crate) fn load_session_document(
     parser_limits.tokenizer.max_input_bytes = limits.max_file_bytes;
     let mut forced = None;
     loop {
+        // A reload after "change the encoding" scans again with the
+        // declared encoding; what the first pass started is reused.
         let (document, selected) = if limits.run_scripts {
             load_scripted_network_document(engine, network, limits, parser_limits, forced)?
         } else {
@@ -535,12 +537,14 @@ fn load_unscripted_network_document(
             other => LoadError::Engine(other),
         })?;
     let cancellation = load.cancellation().expect("admitted load").clone();
+    let ahead = RefCell::new(ReadAhead::default());
     let selected = feed_network_document(
         network,
         limits,
         &cancellation,
         Scripting::Disabled,
         forced,
+        &ahead,
         |bytes, encoding| {
             if let Some(encoding) = encoding {
                 load.set_initial_encoding(encoding)?;
@@ -600,12 +604,17 @@ fn first_meta_declaration(document: &Document) -> Option<Encoding> {
 /// charset (both certain), then the `<meta>` prescan of the bounded prefix,
 /// then the locale's fallback encoding (both tentative). `forced` is the
 /// encoding of a reload after "change the encoding".
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one document's feed: its source, limits, policy and read-ahead state"
+)]
 fn feed_network_document(
     network: &SessionDocument,
     limits: LoaderLimits,
     cancellation: &CancellationToken,
     scripting: Scripting,
     forced: Option<Encoding>,
+    ahead: &RefCell<ReadAhead>,
     mut feed: impl FnMut(&[u8], Option<Encoding>) -> Result<(), LoadError>,
 ) -> Result<Selected, LoadError> {
     check_cancelled(cancellation)?;
@@ -620,7 +629,7 @@ fn feed_network_document(
         3
     };
     while network.bytes.borrow().len() < wanted
-        && pull_document_chunk(network, limits, cancellation)?
+        && pull_document_chunk(network, limits, cancellation, ahead)?
     {}
     let (has_bom, prefix) = {
         let bytes = network.bytes.borrow();
@@ -647,6 +656,16 @@ fn feed_network_document(
             },
         }
     };
+    // The preload scanner reads ahead of the parser in the same
+    // encoding (ADR 0118).
+    ahead.borrow_mut().speculation = crate::speculation::Speculation::start(
+        &*network.session,
+        encoding,
+        scripting,
+        limits.script_view,
+        limits.max_file_bytes,
+        cancellation.clone(),
+    );
     // Feed what has arrived, then each piece as it arrives (TD-165). A
     // reload after a late `<meta>` feeds the bytes kept from this pass.
     let mut encoding = Some(encoding);
@@ -659,15 +678,17 @@ fn feed_network_document(
             bytes[fed..end].to_vec()
         };
         if chunk.is_empty() {
-            if pull_document_chunk(network, limits, cancellation)? {
+            if pull_document_chunk(network, limits, cancellation, ahead)? {
                 continue;
             }
+            scan_ahead(network, ahead);
             if fed == 0 {
                 feed(&[], encoding.take())?;
             }
             break;
         }
         check_cancelled(cancellation)?;
+        scan_ahead(network, ahead);
         fed += chunk.len();
         feed(&chunk, encoding.take())?;
     }
@@ -675,13 +696,88 @@ fn feed_network_document(
     Ok(selected)
 }
 
+/// The preload scanner of a network document and what reading ahead for
+/// it found (ADR 0118).
+#[derive(Default)]
+pub(crate) struct ReadAhead {
+    speculation: Option<crate::speculation::Speculation>,
+    /// The body ended while reading ahead.
+    ended: bool,
+    /// Why reading ahead failed; the parser's next read reports it, so a
+    /// failed body is never mistaken for a complete one.
+    error: Option<LoadError>,
+}
+
+/// Most body pieces one read-ahead takes from the network.
+const MAX_READ_AHEAD_PIECES: usize = 64;
+
+/// Scan what has arrived of the body past what the scanner saw.
+fn scan_ahead(network: &SessionDocument, ahead: &RefCell<ReadAhead>) {
+    let mut ahead = ahead.borrow_mut();
+    let ended = ahead.ended;
+    if let Some(speculation) = ahead.speculation.as_mut() {
+        speculation.advance(&*network.session, &network.bytes.borrow(), ended);
+    }
+}
+
+/// The parser waits (for a script): take the body pieces that already
+/// arrived, without waiting for more, and scan them for preloads.
+fn read_ahead(network: &SessionDocument, limits: LoaderLimits, ahead: &RefCell<ReadAhead>) {
+    {
+        let mut state = ahead.borrow_mut();
+        if state.speculation.is_none() || state.ended || state.error.is_some() {
+            return;
+        }
+        for _ in 0..MAX_READ_AHEAD_PIECES {
+            match network.session.poll_document_chunk() {
+                Ok(Some(chunk)) if chunk.is_empty() => break,
+                Ok(Some(chunk)) => {
+                    let mut bytes = network.bytes.borrow_mut();
+                    if chunk.len() > limits.max_file_bytes.saturating_sub(bytes.len()) {
+                        state.error = Some(LoadError::FileTooLarge {
+                            limit: limits.max_file_bytes,
+                        });
+                        break;
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(None) => {
+                    state.ended = true;
+                    break;
+                }
+                Err(NetworkLoadError::TooLarge(_)) => {
+                    state.error = Some(LoadError::FileTooLarge {
+                        limit: limits.max_file_bytes,
+                    });
+                    break;
+                }
+                Err(error) => {
+                    state.error = Some(LoadError::Network(error));
+                    break;
+                }
+            }
+        }
+    }
+    scan_ahead(network, ahead);
+}
+
 /// Append the next piece of a streamed document body; `false` at its end.
 fn pull_document_chunk(
     network: &SessionDocument,
     limits: LoaderLimits,
     cancellation: &CancellationToken,
+    ahead: &RefCell<ReadAhead>,
 ) -> Result<bool, LoadError> {
     check_cancelled(cancellation)?;
+    {
+        let mut state = ahead.borrow_mut();
+        if let Some(error) = state.error.take() {
+            return Err(error);
+        }
+        if state.ended {
+            return Ok(false);
+        }
+    }
     let too_large = || LoadError::FileTooLarge {
         limit: limits.max_file_bytes,
     };
@@ -732,9 +828,14 @@ fn load_scripted_document(
         url,
         network: None,
     };
-    run_scripted_load(load, fetch, source, limits, |feed| {
-        read_document_file(&path, limits, &cancellation, Scripting::Enabled, feed)
-    })
+    run_scripted_load(
+        load,
+        fetch,
+        source,
+        limits,
+        |feed| read_document_file(&path, limits, &cancellation, Scripting::Enabled, feed),
+        &|| {},
+    )
 }
 
 fn load_scripted_network_document(
@@ -789,17 +890,27 @@ fn load_scripted_network_document(
         network: Some(session),
     };
     let mut selected = Selected::Certain;
-    let document = run_scripted_load(load, fetch, source, limits, |feed| {
-        selected = feed_network_document(
-            network,
-            limits,
-            &cancellation,
-            Scripting::Enabled,
-            forced,
-            feed,
-        )?;
-        Ok(())
-    })?;
+    let ahead = RefCell::new(ReadAhead::default());
+    let document = run_scripted_load(
+        load,
+        fetch,
+        source,
+        limits,
+        |feed| {
+            selected = feed_network_document(
+                network,
+                limits,
+                &cancellation,
+                Scripting::Enabled,
+                forced,
+                &ahead,
+                feed,
+            )?;
+            Ok(())
+        },
+        // While the parser waits for a script, the scanner reads ahead.
+        &|| read_ahead(network, limits, &ahead),
+    )?;
     Ok((document, selected))
 }
 
@@ -820,6 +931,7 @@ fn run_scripted_load(
     source: ScriptedSource,
     limits: LoaderLimits,
     read: impl FnOnce(&mut FeedDocument<'_>) -> Result<(), LoadError>,
+    parser_blocked: &dyn Fn(),
 ) -> Result<LoadedDocument, LoadError> {
     let cancellation = load.cancellation().expect("admitted load").clone();
     let applied_files = applied_snapshot(limits);
@@ -848,6 +960,12 @@ fn run_scripted_load(
             session.note_document_bytes(bytes);
         }
         load.feed(bytes)?;
+        if load.is_parser_blocked() {
+            // Start the requests whose scripts and stylesheets wait in the
+            // engine, then let the preload scanner read past the script.
+            requests.start_ahead(&mut load, &fetch, limits);
+            parser_blocked();
+        }
         // Service requests at parser barriers and EOF, independent of file chunks.
         while load.is_parser_blocked()
             && requests.complete_next(&mut load, &fetch, &applied_files, limits, &mut turns)?
@@ -1313,6 +1431,31 @@ fn live_page(
                     }
                     handled().map_err(LoadError::Broker)?;
                 }
+                PageInput::Hide => {
+                    // Back/forward cache (ADR 0118): an eligible page gets
+                    // `pagehide` with `persisted` and is frozen, since its
+                    // clock advances only with frames; a blocked one is
+                    // closed by the broker.
+                    let mut blockers = 0u8;
+                    for blocker in document.bfcache_blockers()? {
+                        blockers |= match blocker {
+                            "unload-listener" => rustic_ipc::protocol::BFCACHE_BLOCKED_UNLOAD,
+                            "websocket" => rustic_ipc::protocol::BFCACHE_BLOCKED_WEBSOCKET,
+                            _ => rustic_ipc::protocol::BFCACHE_BLOCKED_INDEXEDDB,
+                        };
+                    }
+                    if blockers == 0 {
+                        document.page_transition(false, true)?;
+                        run(&mut document)?;
+                    }
+                    crate::renderer::answer_page(&RendererMessage::PageHidden { blockers })
+                        .map_err(LoadError::Broker)?;
+                }
+                PageInput::Show => {
+                    document.page_transition(true, true)?;
+                    run(&mut document)?;
+                    handled().map_err(LoadError::Broker)?;
+                }
                 PageInput::Accessibility => {
                     let live = document.accessibility_state();
                     let state = document.scroll_state();
@@ -1720,7 +1863,7 @@ fn queue_discovered_local_resources(
         // Sheets a script waited for are already applied; a network
         // resource is fetched once per load.
         requests.retain(|(url, _)| !applied.contains(url));
-        prefetch_resources(session, &requests);
+        prefetch_resources(session, &requests, limits);
     }
     let mut delivered = 0usize;
     for (url, kind) in requests {
@@ -1792,21 +1935,40 @@ enum LocalResourceKind {
 fn prefetch_resources(
     session: &dyn crate::network::Session,
     requests: &[(rustic_url::Url, LocalResourceKind)],
+    limits: LoaderLimits,
 ) {
+    let mut images = 0usize;
     let ahead: Vec<_> = requests
         .iter()
         .map(|(url, kind)| {
-            let kind = match kind {
+            let (kind, role) = match kind {
                 // Prefetches are keyed without the mode; the MIME check
                 // uses the kind the loader asks for.
-                LocalResourceKind::Stylesheet => ResourceKind::Stylesheet { quirks: false },
-                LocalResourceKind::Image => ResourceKind::Image,
+                LocalResourceKind::Stylesheet => (
+                    ResourceKind::Stylesheet { quirks: false },
+                    rustic_net::loading::LoadRole::RenderBlockingStyle,
+                ),
+                LocalResourceKind::Image => {
+                    images += 1;
+                    let role = if images <= limits.images.max_images.min(LIKELY_VISIBLE_IMAGES) {
+                        rustic_net::loading::LoadRole::ImageInViewport
+                    } else {
+                        rustic_net::loading::LoadRole::Image
+                    };
+                    (ResourceKind::Image, role)
+                }
             };
-            (url.clone(), kind)
+            let priority =
+                rustic_net::loading::request_priority(role, rustic_net::FetchPriority::Auto);
+            (url.clone(), kind, priority)
         })
         .collect();
     session.prefetch(&ahead);
 }
+
+/// Images in document order taken to be in the first viewport when no
+/// layout says otherwise.
+const LIKELY_VISIBLE_IMAGES: usize = 5;
 
 fn discover_local_resources(
     document: &Document,
@@ -1937,6 +2099,52 @@ impl ScriptRequests {
         }
     }
 
+    /// Take the engine's new script requests and start them, with the
+    /// stylesheets parsed before them, side by side (TD-165) at their
+    /// priorities (ADR 0118).
+    fn start_ahead(
+        &mut self,
+        load: &mut ClassicScriptLoad<ManualClock>,
+        fetch: &LocalStylesheetFetcher,
+        limits: LoaderLimits,
+    ) {
+        let mut fresh = Vec::new();
+        while let Some(request) = load.next_request() {
+            fresh.push(request);
+        }
+        if let (Some(session), false) = (fetch.network(), fresh.is_empty()) {
+            let mut ahead: Vec<_> = fresh
+                .iter()
+                .map(|request| {
+                    let role = match (request.mode, request.kind) {
+                        (rustic_engine::ClassicScriptMode::Async, _) => {
+                            rustic_net::loading::LoadRole::AsyncScript
+                        }
+                        (rustic_engine::ClassicScriptMode::Defer, _)
+                        | (_, rustic_engine::ScriptResourceKind::JavaScriptModule) => {
+                            rustic_net::loading::LoadRole::DeferredScript
+                        }
+                        _ => rustic_net::loading::LoadRole::ParserBlockingScript,
+                    };
+                    let priority = rustic_net::loading::request_priority(
+                        role,
+                        rustic_net::FetchPriority::Auto,
+                    );
+                    (request.url.clone(), script_kind(request), priority)
+                })
+                .collect();
+            for url in self.parsed_sheets(load, limits) {
+                if self.started.insert(url.serialize()) {
+                    let kind = ResourceKind::Stylesheet { quirks: false };
+                    let priority = crate::network::default_priority(&kind);
+                    ahead.push((url, kind, priority));
+                }
+            }
+            session.prefetch(&ahead);
+        }
+        self.queue.extend(fresh);
+    }
+
     /// The stylesheets in the tree parsed so far.
     fn parsed_sheets(
         &self,
@@ -1962,23 +2170,7 @@ impl ScriptRequests {
         limits: LoaderLimits,
         turns: &mut usize,
     ) -> Result<bool, LoadError> {
-        let mut fresh = Vec::new();
-        while let Some(request) = load.next_request() {
-            fresh.push(request);
-        }
-        if let (Some(session), false) = (fetch.network(), fresh.is_empty()) {
-            let mut ahead: Vec<_> = fresh
-                .iter()
-                .map(|request| (request.url.clone(), script_kind(request)))
-                .collect();
-            for url in self.parsed_sheets(load, limits) {
-                if self.started.insert(url.serialize()) {
-                    ahead.push((url, ResourceKind::Stylesheet { quirks: false }));
-                }
-            }
-            session.prefetch(&ahead);
-        }
-        self.queue.extend(fresh);
+        self.start_ahead(load, fetch, limits);
         let Some(request) = self.queue.pop_front() else {
             return Ok(false);
         };
@@ -2416,7 +2608,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         // Only the cascade reads here, so only its sheets start early.
         let mut sheets = discover_local_resources(document, url, limits);
         sheets.retain(|(_, kind)| matches!(kind, LocalResourceKind::Stylesheet));
-        prefetch_resources(session.as_ref(), &sheets);
+        prefetch_resources(session.as_ref(), &sheets, limits);
     }
     let mut loader = StyleLoader::new(fetcher, limits.stylesheets).with_document_encoding(encoding);
     if let Some(session) = network.filter(|session| !session.csp().is_empty()) {

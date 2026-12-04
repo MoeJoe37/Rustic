@@ -103,6 +103,9 @@ pub enum Load {
 /// One session history entry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
+    /// Its identity in its tab (never reused there; the back/forward
+    /// cache keys pages by it, ADR 0118).
+    pub id: u64,
     /// What it shows.
     pub target: Target,
     /// Its scroll position, restored on back and forward.
@@ -128,6 +131,8 @@ pub struct Tab {
     pub id: u64,
     history: Vec<Entry>,
     index: usize,
+    /// The next entry's id.
+    next_entry: u64,
     /// Its load state.
     pub load: Load,
     /// Its zoom factor.
@@ -147,10 +152,12 @@ impl Tab {
         Self {
             id,
             history: vec![Entry {
+                id: 0,
                 target,
                 scroll: (0.0, 0.0),
             }],
             index: 0,
+            next_entry: 1,
             load: Load::Idle,
             zoom: 1.0,
             committed: None,
@@ -179,6 +186,11 @@ impl Tab {
         self.index + 1 < self.history.len()
     }
 
+    /// Whether the history still holds the entry `id`.
+    pub fn has_entry(&self, id: u64) -> bool {
+        self.history.iter().any(|entry| entry.id == id)
+    }
+
     /// The history, oldest first, and the current index.
     #[cfg(test)]
     pub fn history(&self) -> (&[Entry], usize) {
@@ -201,7 +213,10 @@ impl Tab {
 
     fn navigate(&mut self, target: Target) {
         self.history.truncate(self.index + 1);
+        let id = self.next_entry;
+        self.next_entry += 1;
         self.history.push(Entry {
+            id,
             target,
             scroll: (0.0, 0.0),
         });

@@ -725,6 +725,29 @@ impl<C: Clock> ScriptedDocument<C> {
         page::has_live_websockets(agent).map_err(|_| ScriptStop::OutOfMemory)
     }
 
+    /// Why the back/forward cache cannot keep this page, empty when it can
+    /// (ADR 0118): an `unload` listener on the Window, a live `WebSocket`,
+    /// an open IndexedDB connection.
+    pub fn bfcache_blockers(&mut self) -> Result<Vec<&'static str>, ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::bfcache_blockers(agent).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Fire `pagehide` (`show` false) or `pageshow` at the Window with
+    /// `persisted`, then run the microtask checkpoint (HTML "fire a page
+    /// transition event"). The host freezes the page after a persisted
+    /// `pagehide` by not advancing its clock, and resumes it after
+    /// `pageshow` (ADR 0118).
+    pub fn page_transition(&mut self, show: bool, persisted: bool) -> Result<(), ScriptStop> {
+        let event = if show {
+            LifecycleEvent::PageShow { persisted }
+        } else {
+            LifecycleEvent::PageHide { persisted }
+        };
+        self.deliver_lifecycle(event)
+    }
+
     /// Give the document `localStorage` and `sessionStorage` (HTML §12.2)
     /// backed by the host's areas for its storage key.
     pub fn set_storage_host(

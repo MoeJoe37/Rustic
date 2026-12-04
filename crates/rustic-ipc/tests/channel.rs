@@ -188,6 +188,8 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             request: AssistiveRequest::Click,
         }),
         BrokerMessage::Page(PageInput::Accessibility),
+        BrokerMessage::Page(PageInput::Hide),
+        BrokerMessage::Page(PageInput::Show),
         BrokerMessage::AutomationCommand {
             id: 17,
             line: Some("{\"id\":1,\"method\":\"page.info\"}".into()),
@@ -249,7 +251,19 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
         },
     ];
     let renderer = vec![
-        RendererMessage::DocumentChunk { id: 3 },
+        RendererMessage::DocumentChunk { id: 3, wait: true },
+        RendererMessage::DocumentChunk { id: 4, wait: false },
+        RendererMessage::Prefetch {
+            id: 5,
+            requests: vec![
+                (
+                    "https://a.test/a.css".into(),
+                    ResourceKind::Stylesheet { quirks: false },
+                    0,
+                ),
+                ("https://a.test/i.png".into(), ResourceKind::Image, 5 | 0x80),
+            ],
+        },
         RendererMessage::Resource {
             id: 1,
             url: "https://a.test/s.css".into(),
@@ -386,6 +400,8 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             editing: Some((8.0, 30.0, 200.0, 22.0)),
         }),
         RendererMessage::Handled,
+        RendererMessage::PageHidden { blockers: 0 },
+        RendererMessage::PageHidden { blockers: 5 },
         RendererMessage::Accessibility(vec![1, 2, 3]),
         RendererMessage::Done {
             status: 0,
@@ -537,6 +553,17 @@ fn malformed_payloads_decode_to_errors() {
     }
     fetch.extend_from_slice(&10_000u32.to_le_bytes());
     assert_eq!(decode(&fetch), Err(DecodeError::OutOfRange));
+    // Back/forward cache blockers beyond the known bits (ADR 0118).
+    let mut hidden = encode_frame(&RendererMessage::PageHidden { blockers: 1 });
+    *hidden.last_mut().unwrap() = 0x08;
+    assert_eq!(decode(&hidden), Err(DecodeError::OutOfRange));
+    // A preload priority byte with bits beyond urgency and `i` (ADR 0118).
+    let mut prefetch = encode_frame(&RendererMessage::Prefetch {
+        id: 1,
+        requests: vec![("u".into(), ResourceKind::Image, 7)],
+    });
+    *prefetch.last_mut().unwrap() = 0x08;
+    assert_eq!(decode(&prefetch), Err(DecodeError::OutOfRange));
 }
 
 #[test]

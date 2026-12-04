@@ -504,3 +504,146 @@ fn the_curated_site_corpus_runs_in_the_desktop_window() {
     let _ = std::fs::remove_dir_all(&scratch);
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+/// A page that turns green when it comes back from the back/forward
+/// cache with its interval timer frozen while it was away, and its
+/// timers running again after (ADR 0118).
+const CACHED: &str = "<!doctype html><body style=\"margin:0;background:rgb(255,0,0)\"><script>\
+    var ticks = 0, atHide = -1;\
+    setInterval(() => ticks++, 20);\
+    addEventListener('pagehide', e => { if (e.persisted) atHide = ticks; });\
+    addEventListener('pageshow', e => {\
+      if (e.persisted && atHide === ticks) setTimeout(() =>\
+        document.body.setAttribute('style', 'margin:0;background:rgb(0,128,0)'), 30);\
+    });\
+    </script>EXTRA";
+
+/// Visit `/`, then `/b` by address entry, then go back, in a window
+/// granted the fixture `server`; the states and the last frame's pixel.
+fn back_and_forth(
+    server: &rustic_net::fixture::FixtureServer,
+    capture: &std::path::Path,
+) -> (Output, Vec<String>, [u8; 4]) {
+    std::fs::create_dir_all(capture).unwrap();
+    let grant = format!("http://a.test={}", server.address());
+    let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .args([
+            "view",
+            "--window",
+            "320x240",
+            "--allow-origin",
+            &grant,
+            "http://a.test/",
+        ])
+        .env(
+            "RUSTIC_TEST_WINDOW_SCRIPT",
+            "frame; frame; key mod+l; text http://a.test/b; key Enter; frame; \
+             key alt+Left; frame; frame; frame",
+        )
+        .env("RUSTIC_TEST_WINDOW_CAPTURE", capture)
+        .output()
+        .expect("run rustic");
+    let lines = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("window: ").map(str::to_owned))
+        .collect();
+    let pixel = last_captured_pixel(capture);
+    (output, lines, pixel)
+}
+
+fn cache_server(
+    first: &'static str,
+    headers: &'static [(&'static str, &'static str)],
+) -> rustic_net::fixture::FixtureServer {
+    use rustic_net::fixture::{FixtureServer, Reply};
+    let page = CACHED.replace("EXTRA", first);
+    let page: &'static [u8] = Box::leak(page.into_bytes().into_boxed_slice());
+    let mut first_headers = vec![("Content-Type", "text/html")];
+    first_headers.extend_from_slice(headers);
+    FixtureServer::start([
+        ("/", Reply::response(200, &first_headers, page)),
+        (
+            "/b",
+            Reply::response(
+                200,
+                &[("Content-Type", "text/html")],
+                b"<!doctype html><p>second",
+            ),
+        ),
+    ])
+    .unwrap()
+}
+
+#[test]
+fn back_restores_the_frozen_page_from_the_back_forward_cache() {
+    if !has_window_system() {
+        return;
+    }
+    let server = cache_server("", &[]);
+    let dir = std::env::temp_dir().join(format!("rustic-view-bfcache-{}", std::process::id()));
+    let (output, lines, pixel) = back_and_forth(&server, &dir.join("frames"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{lines:?}\n{stderr}");
+    let states = states(&lines);
+    // The first page was frozen, then given back without a reload.
+    assert!(
+        states.iter().any(|s| s.contains("bfcache=1 restored=0")),
+        "{states:#?}"
+    );
+    let last = *states.last().unwrap();
+    assert!(last.contains("history=1/2"), "{last}");
+    assert!(last.contains("restored=1"), "{last}");
+    let requests = server.requests();
+    assert_eq!(
+        requests.iter().filter(|r| r.target == "/").count(),
+        1,
+        "{requests:?}"
+    );
+    // `pageshow` saw `persisted`, its timers had not run while frozen, and
+    // they run again: the page turned itself green.
+    assert_eq!(pixel, [0, 128, 0, 255], "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn unload_listeners_and_no_store_keep_pages_out_of_the_cache() {
+    if !has_window_system() {
+        return;
+    }
+    let cases: [(&'static str, &'static [(&'static str, &'static str)], &str); 2] = [
+        (
+            "<script>addEventListener('unload', () => {});</script>",
+            &[],
+            "unload-listener",
+        ),
+        (
+            "",
+            &[("Cache-Control", "private, no-store")],
+            "cache-control-no-store",
+        ),
+    ];
+    for (index, (extra, headers, reason)) in cases.into_iter().enumerate() {
+        let server = cache_server(extra, headers);
+        let dir = std::env::temp_dir().join(format!(
+            "rustic-view-no-bfcache-{index}-{}",
+            std::process::id()
+        ));
+        let (output, lines, pixel) = back_and_forth(&server, &dir.join("frames"));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{lines:?}\n{stderr}");
+        assert!(
+            stderr.contains(&format!("back/forward cache: page not kept (\"{reason}\")")),
+            "{stderr}"
+        );
+        let last = *states(&lines).last().unwrap();
+        assert!(last.contains("history=1/2"), "{last}");
+        // Only the second page, left by going back, is cached.
+        assert!(last.contains("bfcache=1 restored=0"), "{last}");
+        // Back loaded the page again: a second request, and no persisted
+        // `pageshow`, so it stays red.
+        let requests = server.requests();
+        assert_eq!(requests.iter().filter(|r| r.target == "/").count(), 2);
+        assert_eq!(pixel, [255, 0, 0, 255]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -1091,6 +1091,19 @@ fn construct_version_change_event(agent: &mut Agent, _: Value, args: &[Value]) -
     create_version_change_event(agent, &kind, old_version, new_version)
 }
 
+/// Whether the page holds an open `IDBDatabase` connection (the
+/// back/forward cache does not keep such a page, ADR 0118).
+pub(in crate::page) fn has_open_connections(agent: &mut Agent) -> JsResult<bool> {
+    with_page(agent, |_, page| {
+        Ok(page
+            .indexeddb
+            .databases
+            .borrow()
+            .values()
+            .any(|db| !db.closed))
+    })
+}
+
 fn create_version_change_event(
     agent: &mut Agent,
     kind: &str,

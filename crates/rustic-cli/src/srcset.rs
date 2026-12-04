@@ -258,13 +258,7 @@ pub(crate) fn img_source(document: &Document, id: NodeId, view: ViewInfo) -> Opt
                 continue;
             };
             if let Some(media) = attribute(source, "media") {
-                let matches = CssParser::default()
-                    .component_values(&media)
-                    .map(|values| {
-                        rustic_css::parse_media_query_list(&values.value).matches(&environment)
-                    })
-                    .unwrap_or(false);
-                if !matches {
+                if !media_matches(&media, &environment) {
                     continue;
                 }
             }
@@ -285,9 +279,80 @@ pub(crate) fn img_source(document: &Document, id: NodeId, view: ViewInfo) -> Opt
     select(&found, view.ratio).cloned()
 }
 
+/// Whether a `media` attribute's query list matches `environment`.
+pub(crate) fn media_matches(media: &str, environment: &MediaEnvironment) -> bool {
+    CssParser::default()
+        .component_values(media)
+        .map(|values| rustic_css::parse_media_query_list(&values.value).matches(environment))
+        .unwrap_or(false)
+}
+
+/// The source the preload scanner's image would select (PERF-09): the
+/// same `picture`, `srcset` and `sizes` rules as [`img_source`], from the
+/// scanned attributes instead of the tree.
+pub(crate) fn speculative_source(
+    srcset: Option<&str>,
+    sizes: Option<&str>,
+    src: Option<&str>,
+    sources: &[rustic_html::PictureSource],
+    view: ViewInfo,
+) -> Option<Candidate> {
+    let mut environment = MediaEnvironment::screen(view.width, view.height);
+    environment.resolution = view.ratio;
+    for source in sources {
+        let Some(srcset) = source.srcset.as_deref() else {
+            continue;
+        };
+        if source
+            .media
+            .as_deref()
+            .is_some_and(|media| !media_matches(media, &environment))
+        {
+            continue;
+        }
+        if !source.mime_type.as_deref().is_none_or(supported_type) {
+            continue;
+        }
+        let found = candidates(Some(srcset), source.sizes.as_deref(), None, view);
+        if let Some(chosen) = select(&found, view.ratio) {
+            return Some(chosen.clone());
+        }
+    }
+    let found = candidates(srcset, sizes, src, view);
+    select(&found, view.ratio).cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speculative_sources_follow_picture_media_and_density() {
+        let wide = rustic_html::PictureSource {
+            srcset: Some("wide.png".into()),
+            media: Some("(min-width: 1000px)".into()),
+            ..Default::default()
+        };
+        let webp = rustic_html::PictureSource {
+            srcset: Some("a.avifx".into()),
+            mime_type: Some("image/x-unknown".into()),
+            ..Default::default()
+        };
+        let narrow = rustic_html::PictureSource {
+            srcset: Some("n1.png 1x, n2.png 2x".into()),
+            ..Default::default()
+        };
+        let chosen = speculative_source(None, None, Some("f.png"), &[wide, webp, narrow], VIEW);
+        assert_eq!(chosen.map(|c| c.url), Some("n2.png".to_owned()));
+        let chosen = speculative_source(
+            Some("s.png 100w, l.png 1600w"),
+            Some("100vw"),
+            None,
+            &[],
+            VIEW,
+        );
+        assert_eq!(chosen.map(|c| c.url), Some("l.png".to_owned()));
+    }
 
     const VIEW: ViewInfo = ViewInfo {
         width: 800.0,

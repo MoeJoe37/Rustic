@@ -306,6 +306,30 @@ fn listener_list(agent: &mut Agent, target: Value) -> JsResult<Option<ListenerLi
     })
 }
 
+/// Whether `target` has an active listener (or handler) for `event_type`.
+pub(in crate::page) fn has_listener_for(
+    agent: &mut Agent,
+    target: Value,
+    event_type: &str,
+) -> JsResult<bool> {
+    let Some(list) = listener_list(agent, target)? else {
+        return Ok(false);
+    };
+    let event_type = agent.string(event_type)?;
+    let event_type = with_root(agent, event_type, |agent| type_key(agent, event_type))?;
+    with_root(agent, event_type, |agent| {
+        let mut current = list.head(agent)?;
+        while let Some(listener) = current {
+            agent.check_native_work()?;
+            if listener.0.get(agent, Listener::TYPE)? == event_type {
+                return Ok(true);
+            }
+            current = listener.next(agent)?;
+        }
+        Ok(false)
+    })
+}
+
 /// Whether `target` has any active event listener (including handlers).
 pub(in crate::page) fn has_listeners(agent: &mut Agent, target: Value) -> JsResult<bool> {
     match listener_list(agent, target)? {
@@ -875,9 +899,42 @@ pub enum LifecycleEvent {
     /// The viewport (`None`, fired at the document and bubbling) or a
     /// scroll container scrolled.
     Scroll(Option<NodeId>),
+    /// `pageshow` at the Window: the document became active, from the
+    /// back/forward cache when `persisted` (ADR 0118).
+    PageShow {
+        /// Restored from the back/forward cache.
+        persisted: bool,
+    },
+    /// `pagehide` at the Window: the document stops being active, into
+    /// the back/forward cache when `persisted` (ADR 0118).
+    PageHide {
+        /// Kept in the back/forward cache.
+        persisted: bool,
+    },
 }
 
 pub(super) fn deliver_lifecycle(agent: &mut Agent, event: LifecycleEvent) -> JsResult<()> {
+    if let LifecycleEvent::PageShow { persisted } | LifecycleEvent::PageHide { persisted } = event {
+        let kind = if matches!(event, LifecycleEvent::PageShow { .. }) {
+            "pageshow"
+        } else {
+            "pagehide"
+        };
+        return with_page(agent, |agent, page| {
+            let target = Target {
+                value: page.window,
+                node: false,
+            };
+            let root = page.root;
+            with_root(agent, target.value, |agent| {
+                let value = message::page_transition_event(agent, kind, persisted)?;
+                with_root(agent, value, |agent| {
+                    let state = Event::receiver(agent, value)?;
+                    fire_with_target(agent, target, value, state, root).map(|_| ())
+                })
+            })
+        });
+    }
     with_page(agent, |agent, page| {
         let (target, kind, flags) = match event {
             LifecycleEvent::ReadyStateChange => (
@@ -926,6 +983,8 @@ pub(super) fn deliver_lifecycle(agent: &mut Agent, event: LifecycleEvent) -> JsR
                     0,
                 )
             }
+            // Fired above.
+            LifecycleEvent::PageShow { .. } | LifecycleEvent::PageHide { .. } => return Ok(()),
             LifecycleEvent::ScriptLoad(node) | LifecycleEvent::ScriptError(node) => {
                 let mut wrappers = page.wrappers.borrow_mut();
                 let target = page.read(agent, node.document(), |agent, document| {

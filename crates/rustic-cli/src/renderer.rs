@@ -872,12 +872,13 @@ impl std::fmt::Debug for BrokeredSession {
     }
 }
 
-impl Session for BrokeredSession {
-    fn document_url(&self) -> &Url {
-        &self.url
-    }
-
-    fn next_document_chunk(&self) -> Result<Option<Vec<u8>>, crate::network::NetworkLoadError> {
+impl BrokeredSession {
+    /// The next piece of the streamed document body; without `wait`, an
+    /// empty piece when none has arrived yet (ADR 0118).
+    fn document_chunk(
+        &self,
+        wait: bool,
+    ) -> Result<Option<Vec<u8>>, crate::network::NetworkLoadError> {
         use crate::network::NetworkLoadError;
         use rustic_ipc::protocol::DocumentFailure;
         if !self.streamed.get() {
@@ -885,7 +886,7 @@ impl Session for BrokeredSession {
         }
         let reply = self
             .link
-            .request(|id| RendererMessage::DocumentChunk { id })
+            .request(|id| RendererMessage::DocumentChunk { id, wait })
             .unwrap_or_else(|error| lost(&error));
         let BrokerMessage::DocumentChunk { result, .. } = reply else {
             self.streamed.set(false);
@@ -908,15 +909,35 @@ impl Session for BrokeredSession {
             }
         }
     }
+}
 
-    fn prefetch(&self, requests: &[(Url, ResourceKind)]) {
+impl Session for BrokeredSession {
+    fn document_url(&self) -> &Url {
+        &self.url
+    }
+
+    fn next_document_chunk(&self) -> Result<Option<Vec<u8>>, crate::network::NetworkLoadError> {
+        self.document_chunk(true)
+    }
+
+    fn poll_document_chunk(&self) -> Result<Option<Vec<u8>>, crate::network::NetworkLoadError> {
+        self.document_chunk(false)
+    }
+
+    fn prefetch(&self, requests: &[crate::network::Preload]) {
         if self.local || requests.is_empty() {
             return;
         }
         let requests = requests
             .iter()
             .take(rustic_ipc::protocol::MAX_PREFETCH_REQUESTS)
-            .map(|(url, kind)| (url.serialize(), ipc_kind(kind)))
+            .map(|(url, kind, priority)| {
+                (
+                    url.serialize(),
+                    ipc_kind(kind),
+                    crate::network::priority_byte(*priority),
+                )
+            })
             .collect();
         // The broker only starts the fetches; its answer carries nothing.
         let _ = self

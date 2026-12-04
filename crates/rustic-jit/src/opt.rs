@@ -542,9 +542,7 @@ impl Emitter<'_, '_> {
     /// Forget every unboxed Number (a block start, or a hook call that
     /// clobbered the registers).
     fn clear(&mut self) {
-        for c in &mut self.cache {
-            *c = None;
-        }
+        self.cache.fill(None);
     }
 
     fn cached(&self, r: Reg) -> Option<F> {

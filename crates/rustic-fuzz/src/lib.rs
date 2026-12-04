@@ -17,6 +17,7 @@ mod corpus;
 mod encoding;
 mod formatting;
 mod harness;
+mod harness_parsers;
 mod images;
 mod incremental;
 mod ipc;

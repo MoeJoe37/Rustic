@@ -16,8 +16,9 @@ use std::fmt::Write as _;
 /// Most nodes a tree holds.
 pub const MAX_NODES: usize = 100_000;
 
-/// Deepest folder nesting kept (deeper folders are flattened into their
-/// deepest kept ancestor).
+/// Deepest nesting kept: no node is under more than this many folders
+/// (deeper folders in an imported file are flattened into their deepest
+/// kept ancestor).
 pub const MAX_DEPTH: usize = 32;
 
 /// Longest title kept, in characters.
@@ -144,8 +145,43 @@ impl Bookmarks {
         })
     }
 
+    /// How many folders hold `id` (a root's children are at depth 1).
+    fn depth(&self, id: Id) -> usize {
+        let mut depth = 0;
+        let mut up = self.parent_of(id);
+        while let Some(parent) = up {
+            depth += 1;
+            if depth > MAX_DEPTH + 1 {
+                break;
+            }
+            up = self.parent_of(parent);
+        }
+        depth
+    }
+
+    /// How many folder levels lie under `id` (0 for a bookmark or an
+    /// empty folder).
+    fn height(&self, id: Id) -> usize {
+        self.walk(id)
+            .into_iter()
+            .map(|(depth, _)| depth + 1)
+            .max()
+            .unwrap_or(0)
+    }
+
     fn insert(&mut self, parent: Id, title: &str, kind: Kind, added: u64) -> Option<Id> {
         if self.nodes.len() >= MAX_NODES {
+            return None;
+        }
+        // No node is deeper than MAX_DEPTH folders, so every one is walked
+        // and exported.
+        // A folder leaves room for its own bookmarks.
+        let room = if matches!(kind, Kind::Folder(_)) {
+            2
+        } else {
+            1
+        };
+        if self.depth(parent) + room > MAX_DEPTH {
             return None;
         }
         let id = self.next;
@@ -221,6 +257,9 @@ impl Bookmarks {
         let Some(old) = self.parent_of(id) else {
             return false;
         };
+        if self.depth(parent) + 1 + self.height(id) > MAX_DEPTH {
+            return false;
+        }
         if let Some(Node {
             kind: Kind::Folder(children),
             ..
@@ -283,9 +322,7 @@ impl Bookmarks {
         while let Some((depth, id)) = stack.pop() {
             let Some(node) = self.get(id) else { continue };
             out.push((depth, node));
-            if depth + 1 < MAX_DEPTH {
-                stack.extend(self.children(id).iter().rev().map(|&c| (depth + 1, c)));
-            }
+            stack.extend(self.children(id).iter().rev().map(|&c| (depth + 1, c)));
         }
         out
     }
@@ -323,10 +360,8 @@ impl Bookmarks {
                     escape(&node.title)
                 );
                 let _ = writeln!(out, "{indent}<DL><p>");
-                if depth < MAX_DEPTH {
-                    for &child in children {
-                        self.export_node(child, depth + 1, out);
-                    }
+                for &child in children {
+                    self.export_node(child, depth + 1, out);
                 }
                 let _ = writeln!(out, "{indent}</DL><p>");
             }
@@ -416,8 +451,6 @@ impl Bookmarks {
                         Some(BAR)
                     } else if unfiled && top {
                         Some(parent)
-                    } else if stack.len() >= MAX_DEPTH {
-                        Some(current)
                     } else {
                         let added = attribute(tag, "ADD_DATE")
                             .and_then(|v| v.parse().ok())
@@ -628,5 +661,31 @@ mod tests {
         assert!(tree.remove(folder));
         assert!(tree.get(inner).is_none());
         assert!(!tree.remove(BAR));
+    }
+
+    #[test]
+    fn deep_nesting_is_flattened_and_survives_export() {
+        // Found by the harness-parsers fuzz target: folders past the depth
+        // limit vanished from the next export.
+        let mut html = String::from("<DL><p>");
+        for n in 0..(MAX_DEPTH + 10) {
+            html.push_str(&format!(
+                "<DT><H3>F{n}</H3><DL><p><DT><A HREF=\"https://{n}.example/\">L{n}</A>"
+            ));
+        }
+        let (tree, lost) = Bookmarks::import(&html);
+        assert_eq!(lost, 0);
+        let all = tree.walk(OTHER).len();
+        // Links past the limit join their deepest kept folder.
+        let links = tree
+            .walk(OTHER)
+            .iter()
+            .filter(|(_, n)| matches!(n.kind, Kind::Link(_)))
+            .count();
+        assert!(links >= MAX_DEPTH - 1, "{links}");
+        let (again, lost) = Bookmarks::import(&tree.export());
+        assert_eq!(lost, 0);
+        assert_eq!(again.walk(OTHER).len(), all);
+        assert!(tree.walk(OTHER).iter().all(|(depth, _)| *depth < MAX_DEPTH));
     }
 }

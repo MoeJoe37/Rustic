@@ -1020,6 +1020,24 @@ impl Browser {
         Theme::get(tokens::resolve(setting.trim(), false, false))
     }
 
+    /// The interface language: the `languages.interface` setting, or for
+    /// `system` the environment's (`LC_ALL`, `LC_MESSAGES`, `LANG`).
+    pub fn language(&self) -> rustic_harness::i18n::Language {
+        let setting = self
+            .settings
+            .text("languages.interface")
+            .unwrap_or_default();
+        let tag = if setting.is_empty() || setting == "system" {
+            ["LC_ALL", "LC_MESSAGES", "LANG"]
+                .iter()
+                .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+                .unwrap_or_default()
+        } else {
+            setting
+        };
+        rustic_harness::i18n::Language::from_tag(&tag)
+    }
+
     /// The UI scale on top of the display's: `RUSTIC_UI_SCALE` if set,
     /// else the `appearance.ui_scale` setting (percent).
     pub fn ui_scale(&self) -> f64 {
@@ -1999,7 +2017,8 @@ impl Browser {
             prompt: self.permissions.pending(),
             download,
             profile: &self.profile,
-            rtl: chrome::interface_rtl(),
+            rtl: chrome::interface_rtl() || self.language().rtl(),
+            language: self.language(),
             theme: self.theme(),
             site: self.site_view(),
             suggestions: if self.focus == Focus::Address && self.tab_search {

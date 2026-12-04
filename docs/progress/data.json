@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "c14dda289b433859b2f90fbf234a1920e81fde7da320915ceea6f68acd952e49",
-  "percent": "95.36",
-  "verified_percent": "94.32",
+  "source_fingerprint": "0d2b545a0c4e9b28a0516635a7273123a23fb207f1c2a713fe1230e7c549904f",
+  "percent": "95.48",
+  "verified_percent": "94.44",
   "partial_percent": "1.04",
-  "completed": 228,
+  "completed": 229,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 11,
+      "completed": 12,
       "total": 18,
-      "percent": "65.04",
-      "verified_percent": "42.91",
+      "percent": "68.34",
+      "verified_percent": "46.21",
       "partial_percent": "22.13"
     },
     {
@@ -12216,9 +12216,40 @@
           "label": "Interface languages, plurals, right-to-left strip and fuzzed harness parsers (HAR-12)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "pub fn plural"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/harness_parsers.rs",
+              "marker": "pub(crate) struct HarnessParsersTarget"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/targets.rs",
+              "marker": "crate::harness_parsers::HarnessParsersTarget"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn an_arabic_interface_mirrors_the_strip_and_translates_it"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "fn plurals_follow_cldr_categories"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/bookmarks.rs",
+              "marker": "fn deep_nesting_is_flattened_and_survives_export"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.12"
         },
         {
@@ -12243,12 +12274,12 @@
         }
       ],
       "points": 33,
-      "completed": 11,
+      "completed": 12,
       "in_progress": 0,
       "total": 14,
-      "contribution": "1.57",
-      "percent": "78.78",
-      "verified_percent": "78.78",
+      "contribution": "1.69",
+      "percent": "84.84",
+      "verified_percent": "84.84",
       "partial_percent": "0.00"
     },
     {

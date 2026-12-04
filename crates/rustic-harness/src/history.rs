@@ -30,6 +30,17 @@ pub const MAX_TITLE: usize = 300;
 /// Seconds in a day.
 const DAY: u64 = 86_400;
 
+/// A title as kept: control characters become spaces, at most
+/// [`MAX_TITLE`] characters, trimmed.
+fn clean_title(title: &str) -> String {
+    let title: String = title
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(MAX_TITLE)
+        .collect();
+    title.trim().to_owned()
+}
+
 /// One URL's history.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Entry {
@@ -137,12 +148,7 @@ impl History {
         if url.len() > MAX_URL || !(url.starts_with("https://") || url.starts_with("http://")) {
             return;
         }
-        let title: String = title
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .take(MAX_TITLE)
-            .collect();
-        let title = title.trim().to_owned();
+        let title = clean_title(title);
         if let Some(&index) = self.by_url.get(url) {
             let entry = &mut self.entries[index];
             entry.visits = entry.visits.saturating_add(1);
@@ -332,7 +338,7 @@ impl History {
                     history.by_url.insert(url.to_owned(), history.entries.len());
                     history.entries.push(Entry {
                         url: url.to_owned(),
-                        title: title.chars().take(MAX_TITLE).collect(),
+                        title: clean_title(title),
                         visits: visits.max(1),
                         typed: typed.min(visits.max(1)),
                         last,

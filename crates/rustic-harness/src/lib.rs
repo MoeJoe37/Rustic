@@ -23,6 +23,8 @@
 //!   dangerous.
 //! - [`history`]: browsing history, frecency, address suggestions with
 //!   inline completion, clearing.
+//! - [`i18n`]: interface languages: message tables, CLDR plural
+//!   categories and text direction.
 //! - [`icons`]: the strip's vector icons, their accessible names and
 //!   right-to-left mirroring.
 //! - [`tokens`]: color roles, themes, spacing and sizing, with the WCAG
@@ -41,6 +43,7 @@
 pub mod bookmarks;
 pub mod downloads;
 pub mod history;
+pub mod i18n;
 pub mod icons;
 pub mod keymap;
 pub mod omnibox;

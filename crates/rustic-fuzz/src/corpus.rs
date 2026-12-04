@@ -58,6 +58,7 @@ pub fn seed_inputs(root: &Path, target: &str) -> io::Result<Vec<Vec<u8>>> {
         "wasm-binary" => seeds.extend(crate::wasm::seeds()),
         "encoding" => seeds.extend(crate::encoding::seeds()),
         "ipc-frame" => seeds.extend(crate::ipc::seeds()),
+        "harness-parsers" => seeds.extend(crate::harness_parsers::seeds()),
         "net-http-response" | "net-cookie" | "net-csp" | "net-cors" => {
             seeds.extend(crate::net::seeds(target));
         }

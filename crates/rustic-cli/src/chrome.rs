@@ -22,6 +22,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use rustic_harness::i18n::{self, Language, Message};
 use rustic_harness::icons::Icon;
 use rustic_harness::tokens::{self, Rgb, Role, Theme, metrics};
 
@@ -461,6 +462,8 @@ pub struct Strip<'a> {
     /// In full screen: the origin shown in the exit notice, while the
     /// notice is up. A full-screen strip has nothing else.
     pub fullscreen: Option<String>,
+    /// The interface language of the browser's own words (HAR-12).
+    pub language: Language,
 }
 
 /// The strip's height in CSS pixels for these rows.
@@ -939,6 +942,25 @@ fn edited(text: &str, caret: usize, preedit: &str, room: usize) -> String {
     )
 }
 
+/// The browser's own words (a message table entry): Unicode kept, markup
+/// and bidirectional controls removed. Never used for page or address
+/// text, which [`escape`] limits to printable ASCII.
+fn own(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => {}
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// An absolutely placed box with escaped text.
 fn boxed(rect: Rect, label: &str, extra: &str) -> String {
     let (left, top, w, h) = rect;
@@ -1141,17 +1163,22 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
                 // No lock for the normal, secure case; "Not secure" in
                 // danger red before the plate otherwise.
                 let badge = match address.security {
-                    Security::NotSecure => "Not secure",
+                    Security::NotSecure => i18n::get(strip.language, Message::NotSecure),
                     Security::Secure | Security::File | Security::Opaque => "",
                 };
-                let badge_chars = if badge.is_empty() { 0 } else { badge.len() + 2 };
+                let badge_chars = if badge.is_empty() {
+                    0
+                } else {
+                    badge.chars().count() + 2
+                };
                 let (host, detail) = elide(address, room.saturating_sub(badge_chars));
                 let (prefix, domain) = plate(&host, &address.host, address.security);
                 let mut plate_html = String::new();
                 if !badge.is_empty() {
                     let _ = write!(
                         plate_html,
-                        "<em style=\"font-style:normal;color:{danger}\">{badge}</em>  "
+                        "<em dir=\"auto\" style=\"font-style:normal;color:{danger}\">{}</em>  ",
+                        own(badge)
                     );
                 }
                 if !prefix.is_empty() {
@@ -1325,9 +1352,14 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             "<i>  Shields work on web pages.</i>".to_owned()
         } else {
             format!(
-                "<b>  {}</b>  <i style=\"font-variant-numeric:tabular-nums\">{} blocked</i>",
+                "<b>  {}</b>  <i style=\"font-variant-numeric:tabular-nums\">{}</i>",
                 escape(&fit(&shields.host, room.saturating_sub(14))),
-                shields.blocked
+                own(&i18n::format(
+                    strip.language,
+                    Message::Blocked,
+                    shields.blocked,
+                    0
+                ))
             )
         };
         panel_row(&mut html, next, &first, false);
@@ -1489,8 +1521,13 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
                 edited(&find.text, find.caret, &find.preedit, room)
             );
             let result = match find.result {
-                Some((0, _)) => "No matches".to_owned(),
-                Some((count, active)) => format!("{} of {count}", active + 1),
+                Some((0, _)) => i18n::get(strip.language, Message::NoMatches).to_owned(),
+                Some((count, active)) => i18n::format(
+                    strip.language,
+                    Message::MatchOf,
+                    active as u64 + 1,
+                    count as u64,
+                ),
                 None => String::new(),
             };
             if !result.is_empty() {
@@ -1503,7 +1540,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
                     html,
                     "<div style=\"top:{next}px;height:{row}px;line-height:{row}px;left:{result_left}px;width:88px;\">\
                      <i style=\"font-variant-numeric:tabular-nums\">{}</i></div>",
-                    escape(&result)
+                    own(&result)
                 );
             }
         }
@@ -1549,14 +1586,22 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
              border-bottom:1px solid {boundary};border-radius:0 0 {float}px {float}px;\"><b>  {}</b></div>",
             escape(&ask)
         );
-        for (region, label) in [(Region::Block, "Block"), (Region::Allow, "Allow")] {
+        for (region, label) in [
+            (Region::Block, i18n::get(strip.language, Message::Block)),
+            (Region::Allow, i18n::get(strip.language, Message::Allow)),
+        ] {
             if let Some(rect) = at(region) {
                 let style = if region == Region::Allow {
                     format!("background:{accent};color:{accent_ink};")
                 } else {
                     format!("background:{sunken};")
                 };
-                html.push_str(&boxed(rect, label, &style));
+                let (l, t, w, h) = rect;
+                let _ = write!(
+                    html,
+                    "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;{style}\">{}</span>",
+                    own(label)
+                );
             }
         }
         next += row;
@@ -2360,6 +2405,7 @@ mod tests {
             has_extensions: false,
             extensions: None,
             fullscreen: None,
+            language: Language::English,
         }
     }
 
@@ -2483,6 +2529,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// HAR-12: an Arabic interface mirrors the strip and shows the
+    /// browser's own words in Arabic; the address stays ASCII and left to
+    /// right.
+    #[test]
+    fn an_arabic_interface_mirrors_the_strip_and_translates_it() {
+        let tabs = [TabView {
+            title: "a.test".into(),
+            loading: false,
+            pinned: false,
+            group: None,
+        }];
+        let mut view = strip(None, &tabs);
+        view.language = Language::Arabic;
+        view.rtl = Language::Arabic.rtl();
+        view.address = AddressView::Committed(address(&url("http://a.test/page")));
+        view.find = Some(FindView {
+            text: "x".into(),
+            caret: 1,
+            preedit: String::new(),
+            result: Some((5, 1)),
+        });
+        let html = document(&view, 800);
+        assert!(html.contains("dir=\"rtl\""));
+        assert!(
+            html.contains("\u{063a}\u{064a}\u{0631} \u{0622}\u{0645}\u{0646}"),
+            "not secure"
+        );
+        assert!(html.contains("2 \u{0645}\u{0646} 5"), "match count");
+        assert!(
+            html.contains("<span dir=\"ltr\""),
+            "the address stays left to right"
+        );
+        // The back button sits at the right edge.
+        let back = layout(&view, 800.0)
+            .into_iter()
+            .find(|(r, _)| *r == Region::Back)
+            .unwrap()
+            .1;
+        assert!(back.0 > 700.0, "{back:?}");
+        let surface = paint_trusted(html, 800, strip_height(&view), 1.0).unwrap();
+        assert_eq!(surface.width(), 800);
     }
 
     #[test]

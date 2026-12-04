@@ -2204,6 +2204,7 @@ dependencies = [
  "rustic-dom",
  "rustic-encoding",
  "rustic-engine",
+ "rustic-harness",
  "rustic-html",
  "rustic-ipc",
  "rustic-js",

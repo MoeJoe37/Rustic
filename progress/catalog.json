@@ -11466,8 +11466,39 @@
           "label": "Interface languages, plurals, right-to-left strip and fuzzed harness parsers (HAR-12)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "pub fn plural"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/harness_parsers.rs",
+              "marker": "pub(crate) struct HarnessParsersTarget"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-fuzz/src/targets.rs",
+              "marker": "crate::harness_parsers::HarnessParsersTarget"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn an_arabic_interface_mirrors_the_strip_and_translates_it"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "fn plurals_follow_cldr_categories"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/bookmarks.rs",
+              "marker": "fn deep_nesting_is_flattened_and_survives_export"
+            }
+          ]
         },
         {
           "id": "harness.performance",

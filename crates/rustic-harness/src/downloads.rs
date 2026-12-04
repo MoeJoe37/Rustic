@@ -213,8 +213,8 @@ impl Downloads {
             let parsed = match fields.as_slice() {
                 [when, state, name, url, detail] => when.parse::<u64>().ok().and_then(|when| {
                     let outcome = match *state {
-                        "saved" => Outcome::Saved((*detail).to_owned()),
-                        "failed" => Outcome::Failed((*detail).to_owned()),
+                        "saved" => Outcome::Saved(clean(detail)),
+                        "failed" => Outcome::Failed(clean(detail)),
                         _ => return None,
                     };
                     Some(Download {

@@ -4131,8 +4131,8 @@ generic `GetElem` or megamorphic sites dominate.
 
 ### TD-265 — The code cache covers classic scripts only
 
-`vm/code_cache.rs` keys a compiled script by the SHA-256 of its exact
-source and instantiates it by allocating fresh code records, re-interning
+`vm/code_cache.rs` keys a compiled script by its exact source (a hash
+picks the bucket, the stored source decides a hit) and instantiates it by allocating fresh code records, re-interning
 atoms and re-creating strings and BigInts in the agent's heap. Only
 `Agent::evaluate_source` (inline, external and string-timer classic
 scripts) consults it; module records, worker scripts, event-handler

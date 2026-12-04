@@ -41,9 +41,11 @@ gates, JS-09 corpus).
 2. **A bounded, partitioned code cache for classic scripts.**
    `vm/code_cache.rs` keeps compiled scripts as heap-independent templates
    (ops in their generic form, constants as code units, numbers and BigInt
-   digits, nested function templates). A key is the partition string, the
-   SHA-256 of `ENGINE_CODE_VERSION` plus the exact UTF-16 source, and the
-   fast-path setting. `Agent::evaluate_source` instantiates a hit instead
+   digits, nested function templates). A key is the partition string, a
+   hash of `ENGINE_CODE_VERSION` and the UTF-16 source, and the fast-path
+   setting; the entry keeps the exact source and a hit compares it unit for
+   unit, so the hash only picks the bucket and needs no cryptographic
+   strength (bytes charged include the stored source). `Agent::evaluate_source` instantiates a hit instead
    of parsing and compiling; instantiation allocates fresh code, inline
    caches and template sites, exactly what compiling makes. Bounds: entry
    count, total bytes and bytes per entry, least recently used first out;

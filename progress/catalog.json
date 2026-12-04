@@ -10468,27 +10468,37 @@
             {
               "kind": "source",
               "path": "crates/rustic-js/src/vm/fast_path.rs",
-              "marker": "pub enum QuickenedOp"
+              "marker": "pub(crate) fn quicken"
             },
             {
               "kind": "source",
               "path": "crates/rustic-js/src/vm/fast_path.rs",
-              "marker": "pub struct SuperinstructionPass"
+              "marker": "pub(crate) fn fuse"
             },
             {
               "kind": "source",
-              "path": "crates/rustic-js/src/vm/fast_path.rs",
-              "marker": "pub struct PropertyIc"
+              "path": "docs/adr/0120-interpreter-fast-paths-and-code-cache.md",
+              "marker": "## Decision"
             },
             {
               "kind": "test",
-              "path": "crates/rustic-js/tests/m12_interpreter_fast_paths.rs",
-              "marker": "fn quickening_specializes_int32_arithmetic_and_hits_fast_path"
+              "path": "crates/rustic-js/tests/m12_fast_paths.rs",
+              "marker": "fn corpus_results_do_not_depend_on_the_fast_paths"
             },
             {
               "kind": "test",
-              "path": "crates/rustic-js/tests/m12_interpreter_fast_paths.rs",
-              "marker": "fn superinstruction_pass_fuses_all_four_patterns_and_matches_reference"
+              "path": "crates/rustic-js/tests/m12_fast_paths.rs",
+              "marker": "fn hot_number_ops_are_quickened_in_place_and_fall_back_on_a_type_change"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_fast_paths.rs",
+              "marker": "fn a_site_at_several_shapes_becomes_polymorphic"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_fast_paths.rs",
+              "marker": "fn call_caches_fill_once_for_a_monomorphic_site"
             }
           ]
         },
@@ -10513,8 +10523,49 @@
           "label": "Generational, incremental and concurrent garbage collection",
           "size": 5,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/arena.rs",
+              "marker": "pub(crate) fn get_mut"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/gc/minor.rs",
+              "marker": "pub fn collect_young"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/gc/incremental.rs",
+              "marker": "pub fn collect_idle"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/gc/verify.rs",
+              "marker": "pub fn verify_heap"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0116-generational-incremental-concurrent-gc.md",
+              "marker": "## Decision"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/gc_generational.rs",
+              "marker": "fn programs_agree_with_the_reference_collector_under_stress_and_verification"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/gc_generational.rs",
+              "marker": "fn old_to_young_edges_survive_minor_collections_through_the_remembered_set"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/gc_generational.rs",
+              "marker": "fn incremental_cycles_survive_mutation_between_slices"
+            }
+          ]
         },
         {
           "id": "perf.style",
@@ -10618,8 +10669,77 @@
           "label": "Loading pipeline: preload scanner, streaming parse, priorities, prerender and back/forward cache",
           "size": 5,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Preload scanner with broker-decided preloads and RFC 9218 request priorities (ADR 0118)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-html/src/preload.rs",
+                  "marker": "pub struct PreloadScanner"
+                },
+                {
+                  "kind": "source",
+                  "path": "docs/adr/0118-loading-pipeline.md",
+                  "marker": "## Decision"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/loading.rs",
+                  "marker": "fn the_preload_scanner_loads_past_a_blocking_script_once_each"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/loading.rs",
+                  "marker": "fn requests_carry_rfc9218_priorities_for_their_role_and_hint"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/loading.rs",
+                  "marker": "fn csp_blocked_preloads_are_never_sent"
+                }
+              ]
+            },
+            {
+              "label": "Back/forward cache in the window host with pagehide/pageshow persisted (ADR 0118)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-cli/src/view.rs",
+                  "marker": "struct BackForwardCache"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-engine/src/scripting.rs",
+                  "marker": "pub fn bfcache_blockers"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-engine/tests/page_transitions.rs",
+                  "marker": "fn page_transition_events_reach_window_listeners_with_persisted"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/view.rs",
+                  "marker": "fn back_restores_the_frozen_page_from_the_back_forward_cache"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/view.rs",
+                  "marker": "fn unload_listeners_and_no_store_keep_pages_out_of_the_cache"
+                }
+              ]
+            },
+            {
+              "label": "Speculation-rules prefetch and prerender (TD-289)",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "perf.memory",
@@ -10642,27 +10762,44 @@
           "label": "Startup and new-tab time with snapshots and code caching",
           "size": 2,
           "milestone": "M12",
-          "status": "complete",
-          "evidence": [
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
             {
-              "kind": "source",
-              "path": "crates/rustic-js/src/vm/snapshot.rs",
-              "marker": "pub struct BytecodeCache"
+              "label": "Origin-partitioned, bounded in-memory code cache for classic scripts, shared by an engine (ADR 0120)",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-js/src/vm/code_cache.rs",
+                  "marker": "pub struct CodeCache"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-engine/src/lifecycle.rs",
+                  "marker": "pub fn set_code_cache"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-js/tests/m12_code_cache.rs",
+                  "marker": "fn a_cached_script_runs_as_the_same_script_compiled_afresh"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-js/tests/m12_code_cache.rs",
+                  "marker": "fn entries_are_found_only_by_their_own_partition_and_fast_path_setting"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-engine/tests/classic_scripts.rs",
+                  "marker": "fn the_engine_code_cache_is_shared_within_an_origin_only"
+                }
+              ]
             },
             {
-              "kind": "source",
-              "path": "crates/rustic-js/src/vm/snapshot.rs",
-              "marker": "pub struct StartupSnapshot"
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-js/tests/m12_startup_snapshot.rs",
-              "marker": "fn startup_snapshot_and_bytecode_cache_roundtrip_and_execution"
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-js/tests/m12_startup_snapshot.rs",
-              "marker": "fn warm_cache_skips_reparse_and_recompile_with_real_js_agent"
+              "label": "Built-in realm startup snapshot copied into new agents (TD-267)",
+              "status": "planned",
+              "evidence": []
             }
           ]
         },

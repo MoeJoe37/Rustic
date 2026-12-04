@@ -1243,3 +1243,58 @@ fn shields_count_blocked_requests_and_full_screen_toggles() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// HAR-14: the browser is usable from the keyboard alone: every page of
+/// the browser, tabs, the address field, find, zoom, pinning, reopening a
+/// closed tab, tab search, reader mode, view source and full screen are
+/// reached with shortcuts, and Escape leaves each mode.
+#[test]
+fn the_browser_works_from_the_keyboard_alone() {
+    if !has_window_system() {
+        return;
+    }
+    let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/corpus/article_reader.html");
+    let fullscreen = if cfg!(target_os = "macos") {
+        "ctrl+cmd+f"
+    } else {
+        "F11"
+    };
+    let (settings, history, downloads, bookmarks) = if cfg!(target_os = "macos") {
+        ("mod+,", "mod+y", "mod+shift+j", "mod+alt+b")
+    } else {
+        ("mod+,", "mod+h", "mod+j", "mod+shift+o")
+    };
+    let script = format!(
+        "frame; key mod+f; text the; key Enter; key Escape; key mod+=; key mod+0; \
+         key {settings}; frame; key {history}; frame; key {downloads}; frame; key {bookmarks}; frame; \
+         key mod+1; key mod+alt+p; key mod+alt+r; frame; key mod+alt+r; key mod+u; frame; \
+         key mod+w; key mod+shift+t; frame; key mod+shift+a; text reader; key Enter; frame; \
+         key {fullscreen}; frame; key Escape; key mod+l; text about:blank; key Escape; frame"
+    );
+    let (output, lines) = scripted(&script, &corpus.to_string_lossy(), &[]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let states = states(&lines);
+    let seen = |needle: &str| states.iter().any(|s| s.contains(needle));
+    for needle in [
+        "find=",
+        "address=rustic://settings",
+        "address=rustic://history",
+        "address=rustic://downloads",
+        "address=rustic://bookmarks",
+        "address=reader:",
+        "address=view-source:",
+        "fullscreen=1",
+    ] {
+        assert!(seen(needle), "{needle}: {states:#?}");
+    }
+    let last = states.last().unwrap();
+    assert!(
+        last.contains("fullscreen=0") && last.contains("focus=page"),
+        "{last}"
+    );
+}

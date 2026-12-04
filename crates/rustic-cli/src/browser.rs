@@ -2092,6 +2092,164 @@ impl Browser {
         f(&strip)
     }
 
+    /// The strip's controls for assistive technology (HAR-14): every
+    /// region of the strip with its role, name and box (strip CSS pixels).
+    pub fn accessible_strip(&self, width: f64) -> Vec<rustic_shell::ChromeNode> {
+        use rustic_shell::{ChromeNode, ChromeRole};
+        let regions = self.with_strip(|strip| chrome::layout(strip, width));
+        let tab = self.tab();
+        let address = match (&tab.committed, &tab.entry().target) {
+            (Some(url), _) => url.serialize_without_fragment(),
+            (None, target) => target.label(),
+        };
+        let mut out = Vec::new();
+        for (region, bounds) in regions {
+            let (role, label) = match region {
+                Region::Tab(i) => match self.tabs.get(i) {
+                    Some(t) => (ChromeRole::Tab(i == self.active), t.title()),
+                    None => continue,
+                },
+                Region::CloseTab(i) => (
+                    ChromeRole::Button,
+                    format!(
+                        "Close {}",
+                        self.tabs.get(i).map(Tab::title).unwrap_or_default()
+                    ),
+                ),
+                Region::NewTab => (ChromeRole::Button, "New tab".to_owned()),
+                Region::Back => (ChromeRole::Button, "Back".to_owned()),
+                Region::Forward => (ChromeRole::Button, "Forward".to_owned()),
+                Region::Reload if tab.load == Load::Loading => {
+                    (ChromeRole::Button, "Stop loading".to_owned())
+                }
+                Region::Reload => (ChromeRole::Button, "Reload".to_owned()),
+                Region::Address => (
+                    ChromeRole::TextField(if self.focus == Focus::Address {
+                        self.address.text().to_owned()
+                    } else {
+                        address.clone()
+                    }),
+                    "Address and search".to_owned(),
+                ),
+                Region::Zoom if (tab.zoom - 1.0).abs() < 1e-9 => continue,
+                Region::Zoom => (
+                    ChromeRole::Button,
+                    format!("Zoom {}%, reset", (tab.zoom * 100.0).round()),
+                ),
+                Region::FindField => (
+                    ChromeRole::TextField(
+                        tab.find
+                            .as_ref()
+                            .map(|f| f.field.text().to_owned())
+                            .unwrap_or_default(),
+                    ),
+                    "Find in page".to_owned(),
+                ),
+                Region::FindPrevious => (ChromeRole::Button, "Previous match".to_owned()),
+                Region::FindNext => (ChromeRole::Button, "Next match".to_owned()),
+                Region::FindClose => (ChromeRole::Button, "Close find bar".to_owned()),
+                Region::Block | Region::Allow => {
+                    let Some(pending) = self.permissions.pending() else {
+                        continue;
+                    };
+                    let verb = if region == Region::Allow {
+                        "Allow"
+                    } else {
+                        "Block"
+                    };
+                    (
+                        ChromeRole::Button,
+                        format!(
+                            "{verb}: {} wants to {}",
+                            pending.origin(),
+                            pending.permission().label()
+                        ),
+                    )
+                }
+                Region::DownloadClose => (ChromeRole::Button, "Close notice".to_owned()),
+                Region::SiteInfo => (ChromeRole::Button, "Site information".to_owned()),
+                Region::SiteReset(i) => {
+                    let entry = self.site_view().and_then(|s| s.entries.get(i).copied());
+                    match entry {
+                        Some((permission, granted)) => (
+                            ChromeRole::Button,
+                            format!(
+                                "Reset {}, now {}",
+                                permission.title(),
+                                if granted { "allowed" } else { "blocked" }
+                            ),
+                        ),
+                        None => continue,
+                    }
+                }
+                Region::Suggestion(i) => {
+                    let label = if self.tab_search {
+                        self.tab_matches
+                            .get(i)
+                            .and_then(|&t| self.tabs.get(t))
+                            .map(|t| format!("Switch to {}", t.title()))
+                    } else {
+                        self.completion
+                            .suggestions
+                            .get(i)
+                            .map(|s| format!("{} {}", s.title, s.url))
+                    };
+                    match label {
+                        Some(label) => (ChromeRole::Button, label),
+                        None => continue,
+                    }
+                }
+                Region::Star => {
+                    let on = self
+                        .bookmark_url()
+                        .is_some_and(|url| self.bookmarks.find(&url).is_some());
+                    (ChromeRole::Switch(on), "Bookmark this page".to_owned())
+                }
+                Region::BarItem(i) => {
+                    let title = self
+                        .bookmarks
+                        .children(rustic_harness::bookmarks::BAR)
+                        .get(i)
+                        .and_then(|&id| self.bookmarks.get(id))
+                        .map(|n| n.title.clone());
+                    match title {
+                        Some(title) => (ChromeRole::Button, title),
+                        None => continue,
+                    }
+                }
+                Region::Downloads => (ChromeRole::Button, "Downloads".to_owned()),
+                Region::AllDownloads => (ChromeRole::Button, "Show all downloads".to_owned()),
+                Region::Shields => {
+                    let count = self.shields_info.as_ref().map_or(0, |s| s.blocked);
+                    (ChromeRole::Button, format!("Shields, {count} blocked"))
+                }
+                Region::ShieldsToggle => (
+                    ChromeRole::Switch(self.shields_info.as_ref().is_some_and(|s| s.up)),
+                    "Shields for this site".to_owned(),
+                ),
+                Region::ShieldsPage => (ChromeRole::Button, "Shields settings".to_owned()),
+                Region::Extensions => (ChromeRole::Button, "Extensions".to_owned()),
+                Region::ExtensionAction(i) => match self.extension_actions.get(i) {
+                    Some((name, _)) => (ChromeRole::Button, name.clone()),
+                    None => continue,
+                },
+                Region::ExtensionsPage => (ChromeRole::Button, "Manage extensions".to_owned()),
+            };
+            let focused = match region {
+                Region::Address => self.focus == Focus::Address,
+                Region::FindField => self.focus == Focus::Find,
+                _ => false,
+            };
+            out.push(ChromeNode {
+                role,
+                label,
+                bounds,
+                focused,
+            });
+        }
+        out
+    }
+
     /// The text-entry caret area for the input method, in CSS pixels of
     /// the window, when a field has focus.
     pub fn text_entry(&self, strip_width: f64) -> Option<(f64, f64, f64, f64)> {
@@ -2705,6 +2863,60 @@ mod tests {
         assert_eq!(
             b.tab().entry().target,
             Target::Internal(InternalPage::History)
+        );
+    }
+
+    /// HAR-14: every control of the strip has a role and a name for
+    /// assistive technology, the focused field says so, and nothing in the
+    /// strip is left unnamed.
+    #[test]
+    fn every_strip_control_is_named_for_assistive_technology() {
+        let mut b = browser();
+        let id = b.tab().id;
+        let generation = b.tab().generation;
+        b.commit(
+            id,
+            generation,
+            Some(rustic_url::Url::parse("https://a.test/", None).unwrap()),
+        );
+        b.apply(Command::NewTab);
+        b.apply(Command::Find);
+        b.shields_info = Some(chrome::ShieldsView {
+            host: "a.test".into(),
+            blocked: 3,
+            up: true,
+            available: true,
+        });
+        let nodes = b.accessible_strip(800.0);
+        let regions = b.with_strip(|strip| chrome::layout(strip, 800.0));
+        assert_eq!(
+            nodes.len(),
+            regions.len() - usize::from(b.tab().zoom == 1.0)
+        );
+        assert!(
+            nodes.iter().all(|n| !n.label.trim().is_empty()),
+            "{nodes:#?}"
+        );
+        let names: Vec<&str> = nodes.iter().map(|n| n.label.as_str()).collect();
+        for expected in [
+            "Back",
+            "Forward",
+            "Reload",
+            "Address and search",
+            "New tab",
+            "Downloads",
+            "Find in page",
+            "Shields, 3 blocked",
+        ] {
+            assert!(names.contains(&expected), "{expected}: {names:?}");
+        }
+        let focused: Vec<_> = nodes.iter().filter(|n| n.focused).collect();
+        assert_eq!(focused.len(), 1);
+        assert_eq!(focused[0].label, "Find in page");
+        assert!(
+            nodes
+                .iter()
+                .any(|n| n.role == rustic_shell::ChromeRole::Tab(true))
         );
     }
 

@@ -11546,8 +11546,57 @@
           "label": "Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Keyboard-only use and the strip exposed to assistive technology",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-shell/src/accessibility.rs",
+                  "marker": "pub(crate) const STRIP: NodeId"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-cli/src/browser.rs",
+                  "marker": "pub fn accessible_strip"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/view.rs",
+                  "marker": "fn the_browser_works_from_the_keyboard_alone"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-shell/src/accessibility.rs",
+                  "marker": "fn the_strip_is_a_toolbar_read_before_the_page"
+                }
+              ]
+            },
+            {
+              "label": "Acceptance review against PRODUCT.md",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-04-har-14-harness-acceptance.md",
+                  "marker": "## Verdict"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/src/browser.rs",
+                  "marker": "fn every_strip_control_is_named_for_assistive_technology"
+                }
+              ]
+            },
+            {
+              "label": "Accessible browser pages and screen-reader runs on Windows, macOS and Linux",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         }
       ]
     },

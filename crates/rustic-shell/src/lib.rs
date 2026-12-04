@@ -310,6 +310,42 @@ pub trait Content {
     fn fullscreen(&self) -> bool {
         false
     }
+
+    /// The trusted strip as assistive technology sees it: its tabs,
+    /// buttons and fields with their names and boxes (CSS pixels of the
+    /// window). A click on one reaches [`Content::input`] as an
+    /// [`Input::ChromeClick`] at its centre.
+    fn chrome_accessibility(&self) -> Vec<ChromeNode> {
+        Vec::new()
+    }
+}
+
+/// What a strip control is, for assistive technology.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChromeRole {
+    /// A tab; `true` when it is the selected one.
+    Tab(bool),
+    /// A button.
+    Button,
+    /// A switch and whether it is on.
+    Switch(bool),
+    /// A one-line text field and its value.
+    TextField(String),
+    /// Text (a prompt's question, a panel's line).
+    Text,
+}
+
+/// One control of the trusted strip.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChromeNode {
+    /// What it is.
+    pub role: ChromeRole,
+    /// Its accessible name.
+    pub label: String,
+    /// Its box: left, top, width, height in CSS pixels of the window.
+    pub bounds: (f64, f64, f64, f64),
+    /// Whether it has the keyboard.
+    pub focused: bool,
 }
 
 /// A window buffer of 0RGB pixels as an opaque surface (scripted

@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 95.55%** = 94.44% verified complete + 1.11% partial credit. 229/246 capabilities complete, 5 in progress.
+**Overall completion: 95.67%** = 94.44% verified complete + 1.23% partial credit. 229/246 capabilities complete, 6 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `02b542ea6d6e07ef3575afec966fe73c766c34dac6b538b20855454b7082b2e5`.
+Catalog: `engine-v6`. Source fingerprint: `c5a4bdbe628d91611eab0c0965747e8c0a9ec9181a5d20570914a5e9c225fd8a`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -22,7 +22,7 @@ Catalog: `engine-v6`. Source fingerprint: `02b542ea6d6e07ef3575afec966fe73c766c3
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
 | M12 Performance leadership | 11/13 | 89.50% | 89.50% | 7.54% |
-| M13 Desktop engine 1.0 | 12/18 | 69.99% | 46.21% | 3.67% |
+| M13 Desktop engine 1.0 | 12/18 | 73.29% | 46.21% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
 ## Subsystems
@@ -53,7 +53,7 @@ Catalog: `engine-v6`. Source fingerprint: `02b542ea6d6e07ef3575afec966fe73c766c3
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 12/14 | 0 | 89.06% | 89.06% | 8% | 7.12 |
-| Browser harness | 12/14 | 1 | 87.87% | 84.84% | 2% | 1.75 |
+| Browser harness | 12/14 | 2 | 93.93% | 84.84% | 2% | 1.87 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
 ## Capability evidence
@@ -383,7 +383,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **in progress 50.00%** `harness.performance` — Harness budgets as benchmarks on reference devices (HAR-13) · size 2 · M13 · 0.12% of engine
   - [x] Harness budgets measured by harness_bench and reported by the performance tooling ([source](../../crates/rustic-cli/examples/harness_bench.rs), [source](../../tools/cross_engine_bench.py), [test](../../tools/tests/test_cross_engine_bench.py), [test](../../crates/rustic-harness/src/history.rs))
   - [ ] Every budget met and recorded on the reference devices (strip redraw TD-306; perf workflow)
-- **planned** `harness.acceptance` — Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14) · size 3 · M13 · 0.18% of engine
+- **in progress 66.66%** `harness.acceptance` — Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14) · size 3 · M13 · 0.18% of engine
+  - [x] Keyboard-only use and the strip exposed to assistive technology ([source](../../crates/rustic-shell/src/accessibility.rs), [source](../../crates/rustic-cli/src/browser.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-shell/src/accessibility.rs))
+  - [x] Acceptance review against PRODUCT.md ([source](../../docs/reviews/2026-12-04-har-14-harness-acceptance.md), [test](../../crates/rustic-cli/src/browser.rs))
+  - [ ] Accessible browser pages and screen-reader runs on Windows, macOS and Linux
 
 ### Embedding & release
 

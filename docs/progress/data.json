@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "02b542ea6d6e07ef3575afec966fe73c766c34dac6b538b20855454b7082b2e5",
-  "percent": "95.55",
+  "source_fingerprint": "c5a4bdbe628d91611eab0c0965747e8c0a9ec9181a5d20570914a5e9c225fd8a",
+  "percent": "95.67",
   "verified_percent": "94.44",
-  "partial_percent": "1.11",
+  "partial_percent": "1.23",
   "completed": 229,
-  "in_progress": 5,
+  "in_progress": 6,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -137,9 +137,9 @@
       "share": "3.67",
       "completed": 12,
       "total": 18,
-      "percent": "69.99",
+      "percent": "73.29",
       "verified_percent": "46.21",
-      "partial_percent": "23.78"
+      "partial_percent": "27.08"
     },
     {
       "id": "M14",
@@ -12300,20 +12300,69 @@
           "label": "Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
+          "status": "in_progress",
           "evidence": [],
-          "credit": "0.00",
+          "steps": [
+            {
+              "label": "Keyboard-only use and the strip exposed to assistive technology",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-shell/src/accessibility.rs",
+                  "marker": "pub(crate) const STRIP: NodeId"
+                },
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-cli/src/browser.rs",
+                  "marker": "pub fn accessible_strip"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/tests/view.rs",
+                  "marker": "fn the_browser_works_from_the_keyboard_alone"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-shell/src/accessibility.rs",
+                  "marker": "fn the_strip_is_a_toolbar_read_before_the_page"
+                }
+              ]
+            },
+            {
+              "label": "Acceptance review against PRODUCT.md",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "docs/reviews/2026-12-04-har-14-harness-acceptance.md",
+                  "marker": "## Verdict"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-cli/src/browser.rs",
+                  "marker": "fn every_strip_control_is_named_for_assistive_technology"
+                }
+              ]
+            },
+            {
+              "label": "Accessible browser pages and screen-reader runs on Windows, macOS and Linux",
+              "status": "planned",
+              "evidence": []
+            }
+          ],
+          "credit": "66.66",
           "engine_share": "0.18"
         }
       ],
       "points": 33,
       "completed": 12,
-      "in_progress": 1,
+      "in_progress": 2,
       "total": 14,
-      "contribution": "1.75",
-      "percent": "87.87",
+      "contribution": "1.87",
+      "percent": "93.93",
       "verified_percent": "84.84",
-      "partial_percent": "3.03"
+      "partial_percent": "9.09"
     },
     {
       "id": "release",

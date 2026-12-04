@@ -18,6 +18,66 @@ use rustic_a11y::{AxId, AxNode, AxTree, Checked};
 /// The window's own node.
 pub(crate) const WINDOW: NodeId = NodeId(0);
 
+/// The strip's group; its controls follow (page ids never reach bit 62).
+pub(crate) const STRIP: NodeId = NodeId(1 << 62);
+
+/// The AccessKit id of strip control `index`.
+fn strip_id(index: usize) -> NodeId {
+    NodeId(STRIP.0 + 1 + index as u64)
+}
+
+/// The strip control an action targets, if any.
+pub(crate) fn strip_index(target: NodeId) -> Option<usize> {
+    (target.0 > STRIP.0 && target.0 < STRIP.0 + (1 << 20))
+        .then(|| (target.0 - STRIP.0 - 1) as usize)
+}
+
+/// The strip's group and controls, in device pixels at `scale`.
+fn strip_nodes(chrome: &[crate::ChromeNode], scale: f64) -> Vec<(NodeId, Node)> {
+    let mut group = Node::new(Role::Toolbar);
+    group.set_label("Browser");
+    group.set_children((0..chrome.len()).map(strip_id).collect::<Vec<_>>());
+    let mut out = vec![(STRIP, group)];
+    for (index, control) in chrome.iter().enumerate() {
+        let (role, value, toggled, selected) = match &control.role {
+            crate::ChromeRole::Tab(on) => (Role::Tab, None, None, Some(*on)),
+            crate::ChromeRole::Button => (Role::Button, None, None, None),
+            crate::ChromeRole::Switch(on) => (
+                Role::Switch,
+                None,
+                Some(if *on { Toggled::True } else { Toggled::False }),
+                None,
+            ),
+            crate::ChromeRole::TextField(v) => (Role::TextInput, Some(v.clone()), None, None),
+            crate::ChromeRole::Text => (Role::Label, None, None, None),
+        };
+        let mut node = Node::new(role);
+        node.set_label(control.label.as_str());
+        if let Some(value) = value {
+            node.set_value(value);
+        }
+        if let Some(toggled) = toggled {
+            node.set_toggled(toggled);
+        }
+        if let Some(selected) = selected {
+            node.set_selected(selected);
+        }
+        if control.role != crate::ChromeRole::Text {
+            node.add_action(Action::Click);
+            node.add_action(Action::Focus);
+        }
+        let (x, y, w, h) = control.bounds;
+        node.set_bounds(Rect {
+            x0: x * scale,
+            y0: y * scale,
+            x1: (x + w) * scale,
+            y1: (y + h) * scale,
+        });
+        out.push((strip_id(index), node));
+    }
+    out
+}
+
 /// The id of a text field's synthetic text run (AccessKit exposes text
 /// editing through `TextRun` children).
 fn run_id(field: AxId) -> NodeId {
@@ -249,6 +309,32 @@ fn page_node(ax: &AxNode) -> Node {
 /// `top` CSS pixels (the trusted strip above it) and scaled by `scale`.
 pub(crate) fn tree_update(
     page: Option<&AxTree>,
+    chrome: &[crate::ChromeNode],
+    title: &str,
+    size: (u32, u32),
+    scale: f64,
+    top: f64,
+) -> TreeUpdate {
+    let mut update = page_update(page, title, size, scale, top);
+    if chrome.is_empty() {
+        return update;
+    }
+    // The strip comes first: it is above the page, and screen readers
+    // read it first.
+    if let Some((_, window)) = update.nodes.iter_mut().find(|(id, _)| *id == WINDOW) {
+        let mut children = vec![STRIP];
+        children.extend(window.children().iter().copied());
+        window.set_children(children);
+    }
+    update.nodes.extend(strip_nodes(chrome, scale));
+    if let Some(focused) = chrome.iter().position(|c| c.focused) {
+        update.focus = strip_id(focused);
+    }
+    update
+}
+
+fn page_update(
+    page: Option<&AxTree>,
     title: &str,
     size: (u32, u32),
     scale: f64,
@@ -424,7 +510,7 @@ mod tests {
 
     #[test]
     fn the_page_sits_under_the_window_scaled_below_the_strip() {
-        let update = tree_update(Some(&sample()), "Title", (800, 600), 2.0, 30.0);
+        let update = tree_update(Some(&sample()), &[], "Title", (800, 600), 2.0, 30.0);
         assert_eq!(update.focus, NodeId(3));
         let get = |id: NodeId| {
             update
@@ -460,7 +546,7 @@ mod tests {
             (1, 2)
         );
         // Without a page, only the window.
-        assert_eq!(tree_update(None, "T", (1, 1), 1.0, 0.0).nodes.len(), 1);
+        assert_eq!(tree_update(None, &[], "T", (1, 1), 1.0, 0.0).nodes.len(), 1);
     }
 
     #[test]
@@ -523,5 +609,46 @@ mod tests {
             page_action(&page, &request(WINDOW, Action::Focus, None)),
             None
         );
+    }
+
+    #[test]
+    fn the_strip_is_a_toolbar_read_before_the_page() {
+        let chrome = vec![
+            crate::ChromeNode {
+                role: crate::ChromeRole::Tab(true),
+                label: "Docs".into(),
+                bounds: (8.0, 6.0, 200.0, 30.0),
+                focused: false,
+            },
+            crate::ChromeNode {
+                role: crate::ChromeRole::TextField("https://a.example/".into()),
+                label: "Address".into(),
+                bounds: (120.0, 40.0, 400.0, 32.0),
+                focused: true,
+            },
+        ];
+        let update = tree_update(Some(&sample()), &chrome, "T", (800, 600), 2.0, 77.0);
+        let window = &update.nodes.iter().find(|(id, _)| *id == WINDOW).unwrap().1;
+        assert_eq!(window.children()[0], STRIP);
+        assert_eq!(window.children().len(), 2);
+        let field = &update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == strip_id(1))
+            .unwrap()
+            .1;
+        assert_eq!(field.role(), Role::TextInput);
+        assert_eq!(field.value(), Some("https://a.example/"));
+        assert_eq!(field.bounds().unwrap().x0, 240.0);
+        assert_eq!(update.focus, strip_id(1));
+        assert_eq!(strip_index(strip_id(1)), Some(1));
+        assert_eq!(strip_index(NodeId(5)), None);
+        let tab = &update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == strip_id(0))
+            .unwrap()
+            .1;
+        assert_eq!(tab.is_selected(), Some(true));
     }
 }

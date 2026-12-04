@@ -1577,6 +1577,22 @@ impl rustic_shell::Content for ViewPage {
         self.browser.fullscreen
     }
 
+    fn chrome_accessibility(&self) -> Vec<rustic_shell::ChromeNode> {
+        if !self.browser.strip_shown() {
+            return Vec::new();
+        }
+        let ui = self.browser.ui_scale();
+        self.browser
+            .accessible_strip(self.strip_width)
+            .into_iter()
+            .map(|mut node| {
+                let (x, y, w, h) = node.bounds;
+                node.bounds = (x * ui, y * ui, w * ui, h * ui);
+                node
+            })
+            .collect()
+    }
+
     fn chrome(&mut self, width: u32, scale: f64) -> Result<Option<rustic_raster::Surface>, String> {
         if !self.browser.strip_shown() {
             return Ok(None);

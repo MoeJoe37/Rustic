@@ -69,6 +69,8 @@ struct Shell<C: Content> {
     accessible: bool,
     /// The page tree last sent, for mapping actions back.
     tree: Option<rustic_a11y::AxTree>,
+    /// The strip's controls as last given to assistive technology.
+    chrome_nodes: Vec<crate::ChromeNode>,
     modifiers: Modifiers,
     /// Whether the window system reports the window fully occluded.
     occluded: bool,
@@ -308,13 +310,15 @@ impl<C: Content> Shell<C> {
             return;
         };
         self.tree = self.content.accessibility();
+        self.chrome_nodes = self.content.chrome_accessibility();
         let size = window.inner_size();
         let scale = window.scale_factor();
         let top = f64::from(self.strip) / scale;
         let title = &self.config.title;
         let tree = self.tree.as_ref();
+        let chrome = &self.chrome_nodes;
         adapter.update_if_active(|| {
-            accessibility::tree_update(tree, title, (size.width, size.height), scale, top)
+            accessibility::tree_update(tree, chrome, title, (size.width, size.height), scale, top)
         });
     }
 
@@ -523,6 +527,22 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
                 self.update_accessibility();
             }
             accesskit_winit::WindowEvent::ActionRequested(request) => {
+                // A strip control: a click at its centre.
+                if let Some(index) = accessibility::strip_index(request.target_node) {
+                    if let Some(control) = self.chrome_nodes.get(index) {
+                        let (x, y, w, h) = control.bounds;
+                        let response = self
+                            .content
+                            .input(&crate::Input::ChromeClick(x + w / 2.0, y + h / 2.0));
+                        if response.redraw || response.handled {
+                            self.update_accessibility();
+                            if let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
+                        }
+                    }
+                    return;
+                }
                 let Some(tree) = &self.tree else {
                     return;
                 };
@@ -731,6 +751,7 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
         proxy: event_loop.create_proxy(),
         accessible: false,
         tree: None,
+        chrome_nodes: Vec::new(),
         config,
         content,
         window: None,

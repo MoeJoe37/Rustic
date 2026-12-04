@@ -215,6 +215,44 @@ pub(crate) fn save_settings(
     flush()
 }
 
+/// The profile record holding the bookmarks, as a Netscape bookmark
+/// file (HAR-07).
+const BOOKMARKS_RECORD: &str = "bookmarks";
+
+/// The saved bookmarks (the two empty roots for a new profile).
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn load_bookmarks() -> rustic_harness::bookmarks::Bookmarks {
+    let saved = profile().ok().and_then(|profile| {
+        locked(&profile)
+            .record(BOOKMARKS_RECORD)
+            .map(<[u8]>::to_vec)
+    });
+    saved.map_or_else(rustic_harness::bookmarks::Bookmarks::new, |bytes| {
+        rustic_harness::bookmarks::Bookmarks::import(&String::from_utf8_lossy(&bytes)).0
+    })
+}
+
+/// Keep the bookmarks in the profile, then flush it.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn save_bookmarks(
+    bookmarks: &rustic_harness::bookmarks::Bookmarks,
+) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile)
+        .set_record(BOOKMARKS_RECORD, bookmarks.export().into_bytes())
+        .is_err()
+    {
+        eprintln!("rustic: profile: the bookmarks are over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// The profile record holding the browsing history (HAR-06).
 const HISTORY_RECORD: &str = "history";
 

@@ -10,6 +10,8 @@ use rustic_base::EscapedText;
 use rustic_engine::{Engine, Viewport};
 use std::path::Path;
 
+#[cfg(feature = "window")]
+mod bookmarks_page;
 mod broker;
 #[cfg(feature = "window")]
 mod browser;

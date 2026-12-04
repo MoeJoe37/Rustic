@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "5a37db48bceee9aa6086d7b5860becdf4044e71e8a9e2b1e52d0eadfb898f3ea",
-  "percent": "94.64",
-  "verified_percent": "93.59",
+  "source_fingerprint": "82b73d9c9ac8db33aa21a1fef27bb6483757419daf54266569de7289f3485420",
+  "percent": "94.76",
+  "verified_percent": "93.71",
   "partial_percent": "1.05",
-  "completed": 223,
+  "completed": 224,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 6,
+      "completed": 7,
       "total": 18,
-      "percent": "45.23",
-      "verified_percent": "23.10",
+      "percent": "48.53",
+      "verified_percent": "26.40",
       "partial_percent": "22.13"
     },
     {
@@ -12011,9 +12011,40 @@
           "label": "Bookmarks tree, bar, manager and bookmark import/export (HAR-07)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/bookmarks.rs",
+              "marker": "pub fn import_into"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/bookmarks_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_bookmarks"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/bookmarks.rs",
+              "marker": "fn files_from_other_browsers_import_and_round_trip"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/bookmarks_page.rs",
+              "marker": "fn the_manager_imports_exports_and_removes"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn the_star_bookmarks_onto_the_bar_and_the_bar_opens_it"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.12"
         },
         {
@@ -12088,12 +12119,12 @@
         }
       ],
       "points": 33,
-      "completed": 6,
+      "completed": 7,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.84",
-      "percent": "42.42",
-      "verified_percent": "42.42",
+      "contribution": "0.96",
+      "percent": "48.48",
+      "verified_percent": "48.48",
       "partial_percent": "0.00"
     },
     {

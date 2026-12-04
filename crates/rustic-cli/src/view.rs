@@ -1245,6 +1245,12 @@ impl rustic_shell::Content for ViewPage {
                 eprintln!("rustic view: cannot save the settings: {error:?}");
             }
         }
+        if self.browser.bookmarks_dirty {
+            self.browser.bookmarks_dirty = false;
+            if let Err(error) = crate::storage::save_bookmarks(&self.browser.bookmarks) {
+                eprintln!("rustic view: cannot save the bookmarks: {error:?}");
+            }
+        }
         if self.browser.history_dirty {
             self.browser.history_dirty = false;
             if let Err(error) = crate::storage::save_history(&self.browser.history) {
@@ -1593,6 +1599,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
     // has not used for `permissions.auto_revoke_days` are revoked.
     browser.permissions.store = crate::storage::load_permissions();
     browser.history = crate::storage::load_history();
+    browser.bookmarks = crate::storage::load_bookmarks();
     browser.permissions.follow(&browser.settings);
     let days = browser
         .settings

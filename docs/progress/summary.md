@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 94.64%** = 93.59% verified complete + 1.05% partial credit. 223/246 capabilities complete, 4 in progress.
+**Overall completion: 94.76%** = 93.71% verified complete + 1.05% partial credit. 224/246 capabilities complete, 4 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `5a37db48bceee9aa6086d7b5860becdf4044e71e8a9e2b1e52d0eadfb898f3ea`.
+Catalog: `engine-v6`. Source fingerprint: `82b73d9c9ac8db33aa21a1fef27bb6483757419daf54266569de7289f3485420`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -22,7 +22,7 @@ Catalog: `engine-v6`. Source fingerprint: `5a37db48bceee9aa6086d7b5860becdf4044e
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
 | M12 Performance leadership | 11/13 | 89.50% | 89.50% | 7.54% |
-| M13 Desktop engine 1.0 | 6/18 | 45.23% | 23.10% | 3.67% |
+| M13 Desktop engine 1.0 | 7/18 | 48.53% | 26.40% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
 ## Subsystems
@@ -53,7 +53,7 @@ Catalog: `engine-v6`. Source fingerprint: `5a37db48bceee9aa6086d7b5860becdf4044e
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 12/14 | 0 | 89.06% | 89.06% | 8% | 7.12 |
-| Browser harness | 6/14 | 0 | 42.42% | 42.42% | 2% | 0.84 |
+| Browser harness | 7/14 | 0 | 48.48% | 48.48% | 2% | 0.96 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
 ## Capability evidence
@@ -374,7 +374,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `harness.settings` — Persistent settings, administrator policy locations and the settings page (HAR-04) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-cli/src/settings_page.rs), [source](../../crates/rustic-cli/src/storage.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/src/settings_page.rs), [test](../../crates/rustic-cli/src/settings_page.rs))
 - **complete** `harness.permissions` — Site permissions, anchored prompts, site information and auto-revoke (HAR-05) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/permissions.rs), [source](../../crates/rustic-cli/src/chrome.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-harness/src/permissions.rs), [test](../../crates/rustic-harness/src/permissions.rs), [test](../../crates/rustic-cli/src/browser.rs))
 - **complete** `harness.history` — History, frecency suggestions, inline completion and clearing browsing data (HAR-06) · size 3 · M13 · 0.18% of engine ([source](../../crates/rustic-harness/src/history.rs), [source](../../crates/rustic-cli/src/history_page.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-harness/src/history.rs), [test](../../crates/rustic-harness/src/history.rs), [test](../../crates/rustic-cli/src/browser.rs), [test](../../crates/rustic-cli/src/history_page.rs))
-- **planned** `harness.bookmarks` — Bookmarks tree, bar, manager and bookmark import/export (HAR-07) · size 2 · M13 · 0.12% of engine
+- **complete** `harness.bookmarks` — Bookmarks tree, bar, manager and bookmark import/export (HAR-07) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/bookmarks.rs), [source](../../crates/rustic-cli/src/bookmarks_page.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-harness/src/bookmarks.rs), [test](../../crates/rustic-cli/src/bookmarks_page.rs), [test](../../crates/rustic-cli/src/browser.rs))
 - **planned** `harness.downloads` — Downloads panel and page, dangerous types and platform quarantine marks (HAR-08) · size 2 · M13 · 0.12% of engine
 - **planned** `harness.sessions` — Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09) · size 3 · M13 · 0.18% of engine
 - **planned** `harness.tools` — Per-site zoom, view source, reader mode, print and save page (HAR-10) · size 2 · M13 · 0.12% of engine

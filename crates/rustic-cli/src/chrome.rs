@@ -332,6 +332,10 @@ pub enum Region {
     SiteReset(usize),
     /// The history suggestion at this index.
     Suggestion(usize),
+    /// The star at the end of the plate (bookmark this page).
+    Star,
+    /// The bookmarks bar item at this index.
+    BarItem(usize),
 }
 
 /// One tab as the strip shows it.
@@ -416,11 +420,16 @@ pub struct Strip<'a> {
     pub suggestions: Vec<(String, String)>,
     /// The highlighted suggestion.
     pub selected: Option<usize>,
+    /// Whether the page is bookmarked (the star is filled).
+    pub bookmarked: bool,
+    /// The bookmarks bar's titles, when the bar is shown.
+    pub bar: Option<Vec<String>>,
 }
 
 /// The strip's height in CSS pixels for these rows.
 pub fn strip_height(strip: &Strip<'_>) -> u32 {
     let rows = u32::try_from(strip.suggestions.len()).unwrap_or(u32::MAX)
+        + u32::from(strip.bar.is_some())
         + u32::from(strip.find.is_some())
         + u32::from(strip.prompt.is_some())
         + site_rows(strip)
@@ -515,11 +524,20 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
         ),
     ));
     regions.push((
+        Region::Star,
+        (
+            (plate_left + plate_width - target - gap).max(0.0),
+            address_top + (address_height - target) / 2.0,
+            target,
+            target,
+        ),
+    ));
+    regions.push((
         Region::Address,
         (
             plate_left + site_button,
             address_top,
-            (plate_width - site_button).max(0.0),
+            (plate_width - 2.0 * site_button).max(0.0),
             address_height,
         ),
     ));
@@ -529,6 +547,22 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
     ));
     let mut next = f64::from(BASE);
     let inner_top = |next: f64| next + (row - SMALL_BUTTON) / 2.0;
+    // The bookmarks bar, right under the toolbar.
+    if let Some(bar) = &strip.bar {
+        let mut x = EDGE;
+        for (index, title) in bar.iter().enumerate() {
+            let chip = (title.chars().count().min(24) as f64 * CHARACTER_WIDTH + 24.0).min(200.0);
+            if x + chip > width - EDGE {
+                break;
+            }
+            regions.push((
+                Region::BarItem(index),
+                (x, inner_top(next), chip, SMALL_BUTTON),
+            ));
+            x += chip + gap;
+        }
+        next += row;
+    }
     // Suggestions hang from the plate while the address is edited.
     for index in 0..strip.suggestions.len() {
         regions.push((
@@ -981,6 +1015,10 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             let color = if strip.site.is_some() { accent } else { muted };
             html.push_str(&icon_button(button, Icon::SiteInfo, color, rtl, ""));
         }
+        if let Some(button) = at(Region::Star) {
+            let color = if strip.bookmarked { accent } else { muted };
+            html.push_str(&icon_button(button, Icon::Bookmark, color, rtl, ""));
+        }
     }
     if let Some(rect) = at(Region::Zoom) {
         // Only a zoom other than 100% is worth the space.
@@ -1005,6 +1043,29 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
     }
     let row = ROW;
     let mut next = BASE;
+    if let Some(bar) = &strip.bar {
+        let _ = write!(
+            html,
+            "<div style=\"top:{next}px;height:{row}px;background:{surface};border-bottom:1px solid {sunken};\"></div>"
+        );
+        if bar.is_empty() {
+            let _ = write!(
+                html,
+                "<div style=\"top:{next}px;height:{row}px;line-height:{row}px;{start}:{EDGE}px;width:{}px;\"><i>  Bookmarks you add to the bar appear here.</i></div>",
+                (width_f - 2.0 * EDGE).max(0.0)
+            );
+        }
+        for (index, title) in bar.iter().enumerate() {
+            if let Some(rect) = at(Region::BarItem(index)) {
+                html.push_str(&boxed(
+                    rect,
+                    &fit(title, 24),
+                    &format!("text-align:{start};padding-{start}:12px;"),
+                ));
+            }
+        }
+        next += row;
+    }
     if !strip.suggestions.is_empty() {
         let (plate_left, plate_width) = plate_span(width_f);
         let card_left = if rtl {
@@ -1930,6 +1991,8 @@ mod tests {
             site: None,
             suggestions: Vec::new(),
             selected: None,
+            bookmarked: false,
+            bar: None,
         }
     }
 
@@ -2038,7 +2101,7 @@ mod tests {
                     // The plate's raised field, past its text.
                     let (left, plate_width) = plate_span(f64::from(width));
                     assert_eq!(
-                        at(mirror(left + plate_width - 12.0, 1.0), 56.0),
+                        at(mirror(left + plate_width - 40.0, 1.0), 45.0),
                         theme.color(Role::Raised),
                         "{what}"
                     );

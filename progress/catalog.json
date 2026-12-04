@@ -11271,8 +11271,39 @@
           "label": "Bookmarks tree, bar, manager and bookmark import/export (HAR-07)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/bookmarks.rs",
+              "marker": "pub fn import_into"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/bookmarks_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_bookmarks"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/bookmarks.rs",
+              "marker": "fn files_from_other_browsers_import_and_round_trip"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/bookmarks_page.rs",
+              "marker": "fn the_manager_imports_exports_and_removes"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn the_star_bookmarks_onto_the_bar_and_the_bar_opens_it"
+            }
+          ]
         },
         {
           "id": "harness.downloads",

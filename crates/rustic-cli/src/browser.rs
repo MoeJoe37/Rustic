@@ -12,6 +12,7 @@ use rustic_shell::{Ime, Input, Key, Modifiers, Response, ScrollInput};
 
 use crate::chrome::{self, AddressView, FindView, Region, Strip, TabView};
 use crate::settings_page::{self, PageState};
+use rustic_harness::bookmarks::Bookmarks;
 use rustic_harness::history::{Completion, History as Visits};
 use rustic_harness::omnibox::{InternalPage, Interpretation};
 use rustic_harness::settings::Settings;
@@ -50,7 +51,9 @@ impl Target {
             return match rustic_harness::omnibox::interpret(text, search) {
                 Interpretation::Internal(InternalPage::NewTab, _) => Ok(Self::Blank),
                 Interpretation::Internal(
-                    page @ (InternalPage::Settings | InternalPage::History),
+                    page @ (InternalPage::Settings
+                    | InternalPage::History
+                    | InternalPage::Bookmarks),
                     _,
                 ) => Ok(Self::Internal(page)),
                 Interpretation::Internal(page, _) => {
@@ -206,7 +209,11 @@ impl Tab {
                         .unwrap_or_default()
                         .to_owned()
                 } else {
-                    address.host
+                    // The host is the title; its scheme adds nothing there.
+                    address
+                        .host
+                        .split_once("://")
+                        .map_or(address.host.clone(), |(_, host)| host.to_owned())
                 }
             }
             (None, Target::File(path)) => path
@@ -214,6 +221,7 @@ impl Tab {
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             (None, Target::Internal(InternalPage::Settings)) => "Settings".to_owned(),
             (None, Target::Internal(InternalPage::History)) => "History".to_owned(),
+            (None, Target::Internal(InternalPage::Bookmarks)) => "Bookmarks".to_owned(),
             (None, target) => target.label(),
         }
     }
@@ -305,6 +313,8 @@ pub enum Command {
     Navigate(Target),
     /// Close the download notice.
     CloseDownload,
+    /// Bookmark the active page on the bar, or remove its bookmark.
+    Bookmark,
 }
 
 /// The browser shortcut for a key, if any: the harness keymap's default
@@ -354,6 +364,7 @@ pub fn shortcut(key: &Key, modifiers: Modifiers) -> Option<Command> {
         H::ZoomIn => Command::ZoomIn,
         H::ZoomOut => Command::ZoomOut,
         H::ZoomReset => Command::ZoomReset,
+        H::Bookmark => Command::Bookmark,
         _ => return None,
     })
 }
@@ -404,6 +415,12 @@ pub struct Browser {
     selected: Option<usize>,
     /// Tabs whose current navigation the user typed.
     typed: Vec<u64>,
+    /// The bookmarks (HAR-07).
+    pub bookmarks: Bookmarks,
+    /// Bookmarks changed since the last save.
+    pub bookmarks_dirty: bool,
+    /// The bookmark manager's path field and message.
+    bookmark_page: crate::bookmarks_page::PageState,
 }
 
 impl Browser {
@@ -436,6 +453,95 @@ impl Browser {
             completion: Completion::default(),
             selected: None,
             typed: Vec::new(),
+            bookmarks: Bookmarks::new(),
+            bookmarks_dirty: false,
+            bookmark_page: crate::bookmarks_page::PageState::default(),
+        }
+    }
+
+    /// The URL the star bookmarks: the committed address, or the file.
+    fn bookmark_url(&self) -> Option<String> {
+        match (&self.tab().committed, &self.tab().entry().target) {
+            (Some(url), _) => Some(url.serialize_without_fragment()),
+            (None, Target::File(path)) => {
+                let text = path.to_string_lossy().replace('\\', "/");
+                let slash = if text.starts_with('/') { "" } else { "/" };
+                rustic_url::Url::parse(&format!("file://{slash}{text}"), None)
+                    .ok()
+                    .map(|url| url.serialize())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the active tab shows the bookmark manager.
+    fn on_bookmarks(&self) -> bool {
+        self.tab().entry().target == Target::Internal(InternalPage::Bookmarks)
+    }
+
+    /// Run the bookmark manager's import or export.
+    fn bookmark_file(&mut self, import: bool) {
+        let text = self.bookmark_page.path.text().trim().to_owned();
+        if text.is_empty() {
+            self.bookmark_page.message =
+                Some(("Type the path of a bookmark file first.".to_owned(), true));
+            return;
+        }
+        let path = self.base.join(text);
+        let outcome = if import {
+            let outcome = crate::bookmarks_page::import(&mut self.bookmarks, &path);
+            self.bookmarks_dirty |= outcome.is_ok();
+            outcome
+        } else {
+            crate::bookmarks_page::export(&self.bookmarks, &path)
+        };
+        self.bookmark_page.editing = false;
+        self.bookmark_page.message = Some(match outcome {
+            Ok(said) => (said, false),
+            Err(said) => (said, true),
+        });
+    }
+
+    /// A click on the bookmark manager at page coordinates.
+    fn bookmarks_click(&mut self, x: f64, y: f64, width: f64) -> Effect {
+        use crate::bookmarks_page::{Hit, hit};
+        let scroll = self.tab().entry().scroll.1;
+        let redraw = Effect {
+            redraw: true,
+            close: false,
+        };
+        let target = hit(&self.bookmarks, width, x, y + scroll);
+        if target != Some(Hit::Path) {
+            self.bookmark_page.editing = false;
+        }
+        match target {
+            Some(Hit::Path) => {
+                self.bookmark_page.editing = true;
+                redraw
+            }
+            Some(Hit::Import) => {
+                self.bookmark_file(true);
+                redraw
+            }
+            Some(Hit::Export) => {
+                self.bookmark_file(false);
+                redraw
+            }
+            Some(Hit::Remove(id)) => {
+                self.bookmarks_dirty |= self.bookmarks.remove(id);
+                redraw
+            }
+            Some(Hit::Open(id)) => {
+                let url = match self.bookmarks.get(id).map(|n| &n.kind) {
+                    Some(rustic_harness::bookmarks::Kind::Link(url)) => url.clone(),
+                    _ => return Effect::default(),
+                };
+                match Target::from_entry(&url, &self.base) {
+                    Ok(target) => self.apply(Command::Navigate(target)),
+                    Err(_) => Effect::default(),
+                }
+            }
+            None => redraw,
         }
     }
 
@@ -553,6 +659,16 @@ impl Browser {
     /// pixels.
     pub fn internal_document(&self, width: f64, height: f64) -> String {
         let scroll = self.tab().entry().scroll.1;
+        if self.on_bookmarks() {
+            return crate::bookmarks_page::document(
+                &self.bookmarks,
+                &self.bookmark_page,
+                width,
+                height,
+                scroll,
+                &self.theme(),
+            );
+        }
         if self.on_history() {
             return crate::history_page::document(
                 &self.history,
@@ -796,6 +912,14 @@ impl Browser {
                 self.permissions.navigated(std::time::Instant::now());
             }
             Command::CloseDownload => self.download = None,
+            Command::Bookmark => {
+                let Some(url) = self.bookmark_url() else {
+                    return Effect::default();
+                };
+                let title = self.tab().title();
+                self.bookmarks.toggle(&url, &title, chrome::epoch_seconds());
+                self.bookmarks_dirty = true;
+            }
         }
         redraw
     }
@@ -864,6 +988,13 @@ impl Browser {
                         close: false,
                     })
                 }
+                Focus::Page if self.on_bookmarks() && self.bookmark_page.editing => {
+                    self.bookmark_page.path.insert(text);
+                    handled(Effect {
+                        redraw: true,
+                        close: false,
+                    })
+                }
                 Focus::Page if self.on_settings() && self.page.editing() => {
                     self.page.text(text);
                     handled(Effect {
@@ -902,6 +1033,12 @@ impl Browser {
                     Some(region) => handled(self.click(region)),
                     None => (Response::HANDLED, Effect::default()),
                 }
+            }
+            Input::PageClick(x, y, _) if self.on_bookmarks() => {
+                self.focus = Focus::Page;
+                self.entry_error = None;
+                let effect = self.bookmarks_click(*x, *y, strip_width);
+                handled(effect)
             }
             Input::PageClick(x, y, _) if self.on_history() => {
                 self.focus = Focus::Page;
@@ -1044,6 +1181,22 @@ impl Browser {
                     done(redraw)
                 }
             },
+            Focus::Page if self.on_bookmarks() && self.bookmark_page.editing => match key {
+                Key::Enter => {
+                    self.bookmark_file(true);
+                    done(redraw)
+                }
+                Key::Escape => {
+                    self.bookmark_page.editing = false;
+                    done(redraw)
+                }
+                other => {
+                    if let Some(key) = edit_key(other) {
+                        self.bookmark_page.path.key(key);
+                    }
+                    done(redraw)
+                }
+            },
             Focus::Page if self.on_settings() && self.page.editing() => match key {
                 Key::Enter => {
                     if self.page.commit(&mut self.settings).is_some() {
@@ -1134,6 +1287,21 @@ impl Browser {
                 match url.map(|url| Target::from_entry(&url, &self.base)) {
                     Some(Ok(target)) => self.apply(Command::Navigate(target)),
                     _ => redraw,
+                }
+            }
+            Region::Star => self.apply(Command::Bookmark),
+            Region::BarItem(index) => {
+                let url = self
+                    .bookmarks
+                    .children(rustic_harness::bookmarks::BAR)
+                    .get(index)
+                    .and_then(|&id| match self.bookmarks.get(id).map(|n| &n.kind) {
+                        Some(rustic_harness::bookmarks::Kind::Link(url)) => Some(url.clone()),
+                        _ => None,
+                    });
+                match url.map(|url| Target::from_entry(&url, &self.base)) {
+                    Some(Ok(target)) => self.apply(Command::Navigate(target)),
+                    _ => Effect::default(),
                 }
             }
             Region::SiteInfo => {
@@ -1238,6 +1406,20 @@ impl Browser {
                 Vec::new()
             },
             selected: self.selected,
+            bookmarked: self
+                .bookmark_url()
+                .is_some_and(|url| self.bookmarks.find(&url).is_some()),
+            bar: self
+                .settings
+                .bool("appearance.bookmarks_bar")
+                .unwrap_or(false)
+                .then(|| {
+                    self.bookmarks
+                        .children(rustic_harness::bookmarks::BAR)
+                        .iter()
+                        .filter_map(|&id| self.bookmarks.get(id).map(|n| n.title.clone()))
+                        .collect()
+                }),
         };
         f(&strip)
     }
@@ -1349,6 +1531,9 @@ impl Browser {
             Some((total - page).max(0.0))
         } else if self.on_history() {
             let (_, total) = crate::history_page::layout(&self.history, 1000.0);
+            Some((total - page).max(0.0))
+        } else if self.on_bookmarks() {
+            let (_, total) = crate::bookmarks_page::layout(&self.bookmarks, 1000.0);
             Some((total - page).max(0.0))
         } else {
             None
@@ -1651,7 +1836,9 @@ mod tests {
             let find = |wanted: Region| regions.iter().find(|(r, _)| *r == wanted).unwrap().1;
             (find(Region::Address), find(Region::Allow))
         });
-        assert!(allow.0 >= plate.0 - 40.0 && allow.0 + allow.2 <= plate.0 + plate.2);
+        // The plate is the address field plus its site and star buttons.
+        let (plate_left, plate_right) = (plate.0 - 28.0, plate.0 + plate.2 + 28.0);
+        assert!(allow.0 >= plate_left && allow.0 + allow.2 <= plate_right);
         assert!(allow.1 >= plate.1 + plate.3);
         // An Allow after input protection keeps the decision.
         std::thread::sleep(chrome::INPUT_PROTECTION);
@@ -1735,6 +1922,54 @@ mod tests {
             b.tab().entry().target,
             Target::Url("https://news.example.com/".into())
         );
+    }
+
+    /// HAR-07: the star (or its shortcut) bookmarks the page on the bar,
+    /// the bar shows it when the setting is on, and a bar click opens it.
+    #[test]
+    fn the_star_bookmarks_onto_the_bar_and_the_bar_opens_it() {
+        let mut b = browser();
+        let id = b.tab().id;
+        let generation = b.tab().generation;
+        let url = rustic_url::Url::parse("https://a.test/page", None).unwrap();
+        b.commit(id, generation, Some(url));
+        assert!(!b.with_strip(|strip| strip.bookmarked));
+        b.input(&key('d'), 800.0);
+        assert!(b.with_strip(|strip| strip.bookmarked));
+        assert!(b.bookmarks_dirty);
+        // The bar is off by default, then shows the bookmark.
+        assert!(b.with_strip(|strip| strip.bar.is_none()));
+        b.settings.set("appearance.bookmarks_bar", "true").unwrap();
+        let bar = b.with_strip(|strip| strip.bar.clone()).expect("shown");
+        assert_eq!(bar, vec!["a.test".to_owned()]);
+        assert_eq!(
+            b.with_strip(chrome::strip_height),
+            chrome::BASE + chrome::ROW
+        );
+        b.apply(Command::NewTab);
+        let rect = b.with_strip(|strip| {
+            chrome::layout(strip, 800.0)
+                .into_iter()
+                .find(|(r, _)| *r == Region::BarItem(0))
+                .map(|(_, rect)| rect)
+        });
+        let (l, t, w, h) = rect.expect("a bar item");
+        b.input(&Input::ChromeClick(l + w / 2.0, t + h / 2.0), 800.0);
+        assert_eq!(
+            b.tab().entry().target,
+            Target::Url("https://a.test/page".into())
+        );
+        // The star again removes it.
+        let generation = b.tab().generation;
+        let id = b.tab().id;
+        b.commit(
+            id,
+            generation,
+            Some(rustic_url::Url::parse("https://a.test/page", None).unwrap()),
+        );
+        b.apply(Command::Bookmark);
+        assert!(!b.with_strip(|strip| strip.bookmarked));
+        assert!(b.bookmarks.is_empty());
     }
 
     /// A settings rule of "block" refuses without a prompt.

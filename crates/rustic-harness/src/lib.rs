@@ -17,6 +17,8 @@
 //! `rustic-storage`.
 //!
 //! Modules:
+//! - [`bookmarks`]: the bookmark tree and the Netscape bookmark file
+//!   format other browsers import and export.
 //! - [`history`]: browsing history, frecency, address suggestions with
 //!   inline completion, clearing.
 //! - [`icons`]: the strip's vector icons, their accessible names and
@@ -34,6 +36,7 @@
 //! - [`session`]: each tab's history, load state, zoom and find query,
 //!   and the one-line fields the strip edits.
 
+pub mod bookmarks;
 pub mod history;
 pub mod icons;
 pub mod keymap;

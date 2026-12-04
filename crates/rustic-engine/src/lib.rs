@@ -13,6 +13,7 @@ mod lifecycle;
 mod local_modules;
 mod scripting;
 mod tasks;
+mod throttle;
 mod timelines;
 pub mod web_apps;
 mod window_tasks;
@@ -43,6 +44,7 @@ pub use scripting::{
     ScriptedDocument, ScrollState, TaskLimits,
 };
 pub use tasks::TimerId;
+pub use throttle::{TimerPolicy, Visibility};
 pub use worlds::IsolatedWorld;
 
 /// Initial allocation budget for a headless viewport, in device pixels.

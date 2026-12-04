@@ -27,6 +27,7 @@ mod error;
 mod name;
 mod node;
 mod serialize;
+mod static_names;
 mod storage;
 mod string;
 mod traversal;

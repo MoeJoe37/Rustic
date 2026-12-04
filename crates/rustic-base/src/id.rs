@@ -51,7 +51,13 @@ impl DocumentId {
 ///
 /// The owning document must validate all three fields on every lookup. Constructing
 /// an ID does not create a node, keep one alive, or grant access to a document.
+///
+/// The fields are packed to 4-byte alignment (PERF-10, ADR 0119): 20 bytes
+/// instead of 24, and an `Option<NodeId>` is 20 bytes too (the generation
+/// is never zero). Every DOM node holds seven such links. Field order, and
+/// so the derived ordering, is unchanged; the fields are only ever copied.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[repr(C, packed(4))]
 pub struct NodeId {
     document: DocumentId,
     slot: u32,
@@ -99,6 +105,21 @@ impl std::error::Error for IdExhausted {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn node_ids_are_packed_and_keep_their_order() {
+        assert_eq!(size_of::<NodeId>(), 20);
+        assert_eq!(size_of::<Option<NodeId>>(), 20);
+        let document = DocumentId(NonZeroU64::MIN);
+        let id = |slot, generation| {
+            NodeId::from_parts(document, slot, NonZeroU64::new(generation).unwrap())
+        };
+        assert!(id(1, 9) < id(2, 1));
+        assert!(id(1, 1) < id(1, 2));
+        assert_eq!(id(3, 4).slot(), 3);
+        assert_eq!(id(3, 4).generation().get(), 4);
+        assert_eq!(id(3, 4).document(), document);
+    }
 
     #[test]
     fn exhaustion_does_not_wrap_or_reuse_an_identity() {

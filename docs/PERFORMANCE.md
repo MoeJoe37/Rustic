@@ -386,3 +386,32 @@ Pages below the 1,024-element threshold stay sequential, so their default
 and `--style-threads 1` columns differ only by noise. Large pages gain
 4.2× (`page_large_dom`) and 8.7× (`page_selectors`) over the reference. No
 cross-engine comparison was run for this change.
+
+## Memory and energy (PERF-10, PERF-11)
+
+Design: [ADR 0119](adr/0119-tab-lifecycle-discarding-and-memory-pressure.md).
+
+### Memory workload
+
+`cargo run --release -p rustic-style --example memory_workload` parses and
+styles ten "tabs" kept alive together: the five `page_bench` fixtures
+(tiny, article, 5,000-paragraph large DOM, 300-rule selectors, 400-deep
+nesting) and five site-corpus pages (`tests/corpus`). It prints the inline
+record sizes, node and element counts, the longhand storage the styles hold
+(shared groups counted once) and the process's `VmRSS` (Linux) before and
+after loading. Measured on the development VM (Linux x86_64, release build,
+3 runs each, results identical to within 30 KiB):
+
+| | Before (5ef3cdb9) | After |
+|---|---|---|
+| `NodeId` / `Node` / `Element` | 24 / 344 / 160 B | 20 / 216 / 64 B |
+| `QualifiedName` / `Attribute` | 48 / 72 B | 32 / 56 B |
+| Longhand values of 15,592 styles (7,796 elements) | 667,337,600 B flat | 15,898,528 B held (3,870 distinct groups) |
+| `VmRSS` growth, 10 tabs, 14,864 nodes | 681,536 KiB | 25,752 KiB |
+
+The style figure dominated before: every specified and computed style held
+214 values of 200 bytes. The node figure is exact; resident memory includes
+allocator slack and is whole-process. These are the engine's DOM and style
+stores only (no layout trees, images, fonts or scripts); the full
+`rustic view` multi-tab resident set is not yet measured on a reference
+device (TD-294).

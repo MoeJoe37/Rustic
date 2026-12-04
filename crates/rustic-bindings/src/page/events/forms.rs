@@ -97,6 +97,9 @@ pub(in crate::page) struct Forms {
     /// length in UTF-16 units), between `compositionstart` and
     /// `compositionend`.
     pub(super) composition: Cell<Option<(NodeId, usize, usize)>>,
+    /// The user typed into a field since the page loaded or last submitted
+    /// a form: discarding the tab would lose it (ADR 0119).
+    unsaved: Cell<bool>,
 }
 
 /// Control record slots: dirty value (string or undefined), custom validity
@@ -128,6 +131,7 @@ impl Forms {
                 focused: Cell::new(None),
                 submissions: RefCell::new(FormSubmissions::default()),
                 composition: Cell::new(None),
+                unsaved: Cell::new(false),
             },
             [values, validity, events, elements].map(Value::object),
         ))
@@ -140,7 +144,13 @@ impl Forms {
             .unwrap_or_default()
     }
 
+    /// Whether the user edited a field and has not submitted it since.
+    pub(in crate::page) fn unsaved(&self) -> bool {
+        self.unsaved.get()
+    }
+
     fn record(&self, submission: FormSubmission) {
+        self.unsaved.set(false);
         let Ok(mut log) = self.submissions.try_borrow_mut() else {
             return;
         };
@@ -1663,6 +1673,10 @@ pub(super) fn store_value(
         record.set(agent, VALUE, value)?;
         if edited {
             record.set(agent, EDITED, Value::TRUE)?;
+            with_page(agent, |_, page| {
+                page.events.forms.unsaved.set(true);
+                Ok(())
+            })?;
         }
         Ok(())
     })

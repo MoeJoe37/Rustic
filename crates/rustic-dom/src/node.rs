@@ -29,10 +29,21 @@ impl Attribute {
 }
 
 /// Immutable element data; mutation goes through the owning document.
+///
+/// The name and attributes are inline; what few elements have (a
+/// customized built-in name, registry and form-association flags,
+/// template contents, a shadow root) is boxed in [`ElementRare`] so that
+/// every element, and every node, stays small (PERF-10, ADR 0119).
 #[derive(Debug)]
 pub struct Element {
     pub(crate) name: QualifiedName,
     pub(crate) attributes: Vec<Attribute>,
+    pub(crate) rare: Option<Box<ElementRare>>,
+}
+
+/// The element data most elements do not have.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ElementRare {
     pub(crate) custom_is: Option<DomString>,
     pub(crate) keep_registry_null: bool,
     pub(crate) form_associated: bool,
@@ -97,6 +108,24 @@ impl ShadowRootOptions {
 }
 
 impl Element {
+    pub(crate) fn new(name: QualifiedName, custom_is: Option<DomString>) -> Self {
+        Self {
+            name,
+            attributes: Vec::new(),
+            rare: custom_is.map(|custom_is| {
+                Box::new(ElementRare {
+                    custom_is: Some(custom_is),
+                    ..ElementRare::default()
+                })
+            }),
+        }
+    }
+
+    /// The rare data, created on first write.
+    pub(crate) fn rare_mut(&mut self) -> &mut ElementRare {
+        self.rare.get_or_insert_with(Box::default)
+    }
+
     /// Element name supplied by the parser.
     pub fn name(&self) -> &QualifiedName {
         &self.name
@@ -104,17 +133,24 @@ impl Element {
 
     /// The customized built-in name captured at element creation.
     pub fn custom_is(&self) -> Option<&DomString> {
-        self.custom_is.as_ref()
+        self.rare.as_ref()?.custom_is.as_ref()
     }
 
     /// Whether the parser or creation options explicitly require a null registry.
     pub fn keeps_registry_null(&self) -> bool {
-        self.keep_registry_null
+        self.rare
+            .as_ref()
+            .is_some_and(|rare| rare.keep_registry_null)
     }
 
     /// Whether an upgraded custom element participates in HTML forms.
     pub fn is_form_associated_custom(&self) -> bool {
-        self.form_associated
+        self.rare.as_ref().is_some_and(|rare| rare.form_associated)
+    }
+
+    /// The shadow root and the options it was attached with.
+    pub(crate) fn shadow_root_entry(&self) -> Option<(NodeId, ShadowRootOptions)> {
+        self.rare.as_ref()?.shadow_root
     }
 
     /// Stable insertion order; replacing an attribute preserves its position.
@@ -124,12 +160,12 @@ impl Element {
 
     /// Separate template contents fragment, which is never one of the children.
     pub fn template_contents(&self) -> Option<NodeId> {
-        self.template_contents
+        self.rare.as_ref()?.template_contents
     }
 
     /// The element's shadow root, which is never one of the children.
     pub fn shadow_root(&self) -> Option<NodeId> {
-        self.shadow_root.map(|(id, _)| id)
+        self.shadow_root_entry().map(|(id, _)| id)
     }
 
     /// The mode the shadow root was attached with.
@@ -139,13 +175,15 @@ impl Element {
 
     /// Options associated with the attached shadow root.
     pub fn shadow_root_options(&self) -> Option<ShadowRootOptions> {
-        self.shadow_root.map(|(_, options)| options)
+        self.shadow_root_entry().map(|(_, options)| options)
     }
 
     /// The separate trees this element owns: template contents and its
     /// shadow root.
     pub(crate) fn owned_roots(&self) -> impl Iterator<Item = NodeId> + use<> {
-        self.template_contents.into_iter().chain(self.shadow_root())
+        self.template_contents()
+            .into_iter()
+            .chain(self.shadow_root())
     }
 }
 
@@ -198,7 +236,8 @@ pub enum NodeKind {
     /// Comment data preserving UTF-16 code units.
     Comment(DomString),
     /// Document type declaration.
-    DocumentType(DocumentType),
+    /// (Boxed: one per document, and it would widen every node.)
+    DocumentType(Box<DocumentType>),
     /// A fragment tree root. Inserting a fragment moves its children instead.
     ///
     /// A fragment created by [`crate::Document::create_template_contents`] is
@@ -219,7 +258,7 @@ impl NodeKind {
                 element
                     .name
                     .data_bytes()?
-                    .checked_add(element.custom_is.as_ref().map_or(0, DomString::data_bytes))
+                    .checked_add(element.custom_is().map_or(0, DomString::data_bytes))
                     .ok_or(DomError::DataLimit)?,
                 |total, attribute| {
                     total

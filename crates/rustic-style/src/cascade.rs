@@ -28,6 +28,7 @@ use crate::containers::{ContainerInfo, container_list_matches};
 use crate::layer::{LayerOrder, UNLAYERED};
 use crate::matching::{MatchCache, matches_in_tree};
 use crate::text_extras::{ExtraDeclaration, ExtraPropertyId, ExtraValue, TextExtras};
+use crate::values::StyleValues;
 use crate::variables::{
     CustomOutcome, CustomProperties, CustomResult, FontDependencies, PropertyRegistration,
     Registry, RegistryRef,
@@ -37,16 +38,13 @@ use crate::{ComputedStyle, ElementView, MatchContext, Origin, StyleSheet};
 /// The specified value of every supported longhand for one element.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpecifiedStyle {
-    values: Vec<PropertyValue>,
+    pub(crate) values: StyleValues,
     custom: CustomProperties,
     extras: Option<Box<TextExtras>>,
 }
 
 fn index(property: PropertyId) -> usize {
-    PropertyId::ALL
-        .iter()
-        .position(|&p| p == property)
-        .expect("every PropertyId is listed in ALL")
+    crate::values::property_index(property)
 }
 
 impl SpecifiedStyle {
@@ -68,7 +66,7 @@ impl SpecifiedStyle {
             .filter(|e| !e.is_default())
             .map(Box::new);
         Self {
-            values,
+            values: StyleValues::from_values(values, &[&parent.values]),
             custom: parent.custom_properties().inherit_without_declarations(),
             extras,
         }
@@ -77,7 +75,7 @@ impl SpecifiedStyle {
     /// Initial values for every longhand (the style of a root's parent).
     pub fn initial() -> Self {
         Self {
-            values: PropertyId::ALL.iter().map(|p| p.initial_value()).collect(),
+            values: StyleValues::initial(),
             custom: CustomProperties::default(),
             extras: None,
         }
@@ -85,7 +83,7 @@ impl SpecifiedStyle {
 
     /// The specified value of `property`.
     pub fn get(&self, property: PropertyId) -> &PropertyValue {
-        &self.values[index(property)]
+        self.values.get(property)
     }
 
     /// The element's computed custom properties.
@@ -108,7 +106,7 @@ impl SpecifiedStyle {
     pub fn dump_non_initial(&self) -> String {
         let computed = ComputedStyle::initial();
         let mut out = String::new();
-        for (&property, value) in PropertyId::ALL.iter().zip(&self.values) {
+        for (&property, value) in PropertyId::ALL.iter().zip(self.values.iter()) {
             if !property.is_logical()
                 && *value != property.initial_value()
                 && value != computed.get(property)
@@ -1270,7 +1268,7 @@ impl CascadeCore {
             (!out.is_default()).then(|| Box::new(out))
         };
         SpecifiedStyle {
-            values,
+            values: StyleValues::from_values(values, &[&parent.values]),
             custom,
             extras,
         }

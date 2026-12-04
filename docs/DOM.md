@@ -67,6 +67,32 @@ choose the correct insertion location and adjacent text node through checked
 document APIs. Future observers/ranges must be integrated at the mutation
 boundary before these primitives are exposed as web APIs.
 
+## Compact node representation (PERF-10, ADR 0119)
+
+Every node is one arena record, so its inline size is the DOM's per-node
+memory floor. Three layout choices keep it small without changing any
+observable value:
+
+- `NodeId` is packed to 4-byte alignment: 20 bytes instead of 24, and
+  `Option<NodeId>` stays 20 bytes because the generation is never zero.
+  Every node holds seven links.
+- `QualifiedName` (every element and attribute has one) is 32 bytes instead
+  of 48. A local name found in the sorted static table of well-known HTML,
+  SVG, MathML and ARIA names (`static_names.rs`) is a 16-bit index there
+  instead of an owned string; the six namespaces the parser uses are a
+  one-byte code; a prefix or an unknown namespace is boxed. Most element and
+  attribute names therefore allocate nothing.
+- What few elements have (a customized built-in `is` name, the registry and
+  form-association flags, template contents, a shadow root) lives in a boxed
+  `ElementRare` created on first write, and the per-document doctype is
+  boxed, so neither widens every node.
+
+Accessors return exactly what was stored; the `compact_names_read_back_exactly`
+and `node_ids_are_packed_and_keep_their_order` tests pin the sizes and the
+round trip, and every DOM, parser and dump test runs unchanged on top.
+`crates/rustic-style/examples/memory_workload.rs` prints the sizes and the
+multi-tab workload's totals ([PERFORMANCE](PERFORMANCE.md#memory-and-energy-perf-10-perf-11)).
+
 ## Template contents
 
 An HTML `template` element can own one `DocumentFragment` created by

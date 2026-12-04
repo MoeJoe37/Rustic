@@ -240,28 +240,21 @@ impl Document {
         name: QualifiedName,
         custom_is: Option<DomString>,
     ) -> Result<NodeId, DomError> {
-        self.arena.insert(NodeKind::Element(Element {
-            name,
-            attributes: Vec::new(),
-            custom_is,
-            keep_registry_null: false,
-            form_associated: false,
-            template_contents: None,
-            shadow_root: None,
-        }))
+        self.arena
+            .insert(NodeKind::Element(Element::new(name, custom_is)))
     }
 
     /// Record that the element was explicitly created without a registry.
     pub fn keep_element_registry_null(&mut self, id: NodeId) -> Result<(), DomError> {
         self.element(id)?;
-        self.element_mut(id).keep_registry_null = true;
+        self.element_mut(id).rare_mut().keep_registry_null = true;
         Ok(())
     }
 
     /// Mark a successfully constructed custom element as form-associated.
     pub fn mark_form_associated(&mut self, id: NodeId) -> Result<(), DomError> {
         self.element(id)?;
-        self.element_mut(id).form_associated = true;
+        self.element_mut(id).rare_mut().form_associated = true;
         Ok(())
     }
 
@@ -295,12 +288,12 @@ impl Document {
         {
             return Err(DomError::WrongNodeKind);
         }
-        if let Some((root, existing)) = element.shadow_root {
+        if let Some((root, existing)) = element.shadow_root_entry() {
             if !existing.declarative || options.declarative || existing.mode != options.mode {
                 return Err(DomError::InvalidHierarchy);
             }
             self.replace_children_with_text(root, DomString::from(""))?;
-            self.element_mut(host).shadow_root = Some((
+            self.element_mut(host).rare_mut().shadow_root = Some((
                 root,
                 crate::ShadowRootOptions {
                     declarative: false,
@@ -312,7 +305,7 @@ impl Document {
         }
         let root = self.arena.insert(NodeKind::DocumentFragment)?;
         self.live_mut(root).shadow_host = Some(host);
-        self.element_mut(host).shadow_root = Some((root, options));
+        self.element_mut(host).rare_mut().shadow_root = Some((root, options));
         self.shadow_roots += 1;
         self.note_mutation();
         Ok(root)
@@ -330,12 +323,12 @@ impl Document {
         {
             return Err(DomError::WrongNodeKind);
         }
-        if element.template_contents.is_some() {
+        if element.template_contents().is_some() {
             return Err(DomError::InvalidHierarchy);
         }
         let fragment = self.arena.insert(NodeKind::DocumentFragment)?;
         self.live_mut(fragment).template_host = Some(template);
-        self.element_mut(template).template_contents = Some(fragment);
+        self.element_mut(template).rare_mut().template_contents = Some(fragment);
         Ok(fragment)
     }
 
@@ -394,7 +387,7 @@ impl Document {
 
     /// Create an unattached document type declaration.
     pub fn create_doctype(&mut self, value: DocumentType) -> Result<NodeId, DomError> {
-        self.arena.insert(NodeKind::DocumentType(value))
+        self.arena.insert(NodeKind::DocumentType(Box::new(value)))
     }
 
     /// Version of the document's child links for a transient positional index.
@@ -977,10 +970,13 @@ impl Document {
             // so the same allocation-free walk destroys arbitrarily nested
             // owned trees.
             let owned = match &mut self.live_mut(current).kind {
-                NodeKind::Element(element) => [
-                    element.template_contents.take(),
-                    element.shadow_root.take().map(|(id, _)| id),
-                ],
+                NodeKind::Element(element) => match element.rare.as_mut() {
+                    Some(rare) => [
+                        rare.template_contents.take(),
+                        rare.shadow_root.take().map(|(id, _)| id),
+                    ],
+                    None => [None, None],
+                },
                 _ => [None, None],
             };
             self.shadow_roots -= usize::from(owned[1].is_some());

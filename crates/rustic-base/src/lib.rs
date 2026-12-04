@@ -16,6 +16,7 @@ mod diagnostic;
 mod geometry;
 mod id;
 mod linear_buffer;
+pub mod pressure;
 mod redact;
 mod revision;
 mod source;
@@ -34,6 +35,7 @@ pub use geometry::{
 };
 pub use id::{DocumentId, IdExhausted, IdSequence, NodeId};
 pub use linear_buffer::{LinearBuffer, LinearBytes};
+pub use pressure::{MemoryPressure, PressureMonitor};
 pub use redact::{DiagnosticValue, EscapedText, REDACTED, RedactionPolicy, Sensitivity};
 pub use revision::{LocationError, RevisionExhausted, SourceId, SourceLocation, SourceRevision};
 pub use source::{InvalidSpan, SourceSpan};

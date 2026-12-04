@@ -128,6 +128,24 @@ pub(super) struct MediaState {
     media_capabilities_obj: RefCell<Option<(Value, HostRoot)>>,
     active_worklet: RefCell<Option<Rc<RefCell<AudioWorkletInner>>>>,
     next_eme_session_id: Cell<u64>,
+    /// The page's realtime audio contexts, to tell whether it may be
+    /// making sound (a tab that is is never discarded, ADR 0119).
+    contexts: RefCell<Vec<std::rc::Weak<RefCell<AudioContextInner>>>>,
+}
+
+impl MediaState {
+    /// Whether a realtime `AudioContext` is running.
+    pub(super) fn audible(&self) -> bool {
+        let mut contexts = self.contexts.borrow_mut();
+        contexts.retain(|context| context.strong_count() > 0);
+        contexts
+            .iter()
+            .filter_map(std::rc::Weak::upgrade)
+            .any(|context| {
+                let context = context.borrow();
+                context.offline_length == 0 && context.state == ContextRunState::Running
+            })
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1239,6 +1257,15 @@ fn create_context_inner(
         worklet_obj: Some((worklet_val, worklet_root)),
         js_obj: None,
     }));
+    if offline_length == 0 {
+        with_page(agent, |_, page| {
+            page.media
+                .contexts
+                .borrow_mut()
+                .push(Rc::downgrade(&ctx_rc));
+            Ok(())
+        })?;
+    }
 
     let dest_inner = Rc::new(RefCell::new(AudioNodeInner {
         id: 1,

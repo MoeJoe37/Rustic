@@ -8,6 +8,7 @@ use rustic_base::{Budget, DocumentId, NodeId};
 use rustic_js::Source;
 use rustic_js::runtime::{Agent, HostRoot, JsResult, RejectionOperation};
 
+use crate::throttle::{Throttle, TimerPolicy, Visibility};
 use crate::window_tasks::WindowTimer;
 use crate::{InputEvent, ScriptQueueError, TaskLimits};
 
@@ -22,14 +23,26 @@ pub struct TimerId {
 
 #[derive(Debug)]
 struct TimedTask {
+    /// When it may run: `due`, aligned by the document's throttle.
     deadline: Duration,
+    /// When it is due (or, while staged, its delay).
+    due: Duration,
     sequence: u64,
     task: Task,
 }
 
 impl TimedTask {
-    fn key(&self) -> (Duration, u64) {
-        (self.deadline, self.sequence)
+    /// Earliest aligned deadline, then earliest due time, then oldest:
+    /// alignment never reorders timers that were due in order (ADR 0119).
+    fn key(&self) -> (Duration, Duration, u64) {
+        (self.deadline, self.due, self.sequence)
+    }
+
+    fn nesting(&self) -> u8 {
+        match &self.task {
+            Task::Timer(timer) => timer.nesting,
+            _ => 0,
+        }
     }
 }
 
@@ -142,6 +155,7 @@ pub(crate) struct ScriptQueue {
     source_budget: Budget,
     next_timer: u64,
     prefer_timers: bool,
+    throttle: Throttle,
 }
 
 impl ScriptQueue {
@@ -160,6 +174,7 @@ impl ScriptQueue {
             source_budget: Budget::new(limits.pending_source_units),
             next_timer: 0,
             prefer_timers: false,
+            throttle: Throttle::new(TimerPolicy::default()),
         }
     }
 
@@ -218,6 +233,7 @@ impl ScriptQueue {
         self.source_budget.charge(units).expect("checked admission");
         let timer = TimedTask {
             deadline: delay_or_deadline,
+            due: delay_or_deadline,
             sequence,
             task,
         };
@@ -232,9 +248,52 @@ impl ScriptQueue {
 
     pub(crate) fn publish_timers(&mut self, now: Duration) {
         for mut timer in self.staged.drain(..) {
-            timer.deadline = now.saturating_add(timer.deadline);
+            timer.due = now.saturating_add(timer.due);
+            timer.deadline = self.throttle.align(timer.due, timer.nesting(), now);
             self.timers.push(timer);
         }
+    }
+
+    /// The document's visibility (timer throttling).
+    pub(crate) fn visibility(&self) -> Visibility {
+        self.throttle.visibility()
+    }
+
+    /// Show or hide the document at `now`: pending timers are aligned
+    /// again for the new state. Returns whether it changed.
+    pub(crate) fn set_visibility(&mut self, visibility: Visibility, now: Duration) -> bool {
+        if !self.throttle.set_visibility(visibility, now) {
+            return false;
+        }
+        self.realign(now);
+        true
+    }
+
+    pub(crate) fn timer_policy(&self) -> TimerPolicy {
+        self.throttle.policy()
+    }
+
+    pub(crate) fn set_timer_policy(&mut self, policy: TimerPolicy, now: Duration) {
+        self.throttle.set_policy(policy);
+        self.realign(now);
+    }
+
+    fn realign(&mut self, now: Duration) {
+        let mut timers = std::mem::take(&mut self.timers).into_vec();
+        for timer in &mut timers {
+            timer.deadline = self.throttle.align(timer.due, timer.nesting(), now);
+        }
+        self.timers = BinaryHeap::from(timers);
+    }
+
+    /// Charge `cost` of timer work at `now` to a hidden document's budget.
+    pub(crate) fn charge_timer_work(&mut self, cost: Duration, now: Duration) {
+        self.throttle.charge(cost, now);
+    }
+
+    /// A hidden document's timer budget at `now`, in microseconds.
+    pub(crate) fn timer_budget_us(&self, now: Duration) -> i64 {
+        self.throttle.budget_us(now)
     }
 
     pub(crate) fn start_interval(&mut self, timer: WindowTimer) {
@@ -379,9 +438,10 @@ impl ScriptQueue {
     }
 
     pub(crate) fn delay(&self, now: Duration) -> Option<Duration> {
+        let ready = self.throttle.ready_at(now);
         self.timers
             .peek()
-            .map(|timer| timer.deadline.saturating_sub(now))
+            .map(|timer| timer.deadline.max(ready).saturating_sub(now))
     }
 
     fn timer_has_priority(&self, now: Duration) -> bool {
@@ -390,6 +450,7 @@ impl ScriptQueue {
                 .timers
                 .peek()
                 .is_some_and(|timer| timer.deadline <= now)
+            && self.throttle.ready_at(now) <= now
     }
 
     pub(crate) fn next_ready_is_resource(&self, now: Duration) -> bool {

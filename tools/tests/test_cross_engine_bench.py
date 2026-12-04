@@ -78,8 +78,6 @@ class DeviceReportTest(unittest.TestCase):
             self.assertIn(stage, bench.PAGE_STAGES)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class GpuBudgetTest(unittest.TestCase):
@@ -119,3 +117,17 @@ class GpuBudgetTest(unittest.TestCase):
         self.assertIn("| `frames_1440p.gpu ÷ cpu` | 2.0 | 0.62 | yes |", text)
         merged = bench.merge_reports([report])
         self.assertIn("| Linux x64 | 0/0 | 4/4 |", merged)
+
+
+class HarnessBudgetTests(unittest.TestCase):
+    def test_harness_rows_render_with_their_verdicts(self):
+        rows = {"strip": {"median": 12.5, "budget": 4, "unit": "ms", "within": False},
+                "suggest": {"median": 0.4, "budget": 2, "unit": "ms", "within": True}}
+        text = "\n".join(bench.render_harness(rows))
+        self.assertIn("| `strip` | 12.500 ms | 4 ms | no |", text)
+        self.assertIn("| `suggest` | 0.400 ms | 2 ms | yes |", text)
+        self.assertIn("not runnable", "\n".join(bench.render_harness({"status": "not runnable: x"})))
+
+
+if __name__ == "__main__":
+    unittest.main()

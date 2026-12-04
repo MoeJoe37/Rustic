@@ -11505,8 +11505,41 @@
           "label": "Harness budgets as benchmarks on reference devices (HAR-13)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "in_progress",
+          "evidence": [],
+          "steps": [
+            {
+              "label": "Harness budgets measured by harness_bench and reported by the performance tooling",
+              "status": "complete",
+              "evidence": [
+                {
+                  "kind": "source",
+                  "path": "crates/rustic-cli/examples/harness_bench.rs",
+                  "marker": "fn memory_child"
+                },
+                {
+                  "kind": "source",
+                  "path": "tools/cross_engine_bench.py",
+                  "marker": "def run_harness"
+                },
+                {
+                  "kind": "test",
+                  "path": "tools/tests/test_cross_engine_bench.py",
+                  "marker": "def test_harness_rows_render_with_their_verdicts"
+                },
+                {
+                  "kind": "test",
+                  "path": "crates/rustic-harness/src/history.rs",
+                  "marker": "fn suggestions_over_ten_thousand_entries_meet_the_budget"
+                }
+              ]
+            },
+            {
+              "label": "Every budget met and recorded on the reference devices (strip redraw TD-306; perf workflow)",
+              "status": "planned",
+              "evidence": []
+            }
+          ]
         },
         {
           "id": "harness.acceptance",

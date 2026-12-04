@@ -192,6 +192,37 @@ def run_gpu(binary: Path, runs: int) -> dict:
     return {"adapter": adapter, "results": results}
 
 
+def run_harness(binary: Path, runs: int) -> dict:
+    """`harness_bench` results (HARNESS.md section 12): each budget's median,
+    budget and unit, or why it could not run."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as scratch:
+        out = Path(scratch) / "harness.json"
+        try:
+            result = subprocess.run([str(binary), "--runs", str(runs), "--json", str(out)],
+                                    capture_output=True, encoding="utf-8", timeout=1800, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return {"status": f"{NOT_RUNNABLE}: {error}"}
+        if not out.exists():
+            return {"status": f"{NOT_RUNNABLE}: {result.stderr.strip()[-200:]}"}
+        rows = json.loads(out.read_text(encoding="utf-8"))
+    return {name: {**row, "within": row["median"] <= row["budget"]} for name, row in rows.items()}
+
+
+def render_harness(harness: dict) -> list[str]:
+    """The harness budget table of one device."""
+    if "status" in harness:
+        return [f"Browser harness budgets: {harness['status']}", ""]
+    lines = ["Browser harness budgets (HARNESS.md section 12), median:", "",
+             "| Budget | Median | Budget | Met |", "| --- | --- | --- | --- |"]
+    for name in sorted(harness):
+        row = harness[name]
+        lines.append(f"| `{name}` | {row['median']:.3f} {row['unit']} | {row['budget']} {row['unit']} | "
+                     f"{'yes' if row['within'] else 'no'} |")
+    lines.append("")
+    return lines
+
+
 def check_gpu_budgets(gpu: dict) -> list[dict]:
     """Frame-time rows for one device: the adapter kind's budget and the
     ratio to the CPU reference. Without an adapter every row misses."""
@@ -335,6 +366,9 @@ def render_device(report: dict) -> list[str]:
             cells = [summary_cell(page.get(f"{fixture}.{stage}", {"status": NOT_RUNNABLE})) for stage in PAGE_STAGES]
             lines.append(f"| `{fixture}` | " + " | ".join(cells) + " |")
         lines.append("")
+    harness = report.get("harness")
+    if harness:
+        lines += render_harness(harness)
     gpu = report.get("gpu")
     if gpu:
         adapter = gpu.get("adapter")
@@ -411,6 +445,7 @@ def main() -> int:
     parser.add_argument("--json", type=Path, help="also write the per-device report as JSON")
     parser.add_argument("--enforce-budgets", action="store_true", help="exit 1 when a page budget is missed")
     parser.add_argument("--gpu", type=Path, help="gpu_frame_bench built in release mode")
+    parser.add_argument("--harness", type=Path, help="harness_bench built in release mode")
     parser.add_argument("--enforce-gpu", action="store_true",
                         help="exit 1 when a GPU frame budget is missed or no adapter opens")
     parser.add_argument("--merge", type=Path, nargs="+", help="merge per-device JSON reports into --output")
@@ -423,8 +458,8 @@ def main() -> int:
         args.output.write_text(merge_reports(reports), encoding="utf-8")
         print(f"wrote {args.output}")
         return 0
-    if not args.rustic and not args.page and not args.gpu:
-        parser.error("--rustic, --page or --gpu is required")
+    if not args.rustic and not args.page and not args.gpu and not args.harness:
+        parser.error("--rustic, --page, --gpu or --harness is required")
 
     engines = []
     for spec in args.engine:
@@ -459,6 +494,8 @@ def main() -> int:
     if args.gpu:
         report["gpu"] = run_gpu(args.gpu, args.runs)
         report["gpu"]["budgets"] = check_gpu_budgets(report["gpu"])
+    if args.harness:
+        report["harness"] = run_harness(args.harness, args.runs)
 
     args.output.write_text("\n".join(render_device(report)) + "\n", encoding="utf-8")
     if args.json:

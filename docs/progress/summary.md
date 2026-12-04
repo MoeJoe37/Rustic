@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 92.58%** = 90.99% verified complete + 1.59% partial credit. 215/246 capabilities complete, 6 in progress.
+**Overall completion: 92.78%** = 91.61% verified complete + 1.17% partial credit. 216/246 capabilities complete, 5 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `f72152d6b5a1053ec0507f783fa1b77ba8a15cc7df38c4e744dbf6e9993de3c8`.
+Catalog: `engine-v6`. Source fingerprint: `efca855ca6c2e3049259ade7be2da1dc2999a4d7a90b4783eb598d9751722d51`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -21,7 +21,7 @@ Catalog: `engine-v6`. Source fingerprint: `f72152d6b5a1053ec0507f783fa1b77ba8a15
 | M9 Compatibility expansion | 58/58 | 100.00% | 100.00% | 23.38% |
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
-| M12 Performance leadership | 8/13 | 71.82% | 64.64% | 7.54% |
+| M12 Performance leadership | 9/13 | 74.58% | 72.92% | 7.54% |
 | M13 Desktop engine 1.0 | 1/18 | 25.42% | 3.30% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
@@ -52,7 +52,7 @@ Catalog: `engine-v6`. Source fingerprint: `f72152d6b5a1053ec0507f783fa1b77ba8a15
 | DevTools | 4/4 | 0 | 100.00% | 100.00% | 1% | 1.00 |
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
-| Performance leadership | 9/14 | 2 | 72.39% | 65.62% | 8% | 5.79 |
+| Performance leadership | 10/14 | 1 | 75.00% | 73.43% | 8% | 6.00 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
@@ -360,10 +360,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `perf.style` — Parallel style resolution and selector-matching caches · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-style/src/parallel.rs), [source](../../crates/rustic-style/src/parallel.rs), [source](../../docs/adr/0121-parallel-style-layout-threading.md), [test](../../crates/rustic-style/tests/m12_parallel_style.rs), [test](../../crates/rustic-style/tests/m12_parallel_style.rs), [test](../../crates/rustic-style/tests/m12_parallel_style.rs))
 - **complete** `perf.layout` — Incremental and parallel layout with layout caches · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-layout/src/parallel.rs), [source](../../crates/rustic-layout/src/parallel.rs), [test](../../crates/rustic-layout/tests/m12_parallel_layout.rs), [test](../../crates/rustic-layout/tests/m12_parallel_layout.rs))
 - **complete** `perf.raster` — GPU raster, off-main-thread compositing and threaded scrolling · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-gpu/src/threaded_compositor.rs), [source](../../crates/rustic-gpu/src/threaded_compositor.rs), [source](../../crates/rustic-gpu/src/threaded_compositor.rs), [test](../../crates/rustic-gpu/tests/m12_gpu_raster_compositor.rs), [test](../../crates/rustic-gpu/tests/m12_gpu_raster_compositor.rs))
-- **in progress 66.66%** `perf.loading` — Loading pipeline: preload scanner, streaming parse, priorities, prerender and back/forward cache · size 5 · M12 · 0.62% of engine
-  - [x] Preload scanner with broker-decided preloads and RFC 9218 request priorities (ADR 0118) ([source](../../crates/rustic-html/src/preload.rs), [source](../../docs/adr/0118-loading-pipeline.md), [test](../../crates/rustic-cli/tests/loading.rs), [test](../../crates/rustic-cli/tests/loading.rs), [test](../../crates/rustic-cli/tests/loading.rs))
-  - [x] Back/forward cache in the window host with pagehide/pageshow persisted (ADR 0118) ([source](../../crates/rustic-cli/src/view.rs), [source](../../crates/rustic-engine/src/scripting.rs), [test](../../crates/rustic-engine/tests/page_transitions.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs))
-  - [ ] Speculation-rules prefetch and prerender (TD-289)
+- **complete** `perf.loading` — Loading pipeline: preload scanner, streaming parse, priorities, prerender and back/forward cache · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-html/src/preload.rs), [source](../../docs/adr/0118-loading-pipeline.md), [test](../../crates/rustic-cli/tests/loading.rs), [test](../../crates/rustic-cli/tests/loading.rs), [test](../../crates/rustic-cli/tests/loading.rs), [source](../../crates/rustic-cli/src/view.rs), [source](../../crates/rustic-engine/src/scripting.rs), [test](../../crates/rustic-engine/tests/page_transitions.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-cli/src/network.rs), [source](../../crates/rustic-html/src/preload.rs), [source](../../docs/adr/0118-loading-pipeline.md), [test](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-html/src/preload.rs), [test](../../crates/rustic-cli/tests/view.rs))
 - **complete** `perf.memory` — Memory leadership: compact DOM/style data, tab discarding and memory-pressure handling · size 3 · M12 · 0.37% of engine ([source](../../crates/rustic-style/src/values.rs), [source](../../crates/rustic-dom/src/static_names.rs), [source](../../crates/rustic-base/src/pressure.rs), [source](../../crates/rustic-cli/src/view.rs), [source](../../docs/adr/0119-tab-lifecycle-discarding-and-memory-pressure.md), [test](../../crates/rustic-style/src/values.rs), [test](../../crates/rustic-dom/src/name.rs), [test](../../crates/rustic-engine/tests/discard_blockers.rs), [test](../../crates/rustic-cli/tests/view.rs))
 - **complete** `perf.energy` — Energy: timer coalescing, background throttling and idle power · size 3 · M12 · 0.37% of engine ([source](../../crates/rustic-engine/src/throttle.rs), [source](../../crates/rustic-engine/src/scripting.rs), [source](../../crates/rustic-cli/src/view.rs), [test](../../crates/rustic-engine/tests/background_throttling.rs), [test](../../crates/rustic-engine/tests/background_throttling.rs), [test](../../crates/rustic-engine/tests/background_throttling.rs), [test](../../crates/rustic-cli/tests/view.rs))
 - **in progress 50.00%** `perf.startup` — Startup and new-tab time with snapshots and code caching · size 2 · M12 · 0.25% of engine

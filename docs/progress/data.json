@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "f72152d6b5a1053ec0507f783fa1b77ba8a15cc7df38c4e744dbf6e9993de3c8",
-  "percent": "92.58",
-  "verified_percent": "90.99",
-  "partial_percent": "1.59",
-  "completed": 215,
-  "in_progress": 6,
+  "source_fingerprint": "efca855ca6c2e3049259ade7be2da1dc2999a4d7a90b4783eb598d9751722d51",
+  "percent": "92.78",
+  "verified_percent": "91.61",
+  "partial_percent": "1.17",
+  "completed": 216,
+  "in_progress": 5,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -125,11 +125,11 @@
       "id": "M12",
       "label": "Performance leadership",
       "share": "7.54",
-      "completed": 8,
+      "completed": 9,
       "total": 13,
-      "percent": "71.82",
-      "verified_percent": "64.64",
-      "partial_percent": "7.18"
+      "percent": "74.58",
+      "verified_percent": "72.92",
+      "partial_percent": "1.66"
     },
     {
       "id": "M13",
@@ -11430,78 +11430,90 @@
           "label": "Loading pipeline: preload scanner, streaming parse, priorities, prerender and back/forward cache",
           "size": 5,
           "milestone": "M12",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Preload scanner with broker-decided preloads and RFC 9218 request priorities (ADR 0118)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-html/src/preload.rs",
-                  "marker": "pub struct PreloadScanner"
-                },
-                {
-                  "kind": "source",
-                  "path": "docs/adr/0118-loading-pipeline.md",
-                  "marker": "## Decision"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/loading.rs",
-                  "marker": "fn the_preload_scanner_loads_past_a_blocking_script_once_each"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/loading.rs",
-                  "marker": "fn requests_carry_rfc9218_priorities_for_their_role_and_hint"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/loading.rs",
-                  "marker": "fn csp_blocked_preloads_are_never_sent"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-html/src/preload.rs",
+              "marker": "pub struct PreloadScanner"
             },
             {
-              "label": "Back/forward cache in the window host with pagehide/pageshow persisted (ADR 0118)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-cli/src/view.rs",
-                  "marker": "struct BackForwardCache"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-engine/src/scripting.rs",
-                  "marker": "pub fn bfcache_blockers"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-engine/tests/page_transitions.rs",
-                  "marker": "fn page_transition_events_reach_window_listeners_with_persisted"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/view.rs",
-                  "marker": "fn back_restores_the_frozen_page_from_the_back_forward_cache"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/view.rs",
-                  "marker": "fn unload_listeners_and_no_store_keep_pages_out_of_the_cache"
-                }
-              ]
+              "kind": "source",
+              "path": "docs/adr/0118-loading-pipeline.md",
+              "marker": "## Decision"
             },
             {
-              "label": "Speculation-rules prefetch and prerender (TD-289)",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/loading.rs",
+              "marker": "fn the_preload_scanner_loads_past_a_blocking_script_once_each"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/loading.rs",
+              "marker": "fn requests_carry_rfc9218_priorities_for_their_role_and_hint"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/loading.rs",
+              "marker": "fn csp_blocked_preloads_are_never_sent"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "struct BackForwardCache"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/scripting.rs",
+              "marker": "pub fn bfcache_blockers"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/page_transitions.rs",
+              "marker": "fn page_transition_events_reach_window_listeners_with_persisted"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn back_restores_the_frozen_page_from_the_back_forward_cache"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn unload_listeners_and_no_store_keep_pages_out_of_the_cache"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn start_navigation_prefetches"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-html/src/preload.rs",
+              "marker": "pub fn take_speculation_rules"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0118-loading-pipeline.md",
+              "marker": "### 4. Speculation rules"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn speculation_rules_name_list_urls_to_prefetch"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-html/src/preload.rs",
+              "marker": "fn inline_speculation_rules_are_collected_in_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn speculation_rules_prefetch_answers_the_next_navigation"
             }
           ],
-          "credit": "66.66",
+          "credit": "100.00",
           "engine_share": "0.62"
         },
         {
@@ -11666,13 +11678,13 @@
         }
       ],
       "points": 64,
-      "completed": 9,
-      "in_progress": 2,
+      "completed": 10,
+      "in_progress": 1,
       "total": 14,
-      "contribution": "5.79",
-      "percent": "72.39",
-      "verified_percent": "65.62",
-      "partial_percent": "6.77"
+      "contribution": "6.00",
+      "percent": "75.00",
+      "verified_percent": "73.43",
+      "partial_percent": "1.57"
     },
     {
       "id": "harness",

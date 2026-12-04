@@ -190,6 +190,14 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
         BrokerMessage::Page(PageInput::Accessibility),
         BrokerMessage::Page(PageInput::Hide),
         BrokerMessage::Page(PageInput::Show),
+        BrokerMessage::Page(PageInput::Lifecycle {
+            hidden: true,
+            purge: rustic_ipc::protocol::PURGE_CRITICAL,
+        }),
+        BrokerMessage::Page(PageInput::Lifecycle {
+            hidden: false,
+            purge: rustic_ipc::protocol::PURGE_NONE,
+        }),
         BrokerMessage::AutomationCommand {
             id: 17,
             line: Some("{\"id\":1,\"method\":\"page.info\"}".into()),
@@ -398,6 +406,7 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             next_frame_us: Some(16_667),
             found: Some((3, 1, 40.0, 56.0)),
             editing: Some((8.0, 30.0, 200.0, 22.0)),
+            blockers: 5,
         }),
         RendererMessage::Handled,
         RendererMessage::PageHidden { blockers: 0 },
@@ -557,6 +566,20 @@ fn malformed_payloads_decode_to_errors() {
     let mut hidden = encode_frame(&RendererMessage::PageHidden { blockers: 1 });
     *hidden.last_mut().unwrap() = 0x08;
     assert_eq!(decode(&hidden), Err(DecodeError::OutOfRange));
+    // A purge level beyond critical (ADR 0119).
+    let mut lifecycle = encode_frame(&BrokerMessage::Page(PageInput::Lifecycle {
+        hidden: true,
+        purge: 0,
+    }));
+    *lifecycle.last_mut().unwrap() = 3;
+    assert!(matches!(
+        decode_frame::<BrokerMessage>(&lifecycle),
+        Err(IpcError::Malformed(DecodeError::OutOfRange))
+    ));
+    // Discard blockers beyond the known bits (ADR 0119).
+    let mut blocked = encode_frame(&RendererMessage::Painted(Painted::default()));
+    *blocked.last_mut().unwrap() = 0x08;
+    assert_eq!(decode(&blocked), Err(DecodeError::OutOfRange));
     // A preload priority byte with bits beyond urgency and `i` (ADR 0118).
     let mut prefetch = encode_frame(&RendererMessage::Prefetch {
         id: 1,

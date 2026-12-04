@@ -254,7 +254,34 @@ pub enum PageInput {
     /// with `persisted` true (answered by [`RendererMessage::Handled`];
     /// ADR 0118).
     Show,
+    /// The tab was shown or hidden, or the system is short of memory
+    /// (answered by [`RendererMessage::Handled`]; ADR 0119).
+    Lifecycle {
+        /// The tab is in the background or its window is minimized:
+        /// `document.visibilityState` becomes `"hidden"`, animation frames
+        /// stop and timers are throttled.
+        hidden: bool,
+        /// Purge caches: [`PURGE_NONE`], [`PURGE_MODERATE`] or
+        /// [`PURGE_CRITICAL`].
+        purge: u8,
+    },
 }
+
+/// [`PageInput::Lifecycle`]: no memory pressure.
+pub const PURGE_NONE: u8 = 0;
+/// [`PageInput::Lifecycle`]: purge caches that are cheap to rebuild.
+pub const PURGE_MODERATE: u8 = 1;
+/// [`PageInput::Lifecycle`]: purge everything purgeable and collect garbage.
+pub const PURGE_CRITICAL: u8 = 2;
+
+/// [`Painted::blockers`]: a realtime `AudioContext` is running.
+pub const BLOCK_AUDIO: u8 = 1;
+/// [`Painted::blockers`]: a WebSocket is open or connecting.
+pub const BLOCK_WEBSOCKET: u8 = 2;
+/// [`Painted::blockers`]: the user typed form input not yet submitted.
+pub const BLOCK_UNSAVED_FORM: u8 = 4;
+/// Every `BLOCK_*` bit.
+pub const BLOCK_ALL: u8 = 7;
 
 /// A long-lived page's answer to [`PageInput::Frame`].
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -273,6 +300,10 @@ pub struct Painted {
     /// height in CSS pixels of the viewport; all zero when it has no box),
     /// so the host enables its input method there (ADR 0074).
     pub editing: Option<(f64, f64, f64, f64)>,
+    /// What discarding the tab would lose or interrupt (`BLOCK_*` bits;
+    /// ADR 0119). Untrusted: a renderer can only make itself harder to
+    /// discard, never another tab easier.
+    pub blockers: u8,
 }
 
 /// What a resource request is for (decides the broker's policy checks).
@@ -957,6 +988,11 @@ fn put_page_input(writer: &mut Writer, input: &PageInput) {
         PageInput::Accessibility => writer.u8(5),
         PageInput::Hide => writer.u8(6),
         PageInput::Show => writer.u8(7),
+        PageInput::Lifecycle { hidden, purge } => {
+            writer.u8(8);
+            writer.bool(*hidden);
+            writer.u8(*purge);
+        }
     }
 }
 
@@ -1054,6 +1090,14 @@ fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
         5 => PageInput::Accessibility,
         6 => PageInput::Hide,
         7 => PageInput::Show,
+        8 => {
+            let hidden = reader.bool()?;
+            let purge = reader.u8()?;
+            if purge > PURGE_CRITICAL {
+                return Err(DecodeError::OutOfRange);
+            }
+            PageInput::Lifecycle { hidden, purge }
+        }
         tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
     })
 }
@@ -1611,6 +1655,7 @@ impl Message for RendererMessage {
                     }
                     None => writer.u8(0),
                 }
+                writer.u8(painted.blockers);
             }
             Self::Popup {
                 id,
@@ -1770,6 +1815,13 @@ impl Message for RendererMessage {
                         get_f64(reader)?,
                     )),
                     _ => return Err(DecodeError::InvalidFlag),
+                },
+                blockers: {
+                    let blockers = reader.u8()?;
+                    if blockers & !BLOCK_ALL != 0 {
+                        return Err(DecodeError::OutOfRange);
+                    }
+                    blockers
                 },
             })),
             8 => Ok(Self::Popup {

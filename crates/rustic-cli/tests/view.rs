@@ -647,3 +647,89 @@ fn unload_listeners_and_no_store_keep_pages_out_of_the_cache() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// A page that turns green once it has been hidden and shown again
+/// (`visibilitychange`, ADR 0119).
+const VISIBILITY: &str = "<!doctype html><body style=\"margin:0;background:rgb(255,0,0)\"><script>\
+    var seen = [];\
+    document.addEventListener('visibilitychange', () => {\
+      seen.push(document.visibilityState + ':' + document.hidden);\
+      if (seen.join() === 'hidden:true,visible:false')\
+        document.body.setAttribute('style', 'margin:0;background:rgb(0,128,0)');\
+    });\
+    </script>";
+
+#[test]
+fn background_tabs_are_hidden_and_shown_again() {
+    if !has_window_system() {
+        return;
+    }
+    let (dir, first) = page("visibility", VISIBILITY);
+    let second = dir.join("second.html");
+    std::fs::write(&second, "<!doctype html><p>second page").unwrap();
+    let capture = dir.join("frames");
+    std::fs::create_dir_all(&capture).unwrap();
+    let script = format!(
+        "frame; key mod+t; text {}; key Enter; frame; frame; key mod+1; frame; frame",
+        second.to_string_lossy()
+    );
+    let (output, lines) = scripted(
+        &script,
+        &first,
+        &[("RUSTIC_TEST_WINDOW_CAPTURE", &capture.to_string_lossy())],
+    );
+    assert!(
+        output.status.success(),
+        "{lines:?}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let last = *states(&lines).last().unwrap();
+    assert!(last.starts_with("tabs=2 active=0"), "{last}");
+    // The first page saw `hidden` while the second tab was shown, then
+    // `visible`, without loading again.
+    assert_eq!(last_captured_pixel(&capture), [0, 128, 0, 255]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn critical_memory_pressure_discards_background_tabs() {
+    if !has_window_system() {
+        return;
+    }
+    let (dir, first) = page("pressure", CLICKED);
+    let second = dir.join("second.html");
+    std::fs::write(&second, "<!doctype html><p>second page").unwrap();
+    let capture = dir.join("frames");
+    std::fs::create_dir_all(&capture).unwrap();
+    let script = format!(
+        "click 100,180; frame; key mod+t; text {}; key Enter; frame; frame; key mod+1; \
+         frame; frame",
+        second.to_string_lossy()
+    );
+    let (output, lines) = scripted(
+        &script,
+        &first,
+        &[
+            ("RUSTIC_TEST_WINDOW_CAPTURE", &capture.to_string_lossy()),
+            ("RUSTIC_TEST_MEMORY_PRESSURE", "critical"),
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{lines:?}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let states = states(&lines);
+    // The first tab's page was discarded while the second was shown ...
+    assert!(
+        states
+            .iter()
+            .any(|s| s.starts_with("tabs=2 active=1") && s.contains("discarded=1")),
+        "{states:#?}"
+    );
+    // ... so back on it, the page loaded again and lost its click.
+    let last = *states.last().unwrap();
+    assert!(last.starts_with("tabs=2 active=0"), "{last}");
+    assert_eq!(last_captured_pixel(&capture), [255, 0, 0, 255]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

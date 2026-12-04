@@ -1375,6 +1375,16 @@ impl<C: Clock> ScriptedDocument<C> {
             .map_or_else(|_| page::DiscardBlockers::default(), page::discard_blockers)
     }
 
+    /// The system is critically short of memory (PERF-10, ADR 0119):
+    /// collect garbage at the page's next safe point, however little the
+    /// heap grew since the last collection.
+    pub fn purge_memory(&mut self) -> Result<(), ScriptStop> {
+        self.check_live()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        agent.request_collection();
+        Ok(())
+    }
+
     /// Access the host-selected timer clock, for example to advance a manual clock.
     pub fn clock(&self) -> &C {
         &self.clock

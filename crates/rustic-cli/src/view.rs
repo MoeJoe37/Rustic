@@ -90,6 +90,9 @@ enum Job {
     /// The user went back or forward to the cached page: wake it up as
     /// the tab's page of `generation`.
     Show { tab: u64, generation: u64 },
+    /// The tab was shown or hidden, or the system is short of memory
+    /// (`rustic_ipc::protocol::PURGE_*`; ADR 0119).
+    Lifecycle { hidden: bool, purge: u8 },
 }
 
 /// What the page thread reports.
@@ -225,6 +228,12 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                             notes: page.take_notes(),
                             tree,
                         }
+                    }
+                    Job::Lifecycle { hidden, purge } => {
+                        if let Err(error) = page.lifecycle(hidden, purge) {
+                            eprintln!("rustic view: {}", EscapedText(&error));
+                        }
+                        Event::Handled
                     }
                     Job::Assist { node, request } => {
                         if let Err(error) = page.assistive(node, request) {
@@ -470,6 +479,11 @@ struct Slot {
     composing: bool,
     /// When the tab was last shown (for discarding).
     used: u64,
+    /// The page was last told it is hidden (ADR 0119).
+    hidden: bool,
+    /// What discarding the page would lose (`BLOCK_*` bits from its last
+    /// frame; ADR 0119).
+    blockers: u8,
 }
 
 impl Slot {
@@ -490,6 +504,8 @@ impl Slot {
             editing: None,
             composing: false,
             used: 0,
+            hidden: false,
+            blockers: 0,
         }
     }
 
@@ -505,6 +521,8 @@ impl Slot {
         self.tree = None;
         self.editing = None;
         self.composing = false;
+        self.hidden = false;
+        self.blockers = 0;
     }
 
     fn busy(&self) -> bool {
@@ -541,6 +559,14 @@ pub struct ViewPage {
     bfcache: Option<BackForwardCache<Slot>>,
     /// Pages the back/forward cache gave back.
     restored: u64,
+    /// The system's memory pressure (ADR 0119).
+    pressure: rustic_base::PressureMonitor,
+    /// A fixed level instead of the system's (`RUSTIC_TEST_MEMORY_PRESSURE`).
+    forced_pressure: Option<rustic_base::MemoryPressure>,
+    /// The memory pressure level last acted on.
+    pressure_level: rustic_base::MemoryPressure,
+    /// Background pages discarded under memory pressure.
+    discarded: u64,
 }
 
 impl ViewPage {
@@ -656,7 +682,7 @@ impl ViewPage {
                 .slots
                 .iter()
                 .filter(|(slot_id, _)| **slot_id != id)
-                .min_by_key(|(_, slot)| slot.used)
+                .min_by_key(|(_, slot)| (slot.blockers != 0, slot.used))
                 .map(|(slot_id, _)| *slot_id)
             else {
                 break;
@@ -718,6 +744,86 @@ impl ViewPage {
         self.restored += 1;
         self.browser.tab_mut().load = Load::Loading;
         true
+    }
+
+    /// Tell each live page whether it is shown (ADR 0119): only the active
+    /// tab's page of a shown window is visible; the others get no
+    /// animation frames and throttled timers.
+    fn sync_visibility(&mut self) {
+        let active = self.browser.tab().id;
+        let visible = self.visible;
+        for (id, slot) in &mut self.slots {
+            let hidden = *id != active || !visible;
+            if !slot.live || slot.hidden == hidden {
+                continue;
+            }
+            let job = Job::Lifecycle {
+                hidden,
+                purge: rustic_ipc::protocol::PURGE_NONE,
+            };
+            if slot.worker.jobs.send(job).is_ok() {
+                slot.hidden = hidden;
+                slot.handling += 1;
+            }
+        }
+    }
+
+    /// Act on the system's memory pressure (ADR 0119): a new level asks the
+    /// background pages to purge (critical: to collect garbage); while it
+    /// is critical, background pages that nothing blocks are discarded
+    /// (their tabs load again when shown) and the back/forward cache is
+    /// emptied.
+    fn poll_pressure(&mut self) {
+        use rustic_base::MemoryPressure;
+        let level = match self.forced_pressure {
+            Some(level) => level,
+            None => self
+                .pressure
+                .poll(Instant::now())
+                .unwrap_or(self.pressure_level),
+        };
+        let active = self.browser.tab().id;
+        if level != self.pressure_level {
+            self.pressure_level = level;
+            let purge = match level {
+                MemoryPressure::Normal => None,
+                MemoryPressure::Moderate => Some(rustic_ipc::protocol::PURGE_MODERATE),
+                MemoryPressure::Critical => Some(rustic_ipc::protocol::PURGE_CRITICAL),
+            };
+            if let Some(purge) = purge {
+                for (id, slot) in &mut self.slots {
+                    if *id == active || !slot.live {
+                        continue;
+                    }
+                    let job = Job::Lifecycle {
+                        hidden: true,
+                        purge,
+                    };
+                    if slot.worker.jobs.send(job).is_ok() {
+                        slot.hidden = true;
+                        slot.handling += 1;
+                    }
+                }
+            }
+        }
+        if level != MemoryPressure::Critical {
+            return;
+        }
+        if let Some(cache) = self.bfcache.as_mut() {
+            // Dropping a cached page's worker closes it.
+            cache.retain(|_, _| false);
+        }
+        let discard: Vec<u64> = self
+            .slots
+            .iter()
+            .filter(|(id, slot)| **id != active && slot.live && slot.blockers == 0)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in discard {
+            // Dropping the worker's channel closes its page.
+            self.slots.remove(&id);
+            self.discarded += 1;
+        }
     }
 
     /// Take the back/forward cache's pages' answers: a page that froze is
@@ -909,6 +1015,7 @@ impl ViewPage {
                     slot.tree = tree;
                 }
                 if let Ok(frame) = &frame {
+                    slot.blockers = frame.blockers;
                     slot.editing = frame.editing;
                     if slot.editing.is_none() {
                         slot.composing = false;
@@ -1185,6 +1292,8 @@ impl rustic_shell::Content for ViewPage {
 
     fn poll(&mut self) -> bool {
         self.poll_cache();
+        self.poll_pressure();
+        self.sync_visibility();
         let active = self.browser.tab().id;
         let mut changed = false;
         let mut events = Vec::new();
@@ -1300,9 +1409,10 @@ impl rustic_shell::Content for ViewPage {
         let live = self.slots.values().filter(|slot| slot.live).count();
         let cached = self.bfcache.as_ref().map_or(0, BackForwardCache::len);
         Some(format!(
-            "{} bfcache={cached} restored={} page-edit={editing} live-pages={live}",
+            "{} bfcache={cached} restored={} discarded={} page-edit={editing} live-pages={live}",
             self.browser.describe(),
-            self.restored
+            self.restored,
+            self.discarded
         ))
     }
 
@@ -1345,6 +1455,16 @@ impl rustic_shell::Content for ViewPage {
 }
 
 /// `view`: the browser window (UI-01, UI-02).
+/// The memory pressure level `RUSTIC_TEST_MEMORY_PRESSURE` fixes
+/// (`moderate` or `critical`), for tests of tab discarding (ADR 0119).
+fn forced_pressure() -> Option<rustic_base::MemoryPressure> {
+    match std::env::var("RUSTIC_TEST_MEMORY_PRESSURE").ok()?.as_str() {
+        "moderate" => Some(rustic_base::MemoryPressure::Moderate),
+        "critical" => Some(rustic_base::MemoryPressure::Critical),
+        _ => None,
+    }
+}
+
 pub fn view_command(args: &[OsString]) -> u8 {
     let usage = |message: &str| {
         eprintln!("rustic view: {message}\n\n{}", crate::USAGE);
@@ -1438,6 +1558,10 @@ pub fn view_command(args: &[OsString]) -> u8 {
         tree_wanted: false,
         bfcache: bfcache.then(BackForwardCache::default),
         restored: 0,
+        pressure: rustic_base::PressureMonitor::default(),
+        forced_pressure: forced_pressure(),
+        pressure_level: rustic_base::MemoryPressure::Normal,
+        discarded: 0,
     };
     let config = rustic_shell::WindowConfig {
         title,

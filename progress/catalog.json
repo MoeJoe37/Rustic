@@ -10751,16 +10751,98 @@
           "label": "Memory leadership: compact DOM/style data, tab discarding and memory-pressure handling",
           "size": 3,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/values.rs",
+              "marker": "pub(crate) struct StyleValues"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-dom/src/static_names.rs",
+              "marker": "Well-known element and attribute local names"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-base/src/pressure.rs",
+              "marker": "pub struct PressureMonitor"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn poll_pressure"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0119-tab-lifecycle-discarding-and-memory-pressure.md",
+              "marker": "### 5. Memory pressure"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/src/values.rs",
+              "marker": "fn set_copies_only_the_written_group_and_equal_writes_keep_sharing"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-dom/src/name.rs",
+              "marker": "fn compact_names_read_back_exactly"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/discard_blockers.rs",
+              "marker": "fn typed_form_input_blocks_discarding_until_submitted"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn critical_memory_pressure_discards_background_tabs"
+            }
+          ]
         },
         {
           "id": "perf.energy",
           "label": "Energy: timer coalescing, background throttling and idle power",
           "size": 3,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/throttle.rs",
+              "marker": "pub struct TimerPolicy"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/scripting.rs",
+              "marker": "pub fn set_visibility"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn sync_visibility"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/background_throttling.rs",
+              "marker": "fn hidden_documents_align_timers_to_whole_seconds_in_due_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/background_throttling.rs",
+              "marker": "fn an_overdrawn_cpu_budget_delays_hidden_timers_until_repaid"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/background_throttling.rs",
+              "marker": "fn background_alignment_cuts_wakeups_of_a_timer_heavy_page"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn background_tabs_are_hidden_and_shown_again"
+            }
+          ]
         },
         {
           "id": "perf.startup",

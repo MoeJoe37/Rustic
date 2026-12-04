@@ -58,3 +58,53 @@ refills its budget. Policy lives in `rustic_engine::TimerPolicy`
 interrupt: a running realtime `AudioContext`, an open or connecting
 WebSocket, or form input the user typed and has not submitted. A tab with
 any blocker is never discarded.
+
+### 4. The window host drives the lifecycle
+
+`rustic view` keeps a live renderer per recently shown tab. The host tells
+each live page whether it is shown with `PageInput::Lifecycle { hidden,
+purge }` (answered by `Handled`): only the active tab's page of a shown
+window is visible; switching tabs or minimizing the window hides the
+others, and the renderer calls `ScriptedDocument::set_visibility`. Every
+frame a page paints carries its discard blockers as `BLOCK_*` bits in
+`Painted::blockers`; the decoder refuses unknown bits, and the bits can
+only make the sending renderer's own tab harder to discard. When more
+than six pages are live (ADR 0069), the least recently shown page that
+nothing blocks goes first; a blocked page goes only when every candidate
+is blocked.
+
+### 5. Memory pressure
+
+`rustic_base::PressureMonitor` turns the platform's signal into one level
+(`Normal`, `Moderate`, `Critical`): Linux pressure stall information and
+cgroup v2 `memory.events`, the macOS `kern.memorystatus_vm_pressure_level`,
+Android `onTrimMemory` levels and the iOS memory warning (mapped by the
+mobile hosts). The window host samples it at most every five seconds, and
+only when its event loop runs anyway, so it adds no idle wakeups. A new
+level sends `Lifecycle` with `PURGE_MODERATE` or `PURGE_CRITICAL` to every
+background page, which empties its style sharing cache
+(`rustic_style::purge_style_sharing_cache`); at critical it also collects
+garbage at its next safe point (`ScriptedDocument::purge_memory`). While the level stays
+critical, background pages that nothing blocks are discarded (their tabs
+load again from their history entry when shown) and the back/forward cache
+(ADR 0118) is emptied. `RUSTIC_TEST_MEMORY_PRESSURE=moderate|critical`
+fixes the level for tests.
+
+## Consequences
+
+- A background tab costs a renderer whose timers wake at most once a
+  second (once a minute for chained timers after five minutes) and run
+  within a 1% CPU budget, and that paints nothing; under critical pressure
+  it costs nothing unless it plays audio, holds a WebSocket or unsaved
+  form input.
+- Idle power follows from the same rules: a shown page that wants no
+  animation frame and has no due timer asks for no frame, and the host
+  draws only on damage. GPU power states are the platform's: the host
+  never keeps the GPU busy for hidden or idle pages (TD-291).
+- Not covered: discarded tabs keep only their history entry and scroll
+  position, not DOM or form state, and pages cannot see that they were
+  discarded (`document.wasDiscarded`, TD-290); hidden pages' workers,
+  WebSockets and media are not throttled (TD-292); pressure purges only the style
+  sharing cache and the JS heap (TD-293); the multi-tab resident
+  set of `rustic view` is not yet measured on reference devices (TD-294);
+  Windows reports no pressure and macOS is polled through `sysctl` (TD-295).

@@ -1456,6 +1456,27 @@ fn live_page(
                     run(&mut document)?;
                     handled().map_err(LoadError::Broker)?;
                 }
+                PageInput::Lifecycle { hidden, purge } => {
+                    // Background tabs and memory pressure (ADR 0119): a
+                    // hidden page gets no animation frames and throttled
+                    // timers; under pressure it empties its style sharing
+                    // cache, and under critical pressure it also collects
+                    // garbage at its next safe point.
+                    let visibility = if hidden {
+                        rustic_engine::Visibility::Hidden
+                    } else {
+                        rustic_engine::Visibility::Visible
+                    };
+                    document.set_visibility(visibility)?;
+                    if purge >= rustic_ipc::protocol::PURGE_MODERATE {
+                        rustic_style::purge_style_sharing_cache();
+                    }
+                    if purge >= rustic_ipc::protocol::PURGE_CRITICAL {
+                        document.purge_memory()?;
+                    }
+                    run(&mut document)?;
+                    handled().map_err(LoadError::Broker)?;
+                }
                 PageInput::Accessibility => {
                     let live = document.accessibility_state();
                     let state = document.scroll_state();
@@ -1623,6 +1644,18 @@ fn live_page(
                             .time_until_next_timer()?
                             .map(|delay| u64::try_from(delay.as_micros()).unwrap_or(u64::MAX))
                     };
+                    let discard = document.discard_blockers();
+                    let blockers = [
+                        (discard.audio, rustic_ipc::protocol::BLOCK_AUDIO),
+                        (discard.websocket, rustic_ipc::protocol::BLOCK_WEBSOCKET),
+                        (
+                            discard.unsaved_form,
+                            rustic_ipc::protocol::BLOCK_UNSAVED_FORM,
+                        ),
+                    ]
+                    .into_iter()
+                    .filter(|(blocked, _)| *blocked)
+                    .fold(0, |bits, (_, bit)| bits | bit);
                     crate::renderer::answer_page(&RendererMessage::Painted(Painted {
                         surface: rustic_ipc::protocol::Surface {
                             width: surface.width(),
@@ -1634,6 +1667,7 @@ fn live_page(
                         next_frame_us,
                         found,
                         editing,
+                        blockers,
                     }))
                     .map_err(LoadError::Broker)?;
                 }

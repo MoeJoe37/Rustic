@@ -602,6 +602,10 @@ pub struct LiveFrame {
     /// The focused editable field's box in CSS pixels of the viewport
     /// (left, top, width, height), when one has focus (ADR 0074).
     pub editing: Option<(f64, f64, f64, f64)>,
+    /// What discarding the page would lose or interrupt
+    /// (`rustic_ipc::protocol::BLOCK_*` bits, ADR 0119). The renderer can
+    /// only make its own tab harder to discard.
+    pub blockers: u8,
 }
 
 /// A page loaded once in a long-lived renderer (TD-182): input and frame
@@ -849,7 +853,15 @@ impl<'a> LivePage<'a> {
             next_frame: painted.next_frame_us.map(std::time::Duration::from_micros),
             found,
             editing,
+            blockers: painted.blockers,
         })
+    }
+
+    /// The tab was shown or hidden, or the system is short of memory
+    /// (`rustic_ipc::protocol::PURGE_*`; ADR 0119).
+    pub fn lifecycle(&mut self, hidden: bool, purge: u8) -> Result<(), String> {
+        self.exchange(&PageInput::Lifecycle { hidden, purge })
+            .map(drop)
     }
 
     /// Send `input` and serve the renderer's requests until it answers,

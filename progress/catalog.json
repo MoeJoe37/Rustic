@@ -11149,8 +11149,39 @@
           "label": "Persistent settings, administrator policy locations and the settings page (HAR-04)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/settings_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn load_settings"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "fn policy_locations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn settings_persist_across_restarts_and_policy_locks_them"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/settings_page.rs",
+              "marker": "fn managed_settings_have_no_controls_and_say_so"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/settings_page.rs",
+              "marker": "fn clicks_change_switches_choices_and_numbers_and_reset_returns_them"
+            }
+          ]
         },
         {
           "id": "harness.permissions",

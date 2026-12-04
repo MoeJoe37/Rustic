@@ -618,7 +618,7 @@ impl ViewPage {
         let (id, generation) = (tab.id, tab.generation);
         let stopped = tab.load == Load::Stopped;
         let target = match &tab.entry().target {
-            Target::Blank => None,
+            Target::Blank | Target::Internal(_) => None,
             Target::File(path) => Some(path.clone().into_os_string()),
             Target::Url(url) => Some(OsString::from(url)),
         };
@@ -914,7 +914,7 @@ impl ViewPage {
     ) -> Result<rustic_raster::Surface, String> {
         let css_height = ((f64::from(size.1) / scale).ceil() as u32).max(1);
         chrome::paint_trusted(
-            chrome::message_document(heading, detail),
+            chrome::message_document_in(heading, detail, &self.browser.theme()),
             size.0,
             css_height,
             scale,
@@ -1145,6 +1145,16 @@ impl rustic_shell::Content for ViewPage {
                     settled: true,
                 });
             }
+            (_, Target::Internal(_)) => {
+                let css_height = ((f64::from(size.1) / scale).ceil() as u32).max(1);
+                let html = self
+                    .browser
+                    .settings_document(f64::from(css_size.0), f64::from(css_height));
+                return Ok(Painted {
+                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    settled: true,
+                });
+            }
             (_, Target::Blank) => {
                 return Ok(Painted {
                     surface: self.message(
@@ -1188,12 +1198,12 @@ impl rustic_shell::Content for ViewPage {
     }
 
     fn chrome_height(&self) -> f64 {
-        f64::from(self.browser.with_strip(chrome::strip_height)) * chrome::ui_scale()
+        f64::from(self.browser.with_strip(chrome::strip_height)) * self.browser.ui_scale()
     }
 
     fn chrome(&mut self, width: u32, scale: f64) -> Result<Option<rustic_raster::Surface>, String> {
         // The strip is drawn at the UI scale on top of the display's.
-        let scale = rustic_shell::usable_scale(scale * chrome::ui_scale());
+        let scale = rustic_shell::usable_scale(scale * self.browser.ui_scale());
         self.strip_width = (f64::from(width) / scale).floor();
         let css_width = (self.strip_width as u32).max(1);
         let html = self
@@ -1221,7 +1231,7 @@ impl rustic_shell::Content for ViewPage {
         }
         // Strip clicks arrive in window CSS pixels; the strip's own are
         // larger by the UI scale.
-        let ui = chrome::ui_scale();
+        let ui = self.browser.ui_scale();
         let scaled;
         let to_browser = match input {
             Input::ChromeClick(x, y) if ui != 1.0 => {
@@ -1231,6 +1241,12 @@ impl rustic_shell::Content for ViewPage {
             other => other,
         };
         let (response, _) = self.browser.input(to_browser, self.strip_width);
+        if self.browser.settings_dirty {
+            self.browser.settings_dirty = false;
+            if let Err(error) = crate::storage::save_settings(&self.browser.settings) {
+                eprintln!("rustic view: cannot save the settings: {error:?}");
+            }
+        }
         if response.handled || self.browser.focus() != Focus::Page {
             return response;
         }
@@ -1392,7 +1408,7 @@ impl rustic_shell::Content for ViewPage {
 
     fn text_entry(&self) -> Option<(f64, f64, f64, f64)> {
         if let Some((x, y, width, height)) = self.browser.text_entry(self.strip_width) {
-            let ui = chrome::ui_scale();
+            let ui = self.browser.ui_scale();
             return Some((x * ui, y * ui, width * ui, height * ui));
         }
         if self.browser.focus() != Focus::Page {
@@ -1436,7 +1452,7 @@ impl rustic_shell::Content for ViewPage {
         }
         let tab = self.browser.tab();
         let failed = matches!(tab.load, Load::Failed(_));
-        if failed || matches!(tab.entry().target, Target::Blank) {
+        if failed || matches!(tab.entry().target, Target::Blank | Target::Internal(_)) {
             return None;
         }
         self.active().and_then(|slot| slot.tree.clone())
@@ -1559,8 +1575,12 @@ pub fn view_command(args: &[OsString]) -> u8 {
         Target::File(PathBuf::from(&path))
     };
     let title = format!("{} — Rustic", Path::new(&path).to_string_lossy());
+    let mut browser = Browser::new(first, crate::storage::label(), base);
+    let (settings, notice) = crate::storage::load_settings();
+    browser.settings = settings;
+    browser.download = notice;
     let page = ViewPage {
-        browser: Browser::new(first, crate::storage::label(), base),
+        browser,
         options: rest,
         slots: HashMap::new(),
         uses: 0,

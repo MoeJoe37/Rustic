@@ -29,6 +29,9 @@ mod network;
 mod print;
 mod reftest;
 mod renderer;
+#[cfg(feature = "window")]
+#[doc(hidden)]
+pub mod settings_page;
 mod speculation;
 mod srcset;
 mod storage;

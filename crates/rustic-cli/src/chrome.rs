@@ -452,6 +452,8 @@ pub struct Strip<'a> {
     /// Whether the interface runs right to left: the strip mirrors (the
     /// address itself stays left to right).
     pub rtl: bool,
+    /// The colours to draw with.
+    pub theme: Theme,
 }
 
 /// The strip's height in CSS pixels for these rows.
@@ -766,10 +768,9 @@ fn icon_button(rect: Rect, icon: Icon, color: Rgb, rtl: bool, extra: &str) -> St
     )
 }
 
-/// The strip as an HTML document `width` CSS pixels wide, in the theme
-/// `RUSTIC_THEME` names.
+/// The strip as an HTML document `width` CSS pixels wide, in its theme.
 pub fn document(strip: &Strip<'_>, width: u32) -> String {
-    document_in(strip, width, &theme())
+    document_in(strip, width, &strip.theme)
 }
 
 /// The strip as an HTML document `width` CSS pixels wide in `theme`
@@ -1079,7 +1080,11 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
 /// error, a refused download, an empty tab): a heading and a detail line,
 /// escaped printable ASCII, in the harness theme.
 pub fn message_document(heading: &str, detail: &str) -> String {
-    let t = theme();
+    message_document_in(heading, detail, &theme())
+}
+
+/// [`message_document`] in `t`.
+pub fn message_document_in(heading: &str, detail: &str, t: &Theme) -> String {
     let surface = t.color(Role::Surface);
     let ink = t.color(Role::Ink);
     let muted = t.color(Role::InkMuted);
@@ -1792,6 +1797,7 @@ mod tests {
             download: None,
             profile: "Default",
             rtl: false,
+            theme: theme(),
         }
     }
 

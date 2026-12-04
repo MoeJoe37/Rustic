@@ -120,6 +120,101 @@ fn profile() -> Result<Arc<Mutex<Profile>>, ProfileError> {
     }
 }
 
+/// The profile record holding the browser's settings (HAR-04).
+const SETTINGS_RECORD: &str = "settings";
+
+/// Where administrator policy is looked for, in order (HARNESS.md section
+/// 5): `RUSTIC_POLICY_FILE` first, then the platform's machine-wide
+/// location. The first file that exists is the policy.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+fn policy_locations() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Some(file) = std::env::var_os("RUSTIC_POLICY_FILE") {
+        out.push(PathBuf::from(file));
+        return out;
+    }
+    if cfg!(target_os = "windows") {
+        if let Some(data) = std::env::var_os("ProgramData") {
+            out.push(PathBuf::from(data).join("Rustic").join("policy"));
+        }
+    } else if cfg!(target_os = "macos") {
+        out.push(PathBuf::from("/Library/Application Support/Rustic/policy"));
+    } else {
+        out.push(PathBuf::from("/etc/rustic/policy"));
+    }
+    out
+}
+
+/// Most bytes of a policy file read.
+const MAX_POLICY_BYTES: u64 = 64 * 1024;
+
+/// The settings saved in the profile with administrator policy applied,
+/// and a one-line notice naming what was not applied, if anything.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn load_settings() -> (rustic_harness::settings::Settings, Option<String>) {
+    use rustic_harness::settings::{Recovery, Settings};
+    use std::io::Read as _;
+    let saved = profile()
+        .ok()
+        .and_then(|profile| locked(&profile).record(SETTINGS_RECORD).map(<[u8]>::to_vec));
+    let (mut settings, mut recovered) = match saved {
+        Some(bytes) => Settings::from_text(&String::from_utf8_lossy(&bytes)),
+        None => (Settings::new(), Vec::new()),
+    };
+    for path in policy_locations() {
+        let Ok(file) = std::fs::File::open(&path) else {
+            continue;
+        };
+        let mut text = String::new();
+        if file
+            .take(MAX_POLICY_BYTES)
+            .read_to_string(&mut text)
+            .is_ok()
+        {
+            recovered.extend(settings.apply_policy(&text));
+        }
+        break;
+    }
+    let reasons: Vec<String> = recovered
+        .iter()
+        .map(|recovery| match recovery {
+            Recovery::Header(_) => "a damaged settings file".to_owned(),
+            Recovery::Malformed(line) => format!("line {line}"),
+            Recovery::UnknownKey(_, key) => key.clone(),
+            Recovery::InvalidValue(_, key, why) => format!("{key} ({why})"),
+            Recovery::Duplicate(_, key) => format!("{key} (repeated)"),
+        })
+        .collect();
+    let notice =
+        (!reasons.is_empty()).then(|| format!("Some settings were reset: {}", reasons.join(", ")));
+    (settings, notice)
+}
+
+/// Keep the user's settings in the profile, then flush it (an ephemeral
+/// or private profile keeps them for this run only).
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn save_settings(
+    settings: &rustic_harness::settings::Settings,
+) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile)
+        .set_record(SETTINGS_RECORD, settings.to_text().into_bytes())
+        .is_err()
+    {
+        eprintln!("rustic: profile: the settings are over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// The profile record holding the cookie jar's persistent cookies.
 const COOKIE_RECORD: &str = "cookies";
 

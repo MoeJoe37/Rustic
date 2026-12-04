@@ -11,6 +11,10 @@ use std::path::{Path, PathBuf};
 use rustic_shell::{Ime, Input, Key, Modifiers, Response, ScrollInput};
 
 use crate::chrome::{self, AddressView, FindView, Region, Strip, TabView};
+use crate::settings_page::{self, PageState};
+use rustic_harness::omnibox::{InternalPage, Interpretation};
+use rustic_harness::settings::Settings;
+use rustic_harness::tokens::{self, Theme};
 
 #[cfg(test)]
 pub use rustic_harness::session::MAX_HISTORY;
@@ -26,6 +30,8 @@ pub enum Target {
     File(PathBuf),
     /// A network URL (`http:` or `https:`), serialized.
     Url(String),
+    /// A page the browser draws itself (`rustic://settings`).
+    Internal(InternalPage),
 }
 
 impl Target {
@@ -37,6 +43,20 @@ impl Target {
         let text = text.trim();
         if text.is_empty() || text.eq_ignore_ascii_case("about:blank") {
             return Ok(Self::Blank);
+        }
+        if text.len() >= 7 && text[..7].eq_ignore_ascii_case("rustic:") {
+            let search = rustic_harness::omnibox::engine("duckduckgo");
+            return match rustic_harness::omnibox::interpret(text, search) {
+                Interpretation::Internal(InternalPage::NewTab, _) => Ok(Self::Blank),
+                Interpretation::Internal(InternalPage::Settings, _) => {
+                    Ok(Self::Internal(InternalPage::Settings))
+                }
+                Interpretation::Internal(page, _) => {
+                    Err(format!("{} is not available yet", page.url()))
+                }
+                Interpretation::Refused(why) => Err(why.to_owned()),
+                _ => Err(format!("\"{}\" is not a browser page", fit_label(text))),
+            };
         }
         if let Ok(url) = rustic_url::Url::parse(text, None) {
             match url.scheme() {
@@ -77,8 +97,14 @@ impl Target {
             Self::Blank => "about:blank".to_owned(),
             Self::File(path) => path.to_string_lossy().into_owned(),
             Self::Url(url) => url.clone(),
+            Self::Internal(page) => page.url(),
         }
     }
+}
+
+/// At most 80 characters of `text`, for messages.
+fn fit_label(text: &str) -> String {
+    text.chars().take(80).collect()
 }
 
 /// One session history entry.
@@ -151,7 +177,7 @@ impl Tab {
     fn start_load(&mut self) {
         self.generation += 1;
         self.committed = None;
-        self.load = if self.entry().target == Target::Blank {
+        self.load = if matches!(self.entry().target, Target::Blank | Target::Internal(_)) {
             Load::Idle
         } else {
             Load::Loading
@@ -184,6 +210,7 @@ impl Tab {
             (None, Target::File(path)) => path
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            (None, Target::Internal(InternalPage::Settings)) => "Settings".to_owned(),
             (None, target) => target.label(),
         }
     }
@@ -355,6 +382,13 @@ pub struct Browser {
     /// Where relative address entries resolve.
     base: PathBuf,
     next_id: u64,
+    /// The browser's settings (HAR-04): defaults, the user's choices and
+    /// administrator policy.
+    pub settings: Settings,
+    /// The settings page's search, field and message.
+    page: PageState,
+    /// Settings changed since the last save (the window saves them).
+    pub settings_dirty: bool,
 }
 
 impl Browser {
@@ -378,7 +412,63 @@ impl Browser {
             profile,
             base,
             next_id: 1,
+            settings: Settings::new(),
+            page: PageState::default(),
+            settings_dirty: false,
         }
+    }
+
+    /// The theme the strip and the browser's pages use: `RUSTIC_THEME`
+    /// if set, else the `appearance.theme` setting (`system` is light
+    /// until the OS appearance is read, TD-298).
+    pub fn theme(&self) -> Theme {
+        let setting = std::env::var("RUSTIC_THEME")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| self.settings.text("appearance.theme"))
+            .unwrap_or_default();
+        Theme::get(tokens::resolve(setting.trim(), false, false))
+    }
+
+    /// The UI scale on top of the display's: `RUSTIC_UI_SCALE` if set,
+    /// else the `appearance.ui_scale` setting (percent).
+    pub fn ui_scale(&self) -> f64 {
+        if std::env::var_os("RUSTIC_UI_SCALE").is_some() {
+            return chrome::ui_scale();
+        }
+        let percent = self.settings.integer("appearance.ui_scale").unwrap_or(100);
+        (percent as f64 / 100.0).clamp(0.5, 3.0)
+    }
+
+    /// Whether the active tab shows the settings page.
+    fn on_settings(&self) -> bool {
+        self.tab().entry().target == Target::Internal(InternalPage::Settings)
+    }
+
+    /// The settings page as a document `width` by `height` CSS pixels.
+    pub fn settings_document(&self, width: f64, height: f64) -> String {
+        settings_page::document(
+            &self.settings,
+            &self.page,
+            width,
+            height,
+            self.tab().entry().scroll.1,
+            &self.theme(),
+        )
+    }
+
+    /// A click on the settings page at page coordinates.
+    fn settings_click(&mut self, x: f64, y: f64, width: f64) -> bool {
+        let scroll = self.tab().entry().scroll.1;
+        let Some(hit) = settings_page::hit(&self.settings, &self.page, width, x, y + scroll) else {
+            let was = self.page.editing();
+            self.page.cancel();
+            return was;
+        };
+        if self.page.click(&mut self.settings, hit).is_some() {
+            self.settings_dirty = true;
+        }
+        true
     }
 
     /// The tabs.
@@ -622,6 +712,13 @@ impl Browser {
                         close: false,
                     })
                 }
+                Focus::Page if self.on_settings() && self.page.editing() => {
+                    self.page.text(text);
+                    handled(Effect {
+                        redraw: true,
+                        close: false,
+                    })
+                }
                 Focus::Page => (Response::UNHANDLED, Effect::default()),
             },
             Input::Ime(ime) => match self.focus {
@@ -652,6 +749,15 @@ impl Browser {
                     Some(region) => handled(self.click(region)),
                     None => (Response::HANDLED, Effect::default()),
                 }
+            }
+            Input::PageClick(x, y, _) if self.on_settings() => {
+                self.focus = Focus::Page;
+                self.entry_error = None;
+                let redraw = self.settings_click(*x, *y, strip_width);
+                handled(Effect {
+                    redraw,
+                    close: false,
+                })
             }
             Input::PageClick(..) => {
                 // A click on the page takes focus from the fields.
@@ -735,6 +841,24 @@ impl Browser {
                     self.edit_find(|field| {
                         edit(field, &other);
                     });
+                    done(redraw)
+                }
+            },
+            Focus::Page if self.on_settings() && self.page.editing() => match key {
+                Key::Enter => {
+                    if self.page.commit(&mut self.settings).is_some() {
+                        self.settings_dirty = true;
+                    }
+                    done(redraw)
+                }
+                Key::Escape => {
+                    self.page.cancel();
+                    done(redraw)
+                }
+                other => {
+                    if let Some(key) = edit_key(other) {
+                        self.page.key(key);
+                    }
                     done(redraw)
                 }
             },
@@ -870,6 +994,7 @@ impl Browser {
             download,
             profile: &self.profile,
             rtl: chrome::interface_rtl(),
+            theme: self.theme(),
         };
         f(&strip)
     }
@@ -932,9 +1057,27 @@ impl Browser {
             .clone()
             .or_else(|| self.entry_error.clone())
             .unwrap_or_default();
+        let changed: Vec<String> = rustic_harness::settings::SCHEMA
+            .iter()
+            .filter(|def| self.settings.is_changed(def.key) || self.settings.is_locked(def.key))
+            .map(|def| {
+                let value = self
+                    .settings
+                    .get(def.key)
+                    .map(|v| v.to_string())
+                    .unwrap_or_default();
+                let mark = if self.settings.is_locked(def.key) {
+                    "!"
+                } else {
+                    ""
+                };
+                format!("{}{mark}={value}", def.key)
+            })
+            .collect();
+        let changed = changed.join(",");
         let line = format!(
             "tabs={} active={} focus={focus} load={load} history={}/{} zoom={} scroll={},{} \
-             find={find} address={address} field=[{field}] notice=[{notice}]",
+             find={find} address={address} field=[{field}] notice=[{notice}] settings=[{changed}]",
             self.tabs.len(),
             self.active,
             tab.history.index() + 1,
@@ -957,8 +1100,16 @@ impl Browser {
     /// Apply a scroll input to the active tab; `page` is the page area's
     /// height in CSS pixels. Returns whether the position changed.
     pub fn scroll(&mut self, input: &ScrollInput, scale: f64, page: f64) -> bool {
+        // The settings page knows its own height.
+        let limit = self.on_settings().then(|| {
+            let (_, total) = settings_page::layout(&self.settings, &self.page, 1000.0);
+            (total - page).max(0.0)
+        });
         let entry = self.tab_mut().entry_mut();
-        let next = rustic_shell::scrolled_by(input, entry.scroll, scale, page);
+        let mut next = rustic_shell::scrolled_by(input, entry.scroll, scale, page);
+        if let Some(limit) = limit {
+            next.1 = next.1.clamp(0.0, limit);
+        }
         let changed = next != entry.scroll;
         entry.scroll = next;
         changed

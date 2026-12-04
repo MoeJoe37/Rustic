@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "dc4822da629a0d237c29a20b41f835fd792c42b2d8fb7ee2e5b38b06bb7a7b0c",
-  "percent": "94.21",
-  "verified_percent": "93.17",
+  "source_fingerprint": "e3523d29364df1fb74a470fec46713471cd35e6250b70c4e170d0646fbcb4ec1",
+  "percent": "94.33",
+  "verified_percent": "93.29",
   "partial_percent": "1.04",
-  "completed": 220,
+  "completed": 221,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,11 +135,11 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 3,
+      "completed": 4,
       "total": 18,
-      "percent": "33.67",
-      "verified_percent": "11.55",
-      "partial_percent": "22.12"
+      "percent": "36.98",
+      "verified_percent": "14.85",
+      "partial_percent": "22.13"
     },
     {
       "id": "M14",
@@ -11883,9 +11883,40 @@
           "label": "Persistent settings, administrator policy locations and the settings page (HAR-04)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/settings_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn load_settings"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "fn policy_locations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn settings_persist_across_restarts_and_policy_locks_them"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/settings_page.rs",
+              "marker": "fn managed_settings_have_no_controls_and_say_so"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/settings_page.rs",
+              "marker": "fn clicks_change_switches_choices_and_numbers_and_reset_returns_them"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.12"
         },
         {
@@ -11990,12 +12021,12 @@
         }
       ],
       "points": 33,
-      "completed": 3,
+      "completed": 4,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.42",
-      "percent": "21.21",
-      "verified_percent": "21.21",
+      "contribution": "0.54",
+      "percent": "27.27",
+      "verified_percent": "27.27",
       "partial_percent": "0.00"
     },
     {

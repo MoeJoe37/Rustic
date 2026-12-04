@@ -804,3 +804,84 @@ fn speculation_rules_prefetch_answers_the_next_navigation() {
         "{requests:?}"
     );
 }
+
+/// HAR-04: a setting changed on `rustic://settings` is saved in the
+/// profile and is there after a restart; a key administrator policy sets
+/// is shown as managed and cannot be changed.
+#[test]
+fn settings_persist_across_restarts_and_policy_locks_them() {
+    if !has_window_system() {
+        return;
+    }
+    use rustic_cli::settings_page::{Hit, PageState, layout};
+    use rustic_harness::settings::Settings;
+    let dir = std::env::temp_dir().join(format!("rustic-settings-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let profile = dir.join("profile");
+    // Where the bookmarks-bar switch is on a 900px-wide page, in window
+    // pixels (the page starts under the 77px strip).
+    let (hits, _) = layout(&Settings::new(), &PageState::default(), 900.0);
+    let (_, (x, y, w, h)) = *hits
+        .iter()
+        .find(|(hit, _)| *hit == Hit::Toggle("appearance.bookmarks_bar"))
+        .unwrap();
+    let click = format!(
+        "click {},{}",
+        (x + w / 2.0).round(),
+        (y + h / 2.0 + 77.0).round()
+    );
+    let run = |script: &str, policy: Option<&std::path::Path>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rustic"));
+        command
+            .args(["view", "--window", "900x700", "--profile"])
+            .arg(&profile)
+            .arg("about:blank")
+            .env("RUSTIC_TEST_WINDOW_SCRIPT", script)
+            .env("WINIT_X11_SCALE_FACTOR", "1")
+            .env("WAYLAND_DISPLAY", "")
+            .env_remove("RUSTIC_THEME")
+            .env_remove("RUSTIC_POLICY_FILE");
+        if let Some(policy) = policy {
+            command.env("RUSTIC_POLICY_FILE", policy);
+        }
+        let output = command.output().expect("run rustic");
+        let lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix("window: state ").map(str::to_owned))
+            .collect();
+        (output, lines)
+    };
+    let open = "text rustic://settings; key Enter; frame";
+    let (output, lines) = run(&format!("{open}; {click}; frame"), None);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let last = lines.last().expect("a state");
+    assert!(last.contains("address=rustic://settings"), "{last}");
+    assert!(
+        last.contains("settings=[appearance.bookmarks_bar=true]"),
+        "{last}"
+    );
+    // A restart with the same profile has it.
+    let (_, lines) = run("frame", None);
+    let last = lines.last().expect("a state");
+    assert!(
+        last.contains("settings=[appearance.bookmarks_bar=true]"),
+        "{last}"
+    );
+    // Policy turns it off and locks it: the switch is gone, so the same
+    // click changes nothing.
+    let policy = dir.join("policy");
+    std::fs::write(
+        &policy,
+        "rustic-policy 1\nappearance.bookmarks_bar = false\n",
+    )
+    .unwrap();
+    let (_, lines) = run(&format!("{open}; {click}; frame"), Some(&policy));
+    let last = lines.last().expect("a state");
+    assert!(last.contains("appearance.bookmarks_bar!=false"), "{last}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

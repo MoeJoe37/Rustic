@@ -216,6 +216,10 @@ impl Heap {
         }
         let mut budget = Budget::new(self.budget.limit());
         budget.charge(self.budget.used()).ok()?;
+        // The code arena is empty but keeps the original's barrier: new
+        // compiled code must be remembered like any other new cell.
+        let mut codes = Arena::default();
+        codes.set_track(self.codes.track());
         Some(Heap {
             strings: self.strings.clone(),
             ropes: self.ropes.clone(),
@@ -234,7 +238,7 @@ impl Heap {
             shapes: self.shapes.clone(),
             envs: self.envs.clone(),
             closures: self.closures.clone(),
-            codes: Arena::default(),
+            codes,
             roots: self.roots.clone(),
             host_interfaces: self.host_interfaces.clone(),
             html_dda: self.html_dda.clone(),

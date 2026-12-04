@@ -120,3 +120,17 @@ fn every_thread_has_its_own_snapshot() {
         .collect();
     assert!(outputs.iter().all(|o| o == &outputs[0]), "{outputs:?}");
 }
+
+#[test]
+fn minor_collections_in_a_copied_realm_keep_code_constants() {
+    // New compiled code in a copied heap must be remembered by the write
+    // barrier like in a built one, or a minor collection frees the
+    // strings its constants name.
+    let program = "let keep = []; let s = ''; for (let i = 0; i < 200000; i++) { \
+                   s = 'k' + i; if (i % 1000 == 0) keep.push(s); } keep.join().length + s";
+    let mut copied = Agent::new().expect("agent");
+    assert!(copied.realm_from_snapshot());
+    let mut fresh = Agent::with_fresh_realm(DEFAULT_HEAP_BYTES).expect("agent");
+    assert_eq!(run(&mut copied, program), run(&mut fresh, program));
+    assert!(copied.heap.collections() > fresh.heap.collections().min(1));
+}

@@ -56,6 +56,7 @@ mod error;
 mod input;
 mod local_encoding;
 mod parser;
+mod preload;
 mod token;
 mod tokenizer;
 
@@ -69,6 +70,9 @@ pub use parser::{
     ContextNamespace, DocumentMode, FragmentContext, HtmlDocumentParser, HtmlFragmentParser,
     ParseError, ParsedDocument, ParsedFragment, ParserLimits, ScriptBoundary, Scripting,
     TreeDiagnostic, TreeDiagnosticKind,
+};
+pub use preload::{
+    MAX_PRELOAD_CANDIDATES, PictureSource, PreloadCandidate, PreloadKind, PreloadScanner, ScanStop,
 };
 pub use rustic_encoding::Encoding;
 pub use token::{Attribute, Doctype, ProcessingInstruction, Tag, Token};

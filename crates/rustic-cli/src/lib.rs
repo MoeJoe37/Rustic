@@ -29,6 +29,7 @@ mod network;
 mod print;
 mod reftest;
 mod renderer;
+mod speculation;
 mod srcset;
 mod storage;
 mod stylesheets;

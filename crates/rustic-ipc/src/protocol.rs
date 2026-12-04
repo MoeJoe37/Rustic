@@ -621,13 +621,20 @@ pub enum RendererMessage {
     Prefetch {
         /// The request number.
         id: u32,
-        /// URLs and what each is for.
-        requests: Vec<(String, ResourceKind)>,
+        /// URLs, what each is for and its RFC 9218 priority (urgency 0
+        /// to 7 in the low bits, [`PRIORITY_INCREMENTAL`] for `i`), a hint
+        /// the broker clamps and uses only to order this document's
+        /// requests (ADR 0118).
+        requests: Vec<(String, ResourceKind, u8)>,
     },
     /// Ask for the next piece of a streamed document body (TD-165).
     DocumentChunk {
         /// The request number.
         id: u32,
+        /// Wait for the next piece; without it the broker answers at once,
+        /// with an empty piece when none has arrived (the preload scanner
+        /// reads ahead this way while the parser waits, ADR 0118).
+        wait: bool,
     },
     /// Ask for a subresource.
     Resource {
@@ -1384,6 +1391,9 @@ fn failure_of(tag: u8) -> Result<ResourceFailure, DecodeError> {
     })
 }
 
+/// The incremental flag of a [`RendererMessage::Prefetch`] priority byte.
+pub const PRIORITY_INCREMENTAL: u8 = 0x80;
+
 /// Most requests in one [`RendererMessage::Prefetch`].
 pub const MAX_PREFETCH_REQUESTS: usize = 4096;
 
@@ -1427,17 +1437,19 @@ fn get_resource_kind(reader: &mut Reader<'_>) -> Result<ResourceKind, DecodeErro
 impl Message for RendererMessage {
     fn encode(&self, writer: &mut Writer) {
         match self {
-            Self::DocumentChunk { id } => {
+            Self::DocumentChunk { id, wait } => {
                 writer.u16(13);
                 writer.u32(*id);
+                writer.bool(*wait);
             }
             Self::Prefetch { id, requests } => {
                 writer.u16(12);
                 writer.u32(*id);
                 writer.u32(u32::try_from(requests.len()).unwrap_or(u32::MAX));
-                for (url, kind) in requests {
+                for (url, kind, priority) in requests {
                     writer.str(url);
                     put_resource_kind(writer, kind);
+                    writer.u8(*priority);
                 }
             }
             Self::Resource {
@@ -1733,11 +1745,19 @@ impl Message for RendererMessage {
                 let mut requests = Vec::with_capacity(count);
                 for _ in 0..count {
                     let url = reader.string()?;
-                    requests.push((url, get_resource_kind(reader)?));
+                    let kind = get_resource_kind(reader)?;
+                    let priority = reader.u8()?;
+                    if priority & !(PRIORITY_INCREMENTAL | 7) != 0 {
+                        return Err(DecodeError::OutOfRange);
+                    }
+                    requests.push((url, kind, priority));
                 }
                 Ok(Self::Prefetch { id, requests })
             }
-            13 => Ok(Self::DocumentChunk { id: reader.u32()? }),
+            13 => Ok(Self::DocumentChunk {
+                id: reader.u32()?,
+                wait: reader.bool()?,
+            }),
             32 => Ok(Self::AutomationOutput(reader.string()?)),
             33 => Ok(Self::AutomationRead { id: reader.u32()? }),
             14 => Ok(Self::FetchBody {

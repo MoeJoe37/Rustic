@@ -35,6 +35,7 @@ use rustic_net::csp::{CspList, FetchDirective, Verdict};
 use rustic_net::fetch::{
     Destination, FetchRequest, FetchResponse, Fetcher, NetworkError, RequestMode,
 };
+use rustic_net::loading::{LoadRole, LoadScheduler, request_priority, set_priority_header};
 use rustic_net::mime::{MimeType, extract_mime_type};
 use rustic_net::mixed_content::{self, MixedContent};
 use rustic_net::navigation::{
@@ -44,7 +45,7 @@ use rustic_net::navigation::{
 use rustic_net::referrer::ReferrerPolicy;
 use rustic_net::site::{PublicSuffixList, Site};
 use rustic_net::tls::TlsConfig;
-use rustic_net::{NetworkPolicy, Transport, TransportLimits};
+use rustic_net::{FetchPriority, HttpPriority, NetworkPolicy, Transport, TransportLimits};
 use rustic_style::FetchError;
 use rustic_url::{Origin, Url};
 
@@ -79,6 +80,11 @@ struct NetworkConfig {
     /// Installed extensions' request hooks (`--extension`), served by the
     /// extension host's own thread.
     extensions: Option<std::sync::Arc<rustic_extensions::broker::ExtensionInterceptor>>,
+    /// `--no-speculative-loading`: no preload scanner, no request
+    /// priorities, no speculation rules (the baseline for measurements).
+    no_speculative: bool,
+    /// `--loading-stats`: report each session's preload use on stderr.
+    loading_stats: bool,
 }
 
 /// Most `--extension` packages per run.
@@ -264,6 +270,10 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
                 return Err("--extension must be a regular file of at most 64 MiB".into());
             }
             packages.push(std::fs::read(&path).map_err(|e| format!("--extension: {e}"))?);
+        } else if arg == "--no-speculative-loading" {
+            config.no_speculative = true;
+        } else if arg == "--loading-stats" {
+            config.loading_stats = true;
         } else if arg == "--block-cosmetics" {
             let plan = args
                 .next()
@@ -329,6 +339,18 @@ pub fn fallback_locale() -> &'static str {
         .get()
         .and_then(|config| config.locale.as_deref())
         .unwrap_or("en")
+}
+
+/// Whether the loading pipeline speculates (preload scanner, request
+/// priorities, speculation rules); `--no-speculative-loading` turns it off
+/// for baseline measurements (ADR 0118).
+pub fn speculative_loading() -> bool {
+    !CONFIG.get().is_some_and(|config| config.no_speculative)
+}
+
+/// Whether `--loading-stats` asked for each session's preload report.
+pub(crate) fn loading_stats() -> bool {
+    CONFIG.get().is_some_and(|config| config.loading_stats)
 }
 
 /// The `--locale` the user gave, if any (a broker passes it on).
@@ -550,6 +572,23 @@ pub(crate) enum ResourceKind {
     },
 }
 
+/// A subresource request started ahead of use: its URL, what it is for
+/// and its RFC 9218 priority.
+pub(crate) type Preload = (Url, ResourceKind, HttpPriority);
+
+/// The priority of a subresource request nobody started ahead of use,
+/// from what it is for alone.
+pub(crate) fn default_priority(kind: &ResourceKind) -> HttpPriority {
+    let role = match kind {
+        ResourceKind::Stylesheet { .. } => LoadRole::RenderBlockingStyle,
+        ResourceKind::Image => LoadRole::Image,
+        ResourceKind::Font => LoadRole::Font,
+        ResourceKind::Script { module: true, .. } => LoadRole::DeferredScript,
+        ResourceKind::Script { .. } => LoadRole::ParserBlockingScript,
+    };
+    request_priority(role, FetchPriority::Auto)
+}
+
 /// The connection state one network document's subresources share.
 pub(crate) struct NetworkSession {
     /// Shared with the session's frames (one cookie jar and cache).
@@ -609,9 +648,11 @@ pub(crate) trait Session: fmt::Debug {
         max_bytes: usize,
     ) -> Result<Vec<u8>, FetchError>;
     /// Start fetching subresources the document will ask for, side by
-    /// side, so [`Self::fetch`] finds them in flight or done (TD-165).
-    /// A session that cannot does nothing, and each loads on request.
-    fn prefetch(&self, _requests: &[(Url, ResourceKind)]) {}
+    /// side and most urgent first, so [`Self::fetch`] finds them in
+    /// flight or done (TD-165, ADR 0118). Each carries its RFC 9218
+    /// priority. A session that cannot does nothing, and each loads on
+    /// request.
+    fn prefetch(&self, _requests: &[Preload]) {}
     /// The `charset` label of a subresource already fetched.
     fn charset_of(&self, url: &Url) -> Option<String>;
     /// Run a script `fetch()`.
@@ -634,6 +675,12 @@ pub(crate) trait Session: fmt::Debug {
     /// a navigated document streams into the parser as it arrives.
     fn next_document_chunk(&self) -> Result<Option<Vec<u8>>, NetworkLoadError> {
         Ok(None)
+    }
+    /// The next piece of the document body if one has already arrived,
+    /// without waiting: an empty piece when none has, `None` at the end
+    /// (the preload scanner reads ahead with it, ADR 0118).
+    fn poll_document_chunk(&self) -> Result<Option<Vec<u8>>, NetworkLoadError> {
+        Ok(Some(Vec::new()))
     }
     /// Open a popup the page asked for (ADR 0062): only a split run's
     /// broker can, in a renderer of its own.
@@ -660,12 +707,16 @@ impl Session for NetworkSession {
         self.fetch_resource(url, kind, max_bytes)
     }
 
-    fn prefetch(&self, requests: &[(Url, ResourceKind)]) {
+    fn prefetch(&self, requests: &[Preload]) {
         self.prefetch_resources(requests);
     }
 
     fn next_document_chunk(&self) -> Result<Option<Vec<u8>>, NetworkLoadError> {
-        self.read_document_chunk()
+        self.read_document_chunk(true)
+    }
+
+    fn poll_document_chunk(&self) -> Result<Option<Vec<u8>>, NetworkLoadError> {
+        self.read_document_chunk(false)
     }
 
     fn charset_of(&self, url: &Url) -> Option<String> {
@@ -695,6 +746,38 @@ impl Session for NetworkSession {
     fn finish(&self) -> Result<(), String> {
         self.save_cookies().map_err(|error| error.to_string())
     }
+}
+
+impl Drop for NetworkSession {
+    fn drop(&mut self) {
+        if loading_stats() {
+            eprintln!(
+                "rustic: loading {}: {}",
+                EscapedText(&self.document_url.serialize()),
+                self.loading_report()
+            );
+        }
+    }
+}
+
+/// A [`Preload`]'s priority as the IPC byte: urgency in the low bits,
+/// [`rustic_ipc::protocol::PRIORITY_INCREMENTAL`] for `i`.
+pub(crate) fn priority_byte(priority: HttpPriority) -> u8 {
+    let incremental = if priority.incremental {
+        rustic_ipc::protocol::PRIORITY_INCREMENTAL
+    } else {
+        0
+    };
+    priority.urgency.min(HttpPriority::MAX_URGENCY) | incremental
+}
+
+/// The priority an IPC byte names (clamped; the renderer's claim is a
+/// hint only).
+pub(crate) fn priority_from_byte(byte: u8) -> HttpPriority {
+    HttpPriority::new(
+        byte & 7,
+        byte & rustic_ipc::protocol::PRIORITY_INCREMENTAL != 0,
+    )
 }
 
 /// Unix seconds, the cookie jar's clock.
@@ -1222,33 +1305,90 @@ impl NetworkSession {
         if !matches!(url.scheme(), "http" | "https") {
             return Err(FetchError::Blocked);
         }
-        let started = self
-            .inflight
-            .borrow_mut()
-            .ids
-            .remove(&resource_key(url, kind));
-        let result = match started {
-            Some(id) => self.wait_for(id)?,
+        let key = resource_key(url, kind);
+        let (started, queued) = {
+            let mut inflight = self.inflight.borrow_mut();
+            let started = inflight.ids.remove(&key);
+            // A preload still waiting for its turn is needed now: it
+            // starts at once, as the page's own request.
+            let queued = match started {
+                Some(_) => None,
+                None => inflight.queue.remove(|queued| queued.key == key),
+            };
+            if queued.is_some() {
+                inflight.queue_keys.remove(&key);
+            }
+            if started.is_some() {
+                inflight.stats.used += 1;
+            }
+            (started, queued)
+        };
+        let priority = queued.map_or_else(|| default_priority(kind), |(priority, _)| priority);
+        let (result, recheck) = match started {
+            Some(started) => {
+                // A preload checked with another nonce or parser state
+                // than the page's request is checked again with the
+                // page's own (CSP's nonce and `strict-dynamic` rules).
+                let recheck = !same_script_policy(&started.kind, kind);
+                match self.wait_for(started.id)? {
+                    // A network process that died took every exchange
+                    // in flight with it, preloads the page had not asked
+                    // for yet included: the page's request is made again
+                    // on the fresh process, as it would have been without
+                    // the preload.
+                    Err(NetworkError::Transport(rustic_net::TransportError::NetworkProcess)) => {
+                        let (mut request, mut allow) = self.resource_request(url, kind, true)?;
+                        set_priority_header(&mut request.headers, started.priority);
+                        let mut fetcher = self
+                            .fetcher
+                            .try_borrow_mut()
+                            .map_err(|_| FetchError::Failed)?;
+                        (fetcher.fetch_checked(request, &mut *allow), false)
+                    }
+                    result => (result, recheck),
+                }
+            }
             None => {
-                let (request, mut allow) = self.resource_request(url, kind)?;
+                let (mut request, mut allow) = self.resource_request(url, kind, true)?;
+                if speculative_loading() {
+                    set_priority_header(&mut request.headers, priority);
+                }
                 let mut fetcher = self
                     .fetcher
                     .try_borrow_mut()
                     .map_err(|_| FetchError::Failed)?;
-                fetcher.fetch_checked(request, &mut *allow)
+                (fetcher.fetch_checked(request, &mut *allow), false)
             }
         };
-        self.finish_resource(url, kind, max_bytes, result)
+        self.pump();
+        self.finish_resource(url, kind, max_bytes, result, recheck)
     }
 
     /// The next piece of the navigated document's body (see
     /// [`Session::next_document_chunk`]), waiting at most
-    /// [`NETWORK_TIMEOUT`] and checking for cancellation as it waits.
-    fn read_document_chunk(&self) -> Result<Option<Vec<u8>>, NetworkLoadError> {
+    /// [`NETWORK_TIMEOUT`] and checking for cancellation as it waits;
+    /// without `wait`, an empty piece when none has arrived yet.
+    pub(crate) fn read_document_chunk(
+        &self,
+        wait: bool,
+    ) -> Result<Option<Vec<u8>>, NetworkLoadError> {
         let mut slot = self.document_rest.borrow_mut();
         let Some(rest) = slot.as_mut() else {
             return Ok(None);
         };
+        if !wait {
+            if self.cancellation.check().is_err() {
+                *slot = None;
+                return Err(NetworkLoadError::BodyFailed("cancelled".to_owned()));
+            }
+            match rest.exchange.next_event(Some(Duration::ZERO)) {
+                None => return Ok(Some(Vec::new())),
+                Some(event) => {
+                    drop(slot);
+                    return self.document_event(event);
+                }
+            }
+        }
         let deadline = std::time::Instant::now() + NETWORK_TIMEOUT;
         let event = loop {
             if self.cancellation.check().is_err() {
@@ -1264,6 +1404,19 @@ impl NetworkSession {
             if let Some(event) = rest.exchange.next_event(Some(wait)) {
                 break event;
             }
+        };
+        drop(slot);
+        self.document_event(event)
+    }
+
+    /// What a document body event means for the parser.
+    fn document_event(
+        &self,
+        event: rustic_net::NetEvent,
+    ) -> Result<Option<Vec<u8>>, NetworkLoadError> {
+        let mut slot = self.document_rest.borrow_mut();
+        let Some(rest) = slot.as_mut() else {
+            return Ok(None);
         };
         match event {
             rustic_net::NetEvent::Body(bytes) => {
@@ -1292,32 +1445,109 @@ impl NetworkSession {
         }
     }
 
-    /// Start fetching `requests` side by side (TD-165), for
+    /// Queue `requests` to start side by side (TD-165), most urgent
+    /// first under the scheduler's limits (ADR 0118), for
     /// [`Self::fetch_resource`] to collect later.
-    fn prefetch_resources(&self, requests: &[(Url, ResourceKind)]) {
-        for (url, kind) in requests {
-            if !matches!(url.scheme(), "http" | "https") {
-                continue;
-            }
-            let key = resource_key(url, kind);
-            if self.inflight.borrow().ids.contains_key(&key)
-                || self.inflight.borrow().ids.len() >= MAX_PREFETCHES
-            {
-                continue;
-            }
-            // A request refused before sending is refused again, and
-            // reported, when the loader asks for it.
-            let Ok((request, allow)) = self.resource_request(url, kind) else {
-                continue;
-            };
-            let Ok(mut fetcher) = self.fetcher.try_borrow_mut() else {
-                return;
-            };
+    fn prefetch_resources(&self, requests: &[Preload]) {
+        {
             let mut inflight = self.inflight.borrow_mut();
-            if let Ok(id) = inflight.controller.start(&mut fetcher, request, allow) {
-                inflight.ids.insert(key, id);
+            for (url, kind, priority) in requests {
+                if !matches!(url.scheme(), "http" | "https") {
+                    continue;
+                }
+                let key = resource_key(url, kind);
+                if inflight.ids.contains_key(&key)
+                    || inflight.queue_keys.contains(&key)
+                    || inflight.ids.len() + inflight.queue.len() >= MAX_PREFETCHES
+                {
+                    continue;
+                }
+                // Without speculation every request has the same turn.
+                let priority = if speculative_loading() {
+                    *priority
+                } else {
+                    HttpPriority::default()
+                };
+                let queued = Queued {
+                    key: key.clone(),
+                    url: url.clone(),
+                    kind: kind.clone(),
+                };
+                if inflight.queue.push(priority, queued).is_ok() {
+                    inflight.queue_keys.insert(key);
+                }
             }
         }
+        self.pump();
+    }
+
+    /// Start the queued requests the scheduler lets start now, given the
+    /// ones in flight. A request refused before sending (CSP, mixed
+    /// content, Rustic Block, an extension) is not sent and not reported
+    /// here: the page's own request is refused again, and reported, if
+    /// the page asks for it.
+    fn pump(&self) {
+        let Ok(mut fetcher) = self.fetcher.try_borrow_mut() else {
+            return;
+        };
+        let Ok(mut inflight) = self.inflight.try_borrow_mut() else {
+            return;
+        };
+        let in_flight: Vec<HttpPriority> = inflight
+            .ids
+            .values()
+            .filter(|started| !inflight.done.contains_key(&started.id))
+            .map(|started| started.priority)
+            .collect();
+        let startable = if speculative_loading() {
+            inflight.queue.take_startable(&in_flight)
+        } else {
+            // The baseline starts everything at once, as before.
+            let mut all = Vec::new();
+            while let Some(next) = inflight.queue.remove(|_| true) {
+                all.push(next);
+            }
+            all
+        };
+        for (priority, queued) in startable {
+            inflight.queue_keys.remove(&queued.key);
+            let Ok((mut request, allow)) = self.resource_request(&queued.url, &queued.kind, false)
+            else {
+                inflight.stats.refused += 1;
+                continue;
+            };
+            if speculative_loading() {
+                set_priority_header(&mut request.headers, priority);
+            }
+            match inflight.controller.start(&mut fetcher, request, allow) {
+                Ok(id) => {
+                    inflight.stats.started += 1;
+                    inflight.ids.insert(
+                        queued.key,
+                        Started {
+                            id,
+                            kind: queued.kind,
+                            priority,
+                        },
+                    );
+                }
+                Err(_) => inflight.stats.refused += 1,
+            }
+        }
+    }
+
+    /// How many preloads this session started, the page used and the
+    /// policy refused, for `--loading-stats` and tests.
+    pub(crate) fn loading_report(&self) -> String {
+        let inflight = self.inflight.borrow();
+        let stats = inflight.stats;
+        format!(
+            "started={} used={} refused={} unused={}",
+            stats.started,
+            stats.used,
+            stats.refused,
+            inflight.ids.len() + inflight.queue.len()
+        )
     }
 
     /// Advance the fetches in flight until `id` finishes, keeping the
@@ -1341,7 +1571,14 @@ impl NetworkSession {
             }
             let until = std::time::Instant::now() + Duration::from_millis(100);
             let finished = inflight.controller.wait(&mut fetcher, Some(until));
+            let any = !finished.is_empty();
             inflight.done.extend(finished);
+            drop(inflight);
+            drop(fetcher);
+            // A finished fetch frees a slot for a waiting one.
+            if any {
+                self.pump();
+            }
         }
     }
 
@@ -1445,6 +1682,7 @@ impl NetworkSession {
         &self,
         url: &Url,
         kind: &ResourceKind,
+        report_violations: bool,
     ) -> Result<(FetchRequest, Box<HopPolicy>), FetchError> {
         let (destination, directive) = match kind {
             ResourceKind::Stylesheet { .. } => (Destination::Style, FetchDirective::StyleElement),
@@ -1464,10 +1702,12 @@ impl NetworkSession {
             MixedContent::Allowed => url.clone(),
             MixedContent::Upgrade(upgraded) => upgraded,
             MixedContent::Blocked => {
-                eprintln!(
-                    "rustic: mixed content: blocked insecure {} request",
-                    destination.as_str()
-                );
+                if report_violations {
+                    eprintln!(
+                        "rustic: mixed content: blocked insecure {} request",
+                        destination.as_str()
+                    );
+                }
                 return Err(FetchError::Blocked);
             }
         };
@@ -1521,7 +1761,9 @@ impl NetworkSession {
                 nonce.as_deref(),
                 parser_inserted,
             );
-            report(&verdict);
+            if report_violations {
+                report(&verdict);
+            }
             verdict.allowed()
         });
         Ok((request, allow))
@@ -1534,6 +1776,7 @@ impl NetworkSession {
         kind: &ResourceKind,
         max_bytes: usize,
         result: Result<FetchResponse, NetworkError>,
+        recheck: bool,
     ) -> Result<Vec<u8>, FetchError> {
         let destination = match kind {
             ResourceKind::Stylesheet { .. } => Destination::Style,
@@ -1562,6 +1805,29 @@ impl NetworkSession {
             rustic_net::fetch::ResponseType::Basic | rustic_net::fetch::ResponseType::Cors
         );
         let internal = response.into_internal();
+        if recheck {
+            if let ResourceKind::Script {
+                nonce,
+                parser_inserted,
+                ..
+            } = kind
+            {
+                for (redirects, hop) in internal.url_list.iter().enumerate() {
+                    let verdict = self.csp.check_request_with_nonce(
+                        hop,
+                        FetchDirective::ScriptElement,
+                        &self.origin,
+                        redirects,
+                        nonce.as_deref(),
+                        *parser_inserted,
+                    );
+                    report(&verdict);
+                    if !verdict.allowed() {
+                        return Err(FetchError::Blocked);
+                    }
+                }
+            }
+        }
         let status = internal.head.status();
         if status == 404 || status == 410 {
             return Err(FetchError::NotFound);
@@ -1646,31 +1912,75 @@ struct DocumentRest {
 /// a transfer thread and up to one body, so the rest load on request.
 const MAX_PREFETCHES: usize = 32;
 
-/// Fetches a document started ahead of use, and those that finished
-/// while another was awaited.
+/// Fetches a document started ahead of use, those waiting for their
+/// turn, and those that finished while another was awaited.
 #[derive(Default)]
 struct Inflight {
     controller: rustic_net::fetch::FetchController<'static>,
-    ids: HashMap<String, u64>,
+    ids: HashMap<String, Started>,
     done: HashMap<u64, Result<FetchResponse, NetworkError>>,
+    /// Requests waiting for a slot, most urgent first (ADR 0118).
+    queue: LoadScheduler<Queued>,
+    /// The keys in `queue`.
+    queue_keys: std::collections::HashSet<String>,
+    stats: PreloadStats,
 }
 
-/// What identifies a subresource request: its URL and how it is fetched.
+/// A request started ahead of use.
+struct Started {
+    id: u64,
+    /// What it was checked as (the page's request may differ in nonce).
+    kind: ResourceKind,
+    priority: HttpPriority,
+}
+
+/// A request waiting for its turn.
+struct Queued {
+    key: String,
+    url: Url,
+    kind: ResourceKind,
+}
+
+/// Counts of one session's preloads.
+#[derive(Clone, Copy, Debug, Default)]
+struct PreloadStats {
+    started: usize,
+    used: usize,
+    refused: usize,
+}
+
+/// What identifies a subresource request: its URL and how it is fetched
+/// (its destination, and CORS mode for module scripts). A script's nonce
+/// and parser state decide only its CSP check, which is made again when
+/// a preload checked differently is used ([`same_script_policy`]).
 fn resource_key(url: &Url, kind: &ResourceKind) -> String {
     let kind = match kind {
         ResourceKind::Stylesheet { .. } => "style".to_owned(),
         ResourceKind::Image => "image".to_owned(),
         ResourceKind::Font => "font".to_owned(),
-        ResourceKind::Script {
-            nonce,
-            parser_inserted,
-            module,
-        } => format!(
-            "script {module} {parser_inserted} {}",
-            nonce.as_deref().unwrap_or("")
-        ),
+        ResourceKind::Script { module, .. } => format!("script {module}"),
     };
     format!("{kind} {}", url.serialize())
+}
+
+/// Whether a request checked as `checked` passed the same CSP script
+/// checks `wanted` would.
+fn same_script_policy(checked: &ResourceKind, wanted: &ResourceKind) -> bool {
+    match (checked, wanted) {
+        (
+            ResourceKind::Script {
+                nonce: a,
+                parser_inserted: b,
+                ..
+            },
+            ResourceKind::Script {
+                nonce: c,
+                parser_inserted: d,
+                ..
+            },
+        ) => a == c && b == d,
+        _ => true,
+    }
 }
 
 /// Fetch §2.2.6 "should response to request be blocked due to its MIME

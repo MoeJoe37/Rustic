@@ -3,6 +3,14 @@
 
 use super::*;
 
+/// Held by every test that maps code, so a mapping freed by one test is
+/// not reused by another before `pages_are_read_execute_only` looks.
+static MAPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn maps_lock() -> std::sync::MutexGuard<'static, ()> {
+    MAPS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 const SUM: u32 = 16;
 const HOOK: u32 = 64;
 
@@ -157,6 +165,7 @@ fn availability_matches_the_build() {
 
 #[test]
 fn runs_code_and_checks_buffers() {
+    let _maps = maps_lock();
     let Some(code) = test_code() else { return };
     let unit = ExecutableCode::new(&code, &[SUM, HOOK], layout()).expect("maps code");
     assert_eq!(unit.code_len(), code.len());
@@ -182,6 +191,7 @@ fn runs_code_and_checks_buffers() {
 
 #[test]
 fn hooks_receive_the_context_and_operands() {
+    let _maps = maps_lock();
     let Some(code) = test_code() else { return };
     let unit = ExecutableCode::new(&code, &[SUM, HOOK], layout()).expect("maps code");
     let mut calls = 0u32;
@@ -202,6 +212,7 @@ fn hooks_receive_the_context_and_operands() {
 
 #[test]
 fn a_panicking_hook_resumes_after_the_code_returns() {
+    let _maps = maps_lock();
     let Some(code) = test_code() else { return };
     let unit = ExecutableCode::new(&code, &[SUM, HOOK], layout()).expect("maps code");
     let hooks: [Hook<u32>; 2] = [count, boom];
@@ -215,6 +226,7 @@ fn a_panicking_hook_resumes_after_the_code_returns() {
 
 #[test]
 fn rejects_bad_sizes_and_entries() {
+    let _maps = maps_lock();
     if native_target().is_err() {
         return;
     }
@@ -237,6 +249,7 @@ fn rejects_bad_sizes_and_entries() {
 #[cfg(target_os = "linux")]
 #[test]
 fn pages_are_read_execute_only() {
+    let _maps = maps_lock();
     let Some(code) = test_code() else { return };
     let unit = ExecutableCode::new(&code, &[SUM, HOOK], layout()).expect("maps code");
     let maps = std::fs::read_to_string("/proc/self/maps").expect("maps");

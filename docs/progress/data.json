@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "2bd6f70ba45a945bd52b83b4ab22eec72acb1ea51c8760cbee18db4da62d2904",
-  "percent": "90.83",
-  "verified_percent": "89.24",
+  "source_fingerprint": "701920361a39c7d87efc2c1aab48fd030447038dfeb543898c10efb83f6b0aad",
+  "percent": "91.58",
+  "verified_percent": "89.99",
   "partial_percent": "1.59",
-  "completed": 212,
+  "completed": 214,
   "in_progress": 6,
   "total": 246,
   "fully_complete": false,
@@ -125,10 +125,10 @@
       "id": "M12",
       "label": "Performance leadership",
       "share": "7.54",
-      "completed": 5,
+      "completed": 7,
       "total": 13,
-      "percent": "48.61",
-      "verified_percent": "41.43",
+      "percent": "58.56",
+      "verified_percent": "51.38",
       "partial_percent": "7.18"
     },
     {
@@ -11463,9 +11463,55 @@
           "label": "Memory leadership: compact DOM/style data, tab discarding and memory-pressure handling",
           "size": 3,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/values.rs",
+              "marker": "pub(crate) struct StyleValues"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-dom/src/static_names.rs",
+              "marker": "Well-known element and attribute local names"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-base/src/pressure.rs",
+              "marker": "pub struct PressureMonitor"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn poll_pressure"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0119-tab-lifecycle-discarding-and-memory-pressure.md",
+              "marker": "### 5. Memory pressure"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/src/values.rs",
+              "marker": "fn set_copies_only_the_written_group_and_equal_writes_keep_sharing"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-dom/src/name.rs",
+              "marker": "fn compact_names_read_back_exactly"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/discard_blockers.rs",
+              "marker": "fn typed_form_input_blocks_discarding_until_submitted"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn critical_memory_pressure_discards_background_tabs"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         },
         {
@@ -11473,9 +11519,45 @@
           "label": "Energy: timer coalescing, background throttling and idle power",
           "size": 3,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/throttle.rs",
+              "marker": "pub struct TimerPolicy"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/scripting.rs",
+              "marker": "pub fn set_visibility"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn sync_visibility"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/background_throttling.rs",
+              "marker": "fn hidden_documents_align_timers_to_whole_seconds_in_due_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/background_throttling.rs",
+              "marker": "fn an_overdrawn_cpu_budget_delays_hidden_timers_until_repaid"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/background_throttling.rs",
+              "marker": "fn background_alignment_cuts_wakeups_of_a_timer_heavy_page"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn background_tabs_are_hidden_and_shown_again"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.37"
         },
         {
@@ -11538,12 +11620,12 @@
         }
       ],
       "points": 64,
-      "completed": 6,
+      "completed": 8,
       "in_progress": 2,
       "total": 14,
-      "contribution": "4.04",
-      "percent": "50.52",
-      "verified_percent": "43.75",
+      "contribution": "4.79",
+      "percent": "59.89",
+      "verified_percent": "53.12",
       "partial_percent": "6.77"
     },
     {

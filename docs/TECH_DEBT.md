@@ -4375,3 +4375,21 @@ same-origin, credential-less prefetch; prerender as a hidden live page
 activated on navigation; an explicit worker suspend hook.
 **Trigger:** speculation-rules use in the page corpus, or worker-heavy
 pages restored from the cache misbehaving.
+
+### TD-282 — Sequential incremental restyles and shadow-tree walks
+
+The parallel style pre-pass (PERF-06, `rustic-style/src/parallel.rs`) only
+runs for whole-document walks without shadow roots or `@container` rules.
+Restyles after `css.invalidation` (`StyledDocument::restyle`), documents
+with shadow roots and cascades with container queries take the sequential
+walk (still with the Bloom filter where there are no shadow roots, and
+sharing where the policy allows). Container queries need layout sizes read
+along the walk, and shadow trees need per-scope matching state that the
+pre-pass does not yet carry.
+
+**Pay:** carry tree scopes into the pre-pass, split dirty subtrees of a
+restyle across workers, and precompute container-query subtrees once their
+container sizes are known.
+**Trigger:** a profile where restyles, shadow-heavy pages or container
+queries dominate style time.
+

@@ -726,6 +726,62 @@ attributes are TD-179.
   layers skip the split and repeat checks, since those layers belong to their
   sheet; `@layer` fragments are in the dictionary.
 
+### Style walk acceleration (PERF-06)
+
+Every document style walk (`style_tree`, `style_tree_animated`,
+`style_tree_with_sizes` and `StyledDocument`'s first walk and restyles; the
+CLI renderer and the engine reach it through these) runs three accelerators
+whose output is identical to the plain sequential cascade,
+`StyleOptions::reference()` ([ADR 0121](adr/0121-parallel-style-layout-threading.md)):
+
+* **Ancestor Bloom filter** (`src/bloom.rs`). The walk keeps a counting Bloom
+  filter (4,096 two-hash bits, `u8` counters pinned at saturation) of the
+  tag names, IDs and classes of the current element's ancestors. Each
+  selector's ancestor requirements (type, ID and class of every compound
+  reached through `>` or a descendant combinator, at most six hashes) are
+  hashed once when its sheet joins the `Cascade`; a selector whose required
+  hash is absent is rejected before matching. Names fold ASCII case on both
+  sides, so the filter never rejects a match. Off for documents with shadow
+  roots (the flat-tree path is not the matching path there).
+* **Style sharing** (`src/sharing.rs`). Elements get an interned *ancestor
+  chain* id (parent chain, namespace, local name, every attribute and value
+  in order, user-action and top-layer states) and every produced style a
+  *style id*. An element whose chain and parent style id equal an earlier
+  element's copies that `ElementStyle`. `SharePolicy` scans the cascade for
+  selectors that look beyond the chain (sibling combinators, `:nth-*`,
+  `:*-child`, `:empty`, `:has()`, form state, `:dir()`, `:scope`, `&`
+  without a parent, `@scope` rules) and makes every element their subject
+  compound might match ineligible; a universal such subject turns sharing
+  off for the walk, as do `@container` rules, shadow roots and scoped
+  `querySelector` contexts. MathML elements and `legend` (hints that read
+  siblings) never share. An ineligible element that cascades to a style
+  equal to the first one with its chain and parent keeps that style id, so
+  its descendants can still share. Share caches live for one walk, so a
+  restyle after `css.invalidation` starts empty.
+* **Parallel pre-pass** (`src/parallel.rs`). A whole-document walk of at
+  least 1,024 elements (no shadow roots, no `@container` rules) styles the
+  root and then the dominant child chain on the calling thread until the
+  rest splits into independent sibling subtrees, bin-packs those onto up to
+  `min(available_parallelism, 16)` scoped threads, each with its own match
+  cache, Bloom filter and share cache, and then runs the ordinary walk, which
+  takes each precomputed style in preorder while its parent's and the
+  root's final style is the one the worker assumed (an animation or
+  transition on an ancestor makes the walk cascade that subtree itself).
+  Animation controllers and invalidation bookkeeping stay on the calling
+  thread. Incremental restyles are sequential (TD-282).
+
+`StyleStats` (from `style_tree_with_options`) counts cascaded, shared and
+precomputed elements, Bloom rejections and threads used.
+`crates/rustic-style/tests/m12_parallel_style.rs` compares computed-style
+dumps and full `ElementStyle`s of the production options against the
+reference on every `tests/corpus` and `wpt-web` page and every eighth
+`wpt-text` page (standards and quirks mode, default options and forced
+parallelism), on a generated 2,900-element page with each accelerator alone
+and 1 to 16 threads, on sibling-dependent selector traps, and after a
+sequence of attribute, insertion, removal, inline-style and stylesheet
+mutations through `StyledDocument`. Measurements are in
+[PERFORMANCE.md](PERFORMANCE.md#m12-style-layout-and-raster).
+
 ## Computed style
 
 `ComputedStyle::compute` turns a specified style into computed values (CSS

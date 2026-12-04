@@ -1,426 +1,414 @@
+//! PERF-06 (`perf.style`): the production style walk (ancestor Bloom
+//! filter, style sharing and the parallel pre-pass, all behind
+//! `style_tree`, `style_tree_animated` and `StyledDocument`) gives exactly
+//! the styles of the plain sequential cascade (`StyleOptions::reference`),
+//! on the repository's WPT and corpus pages and after invalidation
+//! sequences.
+
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
-use rustic_css::{CssParser, NamespaceMap};
+use rustic_css::CssParser;
+use rustic_dom::{Document, NodeId, NodeKind, QualifiedName};
 use rustic_html::HtmlDocumentParser;
-use rustic_style::parallel::{
-    AncestorBloomFilter, ParallelStyleConfig, StyleCacheLimits, StyleMatchCache, StyleShareKey,
-    hash_computed_style, resolve_style_parallel, resolve_style_parallel_with_sizes,
-};
 use rustic_style::{
-    Cascade, ComputeContext, ComputedStyle, ContainerSize, DomElement, ElementStyle, MatchContext,
-    Origin, StyleSheet, dump_computed_styles, html_user_agent_sheet, matches_complex, style_tree,
-    style_tree_with_sizes,
+    Cascade, ComputeContext, ElementStyle, FetchError, MatchContext, Mutation, Origin,
+    StyleLoadLimits, StyleLoader, StyleOptions, StyleSheet, StyleStats, StyledDocument,
+    StylesheetFetcher, document_cascade_with, dump_computed_styles, style_tree,
+    style_tree_with_options,
 };
+use rustic_url::Url;
 
-fn parse_html(html: &str) -> rustic_dom::Document {
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn parse(html: &[u8]) -> Document {
     let mut parser = HtmlDocumentParser::default();
-    parser.feed(html.as_bytes()).expect("feed html");
-    parser.finish().expect("finish html").into_document()
+    parser.feed(html).expect("feed");
+    parser.finish().expect("finish").into_document()
 }
 
-fn make_cascade(css: &str, include_ua: bool) -> (Cascade, CssParser) {
-    let parser = CssParser::default();
-    let mut cascade = Cascade::new();
-    if include_ua {
-        cascade.push(html_user_agent_sheet(&parser));
+/// Linked stylesheets from the page's directory tree.
+struct Files;
+
+impl StylesheetFetcher for Files {
+    fn fetch(&mut self, url: &Url, max_bytes: usize) -> Result<String, FetchError> {
+        let href = url.serialize();
+        let path = href.strip_prefix("file://").ok_or(FetchError::Blocked)?;
+        let text = std::fs::read_to_string(path).map_err(|_| FetchError::Blocked)?;
+        if text.len() > max_bytes {
+            return Err(FetchError::Blocked);
+        }
+        Ok(text)
     }
-    let (sheet, _) = StyleSheet::parse(&parser, css, Origin::Author).expect("parse css");
-    cascade.push(sheet);
-    (cascade, parser)
 }
 
-#[test]
-fn bloom_filter_zero_false_negatives_and_fast_rejection() {
-    let html = r#"
-        <!doctype html>
-        <html>
-          <body id="AppRoot" class="theme-dark layout-wide">
-            <main id="content" class="primary">
-              <section class="card featured">
-                <article id="post-1" class="entry">
-                  <header class="hdr"><h1>Title</h1></header>
-                  <p class="lead"><span>Text</span></p>
-                </article>
-              </section>
-            </main>
-          </body>
-        </html>
-    "#;
-    let doc = parse_html(html);
-    let parser = CssParser::default();
-    let ns = NamespaceMap::new();
-    let cx = MatchContext::html();
-    let cx_quirks = MatchContext {
-        quirks: true,
+fn cascade_for(document: &Document, path: Option<&Path>, parser: &CssParser) -> Cascade {
+    let url = path.and_then(|p| Url::parse(&format!("file://{}", p.display()), None).ok());
+    let mut files = Files;
+    let mut loader = StyleLoader::new(&mut files, StyleLoadLimits::default());
+    document_cascade_with(document, parser, url.as_ref(), &mut loader)
+        .expect("cascade")
+        .0
+}
+
+fn styles(
+    document: &Document,
+    cascade: &Cascade,
+    parser: &CssParser,
+    quirks: bool,
+    options: &StyleOptions,
+) -> (Vec<ElementStyle>, StyleStats) {
+    let cx = MatchContext {
+        quirks,
         ..MatchContext::html()
     };
-
-    let selectors = [
-        "body span",
-        "BODY span",
-        "#AppRoot span",
-        "#approot span",
-        ".theme-dark span",
-        ".THEME-DARK span",
-        ".layout-wide .card span",
-        "main#content > section.featured article#post-1 p.lead > span",
-        "header + p > span",
-        "header ~ p span",
-        "section > article header + p span",
-        "aside span",
-        "#missing-id span",
-        ".missing-class span",
-        "footer > nav > ul > li span",
-        "article.entry > .missing p span",
-        "div.nope + p > span",
-    ];
-
-    let mut rejected_count = 0usize;
-    for (id, _) in doc.walk(doc.root()).expect("walk") {
-        let Some(el) = DomElement::new(&doc, id) else {
-            continue;
-        };
-        let bloom = AncestorBloomFilter::from_ancestors(el);
-        for sel_src in selectors {
-            let list = parser
-                .selector_list(sel_src, &ns)
-                .expect("selector list")
-                .value
-                .expect("valid selector");
-            for complex in list.selectors() {
-                let matched_std = matches_complex(complex, el, &cx);
-                let matched_quirks = matches_complex(complex, el, &cx_quirks);
-                let might_match = bloom.might_match_ancestors(complex);
-                if matched_std || matched_quirks {
-                    assert!(
-                        might_match,
-                        "Bloom filter had false negative for selector `{sel_src}` on element `{}`",
-                        rustic_style::ElementView::local_name(&el)
-                    );
-                }
-                if !might_match {
-                    rejected_count += 1;
-                }
-            }
-        }
-    }
-    assert!(
-        rejected_count > 0,
-        "Bloom filter should fast-reject impossible ancestor selectors"
-    );
-}
-
-#[test]
-fn bloom_filter_push_pop_and_counter_saturation_never_false_negative() {
-    let mut filter = AncestorBloomFilter::new();
-    filter.push_tag("section");
-    filter.push_id("Hero");
-    filter.push_class("Badge");
-    assert!(filter.might_contain_tag("SECTION"));
-    assert!(filter.might_contain_id("hero"));
-    assert!(filter.might_contain_class("badge"));
-
-    filter.pop_class("badge");
-    filter.pop_id("hero");
-    filter.pop_tag("section");
-    assert_eq!(filter.bitmask(), [0; 4]);
-
-    // Saturate counter past u8::MAX (255): popping must keep bit pinned so no
-    // false negative is ever introduced.
-    for _ in 0..300 {
-        filter.push_class("deep-nest");
-    }
-    for _ in 0..299 {
-        filter.pop_class("deep-nest");
-    }
-    assert!(
-        filter.might_contain_class("deep-nest"),
-        "saturated counter must stay set until cleared"
-    );
-    filter.clear();
-    assert_eq!(filter.bitmask(), [0; 4]);
-    assert_eq!(filter.depth(), 0);
-}
-
-#[test]
-fn style_match_cache_hits_evictions_and_invalidation() {
-    let doc = parse_html("<div><p class='a b'>one</p><p class='b a'>two</p></div>");
-    let (cascade, parser) = make_cascade("p { color: red; }", false);
-    let styles = style_tree(
-        &doc,
-        doc.root(),
-        &cascade,
-        &parser,
-        &MatchContext::html(),
+    style_tree_with_options(
+        document,
+        document.root(),
+        cascade,
+        parser,
+        &cx,
         &ComputeContext::default(),
+        &HashMap::new(),
+        options,
     )
-    .expect("style_tree");
-    let sample: ElementStyle = styles.last().expect("has p style").clone();
-    let parent_hash = hash_computed_style(&ComputedStyle::initial());
-
-    // Exact zero-capacity bound retains nothing.
-    let mut zero_cache = StyleMatchCache::new(StyleCacheLimits::default().with_max_entries(0));
-    let k0 = StyleShareKey::new("p", None, vec!["a".into()], 1, 0, parent_hash);
-    assert_eq!(zero_cache.insert(k0.clone(), sample.clone()), None);
-    assert_eq!(zero_cache.len(), 0);
-    assert_eq!(zero_cache.get(&k0), None);
-    assert_eq!(zero_cache.stats().misses, 1);
-
-    // Bounded cache of 2 entries: sharing hits, FIFO eviction and invalidation.
-    let mut cache = StyleMatchCache::new(StyleCacheLimits::default().with_max_entries(2));
-    let k1 = StyleShareKey::new("p", None, vec!["b".into(), "a".into()], 42, 0, parent_hash);
-    let k1_reordered =
-        StyleShareKey::new("p", None, vec!["a".into(), "b".into()], 42, 0, parent_hash);
-    assert_eq!(k1, k1_reordered, "classes must be canonicalized by sorting");
-
-    let k2 = StyleShareKey::new("div", Some("main".into()), vec![], 7, 0, parent_hash);
-    let k3 = StyleShareKey::new("span", None, vec!["tag".into()], 9, 1, parent_hash);
-
-    assert_eq!(cache.get(&k1), None);
-    let idx1 = cache.insert(k1.clone(), sample.clone()).expect("insert k1");
-    assert_eq!(cache.get(&k1_reordered), Some(idx1));
-    assert!(cache.style_at(idx1).is_some());
-    assert_eq!(cache.len(), 1);
-    assert_eq!(cache.stats().hits, 1);
-    assert_eq!(cache.stats().misses, 1);
-    assert_eq!(cache.stats().evictions, 0);
-
-    let _idx2 = cache.insert(k2.clone(), sample.clone()).expect("insert k2");
-    assert_eq!(cache.len(), 2);
-    assert_eq!(cache.stats().evictions, 0);
-
-    // Inserting k3 evicts oldest entry (k1), keeping exact bound len() == 2.
-    let _idx3 = cache.insert(k3.clone(), sample.clone()).expect("insert k3");
-    assert_eq!(cache.len(), 2);
-    assert_eq!(cache.capacity(), 2);
-    assert_eq!(cache.stats().evictions, 1);
-    assert_eq!(cache.get(&k1), None, "k1 should have been evicted");
-    assert!(cache.get(&k2).is_some(), "k2 should remain");
-    assert!(cache.get(&k3).is_some(), "k3 should remain");
-
-    // Stylesheet mutation triggers full invalidation and bumps generation.
-    assert_eq!(cache.generation(), 0);
-    cache.invalidate();
-    assert_eq!(cache.generation(), 1);
-    assert!(cache.is_empty());
-    assert_eq!(cache.stats().invalidations, 1);
-    assert_eq!(cache.get(&k2), None);
-    assert_eq!(cache.get(&k3), None);
+    .expect("style")
 }
 
-fn build_large_multi_subtree_html(sections: usize, cards_per_section: usize) -> String {
-    let mut html = String::from("<!doctype html><html><head><title>Perf</title></head><body>");
-    for s in 0..sections {
-        html.push_str(&format!(
-            "<section class=\"panel panel-{}\" data-sec=\"{}\"><h2>Section {}</h2><div class=\"grid\">",
-            s % 3,
-            s,
-            s
-        ));
-        for c in 0..cards_per_section {
-            let extra = if c % 5 == 0 { " featured" } else { "" };
-            let inline = if c % 7 == 0 {
-                " style=\"padding: 12px; color: #224466;\""
-            } else {
-                ""
-            };
-            html.push_str(&format!(
-                "<article class=\"card{extra}\"{inline}>\
-                   <header class=\"card-hdr\"><span class=\"badge\">New</span><h3>Card</h3></header>\
-                   <p class=\"copy\">Body text with <a href=\"#item\">link</a> and <em>emphasis</em>.</p>\
-                   <footer class=\"card-ftr\"><span class=\"meta\">ok</span><span class=\"meta\">ok</span></footer>\
-                 </article>"
-            ));
-        }
-        html.push_str("</div></section>");
+/// Parallel on every page, however small.
+fn forced() -> StyleOptions {
+    StyleOptions {
+        threads: 4,
+        parallel_min_elements: 2,
+        ..StyleOptions::default()
     }
-    html.push_str("</body></html>");
+}
+
+/// Compare `options` against the reference on one page: equal styles and
+/// byte-identical computed-style dumps.
+fn check_page(name: &str, html: &[u8], path: Option<&Path>, options: &StyleOptions) -> StyleStats {
+    let document = parse(html);
+    let parser = CssParser::default();
+    let cascade = cascade_for(&document, path, &parser);
+    for quirks in [false, true] {
+        let (reference, _) = styles(
+            &document,
+            &cascade,
+            &parser,
+            quirks,
+            &StyleOptions::reference(),
+        );
+        let (fast, stats) = styles(&document, &cascade, &parser, quirks, options);
+        let dump = |s: &[ElementStyle]| dump_computed_styles(&document, s, usize::MAX);
+        assert_eq!(dump(&fast), dump(&reference), "{name}: dumps differ");
+        assert!(fast == reference, "{name}: styles differ");
+        if !quirks {
+            return stats;
+        }
+    }
+    unreachable!()
+}
+
+fn html_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            html_files(&path, out);
+        } else if matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("html" | "htm" | "xht" | "xhtml")
+        ) {
+            out.push(path);
+        }
+    }
+}
+
+/// The corpora: every `wpt-web` and site-corpus page, and every eighth
+/// `wpt-text` page (2,700 pages would make a debug test run minutes).
+fn corpus() -> Vec<PathBuf> {
+    let root = repo();
+    let mut pages = Vec::new();
+    html_files(&root.join("tests/corpus"), &mut pages);
+    html_files(
+        &root.join("crates/rustic-cli/tests/fixtures/wpt-web"),
+        &mut pages,
+    );
+    let mut text = Vec::new();
+    html_files(
+        &root.join("crates/rustic-cli/tests/fixtures/wpt-text"),
+        &mut text,
+    );
+    pages.extend(text.into_iter().step_by(8));
+    pages
+}
+
+#[test]
+fn production_walk_equals_reference_on_wpt_and_corpus_pages() {
+    let pages = corpus();
+    assert!(pages.len() > 400, "corpus not found: {} pages", pages.len());
+    let mut totals = StyleStats::default();
+    for path in &pages {
+        let html = std::fs::read(path).expect("read page");
+        let name = path.display().to_string();
+        for options in [StyleOptions::default(), forced()] {
+            let stats = check_page(&name, &html, Some(path), &options);
+            totals.elements += stats.elements;
+            totals.shared += stats.shared;
+            totals.precomputed += stats.precomputed;
+            totals.bloom_rejections += stats.bloom_rejections;
+            totals.threads = totals.threads.max(stats.threads);
+        }
+    }
+    // The accelerators did run on the corpus.
+    assert!(totals.shared > 0, "{totals:?}");
+    assert!(totals.bloom_rejections > 0, "{totals:?}");
+    assert!(totals.precomputed > 0, "{totals:?}");
+    assert!(totals.threads > 1, "{totals:?}");
+}
+
+/// A generated page above the default parallel threshold, with selectors
+/// that look at siblings, positions, children and form state.
+fn big_page(rows: usize) -> String {
+    let mut html = String::from(
+        "<!doctype html><html lang=en><head><style>
+        body { font: 14px sans-serif }
+        nav a { color: blue } nav li:first-child a { color: red }
+        .grid > .card { margin: 4px; padding: 2px }
+        .card.hot { background: orange } .card .title { font-weight: bold }
+        .card:nth-child(3n) .title { color: green }
+        h2 + p { margin-top: 0 } h2 ~ ul li { list-style: square }
+        p:empty { display: none } .card:has(> .badge) { border: 1px solid }
+        input:checked + label { color: purple } :lang(fr) q { quotes: '«' '»' }
+        #main section article p span { text-decoration: underline }
+        [data-kind=x] em::before { content: 'x' } .card:hover { outline: 1px dotted }
+        ul ul li { font-size: 90% } .deep .deep .deep span { letter-spacing: 1px }
+        </style></head><body><nav><ul>",
+    );
+    for i in 0..20 {
+        html.push_str(&format!("<li><a href=/p{i}>Link {i}</a></li>"));
+    }
+    html.push_str("</ul></nav><main id=main><div class=grid>");
+    for i in 0..rows {
+        let hot = if i % 5 == 0 { " hot" } else { "" };
+        let badge = if i % 7 == 0 {
+            "<b class=badge>new</b>"
+        } else {
+            ""
+        };
+        let kind = if i % 3 == 0 { " data-kind=x" } else { "" };
+        html.push_str(&format!(
+            "<section class='card{hot}'{kind}>{badge}<h2 class=title>Card {i}</h2>\
+             <p>Some <em>text</em> <span>here</span></p><p></p>\
+             <ul><li>one</li><li>two <ul><li>nested</li></ul></li></ul>\
+             <div class=deep><div class=deep><div class=deep><span>deep</span></div></div></div>\
+             <input type=checkbox{}><label>check</label><article><p><span>s</span></p></article>\
+             <div lang=fr><q>quote</q></div></section>",
+            if i % 2 == 0 { " checked" } else { "" }
+        ));
+    }
+    html.push_str("</div></main></body></html>");
     html
 }
 
 #[test]
-fn parallel_style_matches_sequential_identically_across_thread_counts() {
-    let html = build_large_multi_subtree_html(8, 20);
-    let doc = parse_html(&html);
-    let css = r#"
-        :root { font-size: 16px; --accent: #336699; }
-        body { margin: 0; font-family: sans-serif; color: #111; }
-        section.panel { padding: 1rem; margin-bottom: 12px; }
-        section.panel-0 { background-color: #f8f8f8; }
-        section.panel-1 { background-color: #f0f4f8; }
-        section.panel-2 { background-color: #f8f4f0; }
-        .grid > article.card { border: 1px solid #ccc; margin: 4px; padding: 8px; }
-        section.panel article.featured { border-color: var(--accent); }
-        article.card .badge { font-size: 0.75rem; font-weight: bold; }
-        article.card .badge::before { content: "["; color: var(--accent); }
-        article.card .badge::after { content: "]"; color: var(--accent); }
-        article.card p.copy a { color: var(--accent); }
-        footer.card-ftr span.meta { font-size: 12px; color: #555; }
-        /* Selectors whose ancestors do not exist -> exercise Bloom rejection */
-        aside.sidebar nav.menu ul li a { color: purple; }
-        #nonexistent-modal .dialog-body > p { display: none; }
-        table.data-grid > tbody > tr > td.cell { padding: 2px; }
-    "#;
-    let (cascade, parser) = make_cascade(css, true);
-    let cx = MatchContext::html();
-    let compute = ComputeContext::default();
-
-    let sequential = style_tree(&doc, doc.root(), &cascade, &parser, &cx, &compute)
-        .expect("sequential style_tree");
-    let seq_dump = dump_computed_styles(&doc, &sequential, 4 * 1024 * 1024).expect("dump");
-    assert!(sequential.len() > 1000);
-
-    for threads in [1usize, 2, 4] {
-        let config = ParallelStyleConfig::default()
-            .with_max_threads(threads)
-            .with_min_subtree_nodes(16)
-            .with_cache_limits(StyleCacheLimits::default().with_max_entries(512));
-        let parallel =
-            resolve_style_parallel(&doc, doc.root(), &cascade, &parser, &cx, &compute, &config)
-                .expect("parallel style resolution");
-
-        assert_eq!(
-            parallel.styles.len(),
-            sequential.len(),
-            "thread count {threads}: element count mismatch"
-        );
-        assert_eq!(
-            parallel.styles, sequential,
-            "thread count {threads}: ElementStyle mismatch against sequential style_tree"
-        );
-        assert_eq!(
-            dump_computed_styles(&doc, &parallel.styles, 4 * 1024 * 1024).expect("dump"),
-            seq_dump,
-            "thread count {threads}: computed style dump not byte-identical"
-        );
-        assert_eq!(parallel.stats.elements_styled as usize, sequential.len());
-        assert!(
-            parallel.stats.bloom_rejections > 0,
-            "thread count {threads}: expected Bloom filter rejections"
-        );
-        assert!(
-            parallel.stats.hits > 0,
-            "thread count {threads}: expected StyleMatchCache hits on repeated cards"
-        );
-        if threads > 1 {
-            assert_eq!(
-                parallel.stats.threads_used, threads,
-                "expected {threads} parallel worker threads to participate"
-            );
-        } else {
-            assert_eq!(parallel.stats.threads_used, 1);
-        }
+fn large_page_runs_in_parallel_shares_and_rejects_and_equals_reference() {
+    let html = big_page(120);
+    let stats = check_page("big", html.as_bytes(), None, &StyleOptions::default());
+    assert!(stats.elements > 2500, "{stats:?}");
+    assert!(stats.precomputed > stats.elements / 2, "{stats:?}");
+    assert!(stats.shared > 0, "{stats:?}");
+    assert!(stats.bloom_rejections > 0, "{stats:?}");
+    if std::thread::available_parallelism().map_or(1, |n| n.get()) > 1 {
+        assert!(stats.threads > 1, "{stats:?}");
+    }
+    // Each accelerator alone, and thread counts, give the same styles.
+    for options in [
+        StyleOptions {
+            sharing: false,
+            ..forced()
+        },
+        StyleOptions {
+            bloom: false,
+            ..forced()
+        },
+        StyleOptions {
+            threads: 1,
+            ..StyleOptions::default()
+        },
+        StyleOptions {
+            threads: 16,
+            ..forced()
+        },
+        StyleOptions {
+            max_shared_styles: 1,
+            ..forced()
+        },
+    ] {
+        check_page("big", html.as_bytes(), None, &options);
     }
 }
 
 #[test]
-fn parallel_style_matches_sequential_with_structural_sibling_and_has_selectors() {
-    let mut html = String::from("<!doctype html><html><body>");
-    for s in 0..6 {
-        html.push_str("<div class=\"group\"><ul>");
-        for i in 0..12 {
-            let flag = if (s + i) % 3 == 0 {
-                "<em class=\"flag\">!</em>"
-            } else {
-                ""
-            };
-            html.push_str(&format!("<li><span>item {i}</span>{flag}</li>"));
-        }
-        html.push_str("</ul></div>");
+fn sibling_dependent_selectors_never_share_wrongly() {
+    // Equal siblings that differ only by position, under equal parents.
+    let html = "<!doctype html><style>
+        li:first-child { color: red } li:last-child span { color: blue }
+        p + p { margin: 3px } .x ~ .y { padding: 1px } div:empty { width: 5px }
+        </style><ul><li><span>a</span></li><li><span>a</span></li><li><span>a</span></li></ul>
+        <ul><li><span>a</span></li><li><span>a</span></li></ul>
+        <p>a</p><p>a</p><p>a</p><i class=y></i><i class=x></i><i class=y></i>
+        <div></div><div> </div><div></div>";
+    for options in [StyleOptions::default(), forced()] {
+        check_page("siblings", html.as_bytes(), None, &options);
     }
-    html.push_str("</body></html>");
-
-    let doc = parse_html(&html);
-    let css = r#"
-        ul > li:nth-child(odd) { color: navy; }
-        ul > li:first-child { font-weight: bold; }
-        ul > li + li { margin-top: 4px; }
-        li:has(.flag) { background-color: yellow; }
-        li:has(.flag) > span { color: red; }
-    "#;
-    let (cascade, parser) = make_cascade(css, true);
-    let cx = MatchContext::html();
-    let compute = ComputeContext::default();
-
-    let sequential = style_tree(&doc, doc.root(), &cascade, &parser, &cx, &compute)
-        .expect("sequential style_tree");
-
-    for threads in [1usize, 2, 4] {
-        let config = ParallelStyleConfig::default()
-            .with_max_threads(threads)
-            .with_min_subtree_nodes(8);
-        let parallel =
-            resolve_style_parallel(&doc, doc.root(), &cascade, &parser, &cx, &compute, &config)
-                .expect("parallel style resolution");
-        assert_eq!(
-            parallel.styles, sequential,
-            "structural/sibling/:has() styles must match sequential at {threads} threads"
-        );
-    }
+    // A universal position-dependent subject turns sharing off.
+    let html = "<!doctype html><style>:nth-child(2) { color: red }</style>\
+                <p>a</p><p>a</p><p>a</p>";
+    let stats = check_page("universal", html.as_bytes(), None, &forced());
+    assert_eq!(stats.shared, 0);
 }
 
-#[test]
-fn parallel_style_matches_sequential_with_container_queries() {
-    let mut html = String::from("<!doctype html><html><body>");
-    for i in 0..4 {
-        html.push_str(&format!(
-            "<div class=\"box\" id=\"c{i}\"><p class=\"item\"><span>{i}</span></p><p class=\"item\"><span>{i}</span></p></div>"
-        ));
-    }
-    html.push_str("</body></html>");
+fn by_id(document: &Document, id: &str) -> NodeId {
+    document
+        .walk(document.root())
+        .unwrap()
+        .map(|(node, _)| node)
+        .find(|&node| match document.node(node).unwrap().kind() {
+            NodeKind::Element(element) => element.attributes().iter().any(|a| {
+                a.name().local() == "id" && String::from_utf16_lossy(a.value().as_units()) == id
+            }),
+            _ => false,
+        })
+        .unwrap_or_else(|| panic!("no #{id}"))
+}
 
-    let doc = parse_html(&html);
-    let css = r#"
-        .box { container-type: inline-size; }
-        .item { color: black; }
-        @container (min-width: 300px) {
-            .item { color: green; }
-        }
-    "#;
-    let (cascade, parser) = make_cascade(css, true);
+fn attribute(local: &str) -> QualifiedName {
+    QualifiedName::from_parsed(None, None, local).unwrap()
+}
+
+/// One DOM mutation and its report.
+type Step = Box<dyn Fn(&mut Document) -> Mutation>;
+
+/// `StyledDocument` (production walk, incremental restyles) against the
+/// reference cascade after every step of a mutation sequence.
+#[test]
+fn invalidation_sequences_match_reference_after_each_restyle() {
+    let mut html = big_page(80);
+    html = html.replacen("<div class=grid>", "<div class=grid id=grid>", 1);
+    html = html.replacen(
+        "<section class='card hot'",
+        "<section id=first class='card hot'",
+        1,
+    );
+    let mut document = parse(html.as_bytes());
+    let parser = CssParser::default();
+    let mut cascade = cascade_for(&document, None, &parser);
     let cx = MatchContext::html();
     let compute = ComputeContext::default();
+    let mut styled = StyledDocument::new(&document, &cascade, &parser, &cx, &compute).unwrap();
+    let check = |styled: &StyledDocument, document: &Document, cascade: &Cascade, step: &str| {
+        let (reference, _) = styles(
+            document,
+            cascade,
+            &parser,
+            false,
+            &StyleOptions::reference(),
+        );
+        assert!(styled.styles() == reference.as_slice(), "after {step}");
+    };
+    check(&styled, &document, &cascade, "initial");
 
-    let mut sizes = HashMap::new();
-    for (id, _) in doc.walk(doc.root()).expect("walk") {
-        if let Some(el) = DomElement::new(&doc, id) {
-            if let Some(attr) = rustic_style::ElementView::attributes(&el)
-                .find(|a| a.namespace.is_none() && a.local == "id")
-            {
-                let id_str = String::from_utf16_lossy(attr.value);
-                let width = if id_str == "c1" || id_str == "c3" {
-                    400.0
-                } else {
-                    200.0
-                };
-                sizes.insert(
-                    id,
-                    ContainerSize {
-                        width,
-                        height: 100.0,
-                    },
-                );
-            }
-        }
+    let first = by_id(&document, "first");
+    let grid = by_id(&document, "grid");
+    let steps: Vec<(&str, Step)> = vec![
+        (
+            "class change",
+            Box::new(move |d: &mut Document| {
+                d.set_attribute(first, attribute("class"), "card").unwrap();
+                Mutation::Attribute {
+                    element: first,
+                    local: "class".into(),
+                }
+            }),
+        ),
+        (
+            "data attribute",
+            Box::new(move |d: &mut Document| {
+                d.set_attribute(first, attribute("data-kind"), "x").unwrap();
+                Mutation::Attribute {
+                    element: first,
+                    local: "data-kind".into(),
+                }
+            }),
+        ),
+        (
+            "prepend card",
+            Box::new(move |d: &mut Document| {
+                let card = d
+                    .create_element(QualifiedName::html("section").unwrap())
+                    .unwrap();
+                d.set_attribute(card, attribute("class"), "card hot")
+                    .unwrap();
+                let title = d
+                    .create_element(QualifiedName::html("h2").unwrap())
+                    .unwrap();
+                d.set_attribute(title, attribute("class"), "title").unwrap();
+                d.append_child(card, title).unwrap();
+                let at = d.node(grid).unwrap().first_child();
+                d.insert_before(grid, card, at).unwrap();
+                Mutation::Children { parent: grid }
+            }),
+        ),
+        (
+            "remove card",
+            Box::new(move |d: &mut Document| {
+                d.detach(first).unwrap();
+                Mutation::Children { parent: grid }
+            }),
+        ),
+        (
+            "inline style",
+            Box::new(move |d: &mut Document| {
+                d.set_attribute(grid, attribute("style"), "color: teal; --k: 2")
+                    .unwrap();
+                Mutation::Attribute {
+                    element: grid,
+                    local: "style".into(),
+                }
+            }),
+        ),
+    ];
+    for (step, mutate) in &steps {
+        let mutation = mutate(&mut document);
+        styled.note(&document, mutation);
+        styled
+            .restyle(&document, &cascade, &parser, &cx, &compute)
+            .unwrap();
+        check(&styled, &document, &cascade, step);
     }
 
-    let sequential =
-        style_tree_with_sizes(&doc, doc.root(), &cascade, &parser, &cx, &compute, &sizes)
-            .expect("sequential style_tree_with_sizes");
-    let config = ParallelStyleConfig::default()
-        .with_max_threads(4)
-        .with_min_subtree_nodes(4);
-    let parallel = resolve_style_parallel_with_sizes(
-        &doc,
-        doc.root(),
-        &cascade,
+    // A stylesheet change: everything restyles, with sharing and the
+    // Bloom filter rebuilt from the new cascade.
+    let (sheet, _) = StyleSheet::parse(
         &parser,
-        &cx,
-        &compute,
-        &sizes,
-        &config,
+        ".card .title { color: maroon } section + section { margin: 0 }",
+        Origin::Author,
     )
-    .expect("parallel style_with_sizes");
+    .unwrap();
+    cascade.push(sheet);
+    styled.cascade_changed(&cascade);
+    styled
+        .restyle(&document, &cascade, &parser, &cx, &compute)
+        .unwrap();
+    check(&styled, &document, &cascade, "stylesheet added");
 
-    assert_eq!(parallel.styles, sequential);
+    // A fresh whole-document walk (parallel) after the mutations.
+    let fresh = style_tree(&document, document.root(), &cascade, &parser, &cx, &compute).unwrap();
+    assert!(styled.styles() == fresh.as_slice());
 }

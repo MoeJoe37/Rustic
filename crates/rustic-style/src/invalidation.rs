@@ -40,7 +40,8 @@ use rustic_css::{
 };
 use rustic_dom::{Document, DomError, NodeId, NodeKind};
 
-use crate::dom::{Dirty, Reuse, style_walk};
+use crate::parallel::StyleOptions;
+use crate::walk::{Dirty, Reuse, style_walk};
 use crate::{
     Cascade, ComputeContext, ContainerSize, DomElement, ElementStyle, ElementView, MatchContext,
     style_tree_with_sizes,
@@ -405,6 +406,7 @@ impl StyledDocument {
             (compute, &HashMap::new()),
             None,
             None,
+            &StyleOptions::default(),
         )?;
         let mut styled = Self {
             styles: Vec::new(),
@@ -806,6 +808,7 @@ impl StyledDocument {
             (compute, &self.sizes),
             Some(reuse),
             None,
+            &StyleOptions::default(),
         )?;
         let stats = RestyleStats {
             recomputed: walked.recomputed,

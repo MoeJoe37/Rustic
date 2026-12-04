@@ -128,6 +128,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0116](0116-generational-incremental-concurrent-gc.md) | Generational, incremental and concurrent GC: an arena-owned cell-granular write barrier, a logical nursery with promotion on first survival, sliced incremental marking with an atomic finish, lazy sweep and a background sweeper thread; the stop-the-world collector stays as the reference | Accepted for M12 |
 | [0117](0117-jit-code-memory-boundary.md) | JIT code memory boundary: the one audited crate (`rustic-jit-mem`) that maps W^X executable pages and enters generated code through one typed signature; interpreter-only platforms and the process switch | Accepted for M12 |
 | [0118](0118-loading-pipeline.md) | Loading pipeline: renderer-side preload scanner with broker-decided preloads, RFC 9218 priorities and a load scheduler, and the window host's back/forward cache (speculation rules deferred, TD-289) | Accepted for M12 |
+| [0121](0121-parallel-style-layout-threading.md) | Read-only fan-out on scoped threads with sequential reconciliation and a kept reference path for style, layout and compositing work | Accepted for M12 |
 
 ## Records by area
 
@@ -156,7 +157,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Extensions and content filtering (M9) | 0102 |
 | Default privacy and embedding (M10) | 0110, 0111 |
 | Web platform parity: media, graphics and device privacy (M11) | 0112, 0113, 0114, 0115 |
-| Performance leadership (M12) | 0116, 0117, 0118 |
+| Performance leadership (M12) | 0116, 0117, 0118, 0121 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

@@ -1,23 +1,21 @@
 //! [`ElementView`] for `rustic-dom` documents.
 
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use rustic_base::CancellationToken;
 
 use rustic_css::{CssParser, SelectorList};
 use rustic_dom::{Document, DomError, Element, Node, NodeId, NodeKind};
 
+use crate::AnimationController;
 use crate::matching::{MatchCache, matches_complex_cached};
-use crate::sheet::parse_style_attribute_with_extras;
-use crate::{AnimationController, KeyframesRule};
+use crate::parallel::{StyleOptions, StyleStats};
+use crate::walk::style_walk;
 use crate::{
-    AttributeRef, Cascade, ChildRef, ComputeContext, ComputedStyle, ContainerInfo, ContainerSize,
-    ElementView, MatchContext, SpecifiedStyle, StyleDiagnostic, StyleInputs, TreeContext,
-    TreeScope, parse_style_attribute, resolve_declaration_urls,
+    AttributeRef, Cascade, ChildRef, ComputeContext, ComputedStyle, ContainerSize, ElementView,
+    MatchContext, SpecifiedStyle, StyleDiagnostic, TreeContext,
 };
-use rustic_css::{Display, PropertyId, PropertyValue, PseudoElement};
-use std::sync::Arc;
 
 /// An element of a [`Document`], borrowed for matching.
 #[derive(Clone, Copy, Debug)]
@@ -82,8 +80,8 @@ impl<'a> DomElement<'a> {
         self.document
     }
 
-    pub(crate) fn shadow_root_id(&self) -> Option<NodeId> {
-        self.element.and_then(Element::shadow_root)
+    pub(crate) fn element_ref(&self) -> Option<&'a Element> {
+        self.element
     }
 
     fn spend(&self, amount: u64) -> bool {
@@ -472,66 +470,6 @@ pub fn shadow_tree_context(shadow_root: NodeId) -> TreeContext {
     TreeContext(u64::from(shadow_root.slot()) + 1)
 }
 
-/// Resolve stylesheet scope through DOM ownership, independently of the
-/// inheritance path in the rendered tree.
-fn style_scope<'a>(
-    element: DomElement<'a>,
-    scopes: &mut HashMap<NodeId, TreeScope<DomElement<'a>>>,
-) -> Result<TreeScope<DomElement<'a>>, DomError> {
-    let document = element.document;
-    if !document.has_shadow_roots() {
-        return Ok(TreeScope::document());
-    }
-    let mut at = element.id;
-    let mut nearest = None;
-    let mut depth = 0;
-    let inherited = loop {
-        if let Some(&scope) = scopes.get(&at) {
-            break scope;
-        }
-        let node = document.node(at)?;
-        if let Some(parent) = node.parent() {
-            at = parent;
-            continue;
-        }
-        let Some(host) = node.shadow_host() else {
-            break TreeScope::document();
-        };
-        nearest.get_or_insert((at, host));
-        depth += 1;
-        at = host;
-    };
-    let scope = nearest.map_or(inherited, |(root, host)| TreeScope {
-        context: shadow_tree_context(root),
-        host: DomElement::new(document, host),
-        depth: inherited.depth + depth,
-    });
-    scopes
-        .try_reserve(1)
-        .map_err(|_| DomError::AllocationFailed)?;
-    scopes.insert(element.id, scope);
-    Ok(scope)
-}
-
-/// Enclosing stylesheet contexts, needed only when resolving a keyframe name.
-fn outer_style_contexts(host: DomElement<'_>) -> Vec<TreeContext> {
-    let document = host.document;
-    let mut at = host.id;
-    let mut out = Vec::new();
-    loop {
-        let node = document.node(at).expect("live stylesheet scope");
-        if let Some(parent) = node.parent() {
-            at = parent;
-        } else if let Some(outer) = node.shadow_host() {
-            out.push(shadow_tree_context(at));
-            at = outer;
-        } else {
-            out.push(TreeContext::DOCUMENT);
-            return out;
-        }
-    }
-}
-
 /// Style the flat tree with inheritance from the rendered parent. Selector
 /// matching stays in each element's original DOM tree and stylesheet scope.
 pub fn style_tree<'a>(
@@ -551,6 +489,7 @@ pub fn style_tree<'a>(
         (compute, &HashMap::new()),
         None,
         None,
+        &StyleOptions::default(),
     )
     .map(|walk| walk.styles)
 }
@@ -585,6 +524,7 @@ pub fn style_tree_animated<'a>(
         (compute, sizes),
         None,
         Some(animations),
+        &StyleOptions::default(),
     );
     if walked.is_ok() {
         animations.end_restyle();
@@ -604,6 +544,37 @@ pub fn style_tree_with_sizes<'a>(
     compute: &ComputeContext,
     sizes: &HashMap<NodeId, ContainerSize>,
 ) -> Result<Vec<ElementStyle>, DomError> {
+    style_tree_with_options(
+        document,
+        root,
+        cascade,
+        parser,
+        cx,
+        compute,
+        sizes,
+        &StyleOptions::default(),
+    )
+    .map(|(styles, _)| styles)
+}
+
+/// [`style_tree_with_sizes`] with explicit accelerator `options`, also
+/// returning what the walk did. Every `options` value gives the same
+/// styles; [`StyleOptions::reference`] is the plain sequential cascade
+/// the accelerated walk is tested against.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the walk's inputs are independent"
+)]
+pub fn style_tree_with_options<'a>(
+    document: &'a Document,
+    root: NodeId,
+    cascade: &Cascade,
+    parser: &CssParser,
+    cx: &MatchContext<DomElement<'a>>,
+    compute: &ComputeContext,
+    sizes: &HashMap<NodeId, ContainerSize>,
+    options: &StyleOptions,
+) -> Result<(Vec<ElementStyle>, StyleStats), DomError> {
     style_walk(
         document,
         root,
@@ -613,337 +584,7 @@ pub fn style_tree_with_sizes<'a>(
         (compute, sizes),
         None,
         None,
+        options,
     )
-    .map(|walk| walk.styles)
-}
-
-/// Styles kept from an earlier walk and what has to be recomputed; see
-/// [`crate::StyledDocument`].
-pub(crate) struct Reuse<'r> {
-    /// The earlier styles with the style parent (parent element or host)
-    /// each had then.
-    pub previous: HashMap<NodeId, (ElementStyle, Option<NodeId>)>,
-    pub dirty: &'r Dirty,
-}
-
-/// Elements whose styles may be stale.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Dirty {
-    /// Everything.
-    pub all: bool,
-    /// These elements themselves.
-    pub elements: HashSet<NodeId>,
-    /// These elements and everything below them (shadow trees included).
-    pub subtrees: HashSet<NodeId>,
-    /// Children were inserted or moved somewhere: walk the tree to find
-    /// elements without a style or with a new style parent.
-    pub children: bool,
-}
-
-impl Dirty {
-    pub fn is_clean(&self) -> bool {
-        !self.all && !self.children && self.elements.is_empty() && self.subtrees.is_empty()
-    }
-}
-
-pub(crate) struct Walked {
-    pub styles: Vec<ElementStyle>,
-    /// Style parents in the same order as `styles`.
-    pub parents: Vec<Option<NodeId>>,
-    /// How many elements went through the cascade.
-    pub recomputed: usize,
-}
-
-/// One styled ancestor on the current path.
-#[derive(Clone, Copy)]
-struct PathEntry {
-    depth: usize,
-    index: usize,
-    /// Everything below must be recomputed (a dirty subtree).
-    subtree: bool,
-    /// Its computed style changed, so its children must be recomputed.
-    changed: bool,
-    /// It or an ancestor has `display: none`, so it is not rendered and
-    /// runs no animations.
-    hidden: bool,
-}
-
-/// The walk behind [`style_tree`]; with `reuse`, an element keeps its
-/// earlier style unless it is dirty, has a new style parent, or its parent
-/// (or the root) got a different computed style. With `@container` rules in
-/// the cascade, a changed computed style restyles the whole subtree, since
-/// any descendant may query it. With `animations`, each element's style
-/// goes through the controller (see [`style_tree_animated`]).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the walk's inputs are independent"
-)]
-pub(crate) fn style_walk<'a>(
-    document: &'a Document,
-    root: NodeId,
-    cascade: &Cascade,
-    parser: &CssParser,
-    cx: &MatchContext<DomElement<'a>>,
-    (compute, sizes): (&ComputeContext, &HashMap<NodeId, ContainerSize>),
-    mut reuse: Option<Reuse<'_>>,
-    mut animations: Option<&mut AnimationController>,
-) -> Result<Walked, DomError> {
-    let container_queries = cascade.has_container_queries();
-    let mut out: Vec<ElementStyle> = Vec::new();
-    let mut parents: Vec<Option<NodeId>> = Vec::new();
-    let mut recomputed = 0usize;
-    let mut path: Vec<PathEntry> = Vec::new();
-    let mut root_style: Option<usize> = None;
-    // A changed root style changes `rem` and friends everywhere.
-    let mut root_changed = false;
-    // The tree and the cascade stay borrowed and unchanged for the whole
-    // restyle, so match results can be shared.
-    let cache = MatchCache::default();
-    let slots = document.slot_map()?;
-    let mut scopes = HashMap::new();
-    for (id, depth) in slots.flat_walk(root)? {
-        while path.last().is_some_and(|e| e.depth >= depth) {
-            path.pop();
-        }
-        let Some(element) = DomElement::new(document, id) else {
-            continue;
-        };
-        let scope = style_scope(element, &mut scopes)?;
-        // Only a direct parent element (or host) passes its style on.
-        let parent_entry = path.last().copied().filter(|e| e.depth + 1 == depth);
-        let parent_id = parent_entry.map(|e| out[e.index].node);
-        let shadow_root = element.element.and_then(Element::shadow_root);
-
-        let mut subtree = parent_entry.is_some_and(|e| e.subtree);
-        let kept = match reuse.as_mut() {
-            None => None,
-            Some(reuse) => {
-                subtree |= reuse.dirty.subtrees.contains(&id);
-                let must = reuse.dirty.all
-                    || subtree
-                    || root_changed
-                    || parent_entry.is_some_and(|e| e.changed)
-                    || reuse.dirty.elements.contains(&id);
-                match reuse.previous.remove(&id) {
-                    Some((style, old_parent)) if !must && old_parent == parent_id => {
-                        Some(Ok(style))
-                    }
-                    Some((style, old_parent)) => {
-                        // A moved element is styled afresh, with its subtree.
-                        subtree |= old_parent != parent_id;
-                        Some(Err(Some(style)))
-                    }
-                    None => {
-                        subtree = true;
-                        Some(Err(None))
-                    }
-                }
-            }
-        };
-        let (style, changed) = match kept {
-            Some(Ok(style)) => (style, false),
-            other => {
-                let previous = match other {
-                    Some(Err(previous)) => previous,
-                    _ => None,
-                };
-                recomputed += 1;
-                let style_attribute = element
-                    .attributes()
-                    .find(|a| a.namespace.is_none() && a.local == "style")
-                    .map(|a| String::from_utf16_lossy(a.value))
-                    .filter(|source| cascade.allows_style_attribute(source));
-                let (mut inline, inline_extras, inline_diagnostics) = match style_attribute {
-                    Some(source) => {
-                        parse_style_attribute_with_extras(parser, &source).unwrap_or_default()
-                    }
-                    None => Default::default(),
-                };
-                if let Some(base) = cascade.document_base_url() {
-                    resolve_declaration_urls(&mut inline, base);
-                }
-                let hint_source = crate::hints::presentational_hints(&element);
-                let hints = if hint_source.is_empty() {
-                    Vec::new()
-                } else {
-                    parse_style_attribute(parser, &hint_source)
-                        .map(|(declarations, _)| declarations)
-                        .unwrap_or_default()
-                };
-                let containers: Vec<ContainerInfo<'_, DomElement<'a>>> = if container_queries {
-                    path.iter()
-                        .filter_map(|e| {
-                            let ancestor = &out[e.index];
-                            Some(ContainerInfo {
-                                element: DomElement::new(document, ancestor.node)?,
-                                style: &ancestor.computed,
-                                size: sizes.get(&ancestor.node).copied(),
-                            })
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let inputs = StyleInputs {
-                    style_attribute: &inline,
-                    presentational_hints: &hints,
-                    scope,
-                    shadow_root: shadow_root.map(shadow_tree_context),
-                    containers: &containers,
-                    ..StyleInputs::document()
-                };
-                let parent = parent_entry.map(|e| &out[e.index].computed);
-                let specified = cascade.specified_style_cached_with_extras(
-                    element,
-                    cx,
-                    &inputs,
-                    &inline_extras,
-                    parent,
-                    &cache,
-                );
-                let root_computed = root_style.map(|i| &out[i].computed);
-                let is_root = element.is_root() || root_style.is_none();
-                let computed =
-                    ComputedStyle::compute(&specified, parent, root_computed, is_root, compute);
-                let (specified, computed) = match animations.as_deref_mut() {
-                    None => (specified, computed),
-                    Some(controller) => {
-                        let rendered =
-                            !parent_entry.is_some_and(|e| e.hidden) && !is_display_none(&computed);
-                        let outer = std::cell::OnceCell::new();
-                        let keyframes = |name: &str| -> Option<Arc<KeyframesRule>> {
-                            let contexts = outer.get_or_init(|| {
-                                scope.host.map_or_else(Vec::new, outer_style_contexts)
-                            });
-                            cascade.keyframes(name, scope.context, contexts).cloned()
-                        };
-                        let mut recompute = |animated: &[rustic_css::PropertyDeclaration],
-                                             transitioned: &[rustic_css::PropertyDeclaration]| {
-                            let inputs = StyleInputs {
-                                animations: animated,
-                                transitions: transitioned,
-                                ..inputs
-                            };
-                            let specified = cascade.specified_style_cached_with_extras(
-                                element,
-                                cx,
-                                &inputs,
-                                &inline_extras,
-                                parent,
-                                &cache,
-                            );
-                            ComputedStyle::compute(
-                                &specified,
-                                parent,
-                                root_computed,
-                                is_root,
-                                compute,
-                            )
-                        };
-                        controller.set_ancestors(path.iter().map(|e| out[e.index].node));
-                        match controller.style_element(
-                            id,
-                            &computed,
-                            rendered,
-                            &keyframes,
-                            &mut recompute,
-                        ) {
-                            None => (specified, computed),
-                            Some(values) => {
-                                let inputs = StyleInputs {
-                                    animations: &values.animations,
-                                    transitions: &values.transitions,
-                                    ..inputs
-                                };
-                                let specified = cascade.specified_style_cached_with_extras(
-                                    element,
-                                    cx,
-                                    &inputs,
-                                    &inline_extras,
-                                    parent,
-                                    &cache,
-                                );
-                                let computed = ComputedStyle::compute(
-                                    &specified,
-                                    parent,
-                                    root_computed,
-                                    is_root,
-                                    compute,
-                                );
-                                (specified, computed)
-                            }
-                        }
-                    }
-                };
-                let (before, after) =
-                    if cascade.has_before_after_rules() && !is_display_none(&computed) {
-                        let root_ref = root_computed.or(Some(&computed));
-                        let compute_pseudo = |pseudo: PseudoElement| {
-                            let spec = cascade.specified_pseudo_style_cached(
-                                element, pseudo, cx, &inputs, &computed, &cache,
-                            )?;
-                            let c = ComputedStyle::compute(
-                                &spec,
-                                Some(&computed),
-                                root_ref,
-                                false,
-                                compute,
-                            );
-                            if is_display_none(&c)
-                                || !c.effective_text_extras().content.generates_pseudo()
-                            {
-                                return None;
-                            }
-                            Some(Box::new(c))
-                        };
-                        (
-                            compute_pseudo(PseudoElement::Before),
-                            compute_pseudo(PseudoElement::After),
-                        )
-                    } else {
-                        (None, None)
-                    };
-                let changed = previous.as_ref().is_none_or(|p| {
-                    p.computed != computed || p.before != before || p.after != after
-                });
-                (
-                    ElementStyle {
-                        node: id,
-                        specified,
-                        computed,
-                        inline_diagnostics,
-                        before,
-                        after,
-                    },
-                    changed,
-                )
-            }
-        };
-        if root_style.is_none() {
-            root_style = Some(out.len());
-            root_changed = changed && reuse.is_some();
-        }
-        let hidden = parent_entry.is_some_and(|e| e.hidden) || is_display_none(&style.computed);
-        path.push(PathEntry {
-            depth,
-            index: out.len(),
-            subtree: subtree || (container_queries && changed),
-            changed,
-            hidden,
-        });
-        out.push(style);
-        parents.push(parent_id);
-    }
-    Ok(Walked {
-        styles: out,
-        parents,
-        recomputed,
-    })
-}
-
-fn is_display_none(style: &ComputedStyle) -> bool {
-    matches!(
-        style.get(PropertyId::Display),
-        PropertyValue::Display(Display::None)
-    )
+    .map(|walk| (walk.styles, walk.stats))
 }

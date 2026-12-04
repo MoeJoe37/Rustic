@@ -350,3 +350,39 @@ the full measured table and commands:
   `powermetrics`) require physical hardware outside the Linux VM and remain
   tracked under `compositor.parity` and `TD-259`.
 
+
+## M12 style, layout and raster
+
+PERF-06..08 are wired into the production pipeline behind a kept sequential
+reference path ([ADR 0121](adr/0121-parallel-style-layout-threading.md)).
+Measurements use `page_bench` (release build) on Rustic's generated fixture
+pages; they ran on a 20-thread Linux x86-64 workstation that was shared with
+other build jobs (load average 16–25), so absolute times are noisy and only
+the ratios between modes on the same run are meaningful. Medians of 27 runs
+per fixture, modes interleaved in three rounds.
+
+### Style (PERF-06)
+
+```sh
+cargo run --release -p rustic-raster --example page_bench -- --runs 9 --style-reference
+cargo run --release -p rustic-raster --example page_bench -- --runs 9 --style-threads 1
+cargo run --release -p rustic-raster --example page_bench -- --runs 9
+```
+
+The style stage includes building the UA and author cascade.
+`--style-reference` is the pre-M12 sequential cascade
+(`StyleOptions::reference()`); `--style-threads 1` adds the ancestor Bloom
+filter and style sharing; the default adds the parallel pre-pass.
+
+| Fixture (elements) | Reference | Bloom + sharing | + parallel (default) |
+| --- | ---: | ---: | ---: |
+| `page_tiny` (≈10) | 2.8 ms | 3.7 ms | 2.6 ms |
+| `page_article` (≈640) | 56.4 ms | 21.6 ms | 24.9 ms |
+| `page_deep` (≈400, depth 400) | 29.7 ms | 23.2 ms | 25.1 ms |
+| `page_large_dom` (≈5,000) | 377.1 ms | 147.8 ms | 89.0 ms |
+| `page_selectors` (≈1,600, 600 rules) | 435.0 ms | 159.5 ms | 49.9 ms |
+
+Pages below the 1,024-element threshold stay sequential, so their default
+and `--style-threads 1` columns differ only by noise. Large pages gain
+4.2× (`page_large_dom`) and 8.7× (`page_selectors`) over the reference. No
+cross-engine comparison was run for this change.

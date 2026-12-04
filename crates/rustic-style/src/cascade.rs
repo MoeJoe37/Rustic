@@ -23,6 +23,7 @@ use rustic_css::{
 
 use rustic_url::Url;
 
+use crate::bloom::{AncestorFilter, SelectorHashes};
 use crate::containers::{ContainerInfo, container_list_matches};
 use crate::layer::{LayerOrder, UNLAYERED};
 use crate::matching::{MatchCache, matches_in_tree};
@@ -355,6 +356,9 @@ impl ExtraCandidate<'_> {
 struct Placement {
     context: TreeContext,
     layer_nodes: Vec<usize>,
+    /// Per rule, per selector: the ancestor hashes the selector requires,
+    /// for the ancestor Bloom filter ([`crate::bloom`]).
+    ancestor_hashes: Vec<Box<[SelectorHashes]>>,
 }
 
 /// Thread-safe core of [`Cascade`]: stylesheets, placements, media results,
@@ -455,11 +459,6 @@ impl Cascade {
         self.core.document_base_url.as_ref()
     }
 
-    /// Whether any sheet has rules targeting `::before` or `::after`.
-    pub(crate) fn has_before_after_rules(&self) -> bool {
-        self.core.has_before_after
-    }
-
     /// Append a document-tree stylesheet; later sheets come later in order
     /// of appearance.
     pub fn push(&mut self, sheet: StyleSheet) {
@@ -499,10 +498,22 @@ impl Cascade {
             }
             self.core.registry = RegistryRef(Some(std::sync::Arc::new(registry)));
         }
+        let ancestor_hashes = sheet
+            .rules
+            .iter()
+            .map(|rule| {
+                rule.selectors
+                    .selectors()
+                    .iter()
+                    .map(SelectorHashes::new)
+                    .collect()
+            })
+            .collect();
         self.core.sheets.push(sheet);
         self.core.placements.push(Placement {
             context,
             layer_nodes,
+            ancestor_hashes,
         });
     }
 
@@ -613,59 +624,13 @@ impl Cascade {
         self.core
             .specified_style_cached(element, cx, inputs, parent, &MatchCache::default())
     }
-
-    /// [`Self::specified_style_with`] sharing `cache` across one restyle.
-    #[allow(dead_code, reason = "internal forwarding helper for cached cascade")]
-    pub(crate) fn specified_style_cached<E: ElementView>(
-        &self,
-        element: E,
-        cx: &MatchContext<E>,
-        inputs: &StyleInputs<'_, E>,
-        parent: Option<&ComputedStyle>,
-        cache: &MatchCache<E>,
-    ) -> SpecifiedStyle {
-        self.core
-            .specified_style_cached(element, cx, inputs, parent, cache)
-    }
-
-    /// [`Self::specified_style_cached`] with extra declarations parsed from
-    /// the element's `style` attribute.
-    pub(crate) fn specified_style_cached_with_extras<E: ElementView>(
-        &self,
-        element: E,
-        cx: &MatchContext<E>,
-        inputs: &StyleInputs<'_, E>,
-        inline_extras: &[ExtraDeclaration],
-        parent: Option<&ComputedStyle>,
-        cache: &MatchCache<E>,
-    ) -> SpecifiedStyle {
-        self.core.specified_style_cached_with_extras(
-            element,
-            cx,
-            inputs,
-            inline_extras,
-            parent,
-            cache,
-        )
-    }
-
-    /// Resolve a `::before` or `::after` pseudo-element's specified style,
-    /// returning `None` if no rule matches the pseudo-element.
-    pub(crate) fn specified_pseudo_style_cached<E: ElementView>(
-        &self,
-        element: E,
-        pseudo: PseudoElement,
-        cx: &MatchContext<E>,
-        inputs: &StyleInputs<'_, E>,
-        originating: &ComputedStyle,
-        cache: &MatchCache<E>,
-    ) -> Option<SpecifiedStyle> {
-        self.core
-            .specified_pseudo_style_cached(element, pseudo, cx, inputs, originating, cache)
-    }
 }
 
 impl CascadeCore {
+    pub(crate) fn sheets(&self) -> &[StyleSheet] {
+        &self.sheets
+    }
+
     pub(crate) fn document_base_url(&self) -> Option<&Url> {
         self.document_base_url.as_ref()
     }
@@ -807,7 +772,7 @@ impl CascadeCore {
         inputs: &StyleInputs<'a, E>,
         inline_extras: &'a [ExtraDeclaration],
         cache: &MatchCache<E>,
-        bloom: Option<&crate::parallel::AncestorBloomFilter>,
+        bloom: Option<&AncestorFilter>,
         mut bloom_rejections: Option<&mut u64>,
     ) -> (Vec<Candidate<'a>>, Vec<ExtraCandidate<'a>>, bool) {
         let mut candidates: Vec<Candidate<'a>> = Vec::new();
@@ -842,6 +807,13 @@ impl CascadeCore {
                 if !StyleSheet::rule_applies(rule, media) {
                     continue;
                 }
+                // Hashes exist for every selector of every pushed rule.
+                let rule_bloom = use_bloom.zip(
+                    placement
+                        .ancestor_hashes
+                        .get(rule_index)
+                        .filter(|h| h.len() == rule.selectors.selectors().len()),
+                );
                 let matched = if pseudo.is_none() {
                     if let Some(scope) = &rule.scope {
                         scope.match_rule(&rule.selectors, element, cx, cache, tree.0)
@@ -849,12 +821,13 @@ impl CascadeCore {
                         rule.selectors
                             .selectors()
                             .iter()
-                            .filter(|s| {
+                            .enumerate()
+                            .filter(|(i, s)| {
                                 if s.pseudo_element().is_some() {
                                     return false;
                                 }
-                                if let Some(filter) = use_bloom {
-                                    if !filter.might_match_ancestors(s) {
+                                if let Some((filter, hashes)) = rule_bloom {
+                                    if !filter.might_match(&hashes[*i]) {
                                         if let Some(counter) = bloom_rejections.as_deref_mut() {
                                             *counter = counter.saturating_add(1);
                                         }
@@ -863,7 +836,7 @@ impl CascadeCore {
                                 }
                                 matches_in_tree(s, element, cx, cache, tree.0)
                             })
-                            .map(|s| s.specificity())
+                            .map(|(_, s)| s.specificity())
                             .max()
                             .map(|specificity| (specificity, UNSCOPED))
                     }
@@ -871,12 +844,13 @@ impl CascadeCore {
                     rule.selectors
                         .selectors()
                         .iter()
-                        .filter(|s| {
+                        .enumerate()
+                        .filter(|(i, s)| {
                             if s.pseudo_element() != pseudo {
                                 return false;
                             }
-                            if let Some(filter) = use_bloom {
-                                if !filter.might_match_ancestors(s) {
+                            if let Some((filter, hashes)) = rule_bloom {
+                                if !filter.might_match(&hashes[*i]) {
                                     if let Some(counter) = bloom_rejections.as_deref_mut() {
                                         *counter = counter.saturating_add(1);
                                     }
@@ -885,7 +859,7 @@ impl CascadeCore {
                             }
                             matches_in_tree(s, element, cx, cache, tree.0)
                         })
-                        .map(|s| s.specificity())
+                        .map(|(_, s)| s.specificity())
                         .max()
                         .map(|specificity| (specificity, UNSCOPED))
                 };
@@ -1077,7 +1051,7 @@ impl CascadeCore {
         inline_extras: &[ExtraDeclaration],
         parent: Option<&ComputedStyle>,
         cache: &MatchCache<E>,
-        bloom: Option<&crate::parallel::AncestorBloomFilter>,
+        bloom: Option<&AncestorFilter>,
         bloom_rejections: Option<&mut u64>,
     ) -> SpecifiedStyle {
         let (candidates, extra_candidates, _) = self.candidates_for_with_bloom(
@@ -1093,27 +1067,6 @@ impl CascadeCore {
         self.resolve_candidates(&candidates, &extra_candidates, parent, cache)
     }
 
-    pub(crate) fn specified_pseudo_style_cached<E: ElementView>(
-        &self,
-        element: E,
-        pseudo: PseudoElement,
-        cx: &MatchContext<E>,
-        inputs: &StyleInputs<'_, E>,
-        originating: &ComputedStyle,
-        cache: &MatchCache<E>,
-    ) -> Option<SpecifiedStyle> {
-        self.specified_pseudo_style_cached_with_bloom(
-            element,
-            pseudo,
-            cx,
-            inputs,
-            originating,
-            cache,
-            None,
-            None,
-        )
-    }
-
     #[allow(
         clippy::too_many_arguments,
         reason = "pseudo-element cascade inputs plus optional bloom filter and counter"
@@ -1126,7 +1079,7 @@ impl CascadeCore {
         inputs: &StyleInputs<'_, E>,
         originating: &ComputedStyle,
         cache: &MatchCache<E>,
-        bloom: Option<&crate::parallel::AncestorBloomFilter>,
+        bloom: Option<&AncestorFilter>,
         bloom_rejections: Option<&mut u64>,
     ) -> Option<SpecifiedStyle> {
         let (candidates, extra_candidates, matched_any) = self.candidates_for_with_bloom(

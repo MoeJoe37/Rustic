@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 91.58%** = 89.99% verified complete + 1.59% partial credit. 214/246 capabilities complete, 6 in progress.
+**Overall completion: 92.58%** = 90.99% verified complete + 1.59% partial credit. 215/246 capabilities complete, 6 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `701920361a39c7d87efc2c1aab48fd030447038dfeb543898c10efb83f6b0aad`.
+Catalog: `engine-v6`. Source fingerprint: `f72152d6b5a1053ec0507f783fa1b77ba8a15cc7df38c4e744dbf6e9993de3c8`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -21,7 +21,7 @@ Catalog: `engine-v6`. Source fingerprint: `701920361a39c7d87efc2c1aab48fd0304470
 | M9 Compatibility expansion | 58/58 | 100.00% | 100.00% | 23.38% |
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
-| M12 Performance leadership | 7/13 | 58.56% | 51.38% | 7.54% |
+| M12 Performance leadership | 8/13 | 71.82% | 64.64% | 7.54% |
 | M13 Desktop engine 1.0 | 1/18 | 25.42% | 3.30% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
@@ -52,7 +52,7 @@ Catalog: `engine-v6`. Source fingerprint: `701920361a39c7d87efc2c1aab48fd0304470
 | DevTools | 4/4 | 0 | 100.00% | 100.00% | 1% | 1.00 |
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
-| Performance leadership | 8/14 | 2 | 59.89% | 53.12% | 8% | 4.79 |
+| Performance leadership | 9/14 | 2 | 72.39% | 65.62% | 8% | 5.79 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
@@ -354,7 +354,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `perf.harness` — Cross-engine benchmark harness, reference devices and published reports · size 3 · M8 · 0.37% of engine ([source](../../tools/cross_engine_bench.py), [source](../../.github/workflows/perf.yml), [test](../../tools/tests/test_cross_engine_bench.py), [test](../../docs/reviews/2026-11-23-perf-01-m8-reference-devices.md))
 - **planned** `perf.mobile` — Android and iOS reference devices, per-device reports and the leadership gate on them · size 2 · M14 · 0.25% of engine
 - **complete** `perf.interpreter` — Interpreter fast paths: quickening, superinstructions and call inline caches · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-js/src/vm/fast_path.rs), [source](../../crates/rustic-js/src/vm/fast_path.rs), [source](../../docs/adr/0120-interpreter-fast-paths-and-code-cache.md), [test](../../crates/rustic-js/tests/m12_fast_paths.rs), [test](../../crates/rustic-js/tests/m12_fast_paths.rs), [test](../../crates/rustic-js/tests/m12_fast_paths.rs), [test](../../crates/rustic-js/tests/m12_fast_paths.rs))
-- **planned** `perf.baseline_jit` — Baseline JIT for x64 and ARM64 behind W^X with interpreter fallback · size 8 · M12 · 1.00% of engine
+- **complete** `perf.baseline_jit` — Baseline JIT for x64 and ARM64 behind W^X with interpreter fallback · size 8 · M12 · 1.00% of engine ([source](../../crates/rustic-jit/src/baseline.rs), [source](../../crates/rustic-jit-mem/src/lib.rs), [source](../../crates/rustic-js/src/vm/jit.rs), [source](../../docs/adr/0117-jit-code-memory-boundary.md), [test](../../crates/rustic-jit/src/tests.rs), [test](../../crates/rustic-jit/src/tests.rs), [test](../../crates/rustic-js/tests/jit.rs), [test](../../crates/rustic-js/tests/jit.rs), [test](../../crates/rustic-js/tests/jit.rs))
 - **planned** `perf.optimizing_jit` — Optimizing JIT with speculation, deoptimization and on-stack replacement · size 8 · M12 · 1.00% of engine
 - **complete** `perf.gc` — Generational, incremental and concurrent garbage collection · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-js/src/runtime/arena.rs), [source](../../crates/rustic-js/src/runtime/gc/minor.rs), [source](../../crates/rustic-js/src/runtime/gc/incremental.rs), [source](../../crates/rustic-js/src/runtime/gc/verify.rs), [source](../../docs/adr/0116-generational-incremental-concurrent-gc.md), [test](../../crates/rustic-js/tests/gc_generational.rs), [test](../../crates/rustic-js/tests/gc_generational.rs), [test](../../crates/rustic-js/tests/gc_generational.rs))
 - **complete** `perf.style` — Parallel style resolution and selector-matching caches · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-style/src/parallel.rs), [source](../../crates/rustic-style/src/parallel.rs), [source](../../docs/adr/0121-parallel-style-layout-threading.md), [test](../../crates/rustic-style/tests/m12_parallel_style.rs), [test](../../crates/rustic-style/tests/m12_parallel_style.rs), [test](../../crates/rustic-style/tests/m12_parallel_style.rs))

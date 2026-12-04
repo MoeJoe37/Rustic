@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "701920361a39c7d87efc2c1aab48fd030447038dfeb543898c10efb83f6b0aad",
-  "percent": "91.58",
-  "verified_percent": "89.99",
+  "source_fingerprint": "f72152d6b5a1053ec0507f783fa1b77ba8a15cc7df38c4e744dbf6e9993de3c8",
+  "percent": "92.58",
+  "verified_percent": "90.99",
   "partial_percent": "1.59",
-  "completed": 214,
+  "completed": 215,
   "in_progress": 6,
   "total": 246,
   "fully_complete": false,
@@ -125,10 +125,10 @@
       "id": "M12",
       "label": "Performance leadership",
       "share": "7.54",
-      "completed": 7,
+      "completed": 8,
       "total": 13,
-      "percent": "58.56",
-      "verified_percent": "51.38",
+      "percent": "71.82",
+      "verified_percent": "64.64",
       "partial_percent": "7.18"
     },
     {
@@ -11205,9 +11205,55 @@
           "label": "Baseline JIT for x64 and ARM64 behind W^X with interpreter fallback",
           "size": 8,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit/src/baseline.rs",
+              "marker": "pub fn compile"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit-mem/src/lib.rs",
+              "marker": "pub struct ExecutableCode"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/jit.rs",
+              "marker": "pub(super) fn jit_enter"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0117-jit-code-memory-boundary.md",
+              "marker": "## Decision"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn baseline_matches_the_reference_on_random_programs"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn arm64_baseline_code_generates"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn tiers_match_the_interpreter_on_the_corpus"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn tiers_match_the_interpreter_on_the_benchmark_corpus"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn collections_during_jit_loops_keep_values"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.00"
         },
         {
@@ -11620,12 +11666,12 @@
         }
       ],
       "points": 64,
-      "completed": 8,
+      "completed": 9,
       "in_progress": 2,
       "total": 14,
-      "contribution": "4.79",
-      "percent": "59.89",
-      "verified_percent": "53.12",
+      "contribution": "5.79",
+      "percent": "72.39",
+      "verified_percent": "65.62",
       "partial_percent": "6.77"
     },
     {

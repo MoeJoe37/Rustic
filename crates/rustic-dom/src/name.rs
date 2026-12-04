@@ -214,7 +214,8 @@ mod compact_tests {
 
     #[test]
     fn compact_names_read_back_exactly() {
-        assert_eq!(size_of::<QualifiedName>(), 32);
+        // Four words: 32 bytes on 64-bit targets, 16 on 32-bit ones.
+        assert_eq!(size_of::<QualifiedName>(), 4 * size_of::<usize>());
         let cases = [
             (Some(HTML_NAMESPACE), None, "div"),
             (Some(SVG_NAMESPACE), None, "foreignObject"),

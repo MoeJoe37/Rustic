@@ -1,0 +1,37 @@
+[package]
+name = "rustic-jit-mem"
+description = "The executable-memory boundary of Rustic's JavaScript JIT (ADR 0117): W^X code pages and one typed entry signature"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "=0.2.191", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", default-features = false, features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
+
+# ADR 0117: the only crate that maps executable memory. `unsafe` is denied,
+# not forbidden, so only the `os` module and the entry call in `lib.rs`
+# can allow it, and every block must state why it is sound. Everything
+# else matches the workspace lints.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+allow_attributes_without_reason = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"

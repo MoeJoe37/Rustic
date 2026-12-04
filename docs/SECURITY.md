@@ -72,7 +72,11 @@ which only calls `sandbox_init`; and the `jni` module of `rustic-android`
 JNI symbols and adopts descriptors Java detached (integers only, no JNI
 environment calls); and the `direct_write` and `core_text` modules of
 `rustic-native` ([ADR 0078](adr/0078-platform-font-services.md)), which run
-in the browser process and only ask the OS font service for file paths.
+in the browser process and only ask the OS font service for file paths; and
+`rustic-jit-mem` ([ADR 0117](adr/0117-jit-code-memory-boundary.md)), the
+JIT's code-memory boundary, which maps pages read-write, copies finished
+code in, switches them to read-execute (never both at once), and enters them
+through one typed signature. The code generator itself is safe Rust.
 Every unsafe block is documented (enforced by
 Clippy). Any further exception requires its own ADR and the same
 treatment. Dependencies

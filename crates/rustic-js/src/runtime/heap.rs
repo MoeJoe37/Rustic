@@ -223,6 +223,47 @@ pub struct Heap {
     pub(crate) gc_clock: Option<fn() -> u64>,
     pub(crate) gc_pause_nanos: u64,
     pub(crate) gc_pause_max_nanos: u64,
+    /// Every pause timed while a clock was set, in order (see
+    /// [`Heap::gc_pauses`]).
+    pub(crate) gc_pauses: Vec<GcPause>,
+    /// Which collector runs at safe points.
+    pub(crate) gc_mode: GcMode,
+}
+
+/// Which collector runs at the agent's own safe points.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GcMode {
+    /// Every collection is a full stop-the-world mark/sweep (ADR 0016):
+    /// the reference collector, kept for verification and differential
+    /// testing.
+    Reference,
+    /// Minor collections of a nursery plus incremental major cycles
+    /// (ADR 0116).
+    #[default]
+    Generational,
+}
+
+/// What kind of work one collector pause did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GcPauseKind {
+    /// A full stop-the-world collection (the reference collector).
+    Full,
+    /// A minor (nursery) collection.
+    Minor,
+    /// A bounded incremental step of a major cycle: marking or lazy sweeping.
+    Slice,
+    /// The atomic end of an incremental major cycle (root rescan, remaining
+    /// marking, weak fix-ups).
+    Finish,
+}
+
+/// One timed collector pause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcPause {
+    /// What the pause did.
+    pub kind: GcPauseKind,
+    /// How long it took, in nanoseconds.
+    pub nanos: u64,
 }
 
 /// The two halves of a concatenation that has not been copied yet.
@@ -265,6 +306,8 @@ impl Heap {
             gc_clock: None,
             gc_pause_nanos: 0,
             gc_pause_max_nanos: 0,
+            gc_pauses: Vec::new(),
+            gc_mode: GcMode::default(),
             atoms: HashMap::new(),
             atom_next: HashMap::new(),
             interned: BitSet::default(),
@@ -323,6 +366,34 @@ impl Heap {
     /// nanoseconds.
     pub fn gc_pause_max_nanos(&self) -> u64 {
         self.gc_pause_max_nanos
+    }
+
+    /// Choose the collector for safe points (see [`GcMode`]).
+    pub fn set_gc_mode(&mut self, mode: GcMode) {
+        self.gc_mode = mode;
+    }
+
+    /// The collector that runs at safe points.
+    pub fn gc_mode(&self) -> GcMode {
+        self.gc_mode
+    }
+
+    /// Every pause timed while a clock was set (see
+    /// [`Heap::set_gc_clock`]), oldest first, for pause distributions.
+    pub fn gc_pauses(&self) -> &[GcPause] {
+        &self.gc_pauses
+    }
+
+    /// Record a timed pause that started at `started` (clock nanos).
+    pub(crate) fn record_pause(&mut self, kind: GcPauseKind, started: Option<u64>) {
+        if let (Some(clock), Some(started)) = (self.gc_clock, started) {
+            let pause = clock().saturating_sub(started);
+            self.gc_pause_nanos = self.gc_pause_nanos.saturating_add(pause);
+            self.gc_pause_max_nanos = self.gc_pause_max_nanos.max(pause);
+            // A pause log is opt-in (a clock is set) and one entry per
+            // collection: far smaller than the collections it describes.
+            self.gc_pauses.push(GcPause { kind, nanos: pause });
+        }
     }
 
     /// Whether flattened ropes have pushed the heap past its limit. The

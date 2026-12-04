@@ -19,7 +19,7 @@
 
 use super::agent::Agent;
 use super::env::EnvId;
-use super::heap::{ATOM_BYTES, Heap, OutOfMemory, ROPE_BYTES, Symbol};
+use super::heap::{ATOM_BYTES, GcPauseKind, Heap, OutOfMemory, ROPE_BYTES, Symbol};
 use super::host::HOST_INTERFACE_BYTES;
 use super::object::{Closure, Internal, Object};
 use super::shape::{PropertyKey, ROOT_SHAPE};
@@ -841,11 +841,7 @@ impl Agent {
         }
         heap.gc_threshold = next_threshold(heap.bytes_used(), heap.byte_limit());
         heap.collections += 1;
-        if let (Some(clock), Some(started)) = (heap.gc_clock, started) {
-            let pause = clock().saturating_sub(started);
-            heap.gc_pause_nanos = heap.gc_pause_nanos.saturating_add(pause);
-            heap.gc_pause_max_nanos = heap.gc_pause_max_nanos.max(pause);
-        }
+        heap.record_pause(GcPauseKind::Full, started);
         for data in finalized {
             host.finalize(data);
         }

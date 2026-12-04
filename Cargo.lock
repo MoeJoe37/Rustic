@@ -2242,6 +2242,13 @@ name = "rustic-ipc"
 version = "0.1.0"
 
 [[package]]
+name = "rustic-jit"
+version = "0.1.0"
+dependencies = [
+ "rustic-jit-mem",
+]
+
+[[package]]
 name = "rustic-jit-mem"
 version = "0.1.0"
 dependencies = [

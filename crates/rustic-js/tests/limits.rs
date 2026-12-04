@@ -364,13 +364,10 @@ fn the_corpus_lists_every_workload() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks");
     let mut files: Vec<String> = std::fs::read_dir(dir)
         .expect("the corpus directory")
-        .map(|entry| {
-            entry
-                .expect("an entry")
-                .file_name()
-                .into_string()
-                .expect("UTF-8")
-        })
+        .map(|entry| entry.expect("an entry"))
+        // Subdirectories hold other suites (benchmarks/gc for perf.gc).
+        .filter(|entry| entry.file_type().expect("a file type").is_file())
+        .map(|entry| entry.file_name().into_string().expect("UTF-8"))
         .collect();
     files.sort();
     let expected: Vec<String> = CORPUS

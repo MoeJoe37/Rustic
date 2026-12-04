@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::fmt;
+use std::rc::Rc;
 use std::sync::{Arc, Weak};
 
 use rustic_base::CancellationToken;
@@ -15,6 +17,9 @@ pub struct Engine {
     documents: Vec<Weak<CancellationToken>>,
     max_documents: usize,
     shutting_down: bool,
+    /// The profile's script code cache (PERF-12), shared by the scripted
+    /// `http(s)` documents this engine admits.
+    code_cache: Option<Rc<RefCell<rustic_js::CodeCache>>>,
 }
 
 impl Engine {
@@ -24,7 +29,23 @@ impl Engine {
             documents: Vec::new(),
             max_documents,
             shutting_down: false,
+            code_cache: None,
         }
+    }
+
+    /// Share `cache` with every scripted `http(s)` document admitted from
+    /// now on (PERF-12, ADR 0120). A document keeps and finds its classic
+    /// scripts only under its own origin, so one origin can neither read
+    /// another's entries nor learn from a hit's timing that it loaded a
+    /// script. Give each profile (and each private session) its own cache;
+    /// `None` stops sharing.
+    pub fn set_code_cache(&mut self, cache: Option<Rc<RefCell<rustic_js::CodeCache>>>) {
+        self.code_cache = cache;
+    }
+
+    /// The cache [`Self::set_code_cache`] shares, if any.
+    pub fn code_cache(&self) -> Option<&Rc<RefCell<rustic_js::CodeCache>>> {
+        self.code_cache.as_ref()
     }
 
     /// Admit an inert HTML load, with the same independent limits as the parser.

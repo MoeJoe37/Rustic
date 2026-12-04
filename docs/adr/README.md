@@ -125,6 +125,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0113](0113-image-codecs-avif-apng-heif-jxl.md) | In-tree safe-Rust APNG and AVIF container/AV1 OBU pipeline; HEIF/HEIC (patent encumbrance) and JPEG XL (ecosystem status) declined with revisit triggers | Accepted for M11 |
 | [0114](0114-webgl-webgpu-gpu-process-isolation.md) | WebGL 1/2 GLSL ES -> WGSL translation and WebGPU/WGSL validation across the sandboxed GPU process boundary (`rustic-gpu` decoupled from `rustic-bindings`) | Accepted for M11 |
 | [0115](0115-hardware-device-apis-privacy.md) | Brave-comparable default-off privacy policy for WebUSB, WebBluetooth, WebHID, WebSerial and WebNFC with an explicit opt-in secure-context + chooser host boundary | Accepted for M11 |
+| [0120](0120-interpreter-fast-paths-and-code-cache.md) | Interpreter fast paths in the real bytecode (in-place quickening with deopt, superinstructions, polymorphic property and call inline caches) and a bounded, origin-partitioned, in-memory classic-script code cache | Accepted for M12 |
 
 ## Records by area
 
@@ -153,6 +154,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Extensions and content filtering (M9) | 0102 |
 | Default privacy and embedding (M10) | 0110, 0111 |
 | Web platform parity: media, graphics and device privacy (M11) | 0112, 0113, 0114, 0115 |
+| Performance (M12) | 0120 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

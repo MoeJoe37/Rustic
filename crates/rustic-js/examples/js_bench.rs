@@ -3,8 +3,12 @@
 //! count and the total and longest collection pause.
 //!
 //! ```text
-//! cargo run --release -p rustic-js --example js_bench -- [--size N] [--runs K] [--samples] [name ...]
+//! cargo run --release -p rustic-js --example js_bench -- [--size N] [--runs K] [--samples] [--no-fast-paths] [name ...]
 //! ```
+//!
+//! `--no-fast-paths` runs the interpreter's reference path
+//! ([`Agent::set_fast_paths`]`(false)`: no quickening, superinstructions,
+//! polymorphic or call inline caches), the baseline of PERF-02.
 //!
 //! `--samples` also prints `sample <workload> <ms> <result>` for every run,
 //! which the cross-engine harness (`tools/cross_engine_bench.py`) reads.
@@ -33,8 +37,9 @@ struct Sample {
     result: String,
 }
 
-fn run_once(source: &str, size: u64) -> Result<Sample, String> {
+fn run_once(source: &str, size: u64, fast: bool) -> Result<Sample, String> {
     let mut agent = Agent::new().map_err(|_| "out of memory".to_owned())?;
+    agent.set_fast_paths(fast);
     agent.heap.set_gc_clock(Some(nanos));
     agent.evaluate(source).map_err(|e| e.to_string())?;
     let before = agent.heap.collections();
@@ -68,12 +73,14 @@ fn main() {
     let mut runs = 21_usize;
     let mut names = Vec::new();
     let mut print_samples = false;
+    let mut fast = true;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--size" => size = args.next().and_then(|v| v.parse().ok()).unwrap_or(size),
             "--runs" => runs = args.next().and_then(|v| v.parse().ok()).unwrap_or(runs),
             "--samples" => print_samples = true,
+            "--no-fast-paths" => fast = false,
             _ => names.push(arg),
         }
     }
@@ -85,7 +92,10 @@ fn main() {
         .filter(|path| path.extension().is_some_and(|e| e == "js"))
         .collect();
     files.sort();
-    println!("size {size}, {runs} runs each");
+    println!(
+        "size {size}, {runs} runs each, fast paths {}",
+        if fast { "on" } else { "off" }
+    );
     println!(
         "{:<18} {:>10} {:>10} {:>10} {:>5} {:>10} {:>10}  result",
         "workload", "median ms", "p95 ms", "peak KiB", "GCs", "pause ms", "max ms"
@@ -100,7 +110,7 @@ fn main() {
         let mut samples = Vec::with_capacity(runs);
         let mut error = None;
         for _ in 0..runs {
-            match run_once(&source, size) {
+            match run_once(&source, size, fast) {
                 Ok(sample) => {
                     if print_samples {
                         println!("sample {name} {} {}", millis(sample.nanos), sample.result);

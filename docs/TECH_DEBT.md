@@ -57,8 +57,8 @@ Scheduled 2026-11-17; M5 rows were rescheduled on 2026-11-19, M7 rows on 2026-11
 | Due | Entries | Why then |
 | --- | --- | --- |
 | With hosted CI | TD-07, TD-12, TD-14, TD-22, TD-145 | Process and platform-evidence debt that cannot be paid from a sandbox. TD-12's desktop half is done; its Android and iOS device runs moved to M14 (ADR 0067) |
-| M12 (performance leadership & filtering optimization) | TD-235, TD-224, TD-261, TD-170, TD-168, TD-95, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181, TD-259, TD-276, TD-280 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process, finer compositor layers, string-interned filter memory and hardware energy telemetry |
-| M13 (desktop 1.0 — standards-tail polish, host, extensions & external gates) | TD-197, TD-175, TD-191, TD-199, TD-237, TD-238, TD-239, TD-240, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-205, TD-206, TD-207, TD-222, TD-230, TD-231, TD-232, TD-233, TD-249, TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59, TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-89, TD-99, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-118, TD-135, TD-137, TD-138, TD-194, TD-152, TD-130, TD-178, TD-173 | Platform IME CI drivers, tighter Linux sandbox binds, per-frame accessibility, AccessKit upstream upgrade, advanced MV2/Rustic Block extensions, and remaining CSS/layout/text/paint/JS/Web API edge-case tails before desktop 1.0 (moved from closed M11 row on 2026-12-02) |
+| M12 (performance leadership & filtering optimization) | TD-235, TD-224, TD-261, TD-170, TD-168, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181, TD-259, TD-276, TD-280 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process, finer compositor layers, string-interned filter memory and hardware energy telemetry |
+| M13 (desktop 1.0 — standards-tail polish, host, extensions & external gates) | TD-270, TD-271, TD-272, TD-273, TD-274, TD-275, TD-197, TD-175, TD-191, TD-199, TD-237, TD-238, TD-239, TD-240, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-205, TD-206, TD-207, TD-222, TD-230, TD-231, TD-232, TD-233, TD-249, TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59, TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-89, TD-99, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-118, TD-135, TD-137, TD-138, TD-194, TD-152, TD-130, TD-178, TD-173 | Platform IME CI drivers, tighter Linux sandbox binds, per-frame accessibility, AccessKit upstream upgrade, advanced MV2/Rustic Block extensions, and remaining CSS/layout/text/paint/JS/Web API edge-case tails before desktop 1.0 (moved from closed M11 row on 2026-12-02) |
 | M14 (Android and iOS devices, ADR 0067) | None yet; the device and simulator half of the hosted-CI row's mobile entry is paid here | Device, simulator and Apple-entitlement work deferred to the last milestone; mobile compile checks and the Android emulator job stay in CI meanwhile |
 | Standing (guarded by a rule or a test, no payoff date) | TD-04, TD-08, TD-13, TD-34, TD-35, TD-73, TD-90, TD-114, TD-144 | Reviewed whenever the guarded code changes |
 
@@ -155,7 +155,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-92 | Deliberate | JS | BigInt has storage, printing and comparison only; `ToBigInt` and the other numeric conversions are missing | Paid |
 | TD-93 | Watch | JS | Environment bindings are found by a linear name search | Paid |
 | TD-94 | Deliberate | JS | Collection runs only at caller safe points; a native function cannot collect mid-run | Paid |
-| TD-95 | Deliberate | JS | Collection is stop-the-world and full-heap: no incremental or generational marking | Open, `perf.gc` (M12); measured by JS-09 |
+| TD-95 | Deliberate | JS | Collection is stop-the-world and full-heap: no incremental or generational marking | Paid by `perf.gc` (ADR 0116) for agents without an execution host; pages are TD-271 |
 | TD-96 | Deliberate | JS | No weak references, and DOM host objects are not traced by the JS heap yet | Paid |
 | TD-97 | Deliberate | JS | Syntax the bytecode compiler rejected; asynchronous module execution, dynamic imports and host-provided module metadata (what remains is TD-105 and TD-110) | Paid |
 | TD-98 | Deliberate | JS | Every `function` allocates its `prototype` object eagerly, so a closure costs 200 bytes | Paid |
@@ -283,6 +283,12 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-261 | Deliberate | Network | HTTP/3 is tried before TCP instead of raced against it, so the first request to a blackholed `Alt-Svc` alternative waits `connect_timeout` before falling back; QUIC sessions are not resumed (no 0-RTT) and connection migration is off | Open, M12 |
 | TD-262 | Deliberate | Network | `Alt-Svc` alternatives and their broken marks live only in the transport's pool memory: they are not persisted with the profile, so each session rediscovers HTTP/3 over TCP | Paid |
 | TD-263 | Accidental | Web APIs | Window has no secure-context notion: `isSecureContext` is missing and `[SecureContext]` members (`caches`, `navigator.storage`, `navigator.serviceWorker` and others) are exposed on plain `http:` pages. Service Worker registration itself refuses insecure origins (M9 review) | Paid |
+| TD-270 | Deliberate | JS | The write barrier is cell-granular: a store logs the whole cell and the collector rescans all of it, so one store into a huge old array rescans every element | Open, M13 |
+| TD-271 | Deliberate | JS, Web bindings | Agents with an execution host (browser pages) keep the full stop-the-world joint DOM/JS collector; generational and incremental collection run only for agents without one (workers, shells, tests) | Open, M13 |
+| TD-272 | Deliberate | JS | Marking runs on the mutator thread (in slices); only the release of dead cells' storage is concurrent | Open, M13 |
+| TD-273 | Deliberate | JS | No minor collections while a major cycle marks or sweeps: nursery garbage made during a cycle waits for the next cycle | Open, M13 |
+| TD-274 | Watch | JS | Survivors are promoted on their first minor collection (no aging), so medium-lived garbage reaches the old generation | Open, M13 |
+| TD-275 | Deliberate | JS | The atomic finish of a major cycle rescans the roots and traced host state and runs the ephemeron fixpoint in one pause, so its length follows the roots and weak maps | Open, M13 |
 | TD-276 | Deliberate | JavaScript | The baseline and optimizing JIT tiers run only when `RUSTIC_JIT` or `Agent::set_jit` turns them on; every other agent interprets | Open, M12 |
 | TD-280 | Deliberate | Security, JavaScript | Renderer sandboxes do not restrict executable memory (seccomp allows `PROT_EXEC`, no Windows ACG) and macOS release signing lacks the allow-jit entitlement; W^X is the boundary's own | Open, M12 |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
@@ -1626,6 +1632,16 @@ roughly 30 MiB of live data and misses it above, so the trigger has fired
 for large heaps. Incremental marking with a write barrier is the catalog's
 `perf.gc` (M12); it needs its own ADR, as the roadmap's collection design
 says.
+
+**Paid 2026-12-04** by `perf.gc` ([ADR 0116](adr/0116-generational-incremental-concurrent-gc.md)):
+the arena write barrier, minor collections of a logical nursery, incremental
+major cycles with a lazy sweep and a background sweeper thread are the default
+at an agent's own safe points; the stop-the-world collector stays as the
+reference (`GcMode::Reference`, `collect_garbage`). Before/after pauses are in
+[PERFORMANCE.md](PERFORMANCE.md#generational-and-incremental-gc-perf-05) and
+[JS.md](JS.md#generational-and-incremental-gc-m12). What remains is recorded
+as TD-270 to TD-275; browser pages still run the joint stop-the-world
+collector (TD-271).
 
 ### TD-96 — No weak references or DOM host tracing yet (Paid)
 
@@ -4236,6 +4252,63 @@ XML syntax.
 and remove passing tests from the list (the test fails until they are removed);
 import the scripted tests once the WPT runner drives reftests.
 **Trigger:** post-M9 text/font refinement.
+
+### TD-270 — Cell-granular write barrier
+
+`Arena::get_mut` logs the index of the cell it hands out, not the slot that
+changes ([ADR 0116](adr/0116-generational-incremental-concurrent-gc.md)): in
+safe Rust a `&mut Object` cannot be watched field by field. A minor collection
+or marking slice then rescans the whole cell, so a program that stores once
+into a 1,000,000-element old array rescans a million values.
+**Pay:** card marking for `elements` and `slots` (a dirty bit per 64 slots set
+by the element and slot store APIs) and slot-precise logging in the
+interpreter's property stores. **Trigger:** a measured minor pause dominated by
+remembered-set rescans of large cells.
+
+### TD-271 — Pages keep the joint stop-the-world collector
+
+With an execution host attached (`rustic-bindings` pages), safe-point
+collection calls the host, whose joint DOM/JS collection is a full
+`collect_garbage_with`; generations are off for that agent. Workers, shells,
+the Test262 runner and embedders without a host get the generational and
+incremental collector. **Pay:** give `HostTracer` incremental marking (DOM
+tree marks kept across slices, DOM mutations barriered) and a minor-collection
+mode in which wrappers of live nodes are roots. **Trigger:** page workloads
+whose joint collection exceeds the PERFORMANCE.md pause budget.
+
+### TD-272 — No concurrent marking
+
+Marking runs in slices on the mutator thread; only the release of dead cells'
+storage runs on the background sweeper thread. Heap cells hold `Rc`s and are
+not `Send`, and safe Rust cannot share arenas with a thread while the mutator
+changes them. **Pay:** mark a copy-on-write snapshot of the edge lists off
+thread, or move cells to `Send` storage with atomic mark bits.
+**Trigger:** marking slices that take more than a quarter of a frame on
+reference devices.
+
+### TD-273 — No nursery collections during a major cycle
+
+While a cycle marks, every new cell is born logged and survives the cycle;
+while it sweeps lazily, cells allocated past the swept range wait too. Young
+garbage made during a cycle therefore waits for the next one. **Pay:** run
+minor collections between slices, shading the young survivors they promote.
+**Trigger:** peak heap during cycles measured above the reference collector's
+by more than the nursery size.
+
+### TD-274 — Promotion on first survival
+
+A minor collection promotes every survivor, so objects that live just across
+one minor collection are only freed by the next major cycle. **Pay:** a
+survivor age (one side bit set per age) before tenuring. **Trigger:**
+measurements showing major cycles dominated by promoted short-lived garbage.
+
+### TD-275 — The atomic finish follows the roots and weak maps
+
+The last step of a major cycle rescans the roots (registers, frames and host
+roots are not barriered), every traced host state and the ephemeron fixpoint
+in one pause. **Pay:** barrier the value stack by frame, and process
+ephemerons incrementally. **Trigger:** finish pauses over the budget on real
+pages.
 
 ### TD-276 — The JIT tiers are off by default
 

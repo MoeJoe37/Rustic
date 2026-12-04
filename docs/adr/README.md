@@ -125,6 +125,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0113](0113-image-codecs-avif-apng-heif-jxl.md) | In-tree safe-Rust APNG and AVIF container/AV1 OBU pipeline; HEIF/HEIC (patent encumbrance) and JPEG XL (ecosystem status) declined with revisit triggers | Accepted for M11 |
 | [0114](0114-webgl-webgpu-gpu-process-isolation.md) | WebGL 1/2 GLSL ES -> WGSL translation and WebGPU/WGSL validation across the sandboxed GPU process boundary (`rustic-gpu` decoupled from `rustic-bindings`) | Accepted for M11 |
 | [0115](0115-hardware-device-apis-privacy.md) | Brave-comparable default-off privacy policy for WebUSB, WebBluetooth, WebHID, WebSerial and WebNFC with an explicit opt-in secure-context + chooser host boundary | Accepted for M11 |
+| [0116](0116-generational-incremental-concurrent-gc.md) | Generational, incremental and concurrent GC: an arena-owned cell-granular write barrier, a logical nursery with promotion on first survival, sliced incremental marking with an atomic finish, lazy sweep and a background sweeper thread; the stop-the-world collector stays as the reference | Accepted for M12 |
 | [0117](0117-jit-code-memory-boundary.md) | JIT code memory boundary: the one audited crate (`rustic-jit-mem`) that maps W^X executable pages and enters generated code through one typed signature; interpreter-only platforms and the process switch | Accepted for M12 |
 
 ## Records by area
@@ -154,7 +155,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Extensions and content filtering (M9) | 0102 |
 | Default privacy and embedding (M10) | 0110, 0111 |
 | Web platform parity: media, graphics and device privacy (M11) | 0112, 0113, 0114, 0115 |
-| Performance leadership (M12) | 0117 |
+| Performance leadership (M12) | 0116, 0117 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

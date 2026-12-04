@@ -10,6 +10,12 @@
 //! must read back exactly as modeled, the live object count must equal the
 //! model's reachable set, and a final collection with no roots must return
 //! the budget to the bare agent's footprint.
+//!
+//! The collect operation also runs the generational collector's steps
+//! (ADR 0116): a minor collection or an incremental step with a tiny
+//! budget, after which the heap verifier must pass (remembered set and
+//! tri-color invariant) and every reachable object must still read back
+//! as modeled.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -199,7 +205,11 @@ impl Run {
                     }
                 }
             }
-            13 => self.collect_and_check()?,
+            13 => match arg % 3 {
+                0 => self.collect_and_check()?,
+                1 => self.step_and_check(false)?,
+                _ => self.step_and_check(true)?,
+            },
             _ => {
                 // Garbage: strings and objects nobody holds.
                 for i in 0..u32::from(arg % 16) {
@@ -238,6 +248,25 @@ impl Run {
         seen
     }
 
+    /// A minor collection, or an incremental step with a tiny budget;
+    /// then the verifier and the reads of every reachable object.
+    fn step_and_check(&mut self, incremental: bool) -> Result<(), String> {
+        let held: Vec<Value> = self.held.iter().map(|&o| Value::object(o)).collect();
+        let roots = Roots {
+            values: &held,
+            envs: &[],
+            codes: &[],
+        };
+        if incremental {
+            self.agent.collect_idle(roots, 16);
+        } else {
+            self.agent.collect_young(roots);
+        }
+        self.agent.verify_heap()?;
+        let live = self.reachable();
+        self.check_reads(&live)
+    }
+
     fn collect_and_check(&mut self) -> Result<(), String> {
         let held: Vec<Value> = self.held.iter().map(|&o| Value::object(o)).collect();
         self.agent.collect_garbage(Roots {
@@ -254,9 +283,16 @@ impl Run {
                 self.intrinsic_objects + live.len()
             ));
         }
+        self.agent.verify_heap()?;
+        self.check_reads(&live)
+    }
+
+    /// Every object in `live` reads back as modeled.
+    fn check_reads(&mut self, live: &HashSet<ObjectId>) -> Result<(), String> {
         let snapshot: Vec<(ObjectId, BTreeMap<ModelKey, Model>, Option<ObjectId>)> = self
             .objects
             .iter()
+            .filter(|(o, _)| live.contains(o))
             .map(|(o, (p, proto))| (*o, p.clone(), *proto))
             .collect();
         for (o, properties, proto) in snapshot {
@@ -296,6 +332,8 @@ impl Target for JsHeapTarget {
         &[
             b"\x00\x00\x00",
             b"\x0d",
+            b"\x0d\x01",
+            b"\x0d\x02",
             b"\x09\x09",
             b"\x07",
             b"\x0b\x0d\x0c\x0d",

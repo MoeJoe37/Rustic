@@ -748,6 +748,17 @@ impl<C: Clock> ScriptedDocument<C> {
         self.deliver_lifecycle(event)
     }
 
+    /// Keep and find this document's classic scripts in `cache` under
+    /// `partition` (PERF-12); see [`crate::Engine::set_code_cache`].
+    pub fn set_code_cache(
+        &mut self,
+        cache: Option<(Rc<RefCell<rustic_js::CodeCache>>, &str)>,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        agent.set_code_cache(cache);
+        Ok(())
+    }
+
     /// Give the document `localStorage` and `sessionStorage` (HTML §12.2)
     /// backed by the host's areas for its storage key.
     pub fn set_storage_host(

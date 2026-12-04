@@ -746,3 +746,50 @@ fn fetch_headers_request_and_response_follow_the_fetch_standard() {
             .any(|(name, value)| name == "X-K" && value == b"v")
     );
 }
+
+/// PERF-12: an engine's code cache serves a classic script that another
+/// document of the same origin loaded, and never one of another origin's.
+#[test]
+fn the_engine_code_cache_is_shared_within_an_origin_only() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    const LIBRARY: &[u8] = b"var library = (function () {
+        var table = {};
+        for (var i = 0; i < 16; i++) table['k' + i] = i * i;
+        return { sum: function () { var s = 0; for (var k in table) s += table[k]; return s; } };
+    })();";
+
+    let cache = Rc::new(RefCell::new(rustic_js::CodeCache::default()));
+    let mut engine = Engine::new(4);
+    engine.set_code_cache(Some(Rc::clone(&cache)));
+    let mut open = |url: &str| {
+        let mut load = engine
+            .begin_network_scripted_document_with_clock(
+                ParserLimits::default(),
+                TaskLimits::default(),
+                Url::parse(url, None).unwrap(),
+                ClassicScriptLimits::default(),
+                ManualClock::default(),
+            )
+            .unwrap();
+        load.feed(br#"<script src="lib.js"></script>"#).unwrap();
+        load.close_input().unwrap();
+        let request = load.next_request().unwrap();
+        load.complete_script(request.id, Ok(LIBRARY)).unwrap();
+        let mut document = load.take_document().unwrap().unwrap();
+        check(
+            &mut document,
+            "if (library.sum() !== 1240) throw library.sum();",
+        );
+        document
+    };
+    let _first = open("https://a.test/index.html");
+    assert_eq!(cache.borrow().stats().hits, 0);
+    assert_eq!(cache.borrow().stats().inserts, 1);
+    let _second = open("https://a.test/other.html");
+    assert_eq!(cache.borrow().stats().hits, 1, "same origin shares");
+    let _third = open("https://b.test/index.html");
+    assert_eq!(cache.borrow().stats().hits, 1, "another origin hit");
+    assert_eq!(cache.borrow().stats().inserts, 2);
+}

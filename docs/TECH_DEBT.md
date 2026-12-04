@@ -294,6 +294,10 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-282 | Deliberate | CSS & style | The parallel style pre-pass runs only for whole-document walks without shadow roots or `@container` rules; restyles, shadow trees and container queries take the sequential walk | Open, M12 |
 | TD-288 | Deliberate | Network / loading | The preload scanner skips what it cannot reproduce exactly (elements with their own `referrerpolicy`, `as=font` preloads without `crossorigin`, `as=fetch`, module scripts with `crossorigin=use-credentials`); `preconnect` and `dns-prefetch` are recognized but warm no connection; image viewport placement before layout is a document-order guess | Open, M12 |
 | TD-289 | Deliberate | Loading / desktop host | No speculation-rules prefetch or prerender; the back/forward cache lives only in `rustic view` (not `--single-process` or dump commands) and freezes pages by withholding frames, without suspending dedicated workers explicitly | Open, M12 |
+| TD-264 | Deliberate | JavaScript | Interpreter fast paths are narrow: quickening specializes only Number `+ - *`, integer-literal `+ - &`, relational jumps and `++`/`--` (no int32 representation, no string or element ops); property sites keep at most 4 shapes, then fall back to the generic lookup (no megamorphic stub cache); call caches are cleared by every collection | Open, `perf.interpreter` (M12) |
+| TD-265 | Deliberate | JavaScript | The script code cache covers classic scripts run through `Agent::evaluate_source` only: modules, workers, event-handler attributes, `eval`/`Function` and code compiled with a debugger attached are compiled every time, and an entry is instantiated by copying (strings re-interned, functions re-allocated) rather than shared copy-on-write | Open, `perf.startup` (M12) |
+| TD-266 | Deliberate | JavaScript, security | The code cache lives in memory per `rustic_engine::Engine` and is partitioned by document origin only: the CLI's renderer runs one document per process and attaches no cache, so shipped navigations never reuse compiled code; there is no on-disk cache and no (top-level site, frame origin) double keying | Open, `perf.startup` (M12) |
+| TD-267 | Deliberate | JavaScript | No realm startup snapshot: every agent builds its built-in realm from scratch (`Agent::new`, about 0.5 ms in release on the x86-64 reference machine); the M12 Wave 1 `StartupSnapshot` never reached the engine and was removed | Open, `perf.startup` (M12) |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
@@ -4106,6 +4110,67 @@ parent's (`rustic_net::mixed_content::is_secure_context`), expose
 `isSecureContext`, and skip `[SecureContext]` members when it is false,
 with WPT `secure-contexts` coverage.
 **Trigger:** before the M10 beta, or any new `[SecureContext]` API.
+
+### TD-264 — Interpreter fast paths are narrow
+
+PERF-02 ([ADR 0120](adr/0120-interpreter-fast-paths-and-code-cache.md))
+quickens only the generic ops that dominate the JS-09 corpus when they run
+on Numbers: `Binary` `+ - *`, `BinaryInt` `+ - &`, the relational
+`JumpUnless`/`JumpUnlessInt` forms and `Unary` `++`/`--`. Values carry
+doubles, so there is no int32 fast path with overflow checks, and string
+concatenation, element access (`a[i]`) and equality are not quickened. A
+named property site caches its inline shape and up to `POLY_ENTRIES` (3)
+more; a fifth shape replaces the oldest instead of moving to a shared
+megamorphic cache. Call inline caches hold an epoch and are emptied by
+every collection, so allocation-heavy code refills them often.
+**Pay:** int32-tagged arithmetic and element-access quickening with the
+same deopt scheme, a per-agent megamorphic (shape, name) stub cache, and
+call-cache entries that survive collection by tracing them as weak roots.
+**Trigger:** the JIT tier-up hook needing type feedback, or a profile where
+generic `GetElem` or megamorphic sites dominate.
+
+### TD-265 — The code cache covers classic scripts only
+
+`vm/code_cache.rs` keys a compiled script by the SHA-256 of its exact
+source and instantiates it by allocating fresh code records, re-interning
+atoms and re-creating strings and BigInts in the agent's heap. Only
+`Agent::evaluate_source` (inline, external and string-timer classic
+scripts) consults it; module records, worker scripts, event-handler
+attribute functions, `eval`, `new Function` and anything compiled while a
+debugger is attached take the normal parse-and-compile path.
+**Pay:** templates for module records (keyed with their specifier
+resolution), worker-global scripts in the owning document's partition,
+handler attributes, and immutable code shared between agents of one
+thread instead of copied.
+**Trigger:** module-heavy sites in the startup benchmark, or worker start
+time in a PERF-12 profile.
+
+### TD-266 — The code cache is per engine, origin-keyed and memory-only
+
+`Engine::set_code_cache` shares one bounded cache with every `http(s)`
+document the engine admits, partitioned by the document's origin; opaque
+origins are not cached. Browsers key their code caches like the HTTP cache,
+by (top-level site, frame origin, URL), and keep them on disk. The CLI's
+renderer process loads one document and exits, and attaches no cache, so
+in the shipped CLI no navigation reuses another's compiled code; only
+long-lived embedders that set a cache benefit.
+**Pay:** a broker-owned, double-keyed, on-disk code cache in the profile
+(never written in private mode, cleared with site data), with entries
+validated by engine version on load and handed to renderers by key.
+**Trigger:** process reuse for same-site navigations, or profile
+persistence of the HTTP cache.
+
+### TD-267 — No realm startup snapshot
+
+Every `Agent::new` creates the intrinsics, global object and built-in
+functions one by one; the M12 Wave 1 `StartupSnapshot` serialized a
+separate toy VM and never ran in the engine, so it was removed. The
+measured cost is reported by `examples/startup_bench.rs`.
+**Pay:** a build-time or first-use snapshot of the built-in realm's heap
+(objects, shapes, strings) that a new agent copies into its arenas, with a
+test that the copy is indistinguishable from a freshly built realm.
+**Trigger:** many short-lived realms per page (iframes, worklets) showing
+up in new-tab or page-load profiles.
 
 ### TD-242 — AbortSignal.any() dependents are held strongly
 

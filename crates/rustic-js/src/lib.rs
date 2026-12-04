@@ -34,12 +34,7 @@ pub use lexer::{Checkpoint, Goal, Lexer};
 pub use parser::{ParseError, ParseLimits, parse_module, parse_script};
 pub use source::{MAX_SOURCE_UNITS, Position, Source, SourceTooLong, Span};
 pub use token::{Punct, TemplatePart, Token, TokenKind};
-pub use vm::fast_path::{
-    CallIc, FastPathLimits, FastPathMetrics, IcState, PropertyIc, QuickenedOp, QuickenedProgram,
-    QuickenedVm, SuperinstructionPass,
+pub use vm::{
+    CodeCache, CodeCacheLimits, CodeCacheStats, CodeId, CompileError, EvalError, FastPathStats,
+    VmLimits,
 };
-pub use vm::snapshot::{
-    BytecodeCache, BytecodeCacheKey, BytecodeCacheLimits, BytecodeChunk, CachedBytecode,
-    SnapshotError, SnapshotLimits, StartupSnapshot,
-};
-pub use vm::{CodeId, CompileError, EvalError, VmLimits};

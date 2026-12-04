@@ -199,8 +199,20 @@ impl Engine {
         limits: ClassicScriptLimits,
         clock: C,
     ) -> Result<ClassicScriptLoad<C>, ScriptLoadError> {
+        let origin = document_url.origin();
         let external = ExternalScripts::new_network(document_url, limits)?;
-        let inner = self.begin_classic_load(parser_limits, task_limits, clock, Some(external))?;
+        let mut inner =
+            self.begin_classic_load(parser_limits, task_limits, clock, Some(external))?;
+        // Classic scripts are cached under the document's origin (PERF-12);
+        // an opaque origin shares with nothing, so it is not cached.
+        if let Some(cache) = self.code_cache().filter(|_| !origin.is_opaque()) {
+            let cache = std::rc::Rc::clone(cache);
+            let partition = origin.serialize();
+            inner.with_pending(|pending| {
+                pending.document.set_code_cache(Some((cache, &partition)))?;
+                Ok(())
+            })?;
+        }
         Ok(ClassicScriptLoad { inner })
     }
 

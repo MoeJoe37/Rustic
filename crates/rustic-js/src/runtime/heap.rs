@@ -10,13 +10,14 @@ use std::rc::Rc;
 
 use rustic_base::Budget;
 
+pub(crate) use super::arena::{Arena, Track};
 use super::bigint::BigInt;
 use super::env::{EnvId, Environment};
 use super::gc::{BitSet, HostRoots};
 use super::object::{Closure, FLAG_PROTOTYPE, Object};
 use super::shape::{PropertyKey, ShapeTable};
 use super::string::JsStr;
-use super::value::{BigIntId, ObjectId, StringId, SymbolId};
+use super::value::{BigIntId, ObjectId, StringId, SymbolId, Value};
 use crate::vm::bytecode::{CodeId, FunctionCode};
 
 /// The heap ran out of its byte budget or of `u32` indices.
@@ -37,122 +38,6 @@ pub struct Symbol {
     /// In the global symbol registry (`Symbol.for`), under its
     /// description.
     pub registered: bool,
-}
-
-/// Cells of one type, indexed by `u32`. A freed cell is `None` and its
-/// index waits on the free list; the lowest free index is reused first so
-/// the arena stays compact and its tail can be returned.
-#[derive(Debug)]
-pub(crate) struct Arena<T> {
-    cells: Vec<Option<T>>,
-    /// Free indices, highest first, so `pop` reuses the lowest.
-    free: Vec<u32>,
-    live: usize,
-}
-
-impl<T> Default for Arena<T> {
-    fn default() -> Self {
-        Self {
-            cells: Vec::new(),
-            free: Vec::new(),
-            live: 0,
-        }
-    }
-}
-
-impl<T> Arena<T> {
-    pub(crate) fn alloc(&mut self, value: T) -> Result<u32, OutOfMemory> {
-        if let Some(index) = self.free.pop() {
-            self.cells[index as usize] = Some(value);
-            self.live += 1;
-            return Ok(index);
-        }
-        let index = u32::try_from(self.cells.len()).map_err(|_| OutOfMemory)?;
-        self.cells.push(Some(value));
-        self.live += 1;
-        Ok(index)
-    }
-
-    /// Allocate past every index ever used, leaving the free list alone,
-    /// so a run of such allocations gets consecutive indices.
-    pub(crate) fn alloc_at_end(&mut self, value: T) -> Result<u32, OutOfMemory> {
-        let index = u32::try_from(self.cells.len()).map_err(|_| OutOfMemory)?;
-        self.cells.push(Some(value));
-        self.live += 1;
-        Ok(index)
-    }
-
-    /// The live cell at `index`. Using a freed index is a bug in the
-    /// caller's rooting and panics rather than aliasing another value.
-    pub(crate) fn get(&self, index: u32) -> &T {
-        self.cells[index as usize]
-            .as_ref()
-            .expect("use of a collected heap cell")
-    }
-
-    /// The cell at `index` if it is live.
-    pub(crate) fn try_get(&self, index: u32) -> Option<&T> {
-        self.cells.get(index as usize).and_then(Option::as_ref)
-    }
-
-    pub(crate) fn get_mut(&mut self, index: u32) -> &mut T {
-        self.cells[index as usize]
-            .as_mut()
-            .expect("use of a collected heap cell")
-    }
-
-    pub(crate) fn live(&self) -> usize {
-        self.live
-    }
-
-    /// Indices ever allocated (live or free).
-    pub(crate) fn extent(&self) -> usize {
-        self.cells.len()
-    }
-
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (u32, &T)> {
-        self.cells
-            .iter()
-            .enumerate()
-            .filter_map(|(i, c)| c.as_ref().map(|c| (i as u32, c)))
-    }
-
-    /// Free every cell not in `marks`, drop the free tail and give its
-    /// memory back. Returns the number of cells freed.
-    pub(crate) fn sweep(&mut self, marks: &BitSet) -> usize {
-        self.sweep_with(marks, |_| {})
-    }
-
-    /// [`Arena::sweep`], showing each cell to `on_free` before it goes.
-    pub(crate) fn sweep_with(&mut self, marks: &BitSet, mut on_free: impl FnMut(&T)) -> usize {
-        let mut freed = 0;
-        for (i, cell) in self.cells.iter_mut().enumerate() {
-            if !marks.get(i as u32) {
-                if let Some(value) = cell.take() {
-                    on_free(&value);
-                    freed += 1;
-                }
-            }
-        }
-        self.live -= freed;
-        while matches!(self.cells.last(), Some(None)) {
-            self.cells.pop();
-        }
-        if self.cells.capacity() > 2 * self.cells.len() + 64 {
-            self.cells.shrink_to_fit();
-        }
-        self.free.clear();
-        self.free.extend(
-            self.cells
-                .iter()
-                .enumerate()
-                .rev()
-                .filter(|(_, c)| c.is_none())
-                .map(|(i, _)| i as u32),
-        );
-        self.free.shrink_to_fit();
-        freed
-    }
 }
 
 /// One agent's heap.
@@ -228,6 +113,29 @@ pub struct Heap {
     pub(crate) gc_pauses: Vec<GcPause>,
     /// Which collector runs at safe points.
     pub(crate) gc_mode: GcMode,
+    /// An execution host is attached: its joint collector is full and
+    /// stop-the-world, so generations are not kept (ADR 0116).
+    pub(crate) host_attached: bool,
+    /// The state of an incremental major cycle.
+    pub(crate) cycle: super::gc::Cycle,
+    /// `allocated_bytes` at the last collection step: the nursery and
+    /// slice pacing count from here.
+    pub(crate) last_gc_alloc: u64,
+    /// Objects whose traced host state (`Internal::HostState` with a
+    /// visitor) can change behind a shared reference, out of the write
+    /// barrier's sight: always remembered, and rescanned at the end of a
+    /// major cycle.
+    pub(crate) traced_states: Vec<u32>,
+    /// Minor collections done.
+    pub(crate) minor_collections: u64,
+    /// Incremental major cycles completed.
+    pub(crate) major_cycles: u64,
+    /// Steps taken in stress mode, to interleave minors and majors.
+    pub(crate) stress_tick: u64,
+    /// Run the heap verifier after every collector step (tests).
+    pub(crate) verify_steps: bool,
+    /// Bytes of dead cells' storage handed to the background sweeper.
+    pub(crate) background_freed: u64,
 }
 
 /// Which collector runs at the agent's own safe points.
@@ -293,8 +201,8 @@ impl Heap {
 
     /// A heap that may hold `limit` bytes.
     pub fn new(limit: usize) -> Self {
-        Self {
-            strings: Arena::default(),
+        let mut heap = Self {
+            strings: Arena::nursery(),
             ropes: HashMap::new(),
             rope_bytes: Cell::new(0),
             stack_bytes: 0,
@@ -308,16 +216,25 @@ impl Heap {
             gc_pause_max_nanos: 0,
             gc_pauses: Vec::new(),
             gc_mode: GcMode::default(),
+            host_attached: false,
+            cycle: super::gc::Cycle::default(),
+            last_gc_alloc: 0,
+            traced_states: Vec::new(),
+            minor_collections: 0,
+            major_cycles: 0,
+            stress_tick: 0,
+            verify_steps: false,
+            background_freed: 0,
             atoms: HashMap::new(),
             atom_next: HashMap::new(),
             interned: BitSet::default(),
             hasher: RandomState::new(),
             symbols: Arena::default(),
-            bigints: Arena::default(),
-            objects: Arena::default(),
+            bigints: Arena::nursery(),
+            objects: Arena::nursery(),
             shapes: ShapeTable::default(),
-            envs: Arena::default(),
-            closures: Arena::default(),
+            envs: Arena::nursery(),
+            closures: Arena::nursery(),
             codes: Arena::default(),
             roots: HostRoots::default(),
             host_interfaces: HashMap::new(),
@@ -329,7 +246,9 @@ impl Heap {
             proto_epoch: 0,
             realm: 0,
             creating_intrinsics: false,
-        }
+        };
+        heap.refresh_track();
+        heap
     }
 
     /// Bytes charged so far.
@@ -371,6 +290,89 @@ impl Heap {
     /// Choose the collector for safe points (see [`GcMode`]).
     pub fn set_gc_mode(&mut self, mode: GcMode) {
         self.gc_mode = mode;
+        self.refresh_track();
+    }
+
+    /// Whether minor collections and incremental cycles run at safe
+    /// points: the generational mode without an execution host.
+    pub(crate) fn generational_active(&self) -> bool {
+        self.gc_mode == GcMode::Generational && !self.host_attached
+    }
+
+    /// An execution host was attached (or detached).
+    pub(crate) fn set_host_attached(&mut self, attached: bool) {
+        self.host_attached = attached;
+        self.refresh_track();
+    }
+
+    /// Make the barrier match the mode. Leaving generational collection
+    /// completes a lazy sweep, abandons marking and forgets generations.
+    fn refresh_track(&mut self) {
+        let track = if self.generational_active() {
+            Track::Generational
+        } else {
+            self.finish_cycle_now();
+            Track::Off
+        };
+        if matches!(self.cycle, super::gc::Cycle::Idle) {
+            self.set_track_all(track);
+        }
+    }
+
+    /// Set what every arena's barrier records.
+    pub(crate) fn set_track_all(&mut self, track: Track) {
+        self.strings.set_track(track);
+        self.symbols.set_track(track);
+        self.bigints.set_track(track);
+        self.objects.set_track(track);
+        self.envs.set_track(track);
+        self.closures.set_track(track);
+        self.codes.set_track(track);
+    }
+
+    /// Every cell is old and nothing is remembered.
+    pub(crate) fn reset_generations(&mut self) {
+        self.strings.reset_generations();
+        self.symbols.reset_generations();
+        self.bigints.reset_generations();
+        self.objects.reset_generations();
+        self.envs.reset_generations();
+        self.closures.reset_generations();
+        self.codes.reset_generations();
+    }
+
+    /// Run the heap verifier after every collector step, panicking on the
+    /// first broken invariant (tests and fuzzing).
+    pub fn set_gc_verify(&mut self, on: bool) {
+        self.verify_steps = on;
+    }
+
+    /// Minor collections done so far.
+    pub fn minor_collections(&self) -> u64 {
+        self.minor_collections
+    }
+
+    /// Incremental major cycles completed so far.
+    pub fn major_cycles(&self) -> u64 {
+        self.major_cycles
+    }
+
+    /// Whether an incremental major cycle is marking or sweeping.
+    pub fn gc_cycle_active(&self) -> bool {
+        !matches!(self.cycle, super::gc::Cycle::Idle)
+    }
+
+    /// Bytes of dead cells' storage released on the background sweeper
+    /// thread so far.
+    pub fn background_freed_bytes(&self) -> u64 {
+        self.background_freed
+    }
+
+    /// Store a tagged template's object in its code's site: the one heap
+    /// store made through a `Cell`, so it notes the barrier itself.
+    pub(crate) fn set_template_object(&mut self, code: CodeId, site: usize, object: Value) {
+        self.codes.note_write(code.0);
+        self.codes.get(code.0).templates[site].object.set(object);
     }
 
     /// The collector that runs at safe points.
@@ -675,6 +677,9 @@ impl Heap {
         self.charge(ATOM_BYTES)?;
         let id = self.alloc_string(s.clone())?;
         self.interned.insert(id.0);
+        // The atom table and shapes name atoms outside the traced graph,
+        // so an atom is never young.
+        self.strings.tenure(id.0);
         match last {
             None => self.atoms.insert(hash, id),
             Some(last) => self.atom_next.insert(last, id),
@@ -775,7 +780,10 @@ impl Heap {
         self.charge(std::mem::size_of::<Object>())?;
         object.realm = self.realm;
         if let Some(proto) = object.proto() {
-            self.objects.get_mut(proto.0).set_flag(FLAG_PROTOTYPE, true);
+            // A flag, not an edge: no barrier.
+            self.objects
+                .get_mut_unlogged(proto.0)
+                .set_flag(FLAG_PROTOTYPE, true);
         }
         if self.creating_intrinsics {
             object.set_flag(super::object::FLAG_INTRINSIC, true);

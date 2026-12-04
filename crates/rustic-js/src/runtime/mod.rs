@@ -4,6 +4,7 @@
 //! Nothing here evaluates syntax; the interpreter is JS-04.
 
 mod agent;
+mod arena;
 mod bigint;
 pub(crate) mod builtins;
 mod completion;

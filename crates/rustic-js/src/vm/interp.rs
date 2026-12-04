@@ -1118,13 +1118,16 @@ impl Agent {
         if self.vm.native_depth == self.vm.collect_floor
             && (self.should_collect() || self.vm.gc_requested)
         {
-            self.vm.gc_requested = false;
-            self.collect_at_safe_point()?;
+            if std::mem::take(&mut self.vm.gc_requested) {
+                self.collect_full_at_safe_point()?;
+            } else {
+                self.collect_at_safe_point()?;
+            }
         }
         // Ropes flattened since the last allocation are charged late.
         if self.heap.over_limit() {
             if self.vm.native_depth == self.vm.collect_floor {
-                self.collect_at_safe_point()?;
+                self.collect_full_at_safe_point()?;
             }
             if self.heap.over_limit() {
                 return Err(Abrupt::OutOfMemory);
@@ -1808,7 +1811,9 @@ impl Agent {
                         let cooked = &code.constants[first..first + count];
                         let raw = &code.constants[first + count..first + 2 * count];
                         object = Value::object(t!(self.template_object(cooked, raw)));
-                        code.templates[site as usize].object.set(object);
+                        let code_id = self.vm.frames.last().expect("a running frame").code_id;
+                        self.heap
+                            .set_template_object(code_id, site as usize, object);
                     }
                     reg!(dst) = object;
                 }
@@ -3446,7 +3451,7 @@ impl Agent {
     pub fn request_gc(&mut self) -> JsResult<()> {
         if self.vm.native_depth == self.vm.collect_floor || self.resume_is_collectable() {
             self.vm.gc_requested = false;
-            self.collect_at_safe_point()?;
+            self.collect_full_at_safe_point()?;
         } else {
             self.vm.gc_requested = true;
         }

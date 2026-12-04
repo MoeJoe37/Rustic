@@ -88,13 +88,20 @@ impl Agent {
             .ok_or(OutOfMemory)?;
         self.heap.charge(charge)?;
         let mut object = Object::new(Class::Ordinary, Some(prototype));
+        let traced = trace.is_some();
         object.extra_mut().internal = Some(Internal::HostState {
             interface,
             state: Rc::new(state),
             bytes,
             trace,
         });
-        Ok(self.heap.alloc_object(object)?)
+        let id = self.heap.alloc_object(object)?;
+        if traced {
+            // Its state changes behind a shared `Rc`, past the write
+            // barrier: the collectors always rescan it (ADR 0116).
+            self.heap.traced_states.push(id.0);
+        }
+        Ok(id)
     }
 
     /// Read native state for this exact interface. The caller must keep
@@ -340,6 +347,9 @@ impl Agent {
             return self.type_error("an execution host is already attached");
         }
         self.execution_host = Some(host);
+        // The host's joint collector is full and stop-the-world: stop
+        // keeping generations (ADR 0116).
+        self.heap.set_host_attached(true);
         Ok(())
     }
 
@@ -348,7 +358,24 @@ impl Agent {
         self.execution_host.clone()
     }
 
+    /// Collect at a safe point because the heap asked for it: one step of
+    /// the generational collector (ADR 0116), or a full collection with
+    /// the reference collector or through an execution host.
     pub(crate) fn collect_at_safe_point(&mut self) -> JsResult<()> {
+        if let Some(host) = self.execution_host() {
+            host.collect(self)?;
+        } else if self.heap.generational_active() {
+            self.gc_step(super::Roots::default());
+        } else {
+            self.collect_garbage(super::Roots::default());
+        }
+        Ok(())
+    }
+
+    /// Collect everything now at a safe point: an explicit request
+    /// (`$262.gc()`, a host's request) gets a full collection whatever
+    /// the mode.
+    pub(crate) fn collect_full_at_safe_point(&mut self) -> JsResult<()> {
         if let Some(host) = self.execution_host() {
             host.collect(self)?;
         } else {

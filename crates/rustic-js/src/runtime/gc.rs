@@ -16,13 +16,30 @@
 //! drops freed shapes from the transition tree and freed strings from the
 //! atom table, returns emptied arena tails to the allocator, and resets the
 //! byte budget to the live footprint.
+//!
+//! That collector is the *reference*: [`Agent::collect_garbage`] always
+//! runs it. At the agent's own safe points the default
+//! [`GcMode::Generational`](super::GcMode) collector runs instead
+//! (ADR 0116): minor collections of a nursery with a remembered set kept
+//! by the arena write barrier (`gc/minor.rs`), incremental major cycles
+//! whose marking is spread over bounded slices and whose sweep is lazy
+//! (`gc/incremental.rs`), dead cells' storage released on a background
+//! thread (`gc/sweeper.rs`), and a heap verifier that checks the barrier
+//! invariants (`gc/verify.rs`).
+
+mod incremental;
+mod minor;
+mod sweeper;
+mod verify;
+
+pub(crate) use incremental::Cycle;
 
 use super::agent::Agent;
 use super::env::EnvId;
 use super::heap::{ATOM_BYTES, GcPauseKind, Heap, OutOfMemory, ROPE_BYTES, Symbol};
 use super::host::HOST_INTERFACE_BYTES;
 use super::object::{Closure, Internal, Object};
-use super::shape::{PropertyKey, ROOT_SHAPE};
+use super::shape::{PropertyKey, ROOT_SHAPE, ShapeId};
 use super::string::JsStr;
 use super::value::{Kind, ObjectId, StringId, Value};
 use crate::runtime::bigint::BigInt;
@@ -46,6 +63,14 @@ impl BitSet {
         self.words
             .get(i / 64)
             .is_some_and(|w| w & (1 << (i % 64)) != 0)
+    }
+
+    /// Clear the bit.
+    pub(crate) fn remove(&mut self, index: u32) {
+        let i = index as usize;
+        if let Some(word) = self.words.get_mut(i / 64) {
+            *word &= !(1 << (i % 64));
+        }
     }
 
     /// Set the bit; `true` if it was clear.
@@ -156,31 +181,50 @@ pub(crate) fn initial_threshold(limit: usize) -> usize {
 /// The next trigger: twice the live footprint (at least
 /// [`MIN_GC_THRESHOLD`] above it), and never past seven eighths of the
 /// limit, so a heap near its limit collects before allocation fails.
-fn next_threshold(live: usize, limit: usize) -> usize {
+pub(crate) fn next_threshold(live: usize, limit: usize) -> usize {
     let grown = live.saturating_add(live.max(MIN_GC_THRESHOLD));
     grown.min(limit / 8 * 7).max(live)
 }
 
+/// Mark bits for one collection, one bit set per arena.
 #[derive(Default)]
-struct Marks {
-    strings: BitSet,
-    symbols: BitSet,
-    bigints: BitSet,
-    objects: BitSet,
-    envs: BitSet,
-    shapes: BitSet,
-    codes: BitSet,
-    closures: BitSet,
+pub(crate) struct Marks {
+    pub(crate) strings: BitSet,
+    pub(crate) symbols: BitSet,
+    pub(crate) bigints: BitSet,
+    pub(crate) objects: BitSet,
+    pub(crate) envs: BitSet,
+    pub(crate) shapes: BitSet,
+    pub(crate) codes: BitSet,
+    pub(crate) closures: BitSet,
 }
 
 impl Marks {
-    /// Whether a weakly held value survives: primitives always do.
-    fn is_live(&self, value: Value) -> bool {
-        match value.kind() {
-            Kind::Object(id) => self.objects.get(id.0),
-            Kind::Symbol(id) => self.symbols.get(id.0),
-            _ => true,
-        }
+    /// Empty mark bits sized for the heap's current extents.
+    pub(crate) fn sized(heap: &Heap) -> Self {
+        let mut marks = Marks {
+            strings: BitSet::with_capacity(heap.strings.extent()),
+            symbols: BitSet::with_capacity(heap.symbols.extent()),
+            bigints: BitSet::with_capacity(heap.bigints.extent()),
+            objects: BitSet::with_capacity(heap.objects.extent()),
+            envs: BitSet::with_capacity(heap.envs.extent()),
+            shapes: BitSet::with_capacity(heap.shapes.extent()),
+            codes: BitSet::with_capacity(heap.codes.extent()),
+            closures: BitSet::with_capacity(heap.closures.extent()),
+        };
+        marks.shapes.insert(ROOT_SHAPE.0);
+        marks
+    }
+}
+
+/// Whether a weakly held value survives a collection whose marking is
+/// complete: primitives always do, and in a minor collection so does
+/// every old cell.
+pub(crate) fn is_live(heap: &Heap, marks: &Marks, minor: bool, value: Value) -> bool {
+    match value.kind() {
+        Kind::Object(id) => (minor && !heap.objects.is_young(id.0)) || marks.objects.get(id.0),
+        Kind::Symbol(id) => minor || marks.symbols.get(id.0),
+        _ => true,
     }
 }
 
@@ -206,58 +250,91 @@ pub trait HostTracer {
 }
 
 /// A host with no host objects.
-struct NoHost;
+pub(crate) struct NoHost;
 
 impl HostTracer for NoHost {
     fn trace(&mut self, _: u64, _: &mut dyn FnMut(Value)) {}
 }
 
-enum Gray {
+/// A cell whose edges are still to be traced.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Gray {
     Object(u32),
     Env(u32),
     Code(u32),
 }
 
-struct Marker<'h> {
-    heap: &'h Heap,
-    marks: Marks,
-    work: Vec<Gray>,
+/// Marking state that outlives one call: an incremental major cycle keeps
+/// it between slices (ADR 0116).
+#[derive(Default)]
+pub(crate) struct MarkState {
+    pub(crate) marks: Marks,
+    pub(crate) work: Vec<Gray>,
     /// Scratch for keys of newly marked shapes.
     keys: Vec<PropertyKey>,
     /// Reachable host objects whose edges the host has not reported yet.
     hosts: Vec<(ObjectId, u64)>,
-    /// Reachable weak objects, fixed up after marking.
-    weak_refs: Vec<u32>,
-    weak_maps: Vec<u32>,
-    registries: Vec<u32>,
-    /// Map and Set objects, and the tables live iterators walk, for
-    /// recounting open iterators.
-    tables: Vec<u32>,
-    table_iterators: Vec<u32>,
+    /// Reachable weak objects, fixed up after marking. An incremental
+    /// cycle may list one twice; the fix-ups deduplicate.
+    pub(crate) weak_refs: Vec<u32>,
+    pub(crate) weak_maps: Vec<u32>,
+    pub(crate) registries: Vec<u32>,
+    /// Map and Set objects, and the iterator objects that hold a position
+    /// in one, for recounting open iterators.
+    pub(crate) tables: Vec<u32>,
+    pub(crate) iterators: Vec<u32>,
     /// A symbol or object was newly marked since the flag was cleared, so
     /// another ephemeron pass may find more live keys.
     progress: bool,
+    /// Values visited: the unit of an incremental slice's budget.
+    pub(crate) work_done: usize,
+}
+
+impl MarkState {
+    pub(crate) fn sized(heap: &Heap) -> Self {
+        Self {
+            marks: Marks::sized(heap),
+            ..Self::default()
+        }
+    }
+}
+
+/// The marker: the reference collector, minor collections and incremental
+/// slices all trace through it.
+pub(crate) struct Marker<'h> {
+    pub(crate) heap: &'h Heap,
+    pub(crate) st: MarkState,
+    /// A minor collection: only young cells are marked and traced; every
+    /// old cell is live.
+    pub(crate) minor: bool,
 }
 
 impl Tracer for Marker<'_> {
     fn value(&mut self, value: Value) {
+        self.st.work_done += 1;
         match value.kind() {
             Kind::String(id) => self.string(id),
             Kind::Symbol(id) => {
-                if self.marks.symbols.insert(id.0) {
-                    self.progress = true;
+                // Symbols are never young (ADR 0116).
+                if !self.minor && self.st.marks.symbols.insert(id.0) {
+                    self.st.progress = true;
                     if let Some(description) = self.heap.symbol(id).description {
                         self.string(description);
                     }
                 }
             }
             Kind::BigInt(id) => {
-                self.marks.bigints.insert(id.0);
+                if !self.minor || self.heap.bigints.is_young(id.0) {
+                    self.st.marks.bigints.insert(id.0);
+                }
             }
             Kind::Object(id) => {
-                if self.marks.objects.insert(id.0) {
-                    self.progress = true;
-                    self.work.push(Gray::Object(id.0));
+                if self.minor && !self.heap.objects.is_young(id.0) {
+                    return;
+                }
+                if self.st.marks.objects.insert(id.0) {
+                    self.st.progress = true;
+                    self.st.work.push(Gray::Object(id.0));
                 }
             }
             Kind::Undefined
@@ -269,26 +346,37 @@ impl Tracer for Marker<'_> {
     }
 
     fn string(&mut self, id: StringId) {
-        if !self.marks.strings.insert(id.0) {
+        let heap = self.heap;
+        if self.minor && !heap.strings.is_young(id.0) {
+            return;
+        }
+        if !self.st.marks.strings.insert(id.0) {
             return;
         }
         // A rope keeps its halves alive until it is flattened. Chains of
         // appends are deep, so walk them with a list, not recursion.
-        let Some((left, right)) = self.heap.rope_halves(id) else {
+        let Some((left, right)) = heap.rope_halves(id) else {
             return;
         };
         // A rope reached from outside a rope is one the program still
         // holds. Its chain usually costs far more than its text, so copy
         // the text now and let the sweep free the chain; unless the copy
-        // would not fit (a string doubled onto itself is a small rope).
-        if self.heap.rope_fits(id) {
-            self.heap.flatten_in_collection(id);
+        // would not fit (a string doubled onto itself is a small rope). A
+        // minor collection does not: only a major one recomputes the
+        // budget the copy needs.
+        if !self.minor && heap.rope_fits(id) {
+            heap.flatten_in_collection(id);
             return;
         }
+        // An old rope's halves are older still, so a minor collection can
+        // stop at the first old part.
         let mut pending = vec![left, right];
         while let Some(part) = pending.pop() {
-            if self.marks.strings.insert(part.0) {
-                if let Some((left, right)) = self.heap.rope_halves(part) {
+            if self.minor && !heap.strings.is_young(part.0) {
+                continue;
+            }
+            if self.st.marks.strings.insert(part.0) {
+                if let Some((left, right)) = heap.rope_halves(part) {
                     pending.push(left);
                     pending.push(right);
                 }
@@ -297,235 +385,452 @@ impl Tracer for Marker<'_> {
     }
 
     fn env(&mut self, id: EnvId) {
-        if self.marks.envs.insert(id.0) {
-            self.work.push(Gray::Env(id.0));
+        if self.minor && !self.heap.envs.is_young(id.0) {
+            return;
+        }
+        if self.st.marks.envs.insert(id.0) {
+            self.st.work.push(Gray::Env(id.0));
         }
     }
 
     fn code(&mut self, id: CodeId) {
-        if self.marks.codes.insert(id.0) {
-            self.work.push(Gray::Code(id.0));
+        // Compiled code is never young.
+        if !self.minor && self.st.marks.codes.insert(id.0) {
+            self.st.work.push(Gray::Code(id.0));
+        }
+    }
+}
+
+/// What [`visit_object`] reports beyond plain edges: the cells and lists
+/// the collector treats specially. Weak edges (a `WeakRef` target, weak-map
+/// entries, registry targets and tokens) are never reported as edges.
+pub(crate) trait ObjectVisitor: Tracer {
+    /// The object's closure cell: whether to visit its fields.
+    fn closure(&mut self, index: u32) -> bool;
+    /// The object's shape: its keys are atoms and symbols.
+    fn shape(&mut self, shape: ShapeId);
+    fn host(&mut self, _object: ObjectId, _data: u64) {}
+    fn weak_ref(&mut self, _object: u32) {}
+    fn weak_map(&mut self, _object: u32) {}
+    fn registry(&mut self, _object: u32) {}
+    fn table(&mut self, _object: u32) {}
+    /// An iterator object that holds a position in a Map or Set.
+    fn table_iterator(&mut self, _object: u32) {}
+}
+
+impl ObjectVisitor for Marker<'_> {
+    fn closure(&mut self, index: u32) -> bool {
+        if self.minor && !self.heap.closures.is_young(index) {
+            // An old closure's fields are traced from the remembered set
+            // when they change.
+            return false;
+        }
+        self.st.marks.closures.insert(index);
+        true
+    }
+
+    fn shape(&mut self, shape: ShapeId) {
+        // Shapes, atoms and symbols are old: a minor collection skips
+        // them.
+        if self.minor {
+            return;
+        }
+        let mut keys = std::mem::take(&mut self.st.keys);
+        self.heap
+            .shapes
+            .mark_chain(shape, &mut self.st.marks.shapes, |k| keys.push(k));
+        for key in keys.drain(..) {
+            self.key(key);
+        }
+        self.st.keys = keys;
+    }
+
+    fn host(&mut self, object: ObjectId, data: u64) {
+        self.st.hosts.push((object, data));
+    }
+
+    fn weak_ref(&mut self, object: u32) {
+        self.st.weak_refs.push(object);
+    }
+
+    fn weak_map(&mut self, object: u32) {
+        self.st.weak_maps.push(object);
+    }
+
+    fn registry(&mut self, object: u32) {
+        self.st.registries.push(object);
+    }
+
+    fn table(&mut self, object: u32) {
+        self.st.tables.push(object);
+    }
+
+    fn table_iterator(&mut self, object: u32) {
+        self.st.iterators.push(object);
+    }
+}
+
+/// Report every edge of object `index` to `v`: one description of an
+/// object's references, shared by the collectors and the heap verifier.
+pub(crate) fn visit_object<V: ObjectVisitor>(heap: &Heap, index: u32, object: &Object, v: &mut V) {
+    if let Some(closure) = object.closure_index() {
+        if v.closure(closure) {
+            let closure = *heap.closures.get(closure);
+            v.code(closure.code);
+            v.env(closure.env);
+            v.value(closure.this);
+            v.value(closure.home);
+        }
+    }
+    if let Some(proto) = object.proto() {
+        v.value(Value::object(proto));
+    }
+    v.shape(object.shape);
+    for &value in object.slots.iter().chain(&object.elements) {
+        v.value(value);
+    }
+    let Some(extra) = &object.extra else {
+        return;
+    };
+    if let Some(dictionary) = &extra.dictionary {
+        for (key, stored) in dictionary.entries.iter().flatten() {
+            v.key(*key);
+            v.value(stored.first);
+            v.value(stored.second);
+        }
+    }
+    if let Some(sparse) = &extra.sparse {
+        for stored in sparse.values() {
+            v.value(stored.first);
+            v.value(stored.second);
+        }
+    }
+    if let Some(primitive) = extra.primitive {
+        v.value(primitive);
+    }
+    match &extra.internal {
+        None | Some(Internal::ImportRequest(_) | Internal::RawJson) => {}
+        Some(Internal::Host(data)) => v.host(ObjectId(index), *data),
+        Some(Internal::HostIndexed(data)) => {
+            for &value in data.roots() {
+                v.value(value);
+            }
+        }
+        Some(Internal::HostNamed(data)) => {
+            for &value in data.roots() {
+                v.value(value);
+            }
+        }
+        Some(Internal::HostError { name, message, .. }) => {
+            v.string(*name);
+            v.string(*message);
+        }
+        Some(Internal::Iterator { target, kind, .. }) => {
+            v.value(*target);
+            if kind.walks_table() && target.as_object().is_some() {
+                v.table_iterator(index);
+            }
+        }
+        Some(Internal::Table(table)) => {
+            for value in table.values() {
+                v.value(value);
+            }
+            v.table(index);
+        }
+        Some(Internal::Helper(helper)) => {
+            for value in helper.values() {
+                v.value(value);
+            }
+        }
+        Some(
+            Internal::Wrapped { iterator, next }
+            | Internal::AsyncFromSync { iterator, next }
+            | Internal::RegExp {
+                source: iterator,
+                flags: next,
+                ..
+            }
+            | Internal::RegExpStringIterator {
+                regexp: iterator,
+                string: next,
+                ..
+            },
+        ) => {
+            v.value(*iterator);
+            v.value(*next);
+        }
+        Some(Internal::Generator(generator)) => {
+            for value in generator.values() {
+                v.value(value);
+            }
+            v.code(generator.code);
+            v.env(generator.env);
+        }
+        Some(Internal::Promise(promise)) => {
+            for value in promise.values() {
+                v.value(value);
+            }
+        }
+        Some(Internal::ListFormat { .. } | Internal::PluralRules(_)) => {}
+        Some(Internal::Collator(collator)) => {
+            v.string(collator.locale);
+            v.value(collator.bound_compare);
+        }
+        Some(Internal::Service { bound, .. }) => v.value(*bound),
+        Some(Internal::Locale(tag)) => v.value(Value::string(*tag)),
+        Some(Internal::ModuleEvaluation(graph)) => graph.trace(v),
+        Some(Internal::ArrayFromAsync(state)) => {
+            for value in state.values() {
+                v.value(value);
+            }
+        }
+        Some(Internal::Captures(values)) => {
+            for &value in values.iter() {
+                v.value(value);
+            }
+        }
+        Some(Internal::WindowProxy(window)) => v.value(Value::object(*window)),
+        Some(Internal::Proxy { target, handler }) => {
+            for o in [target, handler].into_iter().flatten() {
+                v.value(Value::object(*o));
+            }
+        }
+        Some(Internal::Arguments { env, .. }) => v.env(*env),
+        Some(Internal::ModuleNamespace(exports, env)) => {
+            v.env(*env);
+            for &(key, binding) in exports.iter() {
+                if let PropertyKey::String(name) = key {
+                    v.string(name);
+                }
+                binding.trace(v);
+            }
+        }
+        Some(Internal::TypedArray { buffer, .. } | Internal::DataView { buffer, .. }) => {
+            v.value(Value::object(*buffer));
+        }
+        Some(Internal::Bound { target, this, args }) => {
+            v.value(Value::object(*target));
+            v.value(*this);
+            for &value in args.iter() {
+                v.value(value);
+            }
+        }
+        Some(Internal::ArrayBuffer(data)) => {
+            if let Some(owner) = data.wasm_owner() {
+                v.value(Value::object(owner));
+            }
+        }
+        Some(Internal::HostState { state, trace, .. }) => {
+            if let Some(trace) = trace {
+                trace(state.as_ref(), &mut |value| v.value(value));
+            }
+        }
+        // The target is weak: cleared after marking if nothing else
+        // reaches it.
+        Some(Internal::WeakRef(_)) => v.weak_ref(index),
+        Some(Internal::WeakMap(_)) => v.weak_map(index),
+        Some(Internal::Registry {
+            callback,
+            cells,
+            pending,
+        }) => {
+            v.value(*callback);
+            for cell in cells {
+                v.value(cell.held);
+            }
+            for &held in pending {
+                v.value(held);
+            }
+            v.registry(index);
         }
     }
 }
 
 impl Marker<'_> {
-    /// Mark everything reachable from the worklist, asking `host` for the
-    /// edges of host objects and treating weak-map entries as ephemerons:
-    /// a value is marked only once its key is. Repeats until nothing new
-    /// is found.
-    fn drain(&mut self, host: &mut dyn HostTracer) {
-        loop {
-            while let Some(gray) = self.work.pop() {
-                let heap = self.heap;
-                match gray {
-                    Gray::Object(index) => self.trace_object(index, heap.objects.get(index)),
-                    Gray::Env(index) => heap.envs.get(index).trace(self),
-                    Gray::Code(index) => heap.codes.get(index).trace(self),
-                }
-            }
-            while let Some((object, data)) = self.hosts.pop() {
-                host.trace_object(object, data, &mut |value| self.value(value));
-            }
-            if !self.work.is_empty() {
-                continue;
-            }
-            self.progress = false;
-            let heap = self.heap;
-            for at in 0..self.weak_maps.len() {
-                let map = heap.objects.get(self.weak_maps[at]);
-                if let Some(Internal::WeakMap(entries)) = map.internal() {
-                    for (&key, &value) in entries {
-                        if self.marks.is_live(Value::from_raw(key)) {
-                            self.value(value);
-                        }
-                    }
-                }
-            }
-            if !self.progress {
-                return;
-            }
+    fn trace_gray(&mut self, gray: Gray) {
+        let heap = self.heap;
+        match gray {
+            Gray::Object(index) => visit_object(heap, index, heap.objects.get(index), self),
+            Gray::Env(index) => heap.envs.get(index).trace(self),
+            Gray::Code(index) => heap.codes.get(index).trace(self),
         }
     }
 
-    fn trace_object(&mut self, index: u32, object: &Object) {
-        if let Some(closure) = object.closure_index() {
-            self.marks.closures.insert(closure);
-            let closure = *self.heap.closures.get(closure);
+    /// Trace an old cell's fields without marking it: a remembered-set
+    /// entry in a minor collection.
+    pub(crate) fn trace_object_fields(&mut self, index: u32) {
+        let heap = self.heap;
+        if let Some(object) = heap.objects.try_get(index) {
+            visit_object(heap, index, object, self);
+        }
+    }
+
+    /// Trace a closure cell's fields.
+    pub(crate) fn trace_closure(&mut self, index: u32) {
+        if let Some(closure) = self.heap.closures.try_get(index).copied() {
             self.code(closure.code);
             self.env(closure.env);
             self.value(closure.this);
             self.value(closure.home);
         }
-        if let Some(proto) = object.proto() {
-            self.value(Value::object(proto));
-        }
-        let mut keys = std::mem::take(&mut self.keys);
-        self.heap
-            .shapes
-            .mark_chain(object.shape, &mut self.marks.shapes, |k| keys.push(k));
-        for key in keys.drain(..) {
-            self.key(key);
-        }
-        self.keys = keys;
-        for &v in object.slots.iter().chain(&object.elements) {
-            self.value(v);
-        }
-        if let Some(extra) = &object.extra {
-            if let Some(dictionary) = &extra.dictionary {
-                for (key, stored) in dictionary.entries.iter().flatten() {
-                    self.key(*key);
-                    self.value(stored.first);
-                    self.value(stored.second);
-                }
+    }
+
+    /// Whether a weakly held value is known live so far.
+    fn live(&self, value: Value) -> bool {
+        is_live(self.heap, &self.st.marks, self.minor, value)
+    }
+
+    /// Mark everything reachable from the worklist, asking `host` for the
+    /// edges of host objects and treating weak-map entries as ephemerons:
+    /// a value is marked only once its key is. Repeats until nothing new
+    /// is found.
+    pub(crate) fn drain(&mut self, host: &mut dyn HostTracer) {
+        loop {
+            while let Some(gray) = self.st.work.pop() {
+                self.trace_gray(gray);
             }
-            if let Some(sparse) = &extra.sparse {
-                for stored in sparse.values() {
-                    self.value(stored.first);
-                    self.value(stored.second);
-                }
+            while let Some((object, data)) = self.st.hosts.pop() {
+                host.trace_object(object, data, &mut |value| self.value(value));
             }
-            if let Some(primitive) = extra.primitive {
-                self.value(primitive);
+            if !self.st.work.is_empty() {
+                continue;
             }
-            match &extra.internal {
-                None | Some(Internal::ImportRequest(_) | Internal::RawJson) => {}
-                Some(Internal::Host(data)) => self.hosts.push((ObjectId(index), *data)),
-                Some(Internal::HostIndexed(data)) => {
-                    for &value in data.roots() {
-                        self.value(value);
-                    }
-                }
-                Some(Internal::HostNamed(data)) => {
-                    for &value in data.roots() {
-                        self.value(value);
-                    }
-                }
-                Some(Internal::HostError { name, message, .. }) => {
-                    self.string(*name);
-                    self.string(*message);
-                }
-                Some(Internal::Iterator { target, kind, .. }) => {
-                    self.value(*target);
-                    if kind.walks_table() {
-                        if let Some(table) = target.as_object() {
-                            self.table_iterators.push(table.0);
+            self.st.progress = false;
+            let heap = self.heap;
+            for at in 0..self.st.weak_maps.len() {
+                let map = heap.objects.get(self.st.weak_maps[at]);
+                if let Some(Internal::WeakMap(entries)) = map.internal() {
+                    for (&key, &value) in entries {
+                        if self.live(Value::from_raw(key)) {
+                            self.value(value);
                         }
                     }
                 }
-                Some(Internal::Table(table)) => {
-                    for v in table.values() {
-                        self.value(v);
-                    }
-                    self.tables.push(index);
-                }
-                Some(Internal::Helper(helper)) => {
-                    for v in helper.values() {
-                        self.value(v);
-                    }
-                }
-                Some(
-                    Internal::Wrapped { iterator, next }
-                    | Internal::AsyncFromSync { iterator, next }
-                    | Internal::RegExp {
-                        source: iterator,
-                        flags: next,
-                        ..
-                    }
-                    | Internal::RegExpStringIterator {
-                        regexp: iterator,
-                        string: next,
-                        ..
-                    },
-                ) => {
-                    self.value(*iterator);
-                    self.value(*next);
-                }
-                Some(Internal::Generator(generator)) => {
-                    for v in generator.values() {
-                        self.value(v);
-                    }
-                    self.code(generator.code);
-                    self.env(generator.env);
-                }
-                Some(Internal::Promise(promise)) => {
-                    for v in promise.values() {
-                        self.value(v);
-                    }
-                }
-                Some(Internal::ListFormat { .. } | Internal::PluralRules(_)) => {}
-                Some(Internal::Collator(collator)) => {
-                    self.string(collator.locale);
-                    self.value(collator.bound_compare);
-                }
-                Some(Internal::Service { bound, .. }) => self.value(*bound),
-                Some(Internal::Locale(tag)) => self.value(Value::string(*tag)),
-                Some(Internal::ModuleEvaluation(graph)) => graph.trace(self),
-                Some(Internal::ArrayFromAsync(state)) => {
-                    for value in state.values() {
-                        self.value(value);
-                    }
-                }
-                Some(Internal::Captures(values)) => {
-                    for &v in values.iter() {
-                        self.value(v);
-                    }
-                }
-                Some(Internal::WindowProxy(window)) => self.value(Value::object(*window)),
-                Some(Internal::Proxy { target, handler }) => {
-                    for o in [target, handler].into_iter().flatten() {
-                        self.value(Value::object(*o));
-                    }
-                }
-                Some(Internal::Arguments { env, .. }) => self.env(*env),
-                Some(Internal::ModuleNamespace(exports, env)) => {
-                    self.env(*env);
-                    for &(key, binding) in exports.iter() {
-                        if let PropertyKey::String(name) = key {
-                            self.string(name);
-                        }
-                        binding.trace(self);
-                    }
-                }
-                Some(Internal::TypedArray { buffer, .. } | Internal::DataView { buffer, .. }) => {
-                    self.value(Value::object(*buffer));
-                }
-                Some(Internal::Bound { target, this, args }) => {
-                    self.value(Value::object(*target));
-                    self.value(*this);
-                    for &v in args.iter() {
-                        self.value(v);
-                    }
-                }
-                Some(Internal::ArrayBuffer(data)) => {
-                    if let Some(owner) = data.wasm_owner() {
-                        self.value(Value::object(owner));
-                    }
-                }
-                Some(Internal::HostState { state, trace, .. }) => {
-                    if let Some(trace) = trace {
-                        trace(state.as_ref(), &mut |value| self.value(value));
-                    }
-                }
-                // The target is weak: cleared after marking if nothing
-                // else reaches it.
-                Some(Internal::WeakRef(_)) => self.weak_refs.push(index),
-                Some(Internal::WeakMap(_)) => self.weak_maps.push(index),
-                Some(Internal::Registry {
-                    callback,
-                    cells,
-                    pending,
-                }) => {
-                    self.value(*callback);
-                    for cell in cells {
-                        self.value(cell.held);
-                    }
-                    for &held in pending {
-                        self.value(held);
-                    }
-                    self.registries.push(index);
-                }
             }
+            if !self.st.progress {
+                return;
+            }
+        }
+    }
+
+    /// Trace from the worklist until `budget` more values were visited or
+    /// nothing is left. Ephemerons wait for the cycle's atomic finish.
+    /// Returns whether the worklist is empty.
+    pub(crate) fn drain_bounded(&mut self, budget: usize, host: &mut dyn HostTracer) -> bool {
+        let stop = self.st.work_done.saturating_add(budget);
+        loop {
+            if let Some(gray) = self.st.work.pop() {
+                self.trace_gray(gray);
+            } else if let Some((object, data)) = self.st.hosts.pop() {
+                host.trace_object(object, data, &mut |value| self.value(value));
+            } else {
+                return true;
+            }
+            if self.st.work_done >= stop {
+                return self.st.work.is_empty() && self.st.hosts.is_empty();
+            }
+        }
+    }
+}
+
+/// Clear dead weak targets, drop dead weak-map entries and queue the held
+/// values of dead registry targets, while every cell is still readable.
+/// Marking is complete, so held values moved to `pending` are already
+/// marked.
+pub(crate) fn fix_weak(heap: &mut Heap, st: &mut MarkState, minor: bool) {
+    for list in [&mut st.weak_refs, &mut st.weak_maps, &mut st.registries] {
+        list.sort_unstable();
+        list.dedup();
+    }
+    let marks = &st.marks;
+    for &index in &st.weak_refs {
+        let dead = match heap.objects.get(index).internal() {
+            Some(Internal::WeakRef(target)) => !is_live(heap, marks, minor, *target),
+            _ => false,
+        };
+        if dead {
+            if let Some(Internal::WeakRef(target)) =
+                heap.objects.get_mut_unlogged(index).internal_mut()
+            {
+                *target = Value::UNINITIALIZED;
+            }
+        }
+    }
+    for &index in &st.weak_maps {
+        let dead: Vec<u64> = match heap.objects.get(index).internal() {
+            Some(Internal::WeakMap(entries)) => entries
+                .keys()
+                .copied()
+                .filter(|&key| !is_live(heap, marks, minor, Value::from_raw(key)))
+                .collect(),
+            _ => continue,
+        };
+        if let Some(Internal::WeakMap(entries)) =
+            heap.objects.get_mut_unlogged(index).internal_mut()
+        {
+            for key in dead {
+                entries.remove(&key);
+            }
+            if entries.capacity() > 2 * entries.len() + 8 {
+                entries.shrink_to_fit();
+            }
+        }
+    }
+    for &index in &st.registries {
+        let verdicts: Vec<(bool, bool)> = match heap.objects.get(index).internal() {
+            Some(Internal::Registry { cells, .. }) => cells
+                .iter()
+                .map(|cell| {
+                    (
+                        is_live(heap, marks, minor, cell.target),
+                        is_live(heap, marks, minor, cell.token),
+                    )
+                })
+                .collect(),
+            _ => continue,
+        };
+        if let Some(Internal::Registry { cells, pending, .. }) =
+            heap.objects.get_mut_unlogged(index).internal_mut()
+        {
+            let mut verdicts = verdicts.into_iter();
+            cells.retain_mut(|cell| {
+                let (target, token) = verdicts.next().unwrap_or((true, true));
+                if !target {
+                    pending.push(cell.held);
+                    return false;
+                }
+                if !token {
+                    cell.token = Value::UNINITIALIZED;
+                }
+                true
+            });
+        }
+    }
+}
+
+/// Recount the open iterators of every reachable table from the iterator
+/// objects that survive (major collections only).
+pub(crate) fn recount_iterators(heap: &mut Heap, st: &mut MarkState) {
+    st.tables.sort_unstable();
+    st.tables.dedup();
+    st.iterators.sort_unstable();
+    st.iterators.dedup();
+    for &index in &st.tables {
+        if let Some(Internal::Table(table)) = heap.objects.get_mut_unlogged(index).internal_mut() {
+            table.iterators = 0;
+        }
+    }
+    for &index in &st.iterators {
+        let table = match heap.objects.get(index).internal() {
+            Some(Internal::Iterator { target, kind, .. }) if kind.walks_table() => {
+                target.as_object()
+            }
+            _ => None,
+        };
+        let Some(table) = table else { continue };
+        if let Some(Internal::Table(table)) = heap.objects.get_mut_unlogged(table.0).internal_mut()
+        {
+            table.iterators += 1;
         }
     }
 }
@@ -535,7 +840,7 @@ pub(crate) const WEAK_ENTRY_BYTES: usize = 24;
 
 /// Bytes an object is charged for: the header, its slots and elements,
 /// and the out-of-line dictionary and sparse entries.
-fn object_footprint(object: &Object) -> usize {
+pub(crate) fn object_footprint(object: &Object) -> usize {
     let mut bytes =
         std::mem::size_of::<Object>() + 8 * (object.slots.len() + object.elements.len());
     if let Some(extra) = &object.extra {
@@ -584,47 +889,49 @@ fn object_footprint(object: &Object) -> usize {
     bytes
 }
 
-/// Bytes the live heap is charged for, computed from scratch.
-fn live_footprint(heap: &Heap) -> usize {
-    let strings: usize = heap
-        .strings
-        .iter()
-        .map(|(_, s)| {
-            std::mem::size_of::<JsStr>() + s.get().map_or(ROPE_BYTES, JsStr::storage_bytes)
-        })
-        .sum();
+/// Bytes a string cell is charged for.
+pub(crate) fn string_footprint(cell: &std::cell::OnceCell<JsStr>) -> usize {
+    std::mem::size_of::<JsStr>() + cell.get().map_or(ROPE_BYTES, JsStr::storage_bytes)
+}
+
+/// Bytes a BigInt cell is charged for.
+pub(crate) fn bigint_footprint(b: &BigInt) -> usize {
+    std::mem::size_of::<BigInt>() + b.storage_bytes()
+}
+
+/// The part of the live footprint outside the nursery arenas (strings,
+/// BigInts, objects, environments and closures): atoms, symbols, shapes,
+/// host roots and interfaces, code, stacks and transient charges.
+pub(crate) fn fixed_footprint(heap: &Heap) -> usize {
     let atoms = (heap.atoms.len() + heap.atom_next.len()) * ATOM_BYTES;
     let symbols = heap.symbols.live() * std::mem::size_of::<Symbol>();
-    let bigints: usize = heap
-        .bigints
-        .iter()
-        .map(|(_, b)| std::mem::size_of::<BigInt>() + b.storage_bytes())
-        .sum();
-    let objects: usize = heap.objects.iter().map(|(_, o)| object_footprint(o)).sum();
-    let envs: usize = heap.envs.iter().map(|(_, e)| e.footprint()).sum();
     let shapes = (heap.shapes.len() - 1) * 64;
     let roots = heap.roots.live * HOST_ROOT_BYTES;
     let host_interfaces = heap.host_interfaces.len() * HOST_INTERFACE_BYTES;
     let codes: usize = heap.codes.iter().map(|(_, c)| c.code_bytes()).sum();
-    let closures = heap.closures.live() * std::mem::size_of::<Closure>();
-    strings
-        + atoms
+    atoms
         + symbols
-        + bigints
-        + objects
-        + envs
         + shapes
         + roots
         + codes
-        + closures
         + host_interfaces
         + heap.stack_bytes
         + heap.transient_bytes
 }
 
+/// Bytes the live heap is charged for, computed from scratch.
+fn live_footprint(heap: &Heap) -> usize {
+    let strings: usize = heap.strings.iter().map(|(_, s)| string_footprint(s)).sum();
+    let bigints: usize = heap.bigints.iter().map(|(_, b)| bigint_footprint(b)).sum();
+    let objects: usize = heap.objects.iter().map(|(_, o)| object_footprint(o)).sum();
+    let envs: usize = heap.envs.iter().map(|(_, e)| e.footprint()).sum();
+    let closures = heap.closures.live() * std::mem::size_of::<Closure>();
+    strings + bigints + objects + envs + closures + fixed_footprint(heap)
+}
+
 /// Rebuild the atom table without freed strings. Chains keep their order,
 /// so lookups behave as before.
-fn sweep_atoms(heap: &mut Heap, marks: &BitSet) {
+pub(crate) fn sweep_atoms(heap: &mut Heap, marks: &BitSet) {
     let heads = std::mem::take(&mut heap.atoms);
     let mut next = std::mem::take(&mut heap.atom_next);
     let mut interned = BitSet::with_capacity(heap.strings.extent());
@@ -649,11 +956,30 @@ fn sweep_atoms(heap: &mut Heap, marks: &BitSet) {
     heap.atom_next.shrink_to_fit();
 }
 
+/// Set the budget to `target` bytes charged.
+pub(crate) fn set_budget(heap: &mut Heap, target: usize) {
+    let used = heap.budget.used();
+    if target <= used {
+        let _ = heap.budget.release(used - target);
+    } else {
+        let _ = heap.budget.charge(target - used);
+    }
+}
+
 impl Agent {
     /// Whether the heap has grown enough since the last collection that
-    /// the caller should collect at its next safe point.
+    /// the caller should collect at its next safe point. With the
+    /// generational collector this also asks for minor collections and
+    /// for the steps of an incremental major cycle (ADR 0116).
     pub fn should_collect(&self) -> bool {
-        self.heap.gc_stress || self.heap.bytes_used() >= self.heap.gc_threshold
+        let heap = &self.heap;
+        if heap.gc_stress {
+            return true;
+        }
+        if !heap.generational_active() {
+            return heap.bytes_used() >= heap.gc_threshold;
+        }
+        incremental::step_due(heap)
     }
 
     /// Collect at the next safe point, whatever the heap's growth: for a
@@ -663,44 +989,11 @@ impl Agent {
         self.heap.gc_threshold = 0;
     }
 
-    /// Collect everything not reachable from the agent's intrinsics, the
-    /// host root table and `roots`. Every handle the caller still uses
-    /// must be reachable from one of them: a collected cell's index is
-    /// reused, and reading a freed one panics. When an execution host is
-    /// attached, use its joint collector while host objects are live.
-    pub fn collect_garbage(&mut self, roots: Roots<'_>) -> GcStats {
-        self.collect_garbage_with(roots, &mut NoHost)
-    }
-
-    /// [`Agent::collect_garbage`] for an embedder with host objects:
-    /// `host` adds its own roots, reports the edges of each reachable host
-    /// object, and learns which host objects were collected.
-    pub fn collect_garbage_with(&mut self, roots: Roots<'_>, host: &mut dyn HostTracer) -> GcStats {
-        let started = self.heap.gc_clock.map(|clock| clock());
+    /// Report every root to `marker`: the agent's names, well-known
+    /// symbols and intrinsics, other realms, host interfaces and roots,
+    /// the interpreter's state and `roots`.
+    pub(crate) fn mark_roots(&self, marker: &mut impl Tracer, roots: Roots<'_>) {
         let heap = &self.heap;
-        let mut marker = Marker {
-            heap,
-            marks: Marks {
-                strings: BitSet::with_capacity(heap.strings.extent()),
-                symbols: BitSet::with_capacity(heap.symbols.extent()),
-                bigints: BitSet::with_capacity(heap.bigints.extent()),
-                objects: BitSet::with_capacity(heap.objects.extent()),
-                envs: BitSet::with_capacity(heap.envs.extent()),
-                shapes: BitSet::with_capacity(heap.shapes.extent()),
-                codes: BitSet::with_capacity(heap.codes.extent()),
-                closures: BitSet::with_capacity(heap.closures.extent()),
-            },
-            work: Vec::new(),
-            keys: Vec::new(),
-            hosts: Vec::new(),
-            weak_refs: Vec::new(),
-            weak_maps: Vec::new(),
-            registries: Vec::new(),
-            tables: Vec::new(),
-            table_iterators: Vec::new(),
-            progress: false,
-        };
-        marker.marks.shapes.insert(ROOT_SHAPE.0);
         for name in self.names.all() {
             marker.string(name);
         }
@@ -741,64 +1034,50 @@ impl Agent {
             marker.value(statics.input);
             marker.value(statics.subject);
         }
-        self.vm.trace(&mut marker);
+        self.vm.trace(marker);
+    }
+
+    /// Collect everything not reachable from the agent's intrinsics, the
+    /// host root table and `roots`. Every handle the caller still uses
+    /// must be reachable from one of them: a collected cell's index is
+    /// reused, and reading a freed one panics. When an execution host is
+    /// attached, use its joint collector while host objects are live.
+    ///
+    /// This is always the full stop-the-world reference collector
+    /// (ADR 0016); it abandons an incremental cycle in progress.
+    pub fn collect_garbage(&mut self, roots: Roots<'_>) -> GcStats {
+        self.collect_garbage_with(roots, &mut NoHost)
+    }
+
+    /// [`Agent::collect_garbage`] for an embedder with host objects:
+    /// `host` adds its own roots, reports the edges of each reachable host
+    /// object, and learns which host objects were collected.
+    pub fn collect_garbage_with(&mut self, roots: Roots<'_>, host: &mut dyn HostTracer) -> GcStats {
+        let started = self.heap.gc_clock.map(|clock| clock());
+        // A full collection decides every cell itself: the marks of an
+        // unfinished cycle and the cells a lazy sweep has not reached
+        // are simply redone.
+        self.heap.abandon_cycle();
+        let heap = &self.heap;
+        let mut marker = Marker {
+            heap,
+            st: MarkState::sized(heap),
+            minor: false,
+        };
+        self.mark_roots(&mut marker, roots);
         host.roots(&mut |value| marker.value(value));
         marker.drain(host);
-        let Marker {
-            marks,
-            weak_refs,
-            weak_maps,
-            registries,
-            tables,
-            table_iterators,
-            ..
-        } = marker;
+        let mut st = marker.st;
 
         let heap = &mut self.heap;
         let bytes_before = heap.bytes_used();
-        // Weak fix-ups, while every cell is still readable. Marking is
-        // complete, so held values moved to `pending` are already marked.
-        for index in weak_refs {
-            if let Some(Internal::WeakRef(target)) = heap.objects.get_mut(index).internal_mut() {
-                if !marks.is_live(*target) {
-                    *target = Value::UNINITIALIZED;
-                }
-            }
-        }
+        fix_weak(heap, &mut st, false);
         // Only iterators that survive hold a table's positions.
-        for &index in &tables {
-            if let Some(Internal::Table(table)) = heap.objects.get_mut(index).internal_mut() {
-                table.iterators = 0;
-            }
-        }
-        for index in table_iterators {
-            if let Some(Internal::Table(table)) = heap.objects.get_mut(index).internal_mut() {
-                table.iterators += 1;
-            }
-        }
-        for index in weak_maps {
-            if let Some(Internal::WeakMap(entries)) = heap.objects.get_mut(index).internal_mut() {
-                entries.retain(|&key, _| marks.is_live(Value::from_raw(key)));
-                if entries.capacity() > 2 * entries.len() + 8 {
-                    entries.shrink_to_fit();
-                }
-            }
-        }
-        for index in registries {
-            if let Some(Internal::Registry { cells, pending, .. }) =
-                heap.objects.get_mut(index).internal_mut()
-            {
-                cells.retain_mut(|cell| {
-                    if !marks.is_live(cell.target) {
-                        pending.push(cell.held);
-                        return false;
-                    }
-                    if !marks.is_live(cell.token) {
-                        cell.token = Value::UNINITIALIZED;
-                    }
-                    true
-                });
-            }
+        recount_iterators(heap, &mut st);
+        let marks = st.marks;
+        {
+            let objects = &marks.objects;
+            heap.traced_states.retain(|&index| objects.get(index));
         }
         let mut finalized = Vec::new();
         let objects_freed = heap.objects.sweep_with(&marks.objects, |object| {
@@ -829,18 +1108,16 @@ impl Agent {
         if heap.ropes.capacity() > 2 * heap.ropes.len() + 64 {
             heap.ropes.shrink_to_fit();
         }
+        // Every survivor is old and nothing needs remembering.
+        heap.reset_generations();
         heap.settle_after_collection();
         let live = live_footprint(heap);
         // Charges between collections are estimates of the same costs, so
         // the budget restarts from the exact live footprint.
-        let used = heap.budget.used();
-        if live <= used {
-            let _ = heap.budget.release(used - live);
-        } else {
-            let _ = heap.budget.charge(live - used);
-        }
+        set_budget(heap, live);
         heap.gc_threshold = next_threshold(heap.bytes_used(), heap.byte_limit());
         heap.collections += 1;
+        heap.last_gc_alloc = heap.allocated_bytes();
         heap.record_pause(GcPauseKind::Full, started);
         for data in finalized {
             host.finalize(data);

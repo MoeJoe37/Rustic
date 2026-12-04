@@ -117,17 +117,17 @@ fn operand_ok(b: Operand, regs: u16) -> bool {
     }
 }
 
-const G0: G = G(0);
-const G1: G = G(1);
-const G2: G = G(2);
+pub(crate) const G0: G = G(0);
+pub(crate) const G1: G = G(1);
+pub(crate) const G2: G = G(2);
 const G3: G = G(3);
 const G4: G = G(4);
 const G5: G = G(5);
-const F0: F = F(0);
-const F1: F = F(1);
+pub(crate) const F0: F = F(0);
+pub(crate) const F1: F = F(1);
 
 /// The bits of a small integer as a Number.
-fn int_bits(value: i32) -> u64 {
+pub(crate) fn int_bits(value: i32) -> u64 {
     value::number(f64::from(value))
 }
 
@@ -138,9 +138,14 @@ fn src_of(b: Operand) -> Src {
     }
 }
 
-struct Emitter<'a> {
-    m: &'a mut dyn Masm,
-    labels: Vec<Label>,
+/// The per-op templates. The optimizing tier reuses them, with
+/// `record` off, for the ops it does not specialize.
+pub(crate) struct Emitter<'a> {
+    pub(crate) m: &'a mut dyn Masm,
+    pub(crate) labels: Vec<Label>,
+    /// Whether to write type feedback (the baseline tier does; the
+    /// optimizing tier's feedback is frozen).
+    pub(crate) record: bool,
 }
 
 impl Emitter<'_> {
@@ -152,7 +157,7 @@ impl Emitter<'_> {
     }
 
     /// After a hook call: leave with `pc + 1` if it threw.
-    fn check_hook(&mut self, pc: u32) {
+    pub(crate) fn check_hook(&mut self, pc: u32) {
         let ok = self.m.label();
         self.m.br_cmp_imm(G0, HOOK_FAILED, ICond::Ne, ok);
         self.m.exit(pc + 1);
@@ -160,11 +165,14 @@ impl Emitter<'_> {
     }
 
     fn feedback(&mut self, pc: usize, bits: u64) {
+        if !self.record {
+            return;
+        }
         self.m.or_scratch(feedback_slot(pc) as u32, bits as u8);
     }
 
     /// Branch to `truthy` or `falsy` on ToBoolean of register `slot`.
-    fn branch_truthy(&mut self, slot: u16, truthy: Label, falsy: Label) {
+    pub(crate) fn branch_truthy(&mut self, slot: u16, truthy: Label, falsy: Label) {
         let not_number = self.m.label();
         self.m.load_slot(G1, slot);
         self.m.br_cmp_imm(G1, TRUE, ICond::Eq, truthy);
@@ -184,7 +192,7 @@ impl Emitter<'_> {
         self.m.jump(falsy);
     }
 
-    fn binary(&mut self, pc: usize, op: BinOp, dst: u16, a: u16, b: Operand) {
+    pub(crate) fn binary(&mut self, pc: usize, op: BinOp, dst: u16, a: u16, b: Operand) {
         let slow = self.m.label();
         let done = self.m.label();
         self.m.load_slot(G1, a);
@@ -250,7 +258,7 @@ impl Emitter<'_> {
         self.m.bind(done);
     }
 
-    fn unary(&mut self, pc: usize, op: UnOp, dst: u16, src: u16) {
+    pub(crate) fn unary(&mut self, pc: usize, op: UnOp, dst: u16, src: u16) {
         let slow = self.m.label();
         let done = self.m.label();
         if op == UnOp::Not {
@@ -306,7 +314,7 @@ impl Emitter<'_> {
         self.m.bind(done);
     }
 
-    fn jump_unless(&mut self, pc: usize, op: BinOp, a: u16, b: Operand, target: Label) {
+    pub(crate) fn jump_unless(&mut self, pc: usize, op: BinOp, a: u16, b: Operand, target: Label) {
         let slow = self.m.label();
         let next = self.m.label();
         self.m.load_slot(G1, a);
@@ -449,7 +457,11 @@ pub(crate) fn emit(m: &mut dyn Masm, function: &Function) -> Result<Vec<(u32, u3
     let entries = entry_pcs(function);
     m.prologue();
     let labels: Vec<Label> = (0..function.insns.len()).map(|_| m.label()).collect();
-    let mut e = Emitter { m, labels };
+    let mut e = Emitter {
+        m,
+        labels,
+        record: true,
+    };
     let mut offsets = Vec::with_capacity(entries.len());
     let mut next_entry = entries.iter().peekable();
     for (pc, &insn) in function.insns.iter().enumerate() {

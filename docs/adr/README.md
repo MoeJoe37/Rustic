@@ -131,6 +131,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0119](0119-tab-lifecycle-discarding-and-memory-pressure.md) | Tab lifecycle: Arc-shared copy-on-write style value groups and compact DOM nodes, timer alignment and CPU budgets for hidden documents, discarding background tabs with blockers, and memory-pressure fan-out | Accepted for M12 |
 | [0120](0120-interpreter-fast-paths-and-code-cache.md) | Interpreter fast paths in the real bytecode (in-place quickening with deopt, superinstructions, polymorphic property and call inline caches) and a bounded, origin-partitioned, in-memory classic-script code cache | Accepted for M12 |
 | [0121](0121-parallel-style-layout-threading.md) | Read-only fan-out on scoped threads with sequential reconciliation and a kept reference path for style, layout and compositing work | Accepted for M12 |
+| [0122](0122-optimizing-jit-tier.md) | Optimizing JIT tier: speculation from baseline type feedback, type analysis with guard hoisting, exact-frame deoptimization by write-through frames, on-stack replacement by entry stubs | Accepted for M12 |
 
 ## Records by area
 
@@ -159,7 +160,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Extensions and content filtering (M9) | 0102 |
 | Default privacy and embedding (M10) | 0110, 0111 |
 | Web platform parity: media, graphics and device privacy (M11) | 0112, 0113, 0114, 0115 |
-| Performance leadership (M12) | 0116, 0117, 0118, 0119, 0120, 0121 |
+| Performance leadership (M12) | 0116, 0117, 0118, 0119, 0120, 0121, 0122 |
 
 [SCRIPTING.md](../SCRIPTING.md) summarizes how the M5 records fit together.
 

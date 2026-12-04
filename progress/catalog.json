@@ -10561,8 +10561,59 @@
           "label": "Optimizing JIT with speculation, deoptimization and on-stack replacement",
           "size": 8,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit/src/opt.rs",
+              "marker": "pub fn analyze"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit/src/opt.rs",
+              "marker": "pub const SCRATCH_DEOPT"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/jit.rs",
+              "marker": "fn optimized_enter"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0122-optimizing-jit-tier.md",
+              "marker": "## Decision"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn optimized_code_matches_the_reference_on_random_programs"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn a_failed_speculation_deoptimizes_to_the_interpreter"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn optimized_code_hoists_loop_guards"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn hot_loops_enter_optimized_code_by_on_stack_replacement"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn a_type_change_deoptimizes_and_the_function_is_reoptimized"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn the_optimizing_tier_matches_the_interpreter_on_the_corpus"
+            }
+          ]
         },
         {
           "id": "perf.gc",

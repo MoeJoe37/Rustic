@@ -1,6 +1,16 @@
-//! The interpreter's side of the baseline JIT tier (PERF-03; ADR 0117).
-//! The optimizing tier (PERF-04) is not built yet: `rustic-jit`'s `opt`
-//! module is empty and nothing here speculates.
+//! The interpreter's side of the JIT tiers: baseline (PERF-03; ADR 0117)
+//! and optimizing (PERF-04; ADR 0122).
+//!
+//! A function gets baseline code once it is warm; the baseline code
+//! records type feedback. With [`JitTier::Optimizing`], a function that
+//! stays hot gets optimized code built from that feedback
+//! (`rustic_jit::opt`): it speculates, and a failed guard deoptimizes by
+//! returning to the interpreter at the exact op. Repeated
+//! deoptimizations throw the optimized code away; the baseline code runs
+//! again and collects the feedback that broke the speculation, and the
+//! function may be optimized again (at most [`MAX_REOPTIMIZATIONS`]
+//! times). The interpreter enters optimized code at loop headers of a
+//! running frame (on-stack replacement), not only at function entry.
 //!
 //! `rustic-jit` compiles a function from a translation of its bytecode
 //! ([`translate`]); this module decides when (hotness counters in each
@@ -38,6 +48,8 @@ pub enum JitTier {
     Off,
     /// The baseline tier.
     Baseline,
+    /// The baseline tier, then the optimizing tier for hot functions.
+    Optimizing,
 }
 
 /// The JIT switch of an agent ([`Agent::set_jit`]).
@@ -48,6 +60,9 @@ pub struct JitConfig {
     /// Entries (calls and loop iterations seen by the interpreter)
     /// before a function gets baseline code.
     pub baseline_after: u32,
+    /// Hotness (entries plus loop iterations) before a function with
+    /// baseline code gets optimized code.
+    pub optimize_after: u32,
 }
 
 impl Default for JitConfig {
@@ -55,14 +70,22 @@ impl Default for JitConfig {
         Self {
             tier: JitTier::Off,
             baseline_after: 8,
+            optimize_after: 2_000,
         }
     }
 }
 
+/// Deoptimizations before a function's optimized code is thrown away.
+pub const MAX_DEOPTIMIZATIONS: u32 = 8;
+
+/// Times a function is optimized again after its optimized code was
+/// thrown away.
+pub const MAX_REOPTIMIZATIONS: u32 = 3;
+
 impl JitConfig {
     /// The configuration `RUSTIC_JIT` asks for: `baseline` (or `on`, `1`),
-    /// `eager` (baseline code from a function's first run); anything else
-    /// or unset is off.
+    /// `eager` (baseline code from a function's first run), `opt` (or
+    /// `optimizing`: both tiers); anything else or unset is off.
     pub fn from_env() -> JitConfig {
         static FROM_ENV: OnceLock<JitConfig> = OnceLock::new();
         *FROM_ENV.get_or_init(|| {
@@ -74,6 +97,7 @@ impl JitConfig {
                     config.tier = JitTier::Baseline;
                     config.baseline_after = 1;
                 }
+                "opt" | "optimizing" => config.tier = JitTier::Optimizing,
                 _ => {}
             }
             config
@@ -91,6 +115,18 @@ pub struct JitStats {
     pub failed_compiles: u64,
     /// Runs of baseline code.
     pub baseline_entries: u64,
+    /// Functions compiled by the optimizing tier (re-optimizations
+    /// included).
+    pub optimized_compiles: u64,
+    /// Runs of optimized code.
+    pub optimized_entries: u64,
+    /// Runs of optimized code that entered a running frame at a pc other
+    /// than the function start (on-stack replacement).
+    pub osr_entries: u64,
+    /// Guards that failed and returned to the interpreter.
+    pub deoptimizations: u64,
+    /// Optimized code thrown away after repeated deoptimizations.
+    pub invalidations: u64,
 }
 
 /// Per-agent JIT state, kept in [`super::interp::VmState`].
@@ -150,6 +186,14 @@ struct JitData {
     /// The baseline code's scratch buffer: the loop budget and the type
     /// feedback, kept between runs.
     scratch: RefCell<Vec<u64>>,
+    /// Optimized code, if any.
+    optimized: RefCell<Option<Rc<Compiled>>>,
+    /// The optimized code's scratch buffer.
+    optimized_scratch: RefCell<Vec<u64>>,
+    /// Deoptimizations of the current optimized code.
+    deopts: Cell<u32>,
+    /// Optimized code thrown away so far.
+    invalidated: Cell<u32>,
 }
 
 impl JitSlot {
@@ -660,6 +704,14 @@ impl Agent {
                 _ => return Ok(pc),
             }
         };
+        let optimized = if config.tier == JitTier::Optimizing {
+            self.optimized_enter(code, base, pc, hot)
+        } else {
+            None
+        };
+        if let Some(result) = optimized {
+            return result;
+        }
         let Some(entry) = compiled.entry_for(pc as u32) else {
             return Ok(pc);
         };
@@ -678,6 +730,79 @@ impl Agent {
             .set(slot.hotness.get().saturating_add(used as u32));
         *slot.scratch.borrow_mut() = scratch;
         result
+    }
+
+    /// Run optimized code for the frame at `base` from `pc`, optimizing
+    /// the function first once it is hot enough; `None` when there is no
+    /// optimized code that can start at `pc` (the baseline code runs).
+    fn optimized_enter(
+        &mut self,
+        code: &FunctionCode,
+        base: usize,
+        pc: usize,
+        hot: u32,
+    ) -> Option<Result<usize, (Abrupt, usize)>> {
+        let slot = code.jit.data();
+        let config = self.vm.jit.config;
+        let missing = slot.optimized.borrow().is_none();
+        if missing && hot >= config.optimize_after && slot.invalidated.get() <= MAX_REOPTIMIZATIONS
+        {
+            // The baseline scratch buffer is empty while an outer run of
+            // the same function holds it; optimize later then.
+            let compiled = {
+                let feedback = slot.scratch.borrow();
+                if feedback.is_empty() {
+                    None
+                } else {
+                    Some(rustic_jit::opt::compile(&translate(code), &feedback))
+                }
+            };
+            match compiled {
+                Some(Ok(compiled)) => {
+                    self.vm.jit.stats.optimized_compiles += 1;
+                    slot.deopts.set(0);
+                    *slot.optimized.borrow_mut() = Some(Rc::new(compiled));
+                }
+                Some(Err(_)) => {
+                    self.vm.jit.stats.failed_compiles += 1;
+                    // Never try again.
+                    slot.invalidated.set(MAX_REOPTIMIZATIONS + 1);
+                }
+                None => {}
+            }
+        }
+        let compiled = slot.optimized.borrow().clone()?;
+        let entry = compiled.entry_for(pc as u32)?;
+        let mut scratch = std::mem::take(&mut *slot.optimized_scratch.borrow_mut());
+        if scratch.len() < compiled.scratch_slots() {
+            scratch = vec![0; compiled.scratch_slots()];
+        }
+        let budget = self.loop_budget();
+        scratch[rustic_jit::SCRATCH_BUDGET] = budget;
+        scratch[rustic_jit::opt::SCRATCH_DEOPT] = rustic_jit::opt::NO_DEOPT;
+        self.vm.jit.stats.optimized_entries += 1;
+        if pc != 0 {
+            self.vm.jit.stats.osr_entries += 1;
+        }
+        let result = self.run_compiled(&compiled, entry, code, base, &mut scratch);
+        let used = budget - scratch[rustic_jit::SCRATCH_BUDGET].min(budget);
+        slot.hotness
+            .set(slot.hotness.get().saturating_add(used as u32));
+        if scratch[rustic_jit::opt::SCRATCH_DEOPT] != rustic_jit::opt::NO_DEOPT {
+            self.vm.jit.stats.deoptimizations += 1;
+            let deopts = slot.deopts.get() + 1;
+            slot.deopts.set(deopts);
+            if deopts >= MAX_DEOPTIMIZATIONS {
+                // Back to baseline code, which records the feedback that
+                // broke the speculation; optimize again once hot.
+                *slot.optimized.borrow_mut() = None;
+                slot.invalidated.set(slot.invalidated.get() + 1);
+                slot.hotness.set(0);
+                self.vm.jit.stats.invalidations += 1;
+            }
+        }
+        *slot.optimized_scratch.borrow_mut() = scratch;
+        Some(result)
     }
 
     /// Iterations between loop safe points: one when a step budget

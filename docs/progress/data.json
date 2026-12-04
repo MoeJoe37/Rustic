@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "efca855ca6c2e3049259ade7be2da1dc2999a4d7a90b4783eb598d9751722d51",
-  "percent": "92.78",
-  "verified_percent": "91.61",
+  "source_fingerprint": "29f2e0c1de4ede3e22c23edb821fa9f3095f0745967ed8615b7ca6e988262d82",
+  "percent": "93.78",
+  "verified_percent": "92.61",
   "partial_percent": "1.17",
-  "completed": 216,
+  "completed": 217,
   "in_progress": 5,
   "total": 246,
   "fully_complete": false,
@@ -125,10 +125,10 @@
       "id": "M12",
       "label": "Performance leadership",
       "share": "7.54",
-      "completed": 9,
+      "completed": 10,
       "total": 13,
-      "percent": "74.58",
-      "verified_percent": "72.92",
+      "percent": "87.84",
+      "verified_percent": "86.18",
       "partial_percent": "1.66"
     },
     {
@@ -11261,9 +11261,60 @@
           "label": "Optimizing JIT with speculation, deoptimization and on-stack replacement",
           "size": 8,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit/src/opt.rs",
+              "marker": "pub fn analyze"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit/src/opt.rs",
+              "marker": "pub const SCRATCH_DEOPT"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/jit.rs",
+              "marker": "fn optimized_enter"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0122-optimizing-jit-tier.md",
+              "marker": "## Decision"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn optimized_code_matches_the_reference_on_random_programs"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn a_failed_speculation_deoptimizes_to_the_interpreter"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn optimized_code_hoists_loop_guards"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn hot_loops_enter_optimized_code_by_on_stack_replacement"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn a_type_change_deoptimizes_and_the_function_is_reoptimized"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn the_optimizing_tier_matches_the_interpreter_on_the_corpus"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.00"
         },
         {
@@ -11678,12 +11729,12 @@
         }
       ],
       "points": 64,
-      "completed": 10,
+      "completed": 11,
       "in_progress": 1,
       "total": 14,
-      "contribution": "6.00",
-      "percent": "75.00",
-      "verified_percent": "73.43",
+      "contribution": "7.00",
+      "percent": "87.50",
+      "verified_percent": "85.93",
       "partial_percent": "1.57"
     },
     {

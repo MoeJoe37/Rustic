@@ -237,25 +237,47 @@ pub(crate) fn run_mixed(
     ctx: &mut Ctx,
 ) -> (Outcome, u64) {
     let mut scratch = vec![0u64; code.scratch_slots().max(1)];
+    let (outcome, entries, _) = run_mixed_with(f, code, frame, ctx, &mut scratch);
+    (outcome, entries)
+}
+
+/// [`run_mixed`] on a given scratch buffer (the baseline code's type
+/// feedback survives in it); also counts optimized-code deoptimizations.
+pub(crate) fn run_mixed_with(
+    f: &Function,
+    code: &Compiled,
+    frame: &mut [u64],
+    ctx: &mut Ctx,
+    scratch: &mut [u64],
+) -> (Outcome, u64, u64) {
+    let optimized = code.tier() == crate::Tier::Optimizing;
     let mut pc = 0usize;
     let mut entries = 0;
+    let mut deopts = 0;
     loop {
         if let Some(entry) = code.entry_for(pc as u32) {
             entries += 1;
             ctx.threw = false;
             scratch[crate::SCRATCH_BUDGET] = LOOP_BUDGET;
+            if optimized {
+                scratch[crate::opt::SCRATCH_DEOPT] = crate::opt::NO_DEOPT;
+            }
             let exit = code
-                .run(entry, frame, &mut scratch, ctx, &HOOKS)
+                .run(entry, frame, scratch, ctx, &HOOKS)
                 .expect("layout") as usize;
+            if optimized && scratch[crate::opt::SCRATCH_DEOPT] != crate::opt::NO_DEOPT {
+                assert_eq!(scratch[crate::opt::SCRATCH_DEOPT], exit as u64);
+                deopts += 1;
+            }
             if ctx.threw {
-                return (Outcome::Throw(exit as u32 - 1), entries);
+                return (Outcome::Throw(exit as u32 - 1), entries, deopts);
             }
             pc = exit;
         }
         // Interpret at least the op the code left at.
         match step(f, frame, ctx, pc) {
             Ok(next) => pc = next,
-            Err(outcome) => return (outcome, entries),
+            Err(outcome) => return (outcome, entries, deopts),
         }
     }
 }
@@ -672,6 +694,181 @@ fn arm64_baseline_code_generates() {
         for (_, offset) in entries {
             let at = offset as usize;
             assert_eq!(&bytes[at..at + 4], &0xD503_249Fu32.to_le_bytes());
+        }
+    }
+}
+
+/// Run `f` on baseline code and return its scratch buffer: the type
+/// feedback the optimizing tier speculates on.
+fn train(f: &Function, frame: &[u64]) -> Vec<u64> {
+    let code = crate::baseline::compile(f).expect("baseline compiles");
+    let mut scratch = vec![0u64; code.scratch_slots()];
+    let mut frame = frame.to_vec();
+    run_mixed_with(f, &code, &mut frame, &mut Ctx::default(), &mut scratch);
+    scratch
+}
+
+/// Optimized code for `f` built from `feedback`, run from `frame`,
+/// against the reference interpreter; returns (hook calls, deopts).
+fn check_optimized(f: &Function, feedback: &[u64], frame: &[u64], what: &str) -> (u64, u64) {
+    let code = crate::opt::compile(f, feedback).expect("optimizing tier compiles");
+    assert_eq!(code.tier(), crate::Tier::Optimizing);
+    let mut scratch = vec![0u64; code.scratch_slots()];
+    let mut ours = frame.to_vec();
+    let mut ctx = Ctx::default();
+    let (outcome, _, deopts) = run_mixed_with(f, &code, &mut ours, &mut ctx, &mut scratch);
+    let mut reference = frame.to_vec();
+    let expected = interpret(f, &mut reference, &mut Ctx::default());
+    assert!(
+        same(&outcome, &expected),
+        "{what}: {outcome:?} vs {expected:?}: {f:?}"
+    );
+    assert_eq!(ours, reference, "{what}: {f:?}");
+    (ctx.hook_calls, deopts)
+}
+
+#[test]
+fn optimized_code_hoists_loop_guards() {
+    let f = sum_loop(5000);
+    let mut feedback = vec![0u64; crate::baseline::scratch_slots(&f)];
+    for pc in [2usize, 3, 4, 5, 6, 7] {
+        feedback[crate::baseline::feedback_slot(pc)] = crate::FEEDBACK_NUMBER;
+    }
+    let analysis = crate::opt::analyze(&f, &feedback).expect("analyzes");
+    let at_header = analysis.types_at(2);
+    // The counter and the sum are Numbers on entry to the loop header, so
+    // the body checks neither.
+    assert_eq!(at_header[0], crate::opt::Ty::Number);
+    assert_eq!(at_header[1], crate::opt::Ty::Number);
+    assert!(analysis.is_leader(2));
+    if !host_has_jit() {
+        return;
+    }
+    let (hooks, deopts) = check_optimized(&f, &feedback, &[UNDEFINED; 5], "sum loop");
+    assert_eq!(hooks, 0);
+    assert_eq!(deopts, 0);
+}
+
+#[test]
+fn optimized_code_uses_real_baseline_feedback() {
+    if !host_has_jit() {
+        return;
+    }
+    let f = sum_loop(3000);
+    let feedback = train(&f, &[UNDEFINED; 5]);
+    assert_eq!(
+        feedback[crate::baseline::feedback_slot(4)],
+        crate::FEEDBACK_NUMBER
+    );
+    let (hooks, deopts) = check_optimized(&f, &feedback, &[UNDEFINED; 5], "trained");
+    assert_eq!((hooks, deopts), (0, 0));
+}
+
+/// `r0` is a parameter: the loop adds it to `r1` 100 times.
+fn add_param_loop() -> Function {
+    use Insn::*;
+    Function {
+        insns: vec![
+            Int { dst: 1, value: 0 },
+            Int { dst: 2, value: 0 },
+            // 2: header
+            JumpUnless {
+                op: BinOp::Lt,
+                a: 2,
+                b: Operand::Int(100),
+                target: 6,
+            },
+            Binary {
+                op: BinOp::Add,
+                dst: 1,
+                a: 1,
+                b: Operand::Reg(0),
+            },
+            Unary {
+                op: UnOp::Inc,
+                dst: 2,
+                src: 2,
+            },
+            Loop { target: 2 },
+            // 6
+            Return { src: 1 },
+        ],
+        registers: 3,
+        params: 1,
+        extra_entries: vec![],
+    }
+}
+
+#[test]
+fn a_failed_speculation_deoptimizes_to_the_interpreter() {
+    if !host_has_jit() {
+        return;
+    }
+    let f = add_param_loop();
+    let number = [value::number(2.5), UNDEFINED, UNDEFINED];
+    let feedback = train(&f, &number);
+    assert_eq!(
+        feedback[crate::baseline::feedback_slot(3)],
+        crate::FEEDBACK_NUMBER
+    );
+    // The trained types: no deoptimization.
+    assert_eq!(check_optimized(&f, &feedback, &number, "numbers").1, 0);
+    // A Boolean parameter breaks the speculation on `r1 + r0`: the code
+    // leaves before the op and the interpreter produces the result.
+    let (_, deopts) = check_optimized(&f, &feedback, &[TRUE, UNDEFINED, UNDEFINED], "boolean");
+    assert!(deopts > 0);
+    let (_, deopts) = check_optimized(&f, &feedback, &[NULL, UNDEFINED, UNDEFINED], "null");
+    assert!(deopts > 0);
+}
+
+#[test]
+fn optimized_code_matches_the_reference_on_random_programs() {
+    if !host_has_jit() {
+        return;
+    }
+    let mut rng = Rng(0x0123_4567_89AB_CDEF);
+    for case in 0..300 {
+        let f = random_function(&mut rng);
+        let frame = vec![UNDEFINED; 8];
+        // Real feedback, then feedback that lies (every op "saw only
+        // Numbers"): speculation must fail safely wherever it is wrong.
+        let real = train(&f, &frame);
+        check_optimized(&f, &real, &frame, &format!("case {case} trained"));
+        let lying: Vec<u64> = (0..crate::baseline::scratch_slots(&f))
+            .map(|_| {
+                if rng.below(4) == 0 {
+                    0
+                } else {
+                    crate::FEEDBACK_NUMBER
+                }
+            })
+            .collect();
+        check_optimized(&f, &lying, &frame, &format!("case {case} lying"));
+    }
+}
+
+#[test]
+fn optimized_code_generates_for_both_architectures() {
+    let mut rng = Rng(7);
+    for _ in 0..50 {
+        let f = random_function(&mut rng);
+        let feedback = vec![crate::FEEDBACK_NUMBER; crate::baseline::scratch_slots(&f)];
+        let analysis = crate::opt::analyze(&f, &feedback).expect("analyzes");
+        let (bytes, entries) = crate::generate(crate::Arch::Arm64, crate::Abi::Aapcs64, |m| {
+            crate::opt::emit(m, &f, &analysis)
+        })
+        .expect("assembles for AArch64");
+        assert_eq!(&bytes[..4], &0xD503_245Fu32.to_le_bytes());
+        assert_eq!(entries.len(), crate::baseline::entry_pcs(&f).len());
+        for (_, offset) in entries {
+            let at = offset as usize;
+            assert_eq!(&bytes[at..at + 4], &0xD503_249Fu32.to_le_bytes());
+        }
+        for abi in [crate::Abi::SysV64, crate::Abi::Win64] {
+            crate::generate(crate::Arch::X64, abi, |m| {
+                crate::opt::emit(m, &f, &analysis)
+            })
+            .expect("assembles for x86-64");
         }
     }
 }

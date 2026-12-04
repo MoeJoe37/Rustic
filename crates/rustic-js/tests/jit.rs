@@ -22,6 +22,17 @@ fn baseline() -> JitConfig {
     JitConfig {
         tier: JitTier::Baseline,
         baseline_after: 1,
+        ..JitConfig::default()
+    }
+}
+
+/// Both tiers, with low thresholds so short programs reach optimized
+/// code (PERF-04).
+fn optimizing() -> JitConfig {
+    JitConfig {
+        tier: JitTier::Optimizing,
+        baseline_after: 1,
+        optimize_after: 40,
     }
 }
 
@@ -189,4 +200,90 @@ fn collections_during_jit_loops_keep_values() {
     assert!(agent.heap.collections() > 0, "the loop collected");
     assert!(agent.jit_stats().baseline_entries > 100);
     assert_eq!(agent.display(value), "1486k199999");
+}
+
+/// Compare the optimizing tier with the interpreter; returns the stats of
+/// the optimizing run.
+fn differential_optimizing(source: &str, call: Option<&str>) -> JitStats {
+    let (expected, _) = run(source, call, JitConfig::default());
+    let (compiled, stats) = run(source, call, optimizing());
+    assert_eq!(compiled, expected, "optimizing tier differs on:\n{source}");
+    stats
+}
+
+#[test]
+fn the_optimizing_tier_matches_the_interpreter_on_the_corpus() {
+    if !jit_available() {
+        return;
+    }
+    let mut optimized = 0;
+    for source in CORPUS {
+        if differential_optimizing(source, None).optimized_entries > 0 {
+            optimized += 1;
+        }
+    }
+    // Programs with long loops or many calls reach optimized code.
+    assert!(optimized >= 8, "{optimized}");
+}
+
+#[test]
+fn the_optimizing_tier_matches_the_interpreter_on_the_benchmark_corpus() {
+    if !jit_available() {
+        return;
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .expect("benchmarks")
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "js"))
+        .collect();
+    names.sort();
+    for path in names {
+        let source = std::fs::read_to_string(&path).expect("benchmark");
+        differential_optimizing(&source, Some("run(40)"));
+    }
+}
+
+#[test]
+fn hot_loops_enter_optimized_code_by_on_stack_replacement() {
+    if !jit_available() {
+        return;
+    }
+    // One long-running top-level loop: the function is never called
+    // again, so optimized code can only be entered at the loop header.
+    let source = "let s = 0; for (let i = 0; i < 200000; i++) { s = (s + i * 3) % 1000003; } s";
+    let stats = differential_optimizing(source, None);
+    assert!(stats.optimized_compiles >= 1, "{stats:?}");
+    assert!(stats.osr_entries >= 1, "{stats:?}");
+}
+
+#[test]
+fn a_type_change_deoptimizes_and_the_function_is_reoptimized() {
+    if !jit_available() {
+        return;
+    }
+    // `add` is optimized for Numbers, then sees strings: guards fail, the
+    // interpreter takes over at the exact op, and after repeated failures
+    // the optimized code is thrown away and rebuilt with the new feedback.
+    let source = "function add(a, b) { let t = 0; for (let i = 0; i < 50; i++) t = t + a + b; return t; } \
+        let r = []; for (let k = 0; k < 400; k++) r.push(k < 200 ? add(k, 1) : add('x', k)); \
+        r.slice(195, 205).join()";
+    let stats = differential_optimizing(source, None);
+    assert!(stats.optimized_compiles >= 1, "{stats:?}");
+    assert!(stats.deoptimizations >= 1, "{stats:?}");
+    assert!(stats.invalidations >= 1, "{stats:?}");
+    assert!(stats.optimized_compiles >= 2, "{stats:?}");
+}
+
+#[test]
+fn a_step_budget_still_cancels_optimized_loops() {
+    if !jit_available() {
+        return;
+    }
+    let mut agent = Agent::new().expect("agent");
+    agent.set_jit(optimizing());
+    agent.set_step_budget(Some(100_000));
+    let result = agent.evaluate("let i = 0; while (true) { i = i + 1; }");
+    assert!(matches!(result, Err(EvalError::Cancelled)));
 }

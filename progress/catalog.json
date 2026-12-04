@@ -10577,27 +10577,32 @@
             {
               "kind": "source",
               "path": "crates/rustic-style/src/parallel.rs",
-              "marker": "pub struct AncestorBloomFilter"
+              "marker": "pub struct StyleOptions"
             },
             {
               "kind": "source",
               "path": "crates/rustic-style/src/parallel.rs",
-              "marker": "pub struct StyleMatchCache"
+              "marker": "pub(crate) fn precompute"
             },
             {
               "kind": "source",
-              "path": "crates/rustic-style/src/parallel.rs",
-              "marker": "pub fn resolve_style_parallel"
+              "path": "docs/adr/0121-parallel-style-layout-threading.md",
+              "marker": "## Decision"
             },
             {
               "kind": "test",
               "path": "crates/rustic-style/tests/m12_parallel_style.rs",
-              "marker": "fn bloom_filter_zero_false_negatives_and_fast_rejection"
+              "marker": "fn production_walk_equals_reference_on_wpt_and_corpus_pages"
             },
             {
               "kind": "test",
               "path": "crates/rustic-style/tests/m12_parallel_style.rs",
-              "marker": "fn parallel_style_matches_sequential_identically_across_thread_counts"
+              "marker": "fn large_page_runs_in_parallel_shares_and_rejects_and_equals_reference"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/m12_parallel_style.rs",
+              "marker": "fn invalidation_sequences_match_reference_after_each_restyle"
             }
           ]
         },

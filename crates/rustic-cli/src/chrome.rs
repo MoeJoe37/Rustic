@@ -350,6 +350,10 @@ pub struct TabView {
     pub title: String,
     /// Whether it is loading.
     pub loading: bool,
+    /// Whether it is pinned (narrow, first, no close button).
+    pub pinned: bool,
+    /// Its group's colour slot, if it is in a group.
+    pub group: Option<usize>,
 }
 
 /// The address field as the strip shows it.
@@ -431,6 +435,8 @@ pub struct Strip<'a> {
     /// The downloads panel, when open: each file's name, what to say
     /// about it, and whether that is a warning.
     pub downloads: Option<Vec<(String, String, bool)>>,
+    /// Whether this is a private window (its strip is darker and says so).
+    pub private: bool,
 }
 
 /// The strip's height in CSS pixels for these rows.
@@ -486,23 +492,25 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
     // them, the profile label at the end.
     let profile = (strip.profile.chars().count().min(24) as f64 + 2.0) * CHARACTER_WIDTH;
     let room = (width - 2.0 * EDGE - profile - SMALL_BUTTON - gap).max(0.0);
-    let count = strip.tabs.len().max(1) as f64;
-    let tab = (room / count)
+    let pinned_width = f64::from(metrics::TAB_PINNED_WIDTH);
+    let pinned = strip.tabs.iter().filter(|t| t.pinned).count();
+    let count = (strip.tabs.len() - pinned).max(1) as f64;
+    let tab = ((room - pinned_width * pinned as f64) / count)
         .min(f64::from(metrics::TAB_MAX_WIDTH))
-        .max(f64::from(metrics::TAB_PINNED_WIDTH));
+        .max(pinned_width);
     let tab_top = 6.0;
     let mut x = EDGE;
-    for index in 0..strip.tabs.len() {
-        regions.push((
-            Region::Tab(index),
-            (x, tab_top, tab - 2.0, tab_row - tab_top),
-        ));
-        let close_top = tab_top + (tab_row - tab_top - target) / 2.0;
-        regions.push((
-            Region::CloseTab(index),
-            (x + tab - 2.0 - target - gap, close_top, target, target),
-        ));
-        x += tab;
+    for (index, view) in strip.tabs.iter().enumerate() {
+        let w = if view.pinned { pinned_width } else { tab };
+        regions.push((Region::Tab(index), (x, tab_top, w - 2.0, tab_row - tab_top)));
+        if !view.pinned {
+            let close_top = tab_top + (tab_row - tab_top - target) / 2.0;
+            regions.push((
+                Region::CloseTab(index),
+                (x + w - 2.0 - target - gap, close_top, target, target),
+            ));
+        }
+        x += w;
     }
     regions.push((
         Region::NewTab,
@@ -850,6 +858,15 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
 /// (HAR-03: geometry from `tokens::metrics`, colours from the theme's
 /// roles, icons from `rustic_harness::icons`).
 pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
+    // A private window's strip is always drawn in the dark theme, so
+    // private browsing is visible at a glance and every colour pair keeps
+    // its checked contrast (HARNESS.md section 4).
+    let dark = Theme::get(tokens::ThemeName::Dark);
+    let t = if strip.private && t.name() == tokens::ThemeName::Light {
+        &dark
+    } else {
+        t
+    };
     let surface = t.color(Role::Surface);
     let raised = t.color(Role::Raised);
     let sunken = t.color(Role::Sunken);
@@ -900,8 +917,19 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         };
         let (left, top, w, h) = rect;
         let room = ((w - 44.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
-        let title = escape(&fit(&tab.title, room));
-        let dot = if tab.loading {
+        // A pinned tab shows the first letter of its title, centred.
+        let title = if tab.pinned {
+            escape(
+                &tab.title
+                    .chars()
+                    .next()
+                    .map(|c| c.to_uppercase().to_string())
+                    .unwrap_or_default(),
+            )
+        } else {
+            escape(&fit(&tab.title, room))
+        };
+        let dot = if tab.loading && !tab.pinned {
             format!("<em style=\"font-style:normal;color:{accent}\">&#8226; </em>")
         } else {
             String::new()
@@ -914,10 +942,23 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         } else {
             format!("background:{sunken};color:{muted};border-radius:{radius}px {radius}px 0 0;")
         };
+        let (align, pad) = if tab.pinned {
+            ("center", 0)
+        } else {
+            (start, 12)
+        };
+        let group_bar = match tab.group {
+            Some(slot) => {
+                let role = [Role::Accent, Role::Focus, Role::Warning][slot % 3];
+                format!("border-bottom:3px solid {};", t.color(role))
+            }
+            None => String::new(),
+        };
         let _ = write!(
             html,
-            "<span style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;line-height:{}px;\
-             text-align:{start};padding-{start}:12px;{style}\">{dot}{title}</span>",
+            "<span title=\"{}\" style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;line-height:{}px;\
+             text-align:{align};padding-{start}:{pad}px;{style}{group_bar}\">{dot}{title}</span>",
+            escape(&tab.title),
             h - 2.0
         );
         if let Some(close) = at(Region::CloseTab(index)) {
@@ -2067,6 +2108,7 @@ mod tests {
             bookmarked: false,
             bar: None,
             downloads: None,
+            private: false,
         }
     }
 
@@ -2076,6 +2118,8 @@ mod tests {
         let tabs = [TabView {
             title: "a.test".into(),
             loading: false,
+            pinned: false,
+            group: None,
         }];
         let mut permissions = Permissions::default();
         let plain = strip(None, &tabs);
@@ -2118,10 +2162,14 @@ mod tests {
             TabView {
                 title: "Rustic docs".into(),
                 loading: false,
+                pinned: false,
+                group: None,
             },
             TabView {
                 title: "example.org".into(),
                 loading: false,
+                pinned: false,
+                group: None,
             },
         ];
         let width = 720_u32;
@@ -2222,6 +2270,8 @@ mod tests {
         let tabs = [TabView {
             title: "a.test".into(),
             loading: true,
+            pinned: false,
+            group: None,
         }];
         let mut view = strip(None, &tabs);
         view.address = AddressView::Committed(address(&url("http://www.a.test/path")));
@@ -2260,6 +2310,8 @@ mod tests {
         let tabs = [TabView {
             title: "<b>\u{202e}evil</b>".into(),
             loading: true,
+            pinned: false,
+            group: None,
         }];
         let mut view = strip(permissions.pending(), &tabs);
         view.address = AddressView::Committed(shown);

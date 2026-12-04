@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "bab992b9c9555dd4313f4f150239d680b37a4c0d021bef021f5f12ad994eb26c",
-  "percent": "94.88",
-  "verified_percent": "93.83",
-  "partial_percent": "1.05",
-  "completed": 225,
+  "source_fingerprint": "258b90bb439f6beb675d7a9d1f4783c700390018ed72efb452517a4e24d73ff1",
+  "percent": "95.06",
+  "verified_percent": "94.02",
+  "partial_percent": "1.04",
+  "completed": 226,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,11 +135,11 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 8,
+      "completed": 9,
       "total": 18,
-      "percent": "51.83",
-      "verified_percent": "29.70",
-      "partial_percent": "22.13"
+      "percent": "56.78",
+      "verified_percent": "34.66",
+      "partial_percent": "22.12"
     },
     {
       "id": "M14",
@@ -12093,9 +12093,40 @@
           "label": "Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct SavedSession"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "pub fn restore(&mut self, session: SavedSession, keep_current: bool)"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_session"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn a_killed_session_is_restored_and_private_windows_write_nothing"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn sessions_pins_closed_tabs_and_tab_search"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn sessions_round_trip_and_damage_is_dropped"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -12150,12 +12181,12 @@
         }
       ],
       "points": 33,
-      "completed": 8,
+      "completed": 9,
       "in_progress": 0,
       "total": 14,
-      "contribution": "1.09",
-      "percent": "54.54",
-      "verified_percent": "54.54",
+      "contribution": "1.27",
+      "percent": "63.63",
+      "verified_percent": "63.63",
       "partial_percent": "0.00"
     },
     {

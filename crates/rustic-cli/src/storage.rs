@@ -215,6 +215,51 @@ pub(crate) fn save_settings(
     flush()
 }
 
+/// The profile record holding the window's session (HAR-09).
+const SESSION_RECORD: &str = "session";
+
+/// Whether this run's profile is private (it never writes).
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn is_private() -> bool {
+    matches!(
+        CHOICE.get_or_init(ProfileChoice::default),
+        ProfileChoice::Private
+    )
+}
+
+/// The saved session's text, if there is one.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn load_session() -> Option<String> {
+    let profile = profile().ok()?;
+    let bytes = locked(&profile)
+        .record(SESSION_RECORD)
+        .map(<[u8]>::to_vec)?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Keep the session in the profile and flush it at once, so a crash or a
+/// killed process restores the tabs as they were.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn save_session(text: &str) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile)
+        .set_record(SESSION_RECORD, text.as_bytes().to_vec())
+        .is_err()
+    {
+        eprintln!("rustic: profile: the session is over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// The profile record holding the download list (HAR-08).
 const DOWNLOADS_RECORD: &str = "downloads";
 

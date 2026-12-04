@@ -353,6 +353,8 @@ pub enum Command {
     Print,
     /// Save the page.
     SavePage,
+    /// Pin or unpin the active tab.
+    PinTab,
 }
 
 impl Command {
@@ -391,6 +393,7 @@ impl Command {
             Self::Fullscreen => "fullscreen",
             Self::Print => "print",
             Self::SavePage => "save-page",
+            Self::PinTab => "pin-tab",
         };
         name.to_owned()
     }
@@ -405,7 +408,7 @@ impl Command {
     }
 
     /// Every command without a parameter.
-    pub const SIMPLE: [Self; 31] = [
+    pub const SIMPLE: [Self; 32] = [
         Self::NewTab,
         Self::CloseTab,
         Self::ReopenClosedTab,
@@ -437,6 +440,7 @@ impl Command {
         Self::Fullscreen,
         Self::Print,
         Self::SavePage,
+        Self::PinTab,
     ];
 }
 
@@ -558,6 +562,7 @@ impl Keymap {
             (c('d', p), Command::Bookmark),
             (c('p', p), Command::Print),
             (c('s', p), Command::SavePage),
+            (c('p', p.alt()), Command::PinTab),
         ]);
         for n in 0..9u8 {
             let digit = char::from(b'1' + n);

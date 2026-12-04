@@ -11349,8 +11349,39 @@
           "label": "Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct SavedSession"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "pub fn restore(&mut self, session: SavedSession, keep_current: bool)"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_session"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn a_killed_session_is_restored_and_private_windows_write_nothing"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn sessions_pins_closed_tabs_and_tab_search"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn sessions_round_trip_and_damage_is_dropped"
+            }
+          ]
         },
         {
           "id": "harness.tools",

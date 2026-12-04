@@ -21,7 +21,9 @@ use rustic_harness::tokens::{self, Theme};
 
 #[cfg(test)]
 pub use rustic_harness::session::MAX_HISTORY;
-use rustic_harness::session::{Composition, EditKey, History, Zoom};
+use rustic_harness::session::{
+    ClosedTabs, Composition, EditKey, History, SavedSession, SavedTab, Zoom,
+};
 pub use rustic_harness::session::{Find, LineEdit, Load, MAX_TABS};
 
 /// What a tab shows.
@@ -135,6 +137,10 @@ pub struct Tab {
     /// Bumped by every navigation, reload and stop, so results of older
     /// loads are recognized and dropped.
     pub generation: u64,
+    /// Whether the tab is pinned.
+    pub pinned: bool,
+    /// The tab's group.
+    pub group: Option<String>,
 }
 
 impl Tab {
@@ -147,7 +153,47 @@ impl Tab {
             committed: None,
             find: None,
             generation: 0,
+            pinned: false,
+            group: None,
         }
+    }
+
+    /// The tab as a session keeps it.
+    fn saved(&self) -> SavedTab {
+        SavedTab {
+            entries: self
+                .history
+                .entries()
+                .iter()
+                .map(|e| (e.target.label(), e.scroll))
+                .collect(),
+            index: self.history.index(),
+            pinned: self.pinned,
+            group: self.group.clone(),
+        }
+    }
+
+    /// A tab from a session; entries that no longer open (a deleted
+    /// file) are dropped, and a tab left without entries is not made.
+    fn from_saved(saved: SavedTab, id: u64, base: &Path) -> Option<Self> {
+        let current = saved.index;
+        let mut index = 0;
+        let mut targets = Vec::new();
+        for (at, (label, scroll)) in saved.entries.into_iter().enumerate() {
+            if let Ok(target) = Target::from_entry(&label, base) {
+                if at <= current {
+                    index = targets.len();
+                }
+                targets.push((target, scroll));
+            }
+        }
+        let history = History::restore(targets, index)?;
+        let mut tab = Self::new(Target::Blank, id);
+        tab.history = history;
+        tab.pinned = saved.pinned;
+        tab.group = saved.group;
+        tab.start_load();
+        Some(tab)
     }
 
     /// The current entry.
@@ -318,6 +364,16 @@ pub enum Command {
     CloseDownload,
     /// Bookmark the active page on the bar, or remove its bookmark.
     Bookmark,
+    /// Reopen the most recently closed tab.
+    ReopenClosedTab,
+    /// Pin or unpin the active tab.
+    PinTab,
+    /// Search the open tabs by title and address.
+    TabSearch,
+    /// Open a browser page in a new tab (or switch to it if open).
+    OpenPage(InternalPage),
+    /// Open a private window (a new process with a private profile).
+    NewPrivateWindow,
 }
 
 /// The browser shortcut for a key, if any: the harness keymap's default
@@ -368,6 +424,14 @@ pub fn shortcut(key: &Key, modifiers: Modifiers) -> Option<Command> {
         H::ZoomOut => Command::ZoomOut,
         H::ZoomReset => Command::ZoomReset,
         H::Bookmark => Command::Bookmark,
+        H::ReopenClosedTab => Command::ReopenClosedTab,
+        H::PinTab => Command::PinTab,
+        H::TabSearch => Command::TabSearch,
+        H::ShowBookmarks => Command::OpenPage(InternalPage::Bookmarks),
+        H::ShowHistory => Command::OpenPage(InternalPage::History),
+        H::ShowDownloads => Command::OpenPage(InternalPage::Downloads),
+        H::OpenSettings => Command::OpenPage(InternalPage::Settings),
+        H::NewPrivateWindow => Command::NewPrivateWindow,
         _ => return None,
     })
 }
@@ -430,6 +494,16 @@ pub struct Browser {
     pub downloads_dirty: bool,
     /// Whether the downloads panel is open.
     downloads_panel: bool,
+    /// Recently closed tabs (HAR-09).
+    closed: ClosedTabs,
+    /// Whether the address field searches the open tabs.
+    tab_search: bool,
+    /// The tabs matching the tab search, by index.
+    tab_matches: Vec<usize>,
+    /// Whether this window is private (nothing it does is kept).
+    pub private: bool,
+    /// A private window was asked for (the window opens it).
+    pub open_private: bool,
 }
 
 impl Browser {
@@ -468,7 +542,70 @@ impl Browser {
             downloads: Downloads::new(),
             downloads_dirty: false,
             downloads_panel: false,
+            closed: ClosedTabs::default(),
+            tab_search: false,
+            tab_matches: Vec::new(),
+            private: false,
+            open_private: false,
         }
+    }
+
+    /// The window's tabs as a session keeps them.
+    pub fn session(&self) -> SavedSession {
+        SavedSession {
+            tabs: self.tabs.iter().map(Tab::saved).collect(),
+            active: self.active,
+        }
+    }
+
+    /// Restore a saved session's tabs in place of the current ones; with
+    /// `keep_current`, the current active tab stays and is added after
+    /// them as the active tab (a page named on the command line).
+    pub fn restore(&mut self, session: SavedSession, keep_current: bool) {
+        let mut tabs = Vec::new();
+        for saved in session.tabs.into_iter().take(MAX_TABS) {
+            if let Some(tab) = Tab::from_saved(saved, self.next_id, &self.base) {
+                self.next_id += 1;
+                tabs.push(tab);
+            }
+        }
+        if tabs.is_empty() {
+            return;
+        }
+        let mut active = session.active.min(tabs.len() - 1);
+        if keep_current && tabs.len() < MAX_TABS {
+            let current = self.tabs.swap_remove(self.active);
+            tabs.push(current);
+            active = tabs.len() - 1;
+        }
+        self.tabs = tabs;
+        self.active = active;
+        self.order_pinned();
+        self.after_switch();
+    }
+
+    /// Keep pinned tabs first, in their order, without changing which tab
+    /// is active.
+    fn order_pinned(&mut self) {
+        let active = self.tabs[self.active].id;
+        self.tabs.sort_by_key(|tab| !tab.pinned);
+        self.active = self.tabs.iter().position(|t| t.id == active).unwrap_or(0);
+    }
+
+    /// The open tabs whose title or address holds every word of `query`.
+    fn search_tabs(&self, query: &str) -> Vec<usize> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        self.tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, tab)| {
+                let haystack =
+                    format!("{} {}", tab.title(), tab.entry().target.label()).to_lowercase();
+                words.iter().all(|w| haystack.contains(w.as_str()))
+            })
+            .map(|(index, _)| index)
+            .take(Self::SUGGESTIONS)
+            .collect()
     }
 
     /// A download from `url` ended: keep it in the list and open the
@@ -621,6 +758,11 @@ impl Browser {
     /// Recompute the suggestions for the address text; `inline` asks for
     /// an inline completion (not after deleting, as other browsers do).
     fn refresh_completion(&mut self, inline: bool) {
+        if self.tab_search {
+            self.tab_matches = self.search_tabs(self.address.text());
+            self.selected = (!self.tab_matches.is_empty()).then_some(0);
+            return;
+        }
         let text = self.address.text().to_owned();
         let view = self.address.view();
         let at_end = view.caret == text.chars().count() && !view.selected;
@@ -641,6 +783,31 @@ impl Browser {
     fn close_suggestions(&mut self) {
         self.completion = Completion::default();
         self.selected = None;
+        self.tab_search = false;
+        self.tab_matches.clear();
+    }
+
+    /// How many suggestions hang from the address field.
+    fn suggestion_count(&self) -> usize {
+        if self.tab_search {
+            self.tab_matches.len()
+        } else {
+            self.completion.suggestions.len()
+        }
+    }
+
+    /// Switch to the tab-search result at `at`.
+    fn pick_tab(&mut self, at: usize) -> Effect {
+        let index = self.tab_matches.get(at).copied();
+        self.close_suggestions();
+        self.leave_address();
+        if let Some(index) = index {
+            self.switch(index);
+        }
+        Effect {
+            redraw: true,
+            close: false,
+        }
     }
 
     /// The active page's origin for site permissions ("" without one).
@@ -868,6 +1035,10 @@ impl Browser {
                 if index >= self.tabs.len() {
                     return Effect::default();
                 }
+                let closing = &self.tabs[index];
+                if closing.entry().target != Target::Blank || closing.history.can_back() {
+                    self.closed.push(closing.saved());
+                }
                 if self.tabs.len() == 1 {
                     return Effect {
                         redraw: false,
@@ -965,6 +1136,46 @@ impl Browser {
                 self.permissions.navigated(std::time::Instant::now());
             }
             Command::CloseDownload => self.download = None,
+            Command::ReopenClosedTab => {
+                if self.tabs.len() >= MAX_TABS {
+                    return Effect::default();
+                }
+                let Some(saved) = self.closed.pop() else {
+                    return Effect::default();
+                };
+                let Some(tab) = Tab::from_saved(saved, self.next_id, &self.base) else {
+                    return Effect::default();
+                };
+                self.next_id += 1;
+                self.tabs.push(tab);
+                self.switch(self.tabs.len() - 1);
+                self.order_pinned();
+            }
+            Command::PinTab => {
+                let tab = self.tab_mut();
+                tab.pinned = !tab.pinned;
+                self.order_pinned();
+            }
+            Command::TabSearch => {
+                self.focus_address();
+                self.address = LineEdit::default();
+                self.tab_search = true;
+                self.tab_matches = self.search_tabs("");
+            }
+            Command::OpenPage(page) => {
+                let target = Target::Internal(page);
+                if let Some(index) = self.tabs.iter().position(|t| t.entry().target == target) {
+                    self.switch(index);
+                } else {
+                    if self.tabs.len() >= MAX_TABS {
+                        return Effect::default();
+                    }
+                    self.tabs.push(Tab::new(target, self.next_id));
+                    self.next_id += 1;
+                    self.switch(self.tabs.len() - 1);
+                }
+            }
+            Command::NewPrivateWindow => self.open_private = true,
             Command::Bookmark => {
                 let Some(url) = self.bookmark_url() else {
                     return Effect::default();
@@ -1160,8 +1371,8 @@ impl Browser {
         };
         match self.focus {
             Focus::Address => match key {
-                Key::Down | Key::Up if !self.completion.suggestions.is_empty() => {
-                    let count = self.completion.suggestions.len();
+                Key::Down | Key::Up if self.suggestion_count() > 0 => {
+                    let count = self.suggestion_count();
                     self.selected = Some(match (self.selected, key) {
                         (None, Key::Down) => 0,
                         (None, _) => count - 1,
@@ -1177,6 +1388,10 @@ impl Browser {
                     }
                     self.refresh_completion(false);
                     done(redraw)
+                }
+                Key::Enter if self.tab_search => {
+                    let at = self.selected.unwrap_or(0);
+                    done(self.pick_tab(at))
                 }
                 Key::Enter => {
                     let chosen = self
@@ -1340,6 +1555,7 @@ impl Browser {
                 }
             }
             Region::DownloadClose => self.apply(Command::CloseDownload),
+            Region::Suggestion(index) if self.tab_search => self.pick_tab(index),
             Region::Suggestion(index) => {
                 let url = self
                     .completion
@@ -1397,9 +1613,26 @@ impl Browser {
         let tabs: Vec<TabView> = self
             .tabs
             .iter()
-            .map(|tab| TabView {
-                title: tab.title(),
-                loading: tab.load == Load::Loading,
+            .map(|tab| {
+                let group = tab.group.as_ref().map(|name| {
+                    // Each group keeps one colour slot: its order of first
+                    // appearance.
+                    let mut names: Vec<&String> = Vec::new();
+                    for other in &self.tabs {
+                        if let Some(g) = &other.group {
+                            if !names.contains(&g) {
+                                names.push(g);
+                            }
+                        }
+                    }
+                    names.iter().position(|g| *g == name).unwrap_or(0)
+                });
+                TabView {
+                    title: tab.title(),
+                    loading: tab.load == Load::Loading,
+                    pinned: tab.pinned,
+                    group,
+                }
             })
             .collect();
         let tab = self.tab();
@@ -1467,7 +1700,13 @@ impl Browser {
             rtl: chrome::interface_rtl(),
             theme: self.theme(),
             site: self.site_view(),
-            suggestions: if self.focus == Focus::Address {
+            suggestions: if self.focus == Focus::Address && self.tab_search {
+                self.tab_matches
+                    .iter()
+                    .filter_map(|&i| self.tabs.get(i))
+                    .map(|t| (t.title(), t.entry().target.label()))
+                    .collect()
+            } else if self.focus == Focus::Address {
                 self.completion
                     .suggestions
                     .iter()
@@ -1477,6 +1716,7 @@ impl Browser {
                 Vec::new()
             },
             selected: self.selected,
+            private: self.private,
             bookmarked: self
                 .bookmark_url()
                 .is_some_and(|url| self.bookmarks.find(&url).is_some()),
@@ -2057,6 +2297,64 @@ mod tests {
         b.apply(Command::Bookmark);
         assert!(!b.with_strip(|strip| strip.bookmarked));
         assert!(b.bookmarks.is_empty());
+    }
+
+    /// HAR-09: closed tabs reopen with their history, pinned tabs go
+    /// first, tab search switches tabs, and a session round-trips.
+    #[test]
+    fn sessions_pins_closed_tabs_and_tab_search() {
+        let mut b = browser();
+        b.apply(Command::Navigate(Target::Url("https://a.test/two".into())));
+        b.apply(Command::NewTab);
+        b.apply(Command::Navigate(Target::Url("https://news.test/".into())));
+        b.apply(Command::NewTab);
+        b.apply(Command::Navigate(Target::Url("https://mail.test/".into())));
+        // Pin the third tab: it moves first and stays active.
+        b.apply(Command::PinTab);
+        assert_eq!(b.active(), 0);
+        assert!(b.tabs()[0].pinned);
+        assert!(b.with_strip(|strip| strip.tabs[0].pinned));
+        // Close the first unpinned tab and reopen it with its history.
+        b.apply(Command::CloseTab(Some(1)));
+        assert_eq!(b.tabs().len(), 2);
+        b.apply(Command::ReopenClosedTab);
+        assert_eq!(b.tabs().len(), 3);
+        let (entries, index) = b.tab().history();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(index, 1);
+        assert_eq!(entries[1].target, Target::Url("https://a.test/two".into()));
+        // Tab search finds a tab by its address and switches to it.
+        b.apply(Command::TabSearch);
+        b.input(&Input::Text("news".into()), 800.0);
+        assert_eq!(b.with_strip(|strip| strip.suggestions.len()), 1);
+        b.input(&Input::Key(Key::Enter, Modifiers::default()), 800.0);
+        assert_eq!(
+            b.tab().entry().target,
+            Target::Url("https://news.test/".into())
+        );
+        assert_eq!(b.focus(), Focus::Page);
+        // The session restores the same tabs.
+        let text = b.session().to_text();
+        let mut fresh = browser();
+        fresh.restore(SavedSession::from_text(&text), false);
+        assert_eq!(fresh.tabs().len(), 3);
+        assert!(fresh.tabs()[0].pinned);
+        assert_eq!(fresh.session().to_text(), text);
+        // A page named on the command line opens after them.
+        let mut named = browser();
+        named.restore(SavedSession::from_text(&text), true);
+        assert_eq!(named.tabs().len(), 4);
+        assert_eq!(named.active(), 3);
+        // Browser pages open in their own tab, once.
+        b.apply(Command::OpenPage(InternalPage::History));
+        let tabs = b.tabs().len();
+        b.apply(Command::SelectTab(0));
+        b.apply(Command::OpenPage(InternalPage::History));
+        assert_eq!(b.tabs().len(), tabs);
+        assert_eq!(
+            b.tab().entry().target,
+            Target::Internal(InternalPage::History)
+        );
     }
 
     /// A settings rule of "block" refuses without a prompt.

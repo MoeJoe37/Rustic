@@ -850,7 +850,7 @@ fn settings_persist_across_restarts_and_policy_locks_them() {
             .collect();
         (output, lines)
     };
-    let open = "text rustic://settings; key Enter; frame";
+    let open = "key mod+l; text rustic://settings; key Enter; frame";
     let (output, lines) = run(&format!("{open}; {click}; frame"), None);
     assert!(
         output.status.success(),
@@ -984,5 +984,89 @@ fn downloads_are_listed_marked_and_kept() {
     let (_, lines) = run("rustic://downloads", "frame");
     let last = lines.last().expect("a state");
     assert!(last.contains("downloads=1"), "{last}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// HAR-09: a browser killed mid-session reopens its tabs (the session is
+/// written after every change), and a private window writes nothing.
+#[test]
+fn a_killed_session_is_restored_and_private_windows_write_nothing() {
+    if !has_window_system() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("rustic-session-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("a.html");
+    let b = dir.join("b.html");
+    std::fs::write(&a, "<!doctype html><p>a").unwrap();
+    std::fs::write(&b, "<!doctype html><p>b").unwrap();
+    let profile = dir.join("profile");
+    let run = |args: &[&std::ffi::OsStr], script: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
+            .args(["view", "--window", "480x320"])
+            .args(args)
+            .env("RUSTIC_TEST_WINDOW_SCRIPT", script)
+            .output()
+            .expect("run rustic");
+        let lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix("window: state ").map(str::to_owned))
+            .collect();
+        (output, lines)
+    };
+    let p = profile.as_os_str();
+    // Two tabs, the second pinned. Nothing is written when the window
+    // closes: the session on disk is the one saved as the tabs changed,
+    // which is what a killed process leaves behind.
+    let script = format!(
+        "frame; key mod+t; text {}; key Enter; frame; key mod+alt+p; frame",
+        b.display()
+    );
+    let (output, _) = run(
+        &[std::ffi::OsStr::new("--profile"), p, a.as_os_str()],
+        &script,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let (output, lines) = run(
+        &[
+            std::ffi::OsStr::new("--profile"),
+            p,
+            std::ffi::OsStr::new("about:blank"),
+        ],
+        "frame",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let last = lines.last().expect("a state");
+    assert!(last.starts_with("tabs=2 active=0"), "{last}");
+    assert!(last.contains("b.html"), "{last}");
+    // A private window leaves no file behind.
+    let before: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    let (output, lines) = run(
+        &[std::ffi::OsStr::new("--private"), a.as_os_str()],
+        "frame; key mod+t; text rustic://settings; key Enter; frame",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(lines.last().is_some_and(|l| l.contains("tabs=2")));
+    let after: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(before, after);
     let _ = std::fs::remove_dir_all(&dir);
 }

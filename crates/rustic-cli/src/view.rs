@@ -533,6 +533,8 @@ impl Slot {
 /// The window's content.
 pub struct ViewPage {
     browser: Browser,
+    /// The session text last saved.
+    saved_session: String,
     /// Document options for every page (the path removed).
     options: Vec<OsString>,
     /// Live pages by tab: every tab shown recently keeps its page, so
@@ -941,6 +943,7 @@ impl ViewPage {
                 // A page loaded again needs its own first frame.
                 slot.serial += 1;
                 self.browser.commit(tab, generation, committed);
+                self.persist();
             }
             Event::Failed {
                 tab,
@@ -988,6 +991,7 @@ impl ViewPage {
                         };
                         self.browser.record_download(&name, &url, outcome);
                         self.browser.download_finished(tab, notice);
+                        self.persist();
                     }
                     Some(broker::Failure::Load(why)) => {
                         if let Some(tab) = self.browser.tab_by_id(tab) {
@@ -1135,6 +1139,56 @@ impl ViewPage {
         }
     }
 
+    /// Keep what changed in the profile: settings, downloads, bookmarks,
+    /// history, permissions, and the session after every change, so a
+    /// crash loses at most the last input (HAR-09). A private window keeps
+    /// nothing (its profile never writes).
+    fn persist(&mut self) {
+        if self.browser.settings_dirty {
+            self.browser.settings_dirty = false;
+            let settings = self.browser.settings.clone();
+            self.browser.permissions.follow(&settings);
+            if let Err(error) = crate::storage::save_settings(&settings) {
+                eprintln!("rustic view: cannot save the settings: {error:?}");
+            }
+        }
+        if self.browser.downloads_dirty {
+            self.browser.downloads_dirty = false;
+            if let Err(error) = crate::storage::save_downloads(&self.browser.downloads) {
+                eprintln!("rustic view: cannot save the download list: {error:?}");
+            }
+        }
+        if self.browser.bookmarks_dirty {
+            self.browser.bookmarks_dirty = false;
+            if let Err(error) = crate::storage::save_bookmarks(&self.browser.bookmarks) {
+                eprintln!("rustic view: cannot save the bookmarks: {error:?}");
+            }
+        }
+        if self.browser.history_dirty {
+            self.browser.history_dirty = false;
+            if let Err(error) = crate::storage::save_history(&self.browser.history) {
+                eprintln!("rustic view: cannot save the history: {error:?}");
+            }
+        }
+        if self.browser.permissions.dirty {
+            self.browser.permissions.dirty = false;
+            if let Err(error) = crate::storage::save_permissions(&self.browser.permissions.store) {
+                eprintln!("rustic view: cannot save the site permissions: {error:?}");
+            }
+        }
+        if self.browser.open_private {
+            self.browser.open_private = false;
+            open_private_window();
+        }
+        let session = self.browser.session().to_text();
+        if session != self.saved_session {
+            if let Err(error) = crate::storage::save_session(&session) {
+                eprintln!("rustic view: cannot save the session: {error:?}");
+            }
+            self.saved_session = session;
+        }
+    }
+
     /// Hand a click or key the browser left to the active page.
     fn send_to_page(&mut self, job: Job) {
         if let Some(slot) = self.active_mut() {
@@ -1242,6 +1296,7 @@ impl rustic_shell::Content for ViewPage {
             if self.browser.focus() == Focus::Page
                 && self.browser.scroll(scroll, self.scale, self.page_height)
             {
+                self.persist();
                 return Response::REDRAW;
             }
             return Response::HANDLED;
@@ -1258,38 +1313,7 @@ impl rustic_shell::Content for ViewPage {
             other => other,
         };
         let (response, _) = self.browser.input(to_browser, self.strip_width);
-        if self.browser.settings_dirty {
-            self.browser.settings_dirty = false;
-            let settings = self.browser.settings.clone();
-            self.browser.permissions.follow(&settings);
-            if let Err(error) = crate::storage::save_settings(&settings) {
-                eprintln!("rustic view: cannot save the settings: {error:?}");
-            }
-        }
-        if self.browser.downloads_dirty {
-            self.browser.downloads_dirty = false;
-            if let Err(error) = crate::storage::save_downloads(&self.browser.downloads) {
-                eprintln!("rustic view: cannot save the download list: {error:?}");
-            }
-        }
-        if self.browser.bookmarks_dirty {
-            self.browser.bookmarks_dirty = false;
-            if let Err(error) = crate::storage::save_bookmarks(&self.browser.bookmarks) {
-                eprintln!("rustic view: cannot save the bookmarks: {error:?}");
-            }
-        }
-        if self.browser.history_dirty {
-            self.browser.history_dirty = false;
-            if let Err(error) = crate::storage::save_history(&self.browser.history) {
-                eprintln!("rustic view: cannot save the history: {error:?}");
-            }
-        }
-        if self.browser.permissions.dirty {
-            self.browser.permissions.dirty = false;
-            if let Err(error) = crate::storage::save_permissions(&self.browser.permissions.store) {
-                eprintln!("rustic view: cannot save the site permissions: {error:?}");
-            }
-        }
+        self.persist();
         if response.handled || self.browser.focus() != Focus::Page {
             return response;
         }
@@ -1635,6 +1659,16 @@ pub fn view_command(args: &[OsString]) -> u8 {
     browser.history = crate::storage::load_history();
     browser.bookmarks = crate::storage::load_bookmarks();
     browser.downloads = crate::storage::load_downloads();
+    browser.private = crate::storage::is_private();
+    // Reopen last time's tabs (HAR-09); a page named on the command line
+    // opens after them.
+    if browser.settings.text("startup.open").as_deref() == Some("restore") {
+        if let Some(text) = crate::storage::load_session() {
+            let saved = rustic_harness::session::SavedSession::from_text(&text);
+            let named = browser.tab().entry().target != Target::Blank;
+            browser.restore(saved, named);
+        }
+    }
     browser.permissions.follow(&browser.settings);
     let days = browser
         .settings
@@ -1666,6 +1700,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
         forced_pressure: forced_pressure(),
         pressure_level: rustic_base::MemoryPressure::Normal,
         discarded: 0,
+        saved_session: String::new(),
     };
     let config = rustic_shell::WindowConfig {
         title,
@@ -1680,6 +1715,21 @@ pub fn view_command(args: &[OsString]) -> u8 {
             eprintln!("rustic view: {}", EscapedText(&error));
             1
         }
+    }
+}
+
+/// Open a private window: this program again, with a private profile and
+/// the empty page. It shares nothing with this window.
+fn open_private_window() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let spawned = std::process::Command::new(exe)
+        .args(["view", "--private", "about:blank"])
+        .stdin(std::process::Stdio::null())
+        .spawn();
+    if let Err(error) = spawned {
+        eprintln!("rustic view: cannot open a private window: {error}");
     }
 }
 

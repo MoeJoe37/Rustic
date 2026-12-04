@@ -371,6 +371,190 @@ impl Find {
     }
 }
 
+impl<T> History<T> {
+    /// A history from saved entries and the current position (clamped);
+    /// `None` without entries. Ids are renumbered from 0.
+    pub fn restore(targets: Vec<(T, (f64, f64))>, index: usize) -> Option<Self> {
+        if targets.is_empty() {
+            return None;
+        }
+        let count = targets.len().min(MAX_HISTORY);
+        let skip = targets.len() - count;
+        let entries: Vec<Entry<T>> = targets
+            .into_iter()
+            .skip(skip)
+            .enumerate()
+            .map(|(id, (target, scroll))| Entry {
+                id: id as u64,
+                target,
+                scroll,
+            })
+            .collect();
+        Some(Self {
+            index: index.saturating_sub(skip).min(entries.len() - 1),
+            next_id: entries.len() as u64,
+            entries,
+        })
+    }
+}
+
+/// The session file's header line.
+pub const SESSION_HEADER: &str = "rustic-session 1";
+
+/// Most tabs a saved session restores.
+pub const MAX_SAVED_TABS: usize = 100;
+
+/// Most closed tabs kept for reopening.
+pub const MAX_CLOSED: usize = 25;
+
+/// Longest group name, in characters.
+pub const MAX_GROUP: usize = 40;
+
+/// One tab as a session keeps it: its history as entry labels with
+/// their scroll positions, the current entry, whether it is pinned and
+/// its group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedTab {
+    /// Each entry's address text and scroll position, oldest first.
+    pub entries: Vec<(String, (f64, f64))>,
+    /// The current entry.
+    pub index: usize,
+    /// Whether the tab is pinned.
+    pub pinned: bool,
+    /// The tab's group, if any.
+    pub group: Option<String>,
+}
+
+/// A window's tabs as a session keeps them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SavedSession {
+    /// The tabs, left to right (pinned ones first).
+    pub tabs: Vec<SavedTab>,
+    /// The active tab.
+    pub active: usize,
+}
+
+fn clean_label(text: &str) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty() && text.len() <= 4096 && !text.chars().any(char::is_control))
+        .then(|| text.to_owned())
+}
+
+impl SavedSession {
+    /// The session as text: the header, `active N`, then per tab a `tab`
+    /// line (`pinned`, `group NAME`) followed by its `entry` lines
+    /// (`entry X Y ADDRESS`, `*entry` for the current one).
+    pub fn to_text(&self) -> String {
+        let mut out = format!("{SESSION_HEADER}\nactive {}\n", self.active);
+        for tab in self.tabs.iter().take(MAX_SAVED_TABS) {
+            out.push_str("tab");
+            if tab.pinned {
+                out.push_str(" pinned");
+            }
+            if let Some(group) = &tab.group {
+                out.push_str(&format!(" group {group}"));
+            }
+            out.push('\n');
+            for (index, (label, (x, y))) in tab.entries.iter().enumerate() {
+                let mark = if index == tab.index { "*" } else { "" };
+                out.push_str(&format!("{mark}entry {x} {y} {label}\n"));
+            }
+        }
+        out
+    }
+
+    /// Reads a session. Loading is total: a wrong header gives an empty
+    /// session, damaged lines are skipped, tabs without entries dropped.
+    pub fn from_text(text: &str) -> Self {
+        let mut lines = text.lines();
+        if lines.next().map(str::trim_end) != Some(SESSION_HEADER) {
+            return Self::default();
+        }
+        let mut session = Self::default();
+        let mut active = 0;
+        for line in lines {
+            if let Some(n) = line.strip_prefix("active ") {
+                active = n.trim().parse().unwrap_or(0);
+            } else if let Some(rest) = line.strip_prefix("tab") {
+                if session.tabs.len() >= MAX_SAVED_TABS {
+                    break;
+                }
+                let rest = rest.trim();
+                let pinned = rest.starts_with("pinned");
+                let group = rest
+                    .split_once("group ")
+                    .map(|(_, name)| name.chars().take(MAX_GROUP).collect::<String>())
+                    .and_then(|name| clean_label(&name));
+                session.tabs.push(SavedTab {
+                    entries: Vec::new(),
+                    index: 0,
+                    pinned,
+                    group,
+                });
+            } else if let Some((current, rest)) = line
+                .strip_prefix("*entry ")
+                .map(|r| (true, r))
+                .or_else(|| line.strip_prefix("entry ").map(|r| (false, r)))
+            {
+                let mut parts = rest.splitn(3, ' ');
+                let x = parts.next().and_then(|v| v.parse::<f64>().ok());
+                let y = parts.next().and_then(|v| v.parse::<f64>().ok());
+                let label = parts.next().and_then(clean_label);
+                let (Some(x), Some(y), Some(label), Some(tab)) =
+                    (x, y, label, session.tabs.last_mut())
+                else {
+                    continue;
+                };
+                if tab.entries.len() >= MAX_HISTORY {
+                    continue;
+                }
+                let scroll = (
+                    if x.is_finite() { x.max(0.0) } else { 0.0 },
+                    if y.is_finite() { y.max(0.0) } else { 0.0 },
+                );
+                if current {
+                    tab.index = tab.entries.len();
+                }
+                tab.entries.push((label, scroll));
+            }
+        }
+        session.tabs.retain(|tab| !tab.entries.is_empty());
+        session.active = active.min(session.tabs.len().saturating_sub(1));
+        session
+    }
+}
+
+/// Recently closed tabs, most recent last.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ClosedTabs {
+    stack: Vec<SavedTab>,
+}
+
+impl ClosedTabs {
+    /// A tab was closed.
+    pub fn push(&mut self, tab: SavedTab) {
+        self.stack.push(tab);
+        if self.stack.len() > MAX_CLOSED {
+            self.stack.remove(0);
+        }
+    }
+
+    /// The most recently closed tab.
+    pub fn pop(&mut self) -> Option<SavedTab> {
+        self.stack.pop()
+    }
+
+    /// How many closed tabs can be reopened.
+    pub fn len(&self) -> usize {
+        self.stack.len()
+    }
+
+    /// Whether none can.
+    pub fn is_empty(&self) -> bool {
+        self.stack.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,5 +646,64 @@ mod tests {
         assert_eq!(find.index, 0);
         find.edit(|field| field.insert("q"));
         assert_eq!(find.result, None);
+    }
+
+    #[test]
+    fn sessions_round_trip_and_damage_is_dropped() {
+        let session = SavedSession {
+            tabs: vec![
+                SavedTab {
+                    entries: vec![
+                        ("https://a.example/".into(), (0.0, 0.0)),
+                        ("https://a.example/b c".into(), (0.0, 120.5)),
+                    ],
+                    index: 1,
+                    pinned: true,
+                    group: Some("Work stuff".into()),
+                },
+                SavedTab {
+                    entries: vec![("rustic://settings".into(), (0.0, 0.0))],
+                    index: 0,
+                    pinned: false,
+                    group: None,
+                },
+            ],
+            active: 1,
+        };
+        let back = SavedSession::from_text(&session.to_text());
+        assert_eq!(back, session);
+        let damaged = format!(
+            "{}entry nan 3 x\nentry 1 2\ntab\nbogus\nactive 99\n",
+            session.to_text()
+        );
+        let back = SavedSession::from_text(&damaged);
+        assert_eq!(back.tabs.len(), 2);
+        assert_eq!(back.tabs[1].entries.len(), 2);
+        assert_eq!(back.tabs[1].entries[1].1, (0.0, 3.0));
+        assert_eq!(back.active, 1);
+        assert_eq!(SavedSession::from_text("junk"), SavedSession::default());
+        let history = History::restore(back.tabs[0].entries.clone(), back.tabs[0].index).unwrap();
+        assert_eq!(history.index(), 1);
+        assert_eq!(history.current().scroll, (0.0, 120.5));
+        assert!(History::<String>::restore(Vec::new(), 0).is_none());
+    }
+
+    #[test]
+    fn closed_tabs_are_a_bounded_stack() {
+        let mut closed = ClosedTabs::default();
+        for n in 0..(MAX_CLOSED + 3) {
+            closed.push(SavedTab {
+                entries: vec![(format!("https://{n}.example/"), (0.0, 0.0))],
+                index: 0,
+                pinned: false,
+                group: None,
+            });
+        }
+        assert_eq!(closed.len(), MAX_CLOSED);
+        let last = closed.pop().unwrap();
+        assert_eq!(
+            last.entries[0].0,
+            format!("https://{}.example/", MAX_CLOSED + 2)
+        );
     }
 }

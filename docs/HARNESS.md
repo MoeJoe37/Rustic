@@ -197,10 +197,11 @@ boundary:
 Buttons ignore clicks for 500 ms after a prompt appears (the existing
 `INPUT_PROTECTION`), so a page cannot time a click onto them.
 
-**Other window states.** Private windows replace Surface with the dark
-theme's Raised colour and add a "Private" label at the start of the tab row.
-The window keeps the user's theme otherwise, so private browsing is visible
-without a new palette. Fullscreen hides the strip and shows "Press Esc to
+**Other window states.** A private window draws its strip in the dark
+theme (a light-theme user sees the change at once; dark and high contrast
+stay) and labels the tab row "Private". Using a whole checked theme keeps
+every colour pair at its WCAG contrast, which mixing one dark surface into
+the light palette would not. Fullscreen hides the strip and shows "Press Esc to
 exit full screen" with the origin plate for four seconds. Esc is reserved
 while fullscreen (§6). The side panel (bookmarks, history, reading list)
 opens at 320 px on the inline-start side and never overlaps the boundary.
@@ -568,7 +569,7 @@ the ledger entry and this document updated.
 | **HAR-06** | History store, frecency, suggestions dropdown, inline completion, clear browsing data. Done 2026-12-04: `rustic_harness::history` (frecency buckets, word and host-prefix matching, inline completion, `rustic-history 1` in the profile), suggestions hanging from the plate with arrow-key selection, `rustic://history` with remove and "Clear browsing data"; limits TD-300 | Suggestion ranking fixtures; 2 ms budget test | HAR-04 |
 | **HAR-07** | Bookmarks tree, bar, manager page, Netscape HTML import and export. Done 2026-12-04: `rustic_harness::bookmarks` (bar and other roots, folders, cycle-safe moves, lenient total Netscape parser, export), the star on the plate and Ctrl/Cmd+D, the bar under the toolbar when `appearance.bookmarks_bar` is on, `rustic://bookmarks` with remove and file import/export; the profile keeps the Netscape file | Round trip with exported files from other browsers (fixtures) | HAR-04 |
 | **HAR-08** | Downloads panel and page, dangerous types, platform quarantine marks. Done 2026-12-04: `rustic_harness::downloads` (list, dangerous extensions), the toolbar downloads button and its panel, `rustic://downloads`, and the Mark of the Web (`Zone.Identifier`), `com.apple.quarantine` or `user.xdg.origin.url` on every saved file (`quarantine.rs`, no `unsafe`); limits TD-301 | Window scripts per platform; mark present on the file | HAR-04 |
-| HAR-09 | Sessions: windows, pinned tabs, groups, closed-tab stack, crash-safe restore, tab search; private windows | Kill-and-restart restores the session; private window writes nothing | HAR-02 |
+| **HAR-09** | Sessions: windows, pinned tabs, groups, closed-tab stack, crash-safe restore, tab search; private windows. Done 2026-12-04: `SavedSession` (`rustic-session 1`) written after every change and restored when `startup.open` is `restore`, pinned tabs (Ctrl/Cmd+Alt+P), reopen closed tab (Ctrl/Cmd+Shift+T, 25 kept), tab search (Ctrl/Cmd+Shift+A) in the address field, group colour bars, private windows as their own process with a dark strip and nothing written; limits TD-302 | Kill-and-restart restores the session; private window writes nothing | HAR-02 |
 | HAR-10 | Page tools: per-site zoom, view source, reader mode, print and save | Reader fixtures from the site corpus | HAR-03 |
 | HAR-11 | Shields panel and page, extensions toolbar and page, fullscreen, notifications, default browser and protocol handlers | Per-feature window scripts; uBO port counts match the filtering engine | HAR-05, `filtering.*`, `extensions.*` |
 | HAR-12 | Languages (message tables, plurals, RTL) and fuzz targets for every harness parser | RTL strip reftest; fuzz corpora in CI | HAR-03 |

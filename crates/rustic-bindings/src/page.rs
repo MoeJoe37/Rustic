@@ -391,6 +391,9 @@ struct Page {
     activation: std::cell::Cell<(Option<std::time::Duration>, bool)>,
     /// The host's current time for this document.
     now: std::cell::Cell<std::time::Duration>,
+    /// The top-level traversable is hidden (a background tab or a
+    /// minimized window): `document.visibilityState` is `"hidden"`.
+    hidden: std::cell::Cell<bool>,
     /// `window.open()` requests for the host.
     popups: popups::Popups,
     /// `scroll` event targets for the next rendering opportunity.
@@ -943,6 +946,7 @@ fn install_page(
         navigator,
         activation: std::cell::Cell::new((None, false)),
         now: std::cell::Cell::new(std::time::Duration::ZERO),
+        hidden: std::cell::Cell::new(false),
         popups: popups::Popups::default(),
         scrolls: scrolling::PendingScrolls::default(),
         animations,
@@ -1147,6 +1151,7 @@ pub(super) fn install_worker_page(
         navigator: (Value::UNDEFINED, Value::UNDEFINED),
         activation: std::cell::Cell::new((None, false)),
         now: std::cell::Cell::new(std::time::Duration::ZERO),
+        hidden: std::cell::Cell::new(false),
         popups: popups::Popups::default(),
         scrolls: scrolling::PendingScrolls::default(),
         animations,
@@ -1540,6 +1545,61 @@ pub fn wants_view_transition_frame(agent: &Agent) -> bool {
     host.as_ref()
         .and_then(|host| host.as_any().downcast_ref::<Page>())
         .is_some_and(|page| page.view_transitions.wants_frame())
+}
+
+/// HTML "update the visibility state": the host shows or hides the page
+/// (tab switch, window minimized). When the state changes,
+/// `document.visibilityState` follows and `visibilitychange` fires at the
+/// document. Returns whether it changed.
+pub fn set_page_hidden(agent: &mut Agent, hidden: bool) -> JsResult<bool> {
+    let changed = with_page(agent, |_, page| Ok(page.hidden.replace(hidden) != hidden))?;
+    if changed {
+        events::deliver_lifecycle(agent, LifecycleEvent::VisibilityChange)?;
+    }
+    Ok(changed)
+}
+
+/// Whether the host has hidden the page ([`set_page_hidden`]).
+pub fn page_hidden(agent: &Agent) -> bool {
+    let host = agent.execution_host();
+    host.as_ref()
+        .and_then(|host| host.as_any().downcast_ref::<Page>())
+        .is_some_and(|page| page.hidden.get())
+}
+
+/// What a page is doing that discarding it would interrupt or lose
+/// (ADR 0119). The host's tab lifecycle never discards a page with any.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DiscardBlockers {
+    /// A realtime `AudioContext` is running.
+    pub audio: bool,
+    /// A WebSocket is open or connecting.
+    pub websocket: bool,
+    /// The user typed into a form field and has not submitted it.
+    pub unsaved_form: bool,
+}
+
+impl DiscardBlockers {
+    /// Whether anything blocks discarding.
+    pub fn any(self) -> bool {
+        self.audio || self.websocket || self.unsaved_form
+    }
+}
+
+/// The page's [`DiscardBlockers`] now.
+pub fn discard_blockers(agent: &Agent) -> DiscardBlockers {
+    let host = agent.execution_host();
+    let Some(page) = host
+        .as_ref()
+        .and_then(|host| host.as_any().downcast_ref::<Page>())
+    else {
+        return DiscardBlockers::default();
+    };
+    DiscardBlockers {
+        audio: page.media.audible(),
+        websocket: page.websockets.has_live(),
+        unsaved_form: page.events.forms.unsaved(),
+    }
 }
 
 /// "Run the scroll steps" of a rendering opportunity: fire the `scroll`

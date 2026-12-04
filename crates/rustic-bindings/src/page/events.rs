@@ -866,6 +866,9 @@ pub enum LifecycleEvent {
     ReadyStateChange,
     /// Deferred execution reached the end of its ordered queue.
     DomContentLoaded,
+    /// The document's visibility state changed (HTML "update the
+    /// visibility state"; fired at the document, bubbling).
+    VisibilityChange,
     /// The document has finished loading.
     WindowLoad,
     /// An external script acquired executable source.
@@ -894,6 +897,14 @@ pub(super) fn deliver_lifecycle(agent: &mut Agent, event: LifecycleEvent) -> JsR
                     node: true,
                 },
                 "DOMContentLoaded",
+                Event::BUBBLES,
+            ),
+            LifecycleEvent::VisibilityChange => (
+                Target {
+                    value: page.root,
+                    node: true,
+                },
+                "visibilitychange",
                 Event::BUBBLES,
             ),
             LifecycleEvent::WindowLoad => (

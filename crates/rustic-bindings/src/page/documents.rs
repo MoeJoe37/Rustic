@@ -272,7 +272,9 @@ pub(super) fn ready_state(agent: &mut Agent, receiver: Value, _: &[Value]) -> Js
 
 fn is_hidden(agent: &mut Agent, receiver: Value) -> JsResult<bool> {
     let owner = document_receiver(agent, receiver)?;
-    with_page(agent, |_, page| Ok(owner.document() != page.main))
+    with_page(agent, |_, page| {
+        Ok(owner.document() != page.main || page.hidden.get())
+    })
 }
 
 pub(super) fn hidden(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Value> {

@@ -25,6 +25,7 @@ use crate::layout_reads::{LayoutGeometry, LayoutReads, LayoutSource};
 use crate::lifecycle::DocumentScope;
 use crate::local_modules::{LocalModules, ModuleKey};
 use crate::tasks::{ResourceCompletion, ScriptQueue, Task, TimerId};
+use crate::throttle::{TimerPolicy, Visibility};
 use crate::window_tasks::WindowWork;
 use crate::{EngineDocument, InputEvent};
 
@@ -1178,7 +1179,14 @@ impl<C: Clock> ScriptedDocument<C> {
 
     /// Whether `requestAnimationFrame` callbacks wait for the next
     /// rendering opportunity (a live host keeps offering frames).
+    ///
+    /// A hidden document never does: it gets no rendering opportunities, so
+    /// its callbacks and CSS animations wait until it is shown again
+    /// (PERF-11, ADR 0119).
     pub fn wants_animation_frame(&self) -> bool {
+        if self.visibility() == Visibility::Hidden {
+            return false;
+        }
         self.pending.queue.borrow().has_frames()
             || self.document.animations.borrow().wants_frames()
             || self
@@ -1258,6 +1266,79 @@ impl<C: Clock> ScriptedDocument<C> {
             .queue
             .borrow_mut()
             .queue(Task::Input { target, event })
+    }
+
+    /// Whether the document is shown (HTML visibility state).
+    pub fn visibility(&self) -> Visibility {
+        self.pending.queue.borrow().visibility()
+    }
+
+    /// HTML "update the visibility state" (PERF-11, ADR 0119): the host
+    /// shows or hides the document (tab switch, window minimized). A
+    /// change updates `document.visibilityState`, fires `visibilitychange`
+    /// at the document (as its own task, with a microtask checkpoint), and
+    /// switches the document's timers between on-time delivery and
+    /// background throttling. Returns whether the state changed.
+    pub fn set_visibility(&mut self, visibility: Visibility) -> Result<bool, ScriptStop> {
+        self.check_live()?;
+        let now = self.clock.now();
+        if !self
+            .pending
+            .queue
+            .borrow_mut()
+            .set_visibility(visibility, now)
+        {
+            return Ok(false);
+        }
+        self.begin_turn()?;
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        let result = page::set_page_hidden(agent, visibility == Visibility::Hidden)
+            .map(|_| ())
+            .map_err(EvalError::from);
+        self.finish_script_turn(result)?;
+        Ok(true)
+    }
+
+    /// The timer throttling policy (PERF-11).
+    pub fn timer_policy(&self) -> TimerPolicy {
+        self.pending.queue.borrow().timer_policy()
+    }
+
+    /// Replace the timer throttling policy; pending timers are aligned
+    /// again under it.
+    pub fn set_timer_policy(&mut self, policy: TimerPolicy) -> Result<(), ScriptStop> {
+        self.check_live()?;
+        let now = self.clock.now();
+        self.pending
+            .queue
+            .borrow_mut()
+            .set_timer_policy(policy, now);
+        Ok(())
+    }
+
+    /// Charge `cost` of timer work to a hidden document's CPU budget.
+    /// The document charges the measured time of every timer task it runs
+    /// itself; a host with a manual clock (tests) charges work explicitly.
+    pub fn charge_timer_work(&mut self, cost: Duration) {
+        let now = self.clock.now();
+        self.pending.queue.borrow_mut().charge_timer_work(cost, now);
+    }
+
+    /// A hidden document's remaining timer budget, in microseconds
+    /// (negative when overdrawn; the full budget while visible).
+    pub fn timer_budget_us(&self) -> i64 {
+        self.pending
+            .queue
+            .borrow()
+            .timer_budget_us(self.clock.now())
+    }
+
+    /// What the page is doing that discarding it would interrupt or lose
+    /// (audio, an open WebSocket, unsaved form input; ADR 0119).
+    pub fn discard_blockers(&self) -> page::DiscardBlockers {
+        self.agent
+            .as_ref()
+            .map_or_else(|_| page::DiscardBlockers::default(), page::discard_blockers)
     }
 
     /// Access the host-selected timer clock, for example to advance a manual clock.
@@ -1401,7 +1482,14 @@ impl<C: Clock> ScriptedDocument<C> {
                 let agent = self.agent.as_mut().map_err(|reason| *reason)?;
                 let result = match task {
                     Task::Script(source) => agent.evaluate_source(&source).map(|_| ()),
-                    Task::Timer(timer) => timer.run(agent, &self.pending),
+                    Task::Timer(timer) => {
+                        let started = std::time::Instant::now();
+                        let result = timer.run(agent, &self.pending);
+                        let cost = started.elapsed();
+                        let now = self.clock.now();
+                        self.pending.queue.borrow_mut().charge_timer_work(cost, now);
+                        result
+                    }
                     Task::Input { target, event } => {
                         page::deliver_input(agent, target, &event).map_err(EvalError::from)
                     }

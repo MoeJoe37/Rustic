@@ -19,6 +19,8 @@ mod browser;
 #[doc(hidden)]
 pub mod chrome;
 mod devtools;
+#[cfg(feature = "window")]
+mod downloads_page;
 mod find;
 mod fonts;
 mod gpuproc;
@@ -31,6 +33,8 @@ pub mod loader;
 mod netproc;
 mod network;
 mod print;
+#[cfg(feature = "window")]
+mod quarantine;
 mod reftest;
 mod renderer;
 #[cfg(feature = "window")]

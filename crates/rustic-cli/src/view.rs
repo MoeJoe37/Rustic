@@ -616,7 +616,9 @@ impl ViewPage {
         }
         let tab = self.browser.tab();
         let (id, generation) = (tab.id, tab.generation);
-        let stopped = tab.load == Load::Stopped;
+        // A stopped or failed load (a download, an error) is not retried
+        // until the user reloads or navigates (a new generation).
+        let stopped = matches!(tab.load, Load::Stopped | Load::Failed(_));
         let target = match &tab.entry().target {
             Target::Blank | Target::Internal(_) => None,
             Target::File(path) => Some(path.clone().into_os_string()),
@@ -961,11 +963,30 @@ impl ViewPage {
                 }
                 match failure {
                     Some(broker::Failure::Download { name, saved }) => {
-                        let notice = match saved {
+                        let url = self
+                            .browser
+                            .tab_by_id(tab)
+                            .map(|t| t.entry().target.label())
+                            .unwrap_or_default();
+                        let notice = match &saved {
                             Ok(path) => format!("Downloaded {name} to {path}"),
                             Err(why) if name.is_empty() => format!("Download failed: {why}"),
                             Err(why) => format!("Download of {name} refused: {why}"),
                         };
+                        let outcome = match saved {
+                            Ok(path) => {
+                                // The operating system's mark that this
+                                // file came from the web (HAR-08).
+                                let marked =
+                                    crate::quarantine::mark(std::path::Path::new(&path), &url);
+                                if let crate::quarantine::Marked::No(why) = marked {
+                                    eprintln!("rustic view: {name} has no quarantine mark: {why}");
+                                }
+                                rustic_harness::downloads::Outcome::Saved(path)
+                            }
+                            Err(why) => rustic_harness::downloads::Outcome::Failed(why),
+                        };
+                        self.browser.record_download(&name, &url, outcome);
                         self.browser.download_finished(tab, notice);
                     }
                     Some(broker::Failure::Load(why)) => {
@@ -1243,6 +1264,12 @@ impl rustic_shell::Content for ViewPage {
             self.browser.permissions.follow(&settings);
             if let Err(error) = crate::storage::save_settings(&settings) {
                 eprintln!("rustic view: cannot save the settings: {error:?}");
+            }
+        }
+        if self.browser.downloads_dirty {
+            self.browser.downloads_dirty = false;
+            if let Err(error) = crate::storage::save_downloads(&self.browser.downloads) {
+                eprintln!("rustic view: cannot save the download list: {error:?}");
             }
         }
         if self.browser.bookmarks_dirty {
@@ -1587,6 +1614,13 @@ pub fn view_command(args: &[OsString]) -> u8 {
         Target::Url(path.to_string_lossy().into_owned())
     } else if path == "about:blank" {
         Target::Blank
+    } else if let Some(Ok(page)) = path
+        .to_str()
+        .filter(|text| text.starts_with("rustic:"))
+        .map(|text| Target::from_entry(text, &base))
+    {
+        // A browser page (rustic://settings and the rest).
+        page
     } else {
         Target::File(PathBuf::from(&path))
     };
@@ -1600,6 +1634,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
     browser.permissions.store = crate::storage::load_permissions();
     browser.history = crate::storage::load_history();
     browser.bookmarks = crate::storage::load_bookmarks();
+    browser.downloads = crate::storage::load_downloads();
     browser.permissions.follow(&browser.settings);
     let days = browser
         .settings

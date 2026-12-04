@@ -336,6 +336,10 @@ pub enum Region {
     Star,
     /// The bookmarks bar item at this index.
     BarItem(usize),
+    /// The toolbar's downloads button.
+    Downloads,
+    /// "Show all downloads" in the downloads panel.
+    AllDownloads,
 }
 
 /// One tab as the strip shows it.
@@ -424,12 +428,18 @@ pub struct Strip<'a> {
     pub bookmarked: bool,
     /// The bookmarks bar's titles, when the bar is shown.
     pub bar: Option<Vec<String>>,
+    /// The downloads panel, when open: each file's name, what to say
+    /// about it, and whether that is a warning.
+    pub downloads: Option<Vec<(String, String, bool)>>,
 }
 
 /// The strip's height in CSS pixels for these rows.
 pub fn strip_height(strip: &Strip<'_>) -> u32 {
     let rows = u32::try_from(strip.suggestions.len()).unwrap_or(u32::MAX)
         + u32::from(strip.bar.is_some())
+        + strip.downloads.as_ref().map_or(0, |rows| {
+            u32::try_from(rows.len().clamp(1, 4) + 1).unwrap_or(u32::MAX)
+        })
         + u32::from(strip.find.is_some())
         + u32::from(strip.prompt.is_some())
         + site_rows(strip)
@@ -450,7 +460,10 @@ fn plate_span(width: f64) -> (f64, f64) {
     let button = f64::from(metrics::BUTTON);
     let gap = f64::from(metrics::GRID);
     let left = EDGE + 3.0 * (button + gap) + gap;
-    (left, (width - left - ZOOM_WIDTH - gap - EDGE).max(0.0))
+    (
+        left,
+        (width - left - ZOOM_WIDTH - gap - button - gap - EDGE).max(0.0),
+    )
 }
 
 /// The strip's outer margin.
@@ -545,6 +558,8 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
         Region::Zoom,
         (plate_left + plate_width + gap, top, ZOOM_WIDTH, button),
     ));
+    let downloads_left = plate_left + plate_width + gap + ZOOM_WIDTH + gap;
+    regions.push((Region::Downloads, (downloads_left, top, button, button)));
     let mut next = f64::from(BASE);
     let inner_top = |next: f64| next + (row - SMALL_BUTTON) / 2.0;
     // The bookmarks bar, right under the toolbar.
@@ -561,6 +576,16 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
             ));
             x += chip + gap;
         }
+        next += row;
+    }
+    // The downloads panel hangs from its button at the end of the toolbar.
+    if let Some(rows) = &strip.downloads {
+        next += row * rows.len().clamp(1, 4) as f64;
+        let panel = 360.0_f64.min(width - 2.0 * EDGE);
+        regions.push((
+            Region::AllDownloads,
+            ((width - EDGE - panel).max(0.0), next, panel, row),
+        ));
         next += row;
     }
     // Suggestions hang from the plate while the address is edited.
@@ -1020,6 +1045,14 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             html.push_str(&icon_button(button, Icon::Bookmark, color, rtl, ""));
         }
     }
+    if let Some(rect) = at(Region::Downloads) {
+        let color = if strip.downloads.is_some() {
+            accent
+        } else {
+            ink
+        };
+        html.push_str(&icon_button(rect, Icon::Downloads, color, rtl, ""));
+    }
     if let Some(rect) = at(Region::Zoom) {
         // Only a zoom other than 100% is worth the space.
         let percent = (strip.zoom * 100.0).round();
@@ -1063,6 +1096,46 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
                     &format!("text-align:{start};padding-{start}:12px;"),
                 ));
             }
+        }
+        next += row;
+    }
+    if let Some(rows) = &strip.downloads {
+        let panel = 360.0_f64.min(width_f - 2.0 * f64::from(metrics::GRID) * 2.0);
+        let panel_left = if rtl {
+            8.0
+        } else {
+            (width_f - 8.0 - panel).max(0.0)
+        };
+        let room = ((panel - 32.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        if rows.is_empty() {
+            let _ = write!(
+                html,
+                "<div style=\"top:{next}px;height:{row}px;left:{panel_left}px;width:{panel}px;line-height:{row}px;\
+                 background:{raised};border-bottom:1px solid {sunken};\"><i>  No downloads yet.</i></div>"
+            );
+        }
+        for (name, said, warn) in rows.iter().take(4) {
+            let color = if *warn { danger } else { muted };
+            let _ = write!(
+                html,
+                "<div style=\"top:{next}px;height:{row}px;left:{panel_left}px;width:{panel}px;\
+                 background:{raised};border-bottom:1px solid {sunken};\">\
+                 <b style=\"position:absolute;left:12px;top:2px;line-height:18px\">{}</b>\
+                 <em style=\"position:absolute;left:12px;top:18px;line-height:16px;font-style:normal;font-size:12px;color:{color}\">{}</em></div>",
+                escape(&fit(name, room)),
+                escape(&fit(said, room + 6))
+            );
+            next += row;
+        }
+        if rows.is_empty() {
+            next += row;
+        }
+        if let Some((l, t, w, h)) = at(Region::AllDownloads) {
+            let _ = write!(
+                html,
+                "<div style=\"top:{t}px;height:{h}px;left:{l}px;width:{w}px;line-height:{h}px;text-align:center;\
+                 background:{raised};border-radius:0 0 {float}px {float}px;\"><em style=\"font-style:normal;color:{accent}\">Show all downloads</em></div>"
+            );
         }
         next += row;
     }
@@ -1993,6 +2066,7 @@ mod tests {
             selected: None,
             bookmarked: false,
             bar: None,
+            downloads: None,
         }
     }
 

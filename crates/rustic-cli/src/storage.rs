@@ -215,6 +215,43 @@ pub(crate) fn save_settings(
     flush()
 }
 
+/// The profile record holding the download list (HAR-08).
+const DOWNLOADS_RECORD: &str = "downloads";
+
+/// The saved download list.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn load_downloads() -> rustic_harness::downloads::Downloads {
+    let saved = profile().ok().and_then(|profile| {
+        locked(&profile)
+            .record(DOWNLOADS_RECORD)
+            .map(<[u8]>::to_vec)
+    });
+    saved.map_or_else(rustic_harness::downloads::Downloads::new, |bytes| {
+        rustic_harness::downloads::Downloads::from_text(&String::from_utf8_lossy(&bytes)).0
+    })
+}
+
+/// Keep the download list in the profile, then flush it.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn save_downloads(
+    downloads: &rustic_harness::downloads::Downloads,
+) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile)
+        .set_record(DOWNLOADS_RECORD, downloads.to_text().into_bytes())
+        .is_err()
+    {
+        eprintln!("rustic: profile: the download list is over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// The profile record holding the bookmarks, as a Netscape bookmark
 /// file (HAR-07).
 const BOOKMARKS_RECORD: &str = "bookmarks";

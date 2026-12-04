@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 94.76%** = 93.71% verified complete + 1.05% partial credit. 224/246 capabilities complete, 4 in progress.
+**Overall completion: 94.88%** = 93.83% verified complete + 1.05% partial credit. 225/246 capabilities complete, 4 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `82b73d9c9ac8db33aa21a1fef27bb6483757419daf54266569de7289f3485420`.
+Catalog: `engine-v6`. Source fingerprint: `bab992b9c9555dd4313f4f150239d680b37a4c0d021bef021f5f12ad994eb26c`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -22,7 +22,7 @@ Catalog: `engine-v6`. Source fingerprint: `82b73d9c9ac8db33aa21a1fef27bb64837574
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
 | M12 Performance leadership | 11/13 | 89.50% | 89.50% | 7.54% |
-| M13 Desktop engine 1.0 | 7/18 | 48.53% | 26.40% | 3.67% |
+| M13 Desktop engine 1.0 | 8/18 | 51.83% | 29.70% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
 ## Subsystems
@@ -53,7 +53,7 @@ Catalog: `engine-v6`. Source fingerprint: `82b73d9c9ac8db33aa21a1fef27bb64837574
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 12/14 | 0 | 89.06% | 89.06% | 8% | 7.12 |
-| Browser harness | 7/14 | 0 | 48.48% | 48.48% | 2% | 0.96 |
+| Browser harness | 8/14 | 0 | 54.54% | 54.54% | 2% | 1.09 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
 ## Capability evidence
@@ -375,7 +375,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `harness.permissions` — Site permissions, anchored prompts, site information and auto-revoke (HAR-05) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/permissions.rs), [source](../../crates/rustic-cli/src/chrome.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-harness/src/permissions.rs), [test](../../crates/rustic-harness/src/permissions.rs), [test](../../crates/rustic-cli/src/browser.rs))
 - **complete** `harness.history` — History, frecency suggestions, inline completion and clearing browsing data (HAR-06) · size 3 · M13 · 0.18% of engine ([source](../../crates/rustic-harness/src/history.rs), [source](../../crates/rustic-cli/src/history_page.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-harness/src/history.rs), [test](../../crates/rustic-harness/src/history.rs), [test](../../crates/rustic-cli/src/browser.rs), [test](../../crates/rustic-cli/src/history_page.rs))
 - **complete** `harness.bookmarks` — Bookmarks tree, bar, manager and bookmark import/export (HAR-07) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/bookmarks.rs), [source](../../crates/rustic-cli/src/bookmarks_page.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-harness/src/bookmarks.rs), [test](../../crates/rustic-cli/src/bookmarks_page.rs), [test](../../crates/rustic-cli/src/browser.rs))
-- **planned** `harness.downloads` — Downloads panel and page, dangerous types and platform quarantine marks (HAR-08) · size 2 · M13 · 0.12% of engine
+- **complete** `harness.downloads` — Downloads panel and page, dangerous types and platform quarantine marks (HAR-08) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/downloads.rs), [source](../../crates/rustic-cli/src/quarantine.rs), [source](../../crates/rustic-cli/src/downloads_page.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/src/quarantine.rs), [test](../../crates/rustic-harness/src/downloads.rs))
 - **planned** `harness.sessions` — Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09) · size 3 · M13 · 0.18% of engine
 - **planned** `harness.tools` — Per-site zoom, view source, reader mode, print and save page (HAR-10) · size 2 · M13 · 0.12% of engine
 - **planned** `harness.integration` — Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11) · size 3 · M13 · 0.18% of engine

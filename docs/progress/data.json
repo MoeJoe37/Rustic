@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "82b73d9c9ac8db33aa21a1fef27bb6483757419daf54266569de7289f3485420",
-  "percent": "94.76",
-  "verified_percent": "93.71",
+  "source_fingerprint": "bab992b9c9555dd4313f4f150239d680b37a4c0d021bef021f5f12ad994eb26c",
+  "percent": "94.88",
+  "verified_percent": "93.83",
   "partial_percent": "1.05",
-  "completed": 224,
+  "completed": 225,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 7,
+      "completed": 8,
       "total": 18,
-      "percent": "48.53",
-      "verified_percent": "26.40",
+      "percent": "51.83",
+      "verified_percent": "29.70",
       "partial_percent": "22.13"
     },
     {
@@ -12052,9 +12052,40 @@
           "label": "Downloads panel and page, dangerous types and platform quarantine marks (HAR-08)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/downloads.rs",
+              "marker": "pub fn classify"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/quarantine.rs",
+              "marker": "pub fn mark"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/downloads_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn downloads_are_listed_marked_and_kept"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/quarantine.rs",
+              "marker": "fn downloaded_files_carry_the_platform_mark"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/downloads.rs",
+              "marker": "fn programs_and_scripts_are_dangerous_documents_are_not"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.12"
         },
         {
@@ -12119,12 +12150,12 @@
         }
       ],
       "points": 33,
-      "completed": 7,
+      "completed": 8,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.96",
-      "percent": "48.48",
-      "verified_percent": "48.48",
+      "contribution": "1.09",
+      "percent": "54.54",
+      "verified_percent": "54.54",
       "partial_percent": "0.00"
     },
     {

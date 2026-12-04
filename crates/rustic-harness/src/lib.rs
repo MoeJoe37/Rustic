@@ -19,6 +19,8 @@
 //! Modules:
 //! - [`bookmarks`]: the bookmark tree and the Netscape bookmark file
 //!   format other browsers import and export.
+//! - [`downloads`]: the download list and which file types are
+//!   dangerous.
 //! - [`history`]: browsing history, frecency, address suggestions with
 //!   inline completion, clearing.
 //! - [`icons`]: the strip's vector icons, their accessible names and
@@ -37,6 +39,7 @@
 //!   and the one-line fields the strip edits.
 
 pub mod bookmarks;
+pub mod downloads;
 pub mod history;
 pub mod icons;
 pub mod keymap;

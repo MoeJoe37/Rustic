@@ -13,6 +13,7 @@ use rustic_shell::{Ime, Input, Key, Modifiers, Response, ScrollInput};
 use crate::chrome::{self, AddressView, FindView, Region, Strip, TabView};
 use crate::settings_page::{self, PageState};
 use rustic_harness::bookmarks::Bookmarks;
+use rustic_harness::downloads::{Downloads, Outcome};
 use rustic_harness::history::{Completion, History as Visits};
 use rustic_harness::omnibox::{InternalPage, Interpretation};
 use rustic_harness::settings::Settings;
@@ -53,7 +54,8 @@ impl Target {
                 Interpretation::Internal(
                     page @ (InternalPage::Settings
                     | InternalPage::History
-                    | InternalPage::Bookmarks),
+                    | InternalPage::Bookmarks
+                    | InternalPage::Downloads),
                     _,
                 ) => Ok(Self::Internal(page)),
                 Interpretation::Internal(page, _) => {
@@ -222,6 +224,7 @@ impl Tab {
             (None, Target::Internal(InternalPage::Settings)) => "Settings".to_owned(),
             (None, Target::Internal(InternalPage::History)) => "History".to_owned(),
             (None, Target::Internal(InternalPage::Bookmarks)) => "Bookmarks".to_owned(),
+            (None, Target::Internal(InternalPage::Downloads)) => "Downloads".to_owned(),
             (None, target) => target.label(),
         }
     }
@@ -421,6 +424,12 @@ pub struct Browser {
     pub bookmarks_dirty: bool,
     /// The bookmark manager's path field and message.
     bookmark_page: crate::bookmarks_page::PageState,
+    /// The download list (HAR-08).
+    pub downloads: Downloads,
+    /// The download list changed since the last save.
+    pub downloads_dirty: bool,
+    /// Whether the downloads panel is open.
+    downloads_panel: bool,
 }
 
 impl Browser {
@@ -456,6 +465,41 @@ impl Browser {
             bookmarks: Bookmarks::new(),
             bookmarks_dirty: false,
             bookmark_page: crate::bookmarks_page::PageState::default(),
+            downloads: Downloads::new(),
+            downloads_dirty: false,
+            downloads_panel: false,
+        }
+    }
+
+    /// A download from `url` ended: keep it in the list and open the
+    /// panel so it is seen.
+    pub fn record_download(&mut self, name: &str, url: &str, outcome: Outcome) {
+        self.downloads
+            .add(name, url, outcome, chrome::epoch_seconds());
+        self.downloads_dirty = true;
+        self.downloads_panel = true;
+    }
+
+    /// Whether the active tab shows the downloads page.
+    fn on_downloads(&self) -> bool {
+        self.tab().entry().target == Target::Internal(InternalPage::Downloads)
+    }
+
+    /// A click on the downloads page at page coordinates.
+    fn downloads_click(&mut self, x: f64, y: f64, width: f64) -> Effect {
+        use crate::downloads_page::{Hit, hit};
+        let scroll = self.tab().entry().scroll.1;
+        match hit(&self.downloads, width, x, y + scroll) {
+            Some(Hit::ClearAll) => self.downloads.clear(),
+            Some(Hit::Remove(index)) => {
+                self.downloads.remove(index);
+            }
+            None => return Effect::default(),
+        }
+        self.downloads_dirty = true;
+        Effect {
+            redraw: true,
+            close: false,
         }
     }
 
@@ -659,6 +703,15 @@ impl Browser {
     /// pixels.
     pub fn internal_document(&self, width: f64, height: f64) -> String {
         let scroll = self.tab().entry().scroll.1;
+        if self.on_downloads() {
+            return crate::downloads_page::document(
+                &self.downloads,
+                width,
+                height,
+                scroll,
+                &self.theme(),
+            );
+        }
         if self.on_bookmarks() {
             return crate::bookmarks_page::document(
                 &self.bookmarks,
@@ -1034,6 +1087,12 @@ impl Browser {
                     None => (Response::HANDLED, Effect::default()),
                 }
             }
+            Input::PageClick(x, y, _) if self.on_downloads() => {
+                self.focus = Focus::Page;
+                self.entry_error = None;
+                let effect = self.downloads_click(*x, *y, strip_width);
+                handled(effect)
+            }
             Input::PageClick(x, y, _) if self.on_bookmarks() => {
                 self.focus = Focus::Page;
                 self.entry_error = None;
@@ -1216,6 +1275,10 @@ impl Browser {
                 }
             },
             Focus::Page => match key {
+                Key::Escape if self.downloads_panel => {
+                    self.downloads_panel = false;
+                    done(redraw)
+                }
                 Key::Escape if self.site_panel => {
                     self.site_panel = false;
                     done(redraw)
@@ -1290,6 +1353,14 @@ impl Browser {
                 }
             }
             Region::Star => self.apply(Command::Bookmark),
+            Region::Downloads => {
+                self.downloads_panel = !self.downloads_panel;
+                redraw
+            }
+            Region::AllDownloads => {
+                self.downloads_panel = false;
+                self.apply(Command::Navigate(Target::Internal(InternalPage::Downloads)))
+            }
             Region::BarItem(index) => {
                 let url = self
                     .bookmarks
@@ -1409,6 +1480,17 @@ impl Browser {
             bookmarked: self
                 .bookmark_url()
                 .is_some_and(|url| self.bookmarks.find(&url).is_some()),
+            downloads: self.downloads_panel.then(|| {
+                self.downloads
+                    .list()
+                    .iter()
+                    .take(4)
+                    .map(|d| {
+                        let (said, warn) = crate::downloads_page::detail(&d.outcome, d.danger());
+                        (d.name.clone(), said, warn)
+                    })
+                    .collect()
+            }),
             bar: self
                 .settings
                 .bool("appearance.bookmarks_bar")
@@ -1502,7 +1584,8 @@ impl Browser {
         let changed = changed.join(",");
         let line = format!(
             "tabs={} active={} focus={focus} load={load} history={}/{} zoom={} scroll={},{} \
-             find={find} address={address} field=[{field}] notice=[{notice}] settings=[{changed}]",
+             find={find} address={address} field=[{field}] notice=[{notice}] settings=[{changed}] \
+             downloads={}",
             self.tabs.len(),
             self.active,
             tab.history.index() + 1,
@@ -1510,6 +1593,7 @@ impl Browser {
             tab.zoom,
             tab.entry().scroll.0,
             tab.entry().scroll.1,
+            self.downloads.list().len(),
         );
         line.chars()
             .map(|c| {
@@ -1534,6 +1618,9 @@ impl Browser {
             Some((total - page).max(0.0))
         } else if self.on_bookmarks() {
             let (_, total) = crate::bookmarks_page::layout(&self.bookmarks, 1000.0);
+            Some((total - page).max(0.0))
+        } else if self.on_downloads() {
+            let (_, total) = crate::downloads_page::layout(&self.downloads, 1000.0);
             Some((total - page).max(0.0))
         } else {
             None

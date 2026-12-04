@@ -11310,8 +11310,39 @@
           "label": "Downloads panel and page, dangerous types and platform quarantine marks (HAR-08)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/downloads.rs",
+              "marker": "pub fn classify"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/quarantine.rs",
+              "marker": "pub fn mark"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/downloads_page.rs",
+              "marker": "pub fn document("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn downloads_are_listed_marked_and_kept"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/quarantine.rs",
+              "marker": "fn downloaded_files_carry_the_platform_mark"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/downloads.rs",
+              "marker": "fn programs_and_scripts_are_dangerous_documents_are_not"
+            }
+          ]
         },
         {
           "id": "harness.sessions",

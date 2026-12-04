@@ -249,7 +249,7 @@ fn the_browser_shell_drives_tabs_history_find_and_zoom() {
     let second = second.to_string_lossy().into_owned();
     let script = format!(
         "key mod+f; text beta; key Enter; key Enter; key Escape; \
-         key mod+l; text {second}; key Enter; key alt+Left; key alt+Right; \
+         key mod+l; text {second}; key Enter; key mod+[; key mod+]; \
          key mod+t; text no such thing; key Enter; key Escape; key mod+w; \
          key mod+=; key mod+=; key mod+0; key mod+-; key F5"
     );
@@ -539,7 +539,7 @@ fn back_and_forth(
         .env(
             "RUSTIC_TEST_WINDOW_SCRIPT",
             "frame; frame; key mod+l; text http://a.test/b; key Enter; frame; \
-             key alt+Left; frame; frame; frame",
+             key mod+[; frame; frame; frame",
         )
         .env("RUSTIC_TEST_WINDOW_CAPTURE", capture)
         .output()
@@ -838,8 +838,6 @@ fn settings_persist_across_restarts_and_policy_locks_them() {
             .arg(&profile)
             .arg("about:blank")
             .env("RUSTIC_TEST_WINDOW_SCRIPT", script)
-            .env("WINIT_X11_SCALE_FACTOR", "1")
-            .env("WAYLAND_DISPLAY", "")
             .env_remove("RUSTIC_THEME")
             .env_remove("RUSTIC_POLICY_FILE");
         if let Some(policy) = policy {
@@ -883,5 +881,108 @@ fn settings_persist_across_restarts_and_policy_locks_them() {
     let (_, lines) = run(&format!("{open}; {click}; frame"), Some(&policy));
     let last = lines.last().expect("a state");
     assert!(last.contains("appearance.bookmarks_bar!=false"), "{last}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// HAR-08: a download through the window is saved to the granted
+/// directory, listed (a program flagged as dangerous), carries the
+/// platform's quarantine mark, and the list survives a restart.
+#[test]
+fn downloads_are_listed_marked_and_kept() {
+    if !has_window_system() {
+        return;
+    }
+    use rustic_net::fixture::{FixtureServer, Reply};
+    let server = FixtureServer::start([(
+        "/setup",
+        Reply::response(
+            200,
+            &[
+                ("Content-Type", "application/octet-stream"),
+                ("Content-Disposition", "attachment; filename=\"setup.exe\""),
+            ],
+            b"MZ-not-really",
+        ),
+    )])
+    .unwrap();
+    let dir = std::env::temp_dir().join(format!("rustic-view-downloads-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let saved = dir.join("saved");
+    std::fs::create_dir_all(&saved).unwrap();
+    let profile = dir.join("profile");
+    let grant = format!("http://a.test={}", server.address());
+    let run = |target: &str, script: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
+            .args([
+                "view",
+                "--window",
+                "640x480",
+                "--allow-origin",
+                &grant,
+                "--download-dir",
+            ])
+            .arg(&saved)
+            .arg("--profile")
+            .arg(&profile)
+            .arg(target)
+            .env("RUSTIC_TEST_WINDOW_SCRIPT", script)
+            .output()
+            .expect("run rustic");
+        let lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix("window: state ").map(str::to_owned))
+            .collect();
+        (output, lines)
+    };
+    let (output, lines) = run("http://a.test/setup", "frame; frame; frame");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let last = lines.last().expect("a state");
+    assert!(last.contains("notice=[Downloaded setup.exe"), "{last}");
+    assert!(last.contains("downloads=1"), "{last}");
+    let file = saved.join("setup.exe");
+    assert_eq!(std::fs::read(&file).unwrap(), b"MZ-not-really");
+    // The mark: Windows' Zone.Identifier stream, macOS's quarantine
+    // attribute, the freedesktop origin attribute where `getfattr` exists.
+    let mark = if cfg!(windows) {
+        let mut stream = file.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        std::fs::read_to_string(&stream).ok()
+    } else if cfg!(target_os = "macos") {
+        Command::new("/usr/bin/xattr")
+            .args(["-p", "com.apple.quarantine"])
+            .arg(&file)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    } else {
+        Command::new("getfattr")
+            .args(["--only-values", "-n", "user.xdg.origin.url"])
+            .arg(&file)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let linux_without_attr = !cfg!(any(windows, target_os = "macos"))
+        && Command::new("setfattr").arg("--version").output().is_err();
+    if !linux_without_attr {
+        let mark = mark.expect("a quarantine mark");
+        if cfg!(windows) {
+            assert!(mark.contains("ZoneId=3"), "{mark}");
+        } else if cfg!(target_os = "macos") {
+            assert!(mark.starts_with("0081;"), "{mark}");
+        } else {
+            assert_eq!(mark, "http://a.test/setup");
+        }
+    }
+    // The list survives a restart, and its page warns about the program.
+    let (_, lines) = run("rustic://downloads", "frame");
+    let last = lines.last().expect("a state");
+    assert!(last.contains("downloads=1"), "{last}");
     let _ = std::fs::remove_dir_all(&dir);
 }

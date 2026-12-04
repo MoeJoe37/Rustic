@@ -505,7 +505,7 @@ fn contiguous(flags: impl Iterator<Item = bool>) -> Option<Option<std::ops::Rang
 }
 
 /// The exclusive end of each box's subtree in preorder.
-pub(super) fn subtree_ends(boxes: &[BoxSnapshot]) -> Vec<usize> {
+pub(crate) fn subtree_ends(boxes: &[BoxSnapshot]) -> Vec<usize> {
     let mut ends: Vec<usize> = (1..=boxes.len()).collect();
     for i in (0..boxes.len()).rev() {
         if let Some(p) = boxes[i].parent() {
@@ -541,7 +541,7 @@ fn block_container(b: &BoxSnapshot) -> bool {
 }
 
 /// Whether box `b` qualifies as a layout boundary (module docs).
-fn is_boundary(boxes: &[BoxSnapshot], b: usize) -> bool {
+pub(crate) fn is_boundary(boxes: &[BoxSnapshot], b: usize) -> bool {
     let bx = &boxes[b];
     let Some(style) = bx.style() else {
         return false;
@@ -588,7 +588,7 @@ fn is_boundary(boxes: &[BoxSnapshot], b: usize) -> bool {
 /// Whether the subtree `b..end` holds nothing that a boundary excludes:
 /// fixed boxes, absolutely positioned boxes without a positioned ancestor
 /// inside the subtree, anchor names and `html`/`body` elements.
-fn clean_subtree(boxes: &[BoxSnapshot], b: usize, end: usize) -> bool {
+pub(crate) fn clean_subtree(boxes: &[BoxSnapshot], b: usize, end: usize) -> bool {
     let contains = |i: usize| {
         boxes[i].style().is_some_and(|s| {
             let c = super::containment(s);
@@ -639,7 +639,7 @@ fn clean_subtree(boxes: &[BoxSnapshot], b: usize, end: usize) -> bool {
 
 /// A tree of a synthetic root and the subtree `b..end` of `boxes`, with
 /// the boundary placed at `before`'s border-box origin.
-fn subtree(
+pub(crate) fn subtree(
     boxes: &[BoxSnapshot],
     b: usize,
     end: usize,

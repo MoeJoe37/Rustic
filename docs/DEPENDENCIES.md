@@ -40,6 +40,7 @@ Rustic ([ADR 0001](adr/0001-original-engine.md)).
 | Accessibility bridge | **Adopted (M8):** AccessKit in `rustic-shell`, with UI Automation, NSAccessibility and AT-SPI adapters ([ADR 0073](adr/0073-accessibility.md)) | Semantic tree, bounds, assistive actions and broker-to-page routing |
 | Persistence | **M6:** Rustic's own versioned, checksummed atomic files in `rustic-storage` for Web Storage; a reviewed embedded transactional store or SQLite adapter remains a candidate for IndexedDB and larger stores | Partition keys, quotas, schemas, migration and private mode |
 | Serialization | **Chosen at M7:** Rustic's own bounded binary IPC format in `rustic-ipc`, no library ([ADR 0056](adr/0056-ipc-format.md)) | IPC schema, validation, capabilities, bounds and versioning |
+| Executable memory (JIT) | **Chosen (M12):** `libc` 0.2.191 on Unix and `windows-sys` 0.61.2 on Windows, both already in the locked graph, behind the `rustic-jit-mem` boundary ([ADR 0117](adr/0117-jit-code-memory-boundary.md)); no assembler or JIT library | Code generation, W^X policy, platform availability and the code contract |
 | Diagnostics/testing | Lightweight tracing, property testing, fuzzing/benchmark tooling as needed | Redaction, reproducibility, budgets and meaningful assertions |
 
 Before adopting any candidate, check its current documentation, maintenance,

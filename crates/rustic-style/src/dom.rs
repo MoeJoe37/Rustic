@@ -82,6 +82,10 @@ impl<'a> DomElement<'a> {
         self.document
     }
 
+    pub(crate) fn shadow_root_id(&self) -> Option<NodeId> {
+        self.element.and_then(Element::shadow_root)
+    }
+
     fn spend(&self, amount: u64) -> bool {
         self.work.is_none_or(|work| work.spend(amount))
     }
@@ -420,6 +424,35 @@ pub struct ElementStyle {
 }
 
 impl ElementStyle {
+    pub(crate) fn from_parts(
+        node: NodeId,
+        specified: SpecifiedStyle,
+        computed: ComputedStyle,
+        inline_diagnostics: Vec<StyleDiagnostic>,
+        before: Option<Box<ComputedStyle>>,
+        after: Option<Box<ComputedStyle>>,
+    ) -> Self {
+        Self {
+            node,
+            specified,
+            computed,
+            inline_diagnostics,
+            before,
+            after,
+        }
+    }
+
+    pub(crate) fn clone_for_node(&self, node: NodeId) -> Self {
+        Self {
+            node,
+            specified: self.specified.clone(),
+            computed: self.computed.clone(),
+            inline_diagnostics: self.inline_diagnostics.clone(),
+            before: self.before.clone(),
+            after: self.after.clone(),
+        }
+    }
+
     /// Computed style of the generated `::before` pseudo-element, if any.
     pub fn before(&self) -> Option<&ComputedStyle> {
         self.before.as_deref()

@@ -357,13 +357,10 @@ struct Placement {
     layer_nodes: Vec<usize>,
 }
 
-/// An ordered set of stylesheets from any origins and trees, evaluated
-/// against one media environment.
-///
-/// User-agent and user sheets style every tree; author sheets style the
-/// tree they belong to (and its shadow host, through `:host`).
+/// Thread-safe core of [`Cascade`]: stylesheets, placements, media results,
+/// layer order, `@property` registry and document base URL.
 #[derive(Clone, Debug, Default)]
-pub struct Cascade {
+pub(crate) struct CascadeCore {
     sheets: Vec<StyleSheet>,
     placements: Vec<Placement>,
     environment: MediaEnvironment,
@@ -378,18 +375,28 @@ pub struct Cascade {
     /// The document base URL, which `url()` values in `style` attributes
     /// resolve against.
     document_base_url: Option<Url>,
-    /// The document's CSP for `style` attributes.
-    inline_policy: Option<std::rc::Rc<dyn crate::InlineStylePolicy>>,
     /// Whether any rule targets `::before` or `::after`.
     has_before_after: bool,
 }
 
+/// An ordered set of stylesheets from any origins and trees, evaluated
+/// against one media environment.
+///
+/// User-agent and user sheets style every tree; author sheets style the
+/// tree they belong to (and its shadow host, through `:host`).
+#[derive(Clone, Debug, Default)]
+pub struct Cascade {
+    core: CascadeCore,
+    /// The document's CSP for `style` attributes.
+    inline_policy: Option<std::rc::Rc<dyn crate::InlineStylePolicy>>,
+}
+
 impl PartialEq for Cascade {
     fn eq(&self, other: &Self) -> bool {
-        self.sheets == other.sheets
-            && self.placements == other.placements
-            && self.environment == other.environment
-            && self.document_base_url == other.document_base_url
+        self.core.sheets == other.core.sheets
+            && self.core.placements == other.core.placements
+            && self.core.environment == other.core.environment
+            && self.core.document_base_url == other.core.document_base_url
     }
 }
 
@@ -406,15 +413,29 @@ impl Cascade {
     /// An empty cascade for `environment`.
     pub fn with_environment(environment: MediaEnvironment) -> Self {
         Self {
-            environment,
-            ..Self::default()
+            core: CascadeCore {
+                environment,
+                ..CascadeCore::default()
+            },
+            inline_policy: None,
         }
+    }
+
+    /// The thread-safe core of this cascade (everything except the CSP
+    /// inline-style policy handle).
+    pub(crate) fn core(&self) -> &CascadeCore {
+        &self.core
+    }
+
+    /// Whether a CSP inline-style policy is attached.
+    pub(crate) fn has_inline_policy(&self) -> bool {
+        self.inline_policy.is_some()
     }
 
     /// Set the document base URL that `style` attributes resolve `url()`
     /// values against (sheets carry their own, [`StyleSheet::base_url`]).
     pub fn set_document_base_url(&mut self, base: Option<Url>) {
-        self.document_base_url = base;
+        self.core.document_base_url = base;
     }
 
     /// Apply a Content Security Policy to `style` attributes.
@@ -431,12 +452,12 @@ impl Cascade {
 
     /// The document base URL set with [`Cascade::set_document_base_url`].
     pub fn document_base_url(&self) -> Option<&Url> {
-        self.document_base_url.as_ref()
+        self.core.document_base_url.as_ref()
     }
 
     /// Whether any sheet has rules targeting `::before` or `::after`.
     pub(crate) fn has_before_after_rules(&self) -> bool {
-        self.has_before_after
+        self.core.has_before_after
     }
 
     /// Append a document-tree stylesheet; later sheets come later in order
@@ -449,17 +470,19 @@ impl Cascade {
     /// and user sheets, which style every tree, `context` only scopes their
     /// layer order).
     pub fn push_in(&mut self, sheet: StyleSheet, context: TreeContext) {
-        let index = self.sheets.len();
-        let (order, ranks) = self.layers.entry((sheet.origin, context)).or_default();
+        let index = self.core.sheets.len();
+        let (order, ranks) = self.core.layers.entry((sheet.origin, context)).or_default();
         let layer_nodes = sheet
             .layers
             .iter()
             .map(|name| order.declare(index, name))
             .collect();
         *ranks = order.ranks();
-        self.media_results.push(evaluate(&sheet, &self.environment));
-        if !self.has_before_after {
-            self.has_before_after = sheet.rules.iter().any(|rule| {
+        self.core
+            .media_results
+            .push(evaluate(&sheet, &self.core.environment));
+        if !self.core.has_before_after {
+            self.core.has_before_after = sheet.rules.iter().any(|rule| {
                 rule.selectors.selectors().iter().any(|s| {
                     matches!(
                         s.pseudo_element(),
@@ -469,14 +492,15 @@ impl Cascade {
             });
         }
         if !sheet.properties.is_empty() {
-            let mut registry: Registry = self.registry.0.as_deref().cloned().unwrap_or_default();
+            let mut registry: Registry =
+                self.core.registry.0.as_deref().cloned().unwrap_or_default();
             for registration in &sheet.properties {
                 registry.insert(registration.name.clone(), registration.clone());
             }
-            self.registry = RegistryRef(Some(std::sync::Arc::new(registry)));
+            self.core.registry = RegistryRef(Some(std::sync::Arc::new(registry)));
         }
-        self.sheets.push(sheet);
-        self.placements.push(Placement {
+        self.core.sheets.push(sheet);
+        self.core.placements.push(Placement {
             context,
             layer_nodes,
         });
@@ -484,12 +508,12 @@ impl Cascade {
 
     /// The stylesheets in order.
     pub fn sheets(&self) -> &[StyleSheet] {
-        &self.sheets
+        &self.core.sheets
     }
 
     /// The custom property registration in effect for `name`, if any.
     pub fn registration(&self, name: &str) -> Option<&PropertyRegistration> {
-        self.registry.0.as_deref().and_then(|r| r.get(name))
+        self.core.registry.0.as_deref().and_then(|r| r.get(name))
     }
 
     /// The `@keyframes` rule named `name` for an element in the tree
@@ -500,6 +524,161 @@ impl Cascade {
     /// that does not match are ignored. `outer` lists the contexts of the
     /// enclosing trees, innermost first.
     pub fn keyframes(
+        &self,
+        name: &str,
+        context: TreeContext,
+        outer: &[TreeContext],
+    ) -> Option<&std::sync::Arc<crate::KeyframesRule>> {
+        self.core.keyframes(name, context, outer)
+    }
+
+    /// The `@font-face` rules that apply to the document, in cascade
+    /// order: author sheets of the document tree, then user and user-agent
+    /// sheets, each in source order. Rules inside an `@media` that does not
+    /// match are left out; shadow-tree sheets do not define fonts
+    /// (CSS Scoping 1 §3.5 leaves them document-global; Rustic ignores them).
+    pub fn font_faces(&self) -> Vec<&std::sync::Arc<crate::FontFaceRule>> {
+        self.core.font_faces()
+    }
+
+    /// The `@font-palette-values` rules that apply to the document, from
+    /// lowest to highest precedence (user-agent, user, then author sheets
+    /// of the document tree, each in source order), so a later rule for the
+    /// same name and family wins. Rules inside a non-matching `@media` are
+    /// left out.
+    pub fn font_palette_values(&self) -> Vec<&std::sync::Arc<crate::FontPaletteValuesRule>> {
+        self.core.font_palette_values()
+    }
+
+    /// Whether any sheet has `@keyframes` rules.
+    pub fn has_keyframes(&self) -> bool {
+        self.core.sheets.iter().any(|s| !s.keyframes.is_empty())
+    }
+
+    /// Whether any sheet has `@container` rules.
+    pub fn has_container_queries(&self) -> bool {
+        self.core.has_container_queries()
+    }
+
+    /// The media environment rules are evaluated against.
+    pub fn environment(&self) -> &MediaEnvironment {
+        &self.core.environment
+    }
+
+    /// Switch to `environment` (for example after a viewport resize) and
+    /// re-evaluate every media query. Returns whether any media query list
+    /// changed its result, which is when styles may need recomputing.
+    pub fn set_environment(&mut self, environment: MediaEnvironment) -> bool {
+        let results: Vec<Vec<bool>> = self
+            .core
+            .sheets
+            .iter()
+            .map(|sheet| evaluate(sheet, &environment))
+            .collect();
+        let changed = results != self.core.media_results;
+        self.core.environment = environment;
+        self.core.media_results = results;
+        changed
+    }
+
+    /// Compute the specified style of a document-tree `element`.
+    ///
+    /// `inline` holds the element's `style` attribute declarations (author
+    /// origin); `parent` is the parent element's computed style, or `None`
+    /// for a root, which inherits computed initial values. Inherited values
+    /// and `inherit` take the parent's computed value, as CSS requires.
+    pub fn specified_style<E: ElementView>(
+        &self,
+        element: E,
+        cx: &MatchContext<E>,
+        inline: &[PropertyDeclaration],
+        parent: Option<&ComputedStyle>,
+    ) -> SpecifiedStyle {
+        let inputs = StyleInputs {
+            style_attribute: inline,
+            ..StyleInputs::document()
+        };
+        self.specified_style_with(element, cx, &inputs, parent)
+    }
+
+    /// [`Self::specified_style`] for an element in any tree, with animation
+    /// and transition values.
+    pub fn specified_style_with<E: ElementView>(
+        &self,
+        element: E,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        parent: Option<&ComputedStyle>,
+    ) -> SpecifiedStyle {
+        self.core
+            .specified_style_cached(element, cx, inputs, parent, &MatchCache::default())
+    }
+
+    /// [`Self::specified_style_with`] sharing `cache` across one restyle.
+    #[allow(dead_code, reason = "internal forwarding helper for cached cascade")]
+    pub(crate) fn specified_style_cached<E: ElementView>(
+        &self,
+        element: E,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        parent: Option<&ComputedStyle>,
+        cache: &MatchCache<E>,
+    ) -> SpecifiedStyle {
+        self.core
+            .specified_style_cached(element, cx, inputs, parent, cache)
+    }
+
+    /// [`Self::specified_style_cached`] with extra declarations parsed from
+    /// the element's `style` attribute.
+    pub(crate) fn specified_style_cached_with_extras<E: ElementView>(
+        &self,
+        element: E,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        inline_extras: &[ExtraDeclaration],
+        parent: Option<&ComputedStyle>,
+        cache: &MatchCache<E>,
+    ) -> SpecifiedStyle {
+        self.core.specified_style_cached_with_extras(
+            element,
+            cx,
+            inputs,
+            inline_extras,
+            parent,
+            cache,
+        )
+    }
+
+    /// Resolve a `::before` or `::after` pseudo-element's specified style,
+    /// returning `None` if no rule matches the pseudo-element.
+    pub(crate) fn specified_pseudo_style_cached<E: ElementView>(
+        &self,
+        element: E,
+        pseudo: PseudoElement,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        originating: &ComputedStyle,
+        cache: &MatchCache<E>,
+    ) -> Option<SpecifiedStyle> {
+        self.core
+            .specified_pseudo_style_cached(element, pseudo, cx, inputs, originating, cache)
+    }
+}
+
+impl CascadeCore {
+    pub(crate) fn document_base_url(&self) -> Option<&Url> {
+        self.document_base_url.as_ref()
+    }
+
+    pub(crate) fn has_before_after_rules(&self) -> bool {
+        self.has_before_after
+    }
+
+    pub(crate) fn has_container_queries(&self) -> bool {
+        self.sheets.iter().any(|s| !s.containers.is_empty())
+    }
+
+    pub(crate) fn keyframes(
         &self,
         name: &str,
         context: TreeContext,
@@ -562,12 +741,7 @@ impl Cascade {
         None
     }
 
-    /// The `@font-face` rules that apply to the document, in cascade
-    /// order: author sheets of the document tree, then user and user-agent
-    /// sheets, each in source order. Rules inside an `@media` that does not
-    /// match are left out; shadow-tree sheets do not define fonts
-    /// (CSS Scoping 1 §3.5 leaves them document-global; Rustic ignores them).
-    pub fn font_faces(&self) -> Vec<&std::sync::Arc<crate::FontFaceRule>> {
+    pub(crate) fn font_faces(&self) -> Vec<&std::sync::Arc<crate::FontFaceRule>> {
         let mut out = Vec::new();
         for origin in [Origin::Author, Origin::User, Origin::UserAgent] {
             for ((sheet, placement), media) in self
@@ -589,12 +763,7 @@ impl Cascade {
         out
     }
 
-    /// The `@font-palette-values` rules that apply to the document, from
-    /// lowest to highest precedence (user-agent, user, then author sheets
-    /// of the document tree, each in source order), so a later rule for the
-    /// same name and family wins. Rules inside a non-matching `@media` are
-    /// left out.
-    pub fn font_palette_values(&self) -> Vec<&std::sync::Arc<crate::FontPaletteValuesRule>> {
+    pub(crate) fn font_palette_values(&self) -> Vec<&std::sync::Arc<crate::FontPaletteValuesRule>> {
         let mut out = Vec::new();
         for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
             for ((sheet, placement), media) in self
@@ -616,68 +785,6 @@ impl Cascade {
         out
     }
 
-    /// Whether any sheet has `@keyframes` rules.
-    pub fn has_keyframes(&self) -> bool {
-        self.sheets.iter().any(|s| !s.keyframes.is_empty())
-    }
-
-    /// Whether any sheet has `@container` rules.
-    pub fn has_container_queries(&self) -> bool {
-        self.sheets.iter().any(|s| !s.containers.is_empty())
-    }
-
-    /// The media environment rules are evaluated against.
-    pub fn environment(&self) -> &MediaEnvironment {
-        &self.environment
-    }
-
-    /// Switch to `environment` (for example after a viewport resize) and
-    /// re-evaluate every media query. Returns whether any media query list
-    /// changed its result, which is when styles may need recomputing.
-    pub fn set_environment(&mut self, environment: MediaEnvironment) -> bool {
-        let results: Vec<Vec<bool>> = self
-            .sheets
-            .iter()
-            .map(|sheet| evaluate(sheet, &environment))
-            .collect();
-        let changed = results != self.media_results;
-        self.environment = environment;
-        self.media_results = results;
-        changed
-    }
-
-    /// Compute the specified style of a document-tree `element`.
-    ///
-    /// `inline` holds the element's `style` attribute declarations (author
-    /// origin); `parent` is the parent element's computed style, or `None`
-    /// for a root, which inherits computed initial values. Inherited values
-    /// and `inherit` take the parent's computed value, as CSS requires.
-    pub fn specified_style<E: ElementView>(
-        &self,
-        element: E,
-        cx: &MatchContext<E>,
-        inline: &[PropertyDeclaration],
-        parent: Option<&ComputedStyle>,
-    ) -> SpecifiedStyle {
-        let inputs = StyleInputs {
-            style_attribute: inline,
-            ..StyleInputs::document()
-        };
-        self.specified_style_with(element, cx, &inputs, parent)
-    }
-
-    /// [`Self::specified_style`] for an element in any tree, with animation
-    /// and transition values.
-    pub fn specified_style_with<E: ElementView>(
-        &self,
-        element: E,
-        cx: &MatchContext<E>,
-        inputs: &StyleInputs<'_, E>,
-        parent: Option<&ComputedStyle>,
-    ) -> SpecifiedStyle {
-        self.specified_style_cached(element, cx, inputs, parent, &MatchCache::default())
-    }
-
     /// The rank of layer `rule_layer` of a sheet placed at `placement`,
     /// given its layer group's `ranks`.
     fn rank(ranks: &[u32], placement: &Placement, rule_layer: Option<usize>) -> u32 {
@@ -692,7 +799,7 @@ impl Cascade {
         clippy::too_many_arguments,
         reason = "cascade collection inputs are independent"
     )]
-    fn candidates_for<'a, E: ElementView>(
+    fn candidates_for_with_bloom<'a, E: ElementView>(
         &'a self,
         element: E,
         pseudo: Option<PseudoElement>,
@@ -700,6 +807,8 @@ impl Cascade {
         inputs: &StyleInputs<'a, E>,
         inline_extras: &'a [ExtraDeclaration],
         cache: &MatchCache<E>,
+        bloom: Option<&crate::parallel::AncestorBloomFilter>,
+        mut bloom_rejections: Option<&mut u64>,
     ) -> (Vec<Candidate<'a>>, Vec<ExtraCandidate<'a>>, bool) {
         let mut candidates: Vec<Candidate<'a>> = Vec::new();
         let mut extra_candidates: Vec<ExtraCandidate<'a>> = Vec::new();
@@ -728,6 +837,7 @@ impl Cascade {
                 Origin::User => RevertLevel::User,
                 Origin::Author => RevertLevel::Author,
             };
+            let use_bloom = tree.0.is_none().then_some(bloom).flatten();
             for (rule_index, rule) in sheet.rules.iter().enumerate() {
                 if !StyleSheet::rule_applies(rule, media) {
                     continue;
@@ -740,8 +850,18 @@ impl Cascade {
                             .selectors()
                             .iter()
                             .filter(|s| {
-                                s.pseudo_element().is_none()
-                                    && matches_in_tree(s, element, cx, cache, tree.0)
+                                if s.pseudo_element().is_some() {
+                                    return false;
+                                }
+                                if let Some(filter) = use_bloom {
+                                    if !filter.might_match_ancestors(s) {
+                                        if let Some(counter) = bloom_rejections.as_deref_mut() {
+                                            *counter = counter.saturating_add(1);
+                                        }
+                                        return false;
+                                    }
+                                }
+                                matches_in_tree(s, element, cx, cache, tree.0)
                             })
                             .map(|s| s.specificity())
                             .max()
@@ -752,8 +872,18 @@ impl Cascade {
                         .selectors()
                         .iter()
                         .filter(|s| {
-                            s.pseudo_element() == pseudo
-                                && matches_in_tree(s, element, cx, cache, tree.0)
+                            if s.pseudo_element() != pseudo {
+                                return false;
+                            }
+                            if let Some(filter) = use_bloom {
+                                if !filter.might_match_ancestors(s) {
+                                    if let Some(counter) = bloom_rejections.as_deref_mut() {
+                                        *counter = counter.saturating_add(1);
+                                    }
+                                    return false;
+                                }
+                            }
+                            matches_in_tree(s, element, cx, cache, tree.0)
                         })
                         .map(|s| s.specificity())
                         .max()
@@ -903,7 +1033,6 @@ impl Cascade {
         (candidates, extra_candidates, matched_any)
     }
 
-    /// [`Self::specified_style_with`] sharing `cache` across one restyle.
     pub(crate) fn specified_style_cached<E: ElementView>(
         &self,
         element: E,
@@ -915,8 +1044,6 @@ impl Cascade {
         self.specified_style_cached_with_extras(element, cx, inputs, &[], parent, cache)
     }
 
-    /// [`Self::specified_style_cached`] with extra declarations parsed from
-    /// the element's `style` attribute.
     pub(crate) fn specified_style_cached_with_extras<E: ElementView>(
         &self,
         element: E,
@@ -926,13 +1053,46 @@ impl Cascade {
         parent: Option<&ComputedStyle>,
         cache: &MatchCache<E>,
     ) -> SpecifiedStyle {
-        let (candidates, extra_candidates, _) =
-            self.candidates_for(element, None, cx, inputs, inline_extras, cache);
+        self.specified_style_cached_with_bloom(
+            element,
+            cx,
+            inputs,
+            inline_extras,
+            parent,
+            cache,
+            None,
+            None,
+        )
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "cascade inputs plus optional bloom filter and counter"
+    )]
+    pub(crate) fn specified_style_cached_with_bloom<E: ElementView>(
+        &self,
+        element: E,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        inline_extras: &[ExtraDeclaration],
+        parent: Option<&ComputedStyle>,
+        cache: &MatchCache<E>,
+        bloom: Option<&crate::parallel::AncestorBloomFilter>,
+        bloom_rejections: Option<&mut u64>,
+    ) -> SpecifiedStyle {
+        let (candidates, extra_candidates, _) = self.candidates_for_with_bloom(
+            element,
+            None,
+            cx,
+            inputs,
+            inline_extras,
+            cache,
+            bloom,
+            bloom_rejections,
+        );
         self.resolve_candidates(&candidates, &extra_candidates, parent, cache)
     }
 
-    /// Resolve a `::before` or `::after` pseudo-element's specified style,
-    /// returning `None` if no rule matches the pseudo-element.
     pub(crate) fn specified_pseudo_style_cached<E: ElementView>(
         &self,
         element: E,
@@ -942,8 +1102,43 @@ impl Cascade {
         originating: &ComputedStyle,
         cache: &MatchCache<E>,
     ) -> Option<SpecifiedStyle> {
-        let (candidates, extra_candidates, matched_any) =
-            self.candidates_for(element, Some(pseudo), cx, inputs, &[], cache);
+        self.specified_pseudo_style_cached_with_bloom(
+            element,
+            pseudo,
+            cx,
+            inputs,
+            originating,
+            cache,
+            None,
+            None,
+        )
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "pseudo-element cascade inputs plus optional bloom filter and counter"
+    )]
+    pub(crate) fn specified_pseudo_style_cached_with_bloom<E: ElementView>(
+        &self,
+        element: E,
+        pseudo: PseudoElement,
+        cx: &MatchContext<E>,
+        inputs: &StyleInputs<'_, E>,
+        originating: &ComputedStyle,
+        cache: &MatchCache<E>,
+        bloom: Option<&crate::parallel::AncestorBloomFilter>,
+        bloom_rejections: Option<&mut u64>,
+    ) -> Option<SpecifiedStyle> {
+        let (candidates, extra_candidates, matched_any) = self.candidates_for_with_bloom(
+            element,
+            Some(pseudo),
+            cx,
+            inputs,
+            &[],
+            cache,
+            bloom,
+            bloom_rejections,
+        );
         if !matched_any {
             return None;
         }

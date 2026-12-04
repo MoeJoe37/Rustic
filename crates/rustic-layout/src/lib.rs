@@ -22,6 +22,7 @@ mod intrinsic;
 mod lines;
 mod margins;
 mod overflow;
+pub mod parallel;
 mod position;
 mod replaced;
 mod scroll;

@@ -13,7 +13,7 @@
 //!    scoped threads ([`std::thread::scope`]); each worker has its own
 //!    match cache, ancestor Bloom filter and style-sharing cache and reads
 //!    the document, the cascade and the prefix styles immutably;
-//! 4. the sequential walk ([`crate::walk`]) takes each precomputed style
+//! 4. the sequential walk (`crate::walk`) takes each precomputed style
 //!    in preorder, so the result order, the animation controller and
 //!    `css.invalidation` bookkeeping stay on the calling thread.
 //!

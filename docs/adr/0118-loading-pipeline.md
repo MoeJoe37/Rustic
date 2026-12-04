@@ -1,4 +1,4 @@
-# ADR 0118 — Loading pipeline: preload scanner, request priorities, speculation rules and back/forward cache
+# ADR 0118 — Loading pipeline: preload scanner, request priorities and back/forward cache
 
 Date: 2026-12-04
 Status: Accepted for M12 (PERF-09, catalog `perf.loading`)
@@ -97,6 +97,52 @@ byte (urgency in the low bits, `0x80` for `i`) that the IPC decoder
 range-checks; the broker treats them as hints that only order the
 renderer's own document's requests.
 
+### 3. Back/forward cache in the window host
+
+`rustic view` keeps a live renderer per tab page (ADR 0069). When a tab
+navigates away from a live page (address entry, link, back or forward),
+the host sends `PageInput::Hide` instead of closing it. The broker first
+refuses a document served with `Cache-Control: no-store` without asking
+the renderer. The renderer reports what blocks caching
+(`ScriptedDocument::bfcache_blockers`: an `unload` listener on the Window,
+a connecting/open/closing `WebSocket`, an open `IDBDatabase`); a blocked
+page fires nothing and is closed, exactly as before. An eligible page
+fires `pagehide` with `persisted` true and answers
+`RendererMessage::PageHidden { blockers: 0 }`.
+
+Freezing needs no new engine hook: a live page's clock (`ManualClock`)
+only advances with frame requests, and the host asks a cached page for
+no frames and sends it no input, so its timers, animation callbacks and
+tasks stay where they were; its network session stays with its broker.
+When the user goes back or forward to the same tab's same history entry,
+the page gets `PageInput::Show`, fires `pageshow` with `persisted` true
+and becomes the tab's page again, with no request to the server.
+Scroll position and DOM state are those it had.
+
+The cache is keyed by tab and history entry id, so a page is only ever
+restored into the tab and entry it left: no page, cookie jar, storage
+partition or network session crosses tabs. It keeps at most three pages
+across the window (each is a renderer process) and evicts the oldest;
+pages whose entry left the history (navigating after going back) are
+dropped. A page still deciding whether it may be cached when the user
+returns is closed and the entry loads again. `--no-bfcache` turns it
+off.
+
+Not covered (TD-289): dedicated workers are not suspended explicitly
+(their messages queue, since the page runs no tasks while frozen);
+`--single-process` and the dump commands have no session history; a
+frozen page's open fetches finish into the broker's memory.
+
+### 4. Speculation rules
+
+`<script type=speculationrules>` is recognized by the preload scanner
+only to keep it from being fetched as a script. Neither prefetch nor
+prerender of navigations is implemented (TD-289): Rustic's process model
+has one renderer per committed page and no way to hand a prefetched
+navigation response to the next navigation's broker, so the safe part
+(same-origin prefetch without credentials) needs a navigation-response
+cache in the broker first.
+
 ## Alternatives considered
 
 - **Scanner in the broker.** The broker sees the bytes first, but would
@@ -134,9 +180,22 @@ renderer's own document's requests.
   Block-filtered preloads never reach the server, and a nonce mismatch is
   checked again.
 
+- `crates/rustic-engine/tests/page_transitions.rs`: `pagehide`/`pageshow`
+  reach Window listeners trusted, not bubbling, with `persisted` and a
+  microtask checkpoint; the `PageTransitionEvent` constructor; `unload`
+  listeners block the cache and removing them unblocks it.
+- `crates/rustic-cli/tests/view.rs` (real window, HTTP fixture server):
+  back restores the frozen page with one server request, `pageshow`
+  persisted and timers frozen while away and running after;
+  an `unload` listener or `Cache-Control: no-store` keeps the page out
+  and back loads it again. `src/view.rs` unit test: the cache is keyed
+  by tab and entry and bounded.
+
 ## Revisit when
 
 - Layout-informed viewport detection is cheap enough to run before
   first paint, or
 - a page corpus shows a preload skipped by the exactness rules mattering
-  (TD-288).
+  (TD-288), or
+- a broker navigation-response cache makes speculation-rules prefetch
+  possible (TD-289).

@@ -244,6 +244,16 @@ pub enum PageInput {
     /// Send the page's accessibility tree as it is now (answered by
     /// [`RendererMessage::Accessibility`]; ADR 0073).
     Accessibility,
+    /// The user navigated away: if the page may enter the back/forward
+    /// cache, fire `pagehide` with `persisted` true and freeze it (its
+    /// clock advances only with frames). Answered by
+    /// [`RendererMessage::PageHidden`] with what blocks caching, if
+    /// anything; a blocked page fires nothing and is closed (ADR 0118).
+    Hide,
+    /// The user went back or forward to this cached page: fire `pageshow`
+    /// with `persisted` true (answered by [`RendererMessage::Handled`];
+    /// ADR 0118).
+    Show,
 }
 
 /// A long-lived page's answer to [`PageInput::Frame`].
@@ -700,6 +710,13 @@ pub enum RendererMessage {
     /// A long-lived page delivered a click or key (and ran what it
     /// started); the broker sends nothing else until this arrives.
     Handled,
+    /// A long-lived page's answer to [`PageInput::Hide`]: the
+    /// `BFCACHE_BLOCKED_*` bits of what keeps it out of the back/forward
+    /// cache, zero when it was hidden and frozen (ADR 0118).
+    PageHidden {
+        /// `BFCACHE_BLOCKED_*` bits.
+        blockers: u8,
+    },
     /// A long-lived page's encoded accessibility tree (`rustic_a11y::wire`),
     /// answering [`PageInput::Accessibility`]; the broker decodes it as
     /// hostile input.
@@ -938,6 +955,8 @@ fn put_page_input(writer: &mut Writer, input: &PageInput) {
             }
         }
         PageInput::Accessibility => writer.u8(5),
+        PageInput::Hide => writer.u8(6),
+        PageInput::Show => writer.u8(7),
     }
 }
 
@@ -1033,6 +1052,8 @@ fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
             PageInput::Assistive { node, request }
         }
         5 => PageInput::Accessibility,
+        6 => PageInput::Hide,
+        7 => PageInput::Show,
         tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
     })
 }
@@ -1391,6 +1412,16 @@ fn failure_of(tag: u8) -> Result<ResourceFailure, DecodeError> {
     })
 }
 
+/// [`RendererMessage::PageHidden`]: the page has an `unload` listener.
+pub const BFCACHE_BLOCKED_UNLOAD: u8 = 1;
+/// [`RendererMessage::PageHidden`]: the page has a live `WebSocket`.
+pub const BFCACHE_BLOCKED_WEBSOCKET: u8 = 2;
+/// [`RendererMessage::PageHidden`]: the page has an open IndexedDB
+/// connection.
+pub const BFCACHE_BLOCKED_INDEXEDDB: u8 = 4;
+/// Every `BFCACHE_BLOCKED_*` bit.
+pub const BFCACHE_BLOCKED_ALL: u8 = 7;
+
 /// The incremental flag of a [`RendererMessage::Prefetch`] priority byte.
 pub const PRIORITY_INCREMENTAL: u8 = 0x80;
 
@@ -1541,6 +1572,10 @@ impl Message for RendererMessage {
                 put_surface(writer, surface);
             }
             Self::Handled => writer.u16(10),
+            Self::PageHidden { blockers } => {
+                writer.u16(20);
+                writer.u8(*blockers);
+            }
             Self::Accessibility(tree) => {
                 writer.u16(11);
                 writer.bytes(tree);
@@ -1694,6 +1729,13 @@ impl Message for RendererMessage {
             }
             7 => Ok(Self::Surface(get_surface(reader)?)),
             10 => Ok(Self::Handled),
+            20 => {
+                let blockers = reader.u8()?;
+                if blockers & !BFCACHE_BLOCKED_ALL != 0 {
+                    return Err(DecodeError::OutOfRange);
+                }
+                Ok(Self::PageHidden { blockers })
+            }
             11 => {
                 let tree = reader.bytes()?;
                 if tree.len() > MAX_ACCESSIBILITY_BYTES {

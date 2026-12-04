@@ -611,6 +611,9 @@ pub(crate) struct NetworkSession {
     /// The rest of a navigated document's body, read as the parser asks
     /// for it (TD-165), and how many more bytes it may have.
     document_rest: RefCell<Option<DocumentRest>>,
+    /// The document was served with `Cache-Control: no-store` (it may not
+    /// enter the back/forward cache, ADR 0118).
+    no_store: bool,
 }
 
 impl fmt::Debug for NetworkSession {
@@ -853,8 +856,10 @@ pub fn navigate(
     if bytes.len() > max_bytes {
         return Err(NetworkLoadError::TooLarge(max_bytes));
     }
+    let no_store = has_no_store(&committed.headers);
     let mut session = NetworkSession::new(fetcher, document_url, origin, &policy, cancellation);
     session.isolation = isolation;
+    session.no_store = no_store;
     session.document_rest = RefCell::new(rest.map(|exchange| DocumentRest {
         exchange,
         left: max_bytes - bytes.len(),
@@ -865,6 +870,18 @@ pub fn navigate(
         bytes,
         transport_encoding,
         policy,
+    })
+}
+
+/// Whether a response's `Cache-Control` has the `no-store` directive
+/// (RFC 9111 §5.2.2.5), which keeps its document out of the back/forward
+/// cache (ADR 0118).
+pub(crate) fn has_no_store(headers: &rustic_net::Headers) -> bool {
+    headers.get_all("cache-control").any(|value| {
+        value.split(|&b| b == b',').any(|directive| {
+            let name = directive.split(|&b| b == b'=').next().unwrap_or_default();
+            name.trim_ascii().eq_ignore_ascii_case(b"no-store")
+        })
     })
 }
 
@@ -1030,7 +1047,13 @@ impl NetworkSession {
             frame: None,
             inflight: RefCell::default(),
             document_rest: RefCell::new(None),
+            no_store: false,
         }
+    }
+
+    /// Whether the document was served with `Cache-Control: no-store`.
+    pub(crate) fn no_store(&self) -> bool {
+        self.no_store
     }
 
     /// The document's origin.
@@ -1121,6 +1144,7 @@ impl NetworkSession {
             frame: None,
             inflight: RefCell::default(),
             document_rest: RefCell::new(None),
+            no_store: false,
             origin,
         };
         Ok(NetworkDocument {
@@ -1274,6 +1298,7 @@ impl NetworkSession {
             frame: Some((top_level_site, for_cookies)),
             inflight: RefCell::default(),
             document_rest: RefCell::new(None),
+            no_store: false,
             origin,
         };
         Ok(NetworkDocument {

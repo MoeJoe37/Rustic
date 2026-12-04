@@ -126,7 +126,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0114](0114-webgl-webgpu-gpu-process-isolation.md) | WebGL 1/2 GLSL ES -> WGSL translation and WebGPU/WGSL validation across the sandboxed GPU process boundary (`rustic-gpu` decoupled from `rustic-bindings`) | Accepted for M11 |
 | [0115](0115-hardware-device-apis-privacy.md) | Brave-comparable default-off privacy policy for WebUSB, WebBluetooth, WebHID, WebSerial and WebNFC with an explicit opt-in secure-context + chooser host boundary | Accepted for M11 |
 | [0117](0117-jit-code-memory-boundary.md) | JIT code memory boundary: the one audited crate (`rustic-jit-mem`) that maps W^X executable pages and enters generated code through one typed signature; interpreter-only platforms and the process switch | Accepted for M12 |
-| [0118](0118-loading-pipeline.md) | Loading pipeline: renderer-side preload scanner with broker-decided preloads, RFC 9218 priorities and a load scheduler, speculation-rules prefetch and the back/forward cache | Accepted for M12 |
+| [0118](0118-loading-pipeline.md) | Loading pipeline: renderer-side preload scanner with broker-decided preloads, RFC 9218 priorities and a load scheduler, and the window host's back/forward cache (speculation rules deferred, TD-289) | Accepted for M12 |
 
 ## Records by area
 

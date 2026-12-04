@@ -678,6 +678,7 @@ enum Answer {
     Painted(rustic_ipc::protocol::Painted),
     Handled,
     Accessibility(Vec<u8>),
+    Hidden(u8),
 }
 
 impl<'a> LivePage<'a> {
@@ -756,6 +757,47 @@ impl<'a> LivePage<'a> {
         }
         self.exchange(&PageInput::Assistive { node, request })
             .map(drop)
+    }
+
+    /// The user navigated away (ADR 0118): ask whether the page may enter
+    /// the back/forward cache and, when it may, have it fire `pagehide`
+    /// with `persisted` true and freeze. Returns why it may not (empty
+    /// when it was frozen). A page served with `Cache-Control: no-store`
+    /// is not asked; a renderer that fails here is not replaced.
+    pub fn hide(&mut self) -> Result<Vec<&'static str>, String> {
+        use rustic_ipc::protocol::{
+            BFCACHE_BLOCKED_INDEXEDDB, BFCACHE_BLOCKED_UNLOAD, BFCACHE_BLOCKED_WEBSOCKET,
+        };
+        if let Grant::Network(session) = &self.prepared.grant {
+            if session.no_store() {
+                return Ok(vec!["cache-control-no-store"]);
+            }
+        }
+        let Some(running) = self.running.as_mut() else {
+            return Ok(vec!["not-loaded"]);
+        };
+        match Self::serve_one(running, &PageInput::Hide, self.prepared.limits) {
+            Ok(Answer::Hidden(bits)) => Ok([
+                (BFCACHE_BLOCKED_UNLOAD, "unload-listener"),
+                (BFCACHE_BLOCKED_WEBSOCKET, "websocket"),
+                (BFCACHE_BLOCKED_INDEXEDDB, "indexeddb"),
+            ]
+            .into_iter()
+            .filter(|(bit, _)| bits & bit != 0)
+            .map(|(_, reason)| reason)
+            .collect()),
+            Ok(_) => Err("the page did not answer the hide request".into()),
+            Err(why) => {
+                self.running = None;
+                Err(format!("the page's renderer {why}"))
+            }
+        }
+    }
+
+    /// The user went back or forward to this cached page: fire `pageshow`
+    /// with `persisted` true (ADR 0118).
+    pub fn show(&mut self) -> Result<(), String> {
+        self.exchange(&PageInput::Show).map(drop)
     }
 
     /// The page's accessibility tree now, decoded as hostile input
@@ -902,6 +944,7 @@ impl<'a> LivePage<'a> {
         });
         let frame = matches!(input, PageInput::Frame(_));
         let tree = matches!(input, PageInput::Accessibility);
+        let hide = matches!(input, PageInput::Hide);
         let result = (|| -> Result<Answer, IpcError> {
             running.channel.send(&BrokerMessage::Page(input.clone()))?;
             loop {
@@ -917,8 +960,14 @@ impl<'a> LivePage<'a> {
                     RendererMessage::Accessibility(bytes) if tree => {
                         return Ok(Answer::Accessibility(bytes));
                     }
-                    RendererMessage::Handled if !frame && !tree => return Ok(Answer::Handled),
+                    RendererMessage::PageHidden { blockers } if hide => {
+                        return Ok(Answer::Hidden(blockers));
+                    }
+                    RendererMessage::Handled if !frame && !tree && !hide => {
+                        return Ok(Answer::Handled);
+                    }
                     RendererMessage::Painted(_)
+                    | RendererMessage::PageHidden { .. }
                     | RendererMessage::Accessibility(_)
                     | RendererMessage::Handled
                     | RendererMessage::Surface(_)
@@ -2244,6 +2293,7 @@ impl<'a> Broker<'a> {
             | RendererMessage::Surface(_)
             | RendererMessage::Painted(_)
             | RendererMessage::Handled
+            | RendererMessage::PageHidden { .. }
             | RendererMessage::Accessibility(_)
             | RendererMessage::AutomationOutput(_)
             | RendererMessage::AutomationRead { .. }

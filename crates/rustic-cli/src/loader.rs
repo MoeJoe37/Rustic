@@ -1431,6 +1431,31 @@ fn live_page(
                     }
                     handled().map_err(LoadError::Broker)?;
                 }
+                PageInput::Hide => {
+                    // Back/forward cache (ADR 0118): an eligible page gets
+                    // `pagehide` with `persisted` and is frozen, since its
+                    // clock advances only with frames; a blocked one is
+                    // closed by the broker.
+                    let mut blockers = 0u8;
+                    for blocker in document.bfcache_blockers()? {
+                        blockers |= match blocker {
+                            "unload-listener" => rustic_ipc::protocol::BFCACHE_BLOCKED_UNLOAD,
+                            "websocket" => rustic_ipc::protocol::BFCACHE_BLOCKED_WEBSOCKET,
+                            _ => rustic_ipc::protocol::BFCACHE_BLOCKED_INDEXEDDB,
+                        };
+                    }
+                    if blockers == 0 {
+                        document.page_transition(false, true)?;
+                        run(&mut document)?;
+                    }
+                    crate::renderer::answer_page(&RendererMessage::PageHidden { blockers })
+                        .map_err(LoadError::Broker)?;
+                }
+                PageInput::Show => {
+                    document.page_transition(true, true)?;
+                    run(&mut document)?;
+                    handled().map_err(LoadError::Broker)?;
+                }
                 PageInput::Accessibility => {
                     let live = document.accessibility_state();
                     let state = document.scroll_state();

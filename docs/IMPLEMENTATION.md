@@ -41,10 +41,21 @@ status is the [progress summary](progress/summary.md).
 - **Baseline switch.** `--no-speculative-loading` turns the scanner,
   priorities and scheduler off; `--loading-stats` reports per-session
   preload counts (`started=`, `used=`, `refused=`) on stderr.
+- **Back/forward cache (`rustic view`).** Leaving a live page sends it
+  `PageInput::Hide`; unless it was served `Cache-Control: no-store` or has an
+  `unload` listener, a live WebSocket or an open IndexedDB connection, it
+  fires `pagehide` (`persisted` true, new `PageTransitionEvent`) and stays
+  frozen (no frames, so its clock and timers stop). Back/forward to the same
+  tab entry sends `PageInput::Show` (`pageshow` persisted) with no reload. At
+  most three cached pages, keyed by tab and entry; `--no-bfcache` disables it.
+  Speculation rules are not implemented (TD-289).
 - **Tests.** `crates/rustic-cli/tests/loading.rs` (HTTP fixture server,
   single-process and split runs), unit tests in `preload.rs`, `loading.rs`,
-  `speculation.rs`, `srcset.rs`, and the IPC round trip in
-  `crates/rustic-ipc/tests/channel.rs`.
+  `speculation.rs`, `srcset.rs`, `view.rs`, the IPC round trip in
+  `crates/rustic-ipc/tests/channel.rs`, `crates/rustic-engine/tests/page_transitions.rs`
+  and the window tests `back_restores_the_frozen_page_from_the_back_forward_cache`
+  and `unload_listeners_and_no_store_keep_pages_out_of_the_cache` in
+  `crates/rustic-cli/tests/view.rs`.
 
 ## M11 Web platform parity — Performance/OPFS/WebTransport, Graphics, Media/WebRTC, Device/App APIs and Parity Gates
 

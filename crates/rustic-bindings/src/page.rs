@@ -1300,6 +1300,24 @@ pub fn poll_websockets(agent: &mut Agent) -> JsResult<usize> {
     websocket::poll(agent)
 }
 
+/// Why the back/forward cache cannot keep this page (ADR 0118), in a
+/// fixed order; empty when it can: an `unload` listener on the Window, a
+/// live `WebSocket`, an open IndexedDB connection.
+pub fn bfcache_blockers(agent: &mut Agent) -> JsResult<Vec<&'static str>> {
+    let window = with_page(agent, |_, page| Ok(page.window))?;
+    let mut blockers = Vec::new();
+    if events::has_listener_for(agent, window, "unload")? {
+        blockers.push("unload-listener");
+    }
+    if has_live_websockets(agent)? {
+        blockers.push("websocket");
+    }
+    if indexeddb::has_open_connections(agent)? {
+        blockers.push("indexeddb");
+    }
+    Ok(blockers)
+}
+
 /// Whether a `WebSocket` is connecting, open or closing, so the event loop
 /// should keep waiting for its events.
 pub fn has_live_websockets(agent: &mut Agent) -> JsResult<bool> {

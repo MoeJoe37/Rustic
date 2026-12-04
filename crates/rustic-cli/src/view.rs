@@ -84,6 +84,12 @@ enum Job {
         phase: CompositionPhase,
         text: String,
     },
+    /// The user navigated away: freeze the page for the back/forward
+    /// cache if it may enter it, else close it (ADR 0118).
+    Hide,
+    /// The user went back or forward to the cached page: wake it up as
+    /// the tab's page of `generation`.
+    Show { tab: u64, generation: u64 },
 }
 
 /// What the page thread reports.
@@ -111,6 +117,11 @@ enum Event {
     },
     /// The page ran its handlers for an input.
     Handled,
+    /// The page's answer to [`Job::Hide`]: why it may not be cached
+    /// (empty when it is frozen and kept), or why asking failed.
+    Hidden {
+        blockers: Result<Vec<&'static str>, String>,
+    },
 }
 
 /// The page thread's inbox, with jobs looked at but not yet taken.
@@ -183,6 +194,27 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                 let event = match job {
                     open @ Job::Open { .. } => return Next::Open(open),
                     Job::Close => return Next::Close,
+                    Job::Hide => {
+                        let blockers = page.hide();
+                        let kept = blockers.as_ref().is_ok_and(Vec::is_empty);
+                        if events.send(Event::Hidden { blockers }).is_err() {
+                            return Next::Quit;
+                        }
+                        if !kept {
+                            return Next::Close;
+                        }
+                        continue;
+                    }
+                    Job::Show { tab, generation } => {
+                        if let Err(error) = page.show() {
+                            eprintln!("rustic view: {}", EscapedText(&error));
+                        }
+                        Event::Opened {
+                            tab,
+                            generation,
+                            committed: broker::committed_url(),
+                        }
+                    }
                     Job::Frame { key, ask, tree } => {
                         let frame = page.frame(ask);
                         let tree =
@@ -343,12 +375,72 @@ const MAX_LIVE_PAGES: usize = 6;
 /// most this often: hidden pages are throttled, not frozen (TD-196).
 const BACKGROUND_FRAME: Duration = Duration::from_secs(1);
 
+/// Most pages the back/forward cache keeps frozen across all tabs; each
+/// is a live renderer process, so this bounds their memory (ADR 0118).
+const MAX_BFCACHE_PAGES: usize = 3;
+
+/// Frozen pages kept for back and forward, by tab and history entry
+/// (ADR 0118). A page is only ever given back to the tab and entry it was
+/// cached for, so no page is shared across tabs; the oldest is evicted
+/// beyond [`MAX_BFCACHE_PAGES`].
+struct BackForwardCache<T> {
+    /// Oldest first: `(tab, entry, ready, page)`, `ready` once the page
+    /// confirmed it is frozen.
+    pages: Vec<(u64, u64, bool, T)>,
+}
+
+impl<T> Default for BackForwardCache<T> {
+    fn default() -> Self {
+        Self { pages: Vec::new() }
+    }
+}
+
+impl<T> BackForwardCache<T> {
+    /// Keep `page` for `tab`'s `entry` (not yet ready), evicting the
+    /// oldest pages beyond the bound; the evicted pages are returned.
+    fn insert(&mut self, tab: u64, entry: u64, page: T) -> Vec<T> {
+        let mut evicted: Vec<T> = Vec::new();
+        if let Some(at) = self.position(tab, entry) {
+            evicted.push(self.pages.remove(at).3);
+        }
+        self.pages.push((tab, entry, false, page));
+        while self.pages.len() > MAX_BFCACHE_PAGES {
+            evicted.push(self.pages.remove(0).3);
+        }
+        evicted
+    }
+
+    fn position(&self, tab: u64, entry: u64) -> Option<usize> {
+        self.pages
+            .iter()
+            .position(|(t, e, _, _)| *t == tab && *e == entry)
+    }
+
+    /// Take `tab`'s page for `entry`: `Some((ready, page))`.
+    fn take(&mut self, tab: u64, entry: u64) -> Option<(bool, T)> {
+        let at = self.position(tab, entry)?;
+        let (_, _, ready, page) = self.pages.remove(at);
+        Some((ready, page))
+    }
+
+    /// Keep only the pages `keep` accepts (by tab and entry).
+    fn retain(&mut self, mut keep: impl FnMut(u64, u64) -> bool) {
+        self.pages.retain(|(tab, entry, _, _)| keep(*tab, *entry));
+    }
+
+    fn len(&self) -> usize {
+        self.pages.len()
+    }
+}
+
 /// One tab's live page: the worker thread that holds it and what it
 /// last reported.
 struct Slot {
     worker: Worker,
     /// The generation of the tab's page the worker holds.
     open: Option<u64>,
+    /// The history entry that page shows.
+    entry: Option<u64>,
     /// Whether that page committed and takes frames.
     live: bool,
     /// The frame request on the worker, if any.
@@ -385,6 +477,7 @@ impl Slot {
         Self {
             worker,
             open: None,
+            entry: None,
             live: false,
             pending: None,
             handling: 0,
@@ -443,6 +536,11 @@ pub struct ViewPage {
     accessible: bool,
     /// It asked before any tree arrived: paint a frame to fetch one.
     tree_wanted: bool,
+    /// Pages frozen for back and forward (ADR 0118); `None` with
+    /// `--no-bfcache`.
+    bfcache: Option<BackForwardCache<Slot>>,
+    /// Pages the back/forward cache gave back.
+    restored: u64,
 }
 
 impl ViewPage {
@@ -508,6 +606,10 @@ impl ViewPage {
         } else if stopped {
             return;
         }
+        let entry = self.browser.tab().entry().id;
+        if self.restore_or_cache(id, entry, generation, uses) {
+            return;
+        }
         let Some(target) = target else {
             if let Some(slot) = self.slots.get_mut(&id) {
                 if slot.open.take().is_some() {
@@ -542,6 +644,7 @@ impl ViewPage {
         };
         if slot.worker.jobs.send(job).is_ok() {
             slot.open = Some(generation);
+            slot.entry = Some(entry);
             slot.reset();
             // A page loaded again (back and forward, a discarded tab)
             // starts where its entry was scrolled.
@@ -559,6 +662,102 @@ impl ViewPage {
                 break;
             };
             self.slots.remove(&oldest);
+        }
+    }
+
+    /// The back/forward cache's part of opening tab `id`'s `entry` at
+    /// `generation` (ADR 0118): a live page of another entry is offered to
+    /// the cache (it freezes or closes itself), and a frozen page of this
+    /// entry becomes the tab's page again. `true` when it did.
+    fn restore_or_cache(&mut self, id: u64, entry: u64, generation: u64, uses: u64) -> bool {
+        let Some(cache) = self.bfcache.as_mut() else {
+            return false;
+        };
+        let browser = &mut self.browser;
+        cache.retain(|tab, entry| {
+            browser
+                .tab_by_id(tab)
+                .is_some_and(|tab| tab.has_entry(entry))
+        });
+        let leaving = self
+            .slots
+            .get(&id)
+            .is_some_and(|slot| slot.live && slot.entry.is_some_and(|shown| shown != entry));
+        if leaving {
+            if let Some(slot) = self.slots.remove(&id) {
+                let shown = slot.entry.unwrap_or_default();
+                if slot.worker.jobs.send(Job::Hide).is_ok() {
+                    // Dropping an evicted worker's channel closes its page.
+                    drop(cache.insert(id, shown, slot));
+                }
+            }
+        }
+        let Some((ready, mut slot)) = cache.take(id, entry) else {
+            return false;
+        };
+        // A page still deciding whether it may be cached is dropped (and
+        // closed) and the entry loads again.
+        if !ready
+            || slot
+                .worker
+                .jobs
+                .send(Job::Show {
+                    tab: id,
+                    generation,
+                })
+                .is_err()
+        {
+            return false;
+        }
+        slot.reset();
+        slot.open = Some(generation);
+        slot.entry = Some(entry);
+        slot.used = uses;
+        // Any page the tab was loading for this entry is closed.
+        self.slots.insert(id, slot);
+        self.restored += 1;
+        self.browser.tab_mut().load = Load::Loading;
+        true
+    }
+
+    /// Take the back/forward cache's pages' answers: a page that froze is
+    /// ready to be restored, one that may not be cached is dropped.
+    fn poll_cache(&mut self) {
+        let Some(cache) = self.bfcache.as_mut() else {
+            return;
+        };
+        let mut index = 0;
+        while index < cache.pages.len() {
+            let (_, _, ready, slot) = &mut cache.pages[index];
+            let mut keep = true;
+            loop {
+                match slot.worker.events.try_recv() {
+                    Ok(Event::Hidden {
+                        blockers: Ok(blockers),
+                    }) if blockers.is_empty() => {
+                        *ready = true;
+                    }
+                    Ok(Event::Hidden { blockers }) => {
+                        let why = blockers.map_or_else(|error| error, |list| list.join(", "));
+                        eprintln!(
+                            "rustic view: back/forward cache: page not kept ({})",
+                            EscapedText(&why)
+                        );
+                        keep = false;
+                    }
+                    Ok(_) => {}
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        keep = false;
+                        break;
+                    }
+                }
+            }
+            if keep {
+                index += 1;
+            } else {
+                cache.pages.remove(index);
+            }
         }
     }
 
@@ -680,6 +879,8 @@ impl ViewPage {
                     }
                 }
             }
+            // Only cached pages are asked to hide (`poll_cache`).
+            Event::Hidden { .. } => {}
             Event::Handled => {
                 if let Some(slot) = self.slots.get_mut(&id) {
                     slot.handling = slot.handling.saturating_sub(1);
@@ -970,6 +1171,10 @@ impl rustic_shell::Content for ViewPage {
     fn busy(&self) -> bool {
         let active = self.browser.tab().id;
         self.active().is_some_and(Slot::busy)
+            || self
+                .bfcache
+                .as_ref()
+                .is_some_and(|cache| cache.pages.iter().any(|(_, _, ready, _)| !ready))
             || (self.visible && self.slots.values().any(|slot| slot.next_frame.is_some()))
             || self
                 .slots
@@ -979,6 +1184,7 @@ impl rustic_shell::Content for ViewPage {
     }
 
     fn poll(&mut self) -> bool {
+        self.poll_cache();
         let active = self.browser.tab().id;
         let mut changed = false;
         let mut events = Vec::new();
@@ -1092,9 +1298,11 @@ impl rustic_shell::Content for ViewPage {
             _ => "none",
         };
         let live = self.slots.values().filter(|slot| slot.live).count();
+        let cached = self.bfcache.as_ref().map_or(0, BackForwardCache::len);
         Some(format!(
-            "{} page-edit={editing} live-pages={live}",
-            self.browser.describe()
+            "{} bfcache={cached} restored={} page-edit={editing} live-pages={live}",
+            self.browser.describe(),
+            self.restored
         ))
     }
 
@@ -1149,6 +1357,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
     }
     let mut size = (1024, 768);
     let mut exit_after = None;
+    let mut bfcache = true;
     let mut rest = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -1169,6 +1378,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
                     None => return usage("--window requires WxH with each side from 64 to 8192"),
                 }
             }
+            Some("--no-bfcache") => bfcache = false,
             Some("--exit-after") => {
                 match iter
                     .next()
@@ -1226,6 +1436,8 @@ pub fn view_command(args: &[OsString]) -> u8 {
         visible: true,
         accessible: false,
         tree_wanted: false,
+        bfcache: bfcache.then(BackForwardCache::default),
+        restored: 0,
     };
     let config = rustic_shell::WindowConfig {
         title,
@@ -1246,6 +1458,29 @@ pub fn view_command(args: &[OsString]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_back_forward_cache_is_keyed_by_tab_and_entry_and_bounded() {
+        let mut cache = BackForwardCache::default();
+        assert!(cache.insert(1, 0, "tab 1 entry 0").is_empty());
+        assert!(cache.insert(2, 0, "tab 2 entry 0").is_empty());
+        // Another tab's page for the same entry number is never given out.
+        assert_eq!(cache.take(3, 0), None);
+        assert_eq!(cache.take(2, 0), Some((false, "tab 2 entry 0")));
+        assert_eq!(cache.take(2, 0), None);
+        // Caching an entry again replaces its page.
+        assert_eq!(cache.insert(1, 0, "again"), ["tab 1 entry 0"]);
+        // Beyond the bound the oldest page goes.
+        assert!(cache.insert(1, 1, "b").is_empty());
+        assert!(cache.insert(1, 2, "c").is_empty());
+        assert_eq!(cache.insert(1, 3, "d"), ["again"]);
+        assert_eq!(cache.len(), MAX_BFCACHE_PAGES);
+        // Entries gone from their history are dropped.
+        cache.retain(|_, entry| entry != 2);
+        assert_eq!(cache.len(), 2);
+        cache.pages[0].2 = true;
+        assert_eq!(cache.take(1, 1), Some((true, "b")));
+    }
 
     #[test]
     fn keys_reach_the_page_as_dom_keys() {

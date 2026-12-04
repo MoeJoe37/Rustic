@@ -32,7 +32,7 @@ use crate::runtime::{BigInt, Heap, JsStr, Kind, OutOfMemory, StringId, Value};
 
 /// Part of every cache key: entries made by another build of the engine,
 /// whose bytecode may mean something else, are never found. Bump it with
-/// any change to [`Op`] or to what the compiler emits.
+/// any change to the bytecode (`Op`) or to what the compiler emits.
 pub const ENGINE_CODE_VERSION: u32 = 1;
 
 /// Bounds of a [`CodeCache`].

@@ -58,7 +58,7 @@ Scheduled 2026-11-17; M5 rows were rescheduled on 2026-11-19, M7 rows on 2026-11
 | --- | --- | --- |
 | With hosted CI | TD-07, TD-12, TD-14, TD-22, TD-145 | Process and platform-evidence debt that cannot be paid from a sandbox. TD-12's desktop half is done; its Android and iOS device runs moved to M14 (ADR 0067) |
 | M12 (performance leadership & filtering optimization) | TD-235, TD-224, TD-261, TD-170, TD-168, TD-103, TD-104, TD-112, TD-146, TD-156, TD-162, TD-193, TD-198, TD-184, TD-185, TD-181, TD-259, TD-276, TD-264, TD-265, TD-266, TD-280, TD-282, TD-288, TD-289, TD-296, TD-297 | Collector pauses, inline-cache and shape-lookup design, BigInt algorithms; GPU shared memory, presentation from the GPU process, finer compositor layers, string-interned filter memory and hardware energy telemetry |
-| M13 (desktop 1.0 — standards-tail polish, host, extensions & external gates) | TD-290, TD-291, TD-292, TD-293, TD-294, TD-295, TD-270, TD-271, TD-272, TD-273, TD-274, TD-275, TD-197, TD-175, TD-191, TD-199, TD-237, TD-238, TD-239, TD-240, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-205, TD-206, TD-207, TD-222, TD-230, TD-231, TD-232, TD-233, TD-249, TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59, TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-89, TD-99, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-118, TD-135, TD-137, TD-138, TD-194, TD-152, TD-130, TD-178, TD-173 | Platform IME CI drivers, tighter Linux sandbox binds, per-frame accessibility, AccessKit upstream upgrade, advanced MV2/Rustic Block extensions, and remaining CSS/layout/text/paint/JS/Web API edge-case tails before desktop 1.0 (moved from closed M11 row on 2026-12-02) |
+| M13 (desktop 1.0 — standards-tail polish, host, extensions & external gates) | TD-298, TD-290, TD-291, TD-292, TD-293, TD-294, TD-295, TD-270, TD-271, TD-272, TD-273, TD-274, TD-275, TD-197, TD-175, TD-191, TD-199, TD-237, TD-238, TD-239, TD-240, TD-245, TD-246, TD-247, TD-248, TD-250, TD-256, TD-205, TD-206, TD-207, TD-222, TD-230, TD-231, TD-232, TD-233, TD-249, TD-209, TD-210, TD-211, TD-212, TD-213, TD-214, TD-215, TD-216, TD-217, TD-218, TD-219, TD-220, TD-221, TD-225, TD-226, TD-201, TD-202, TD-204, TD-190, TD-23, TD-25, TD-27, TD-36, TD-37, TD-38, TD-39, TD-41, TD-45, TD-48, TD-49, TD-54, TD-55, TD-56, TD-57, TD-58, TD-70, TD-71, TD-72, TD-119, TD-147, TD-149, TD-179, TD-192, TD-195, TD-177, TD-46, TD-52, TD-53, TD-59, TD-251, TD-252, TD-258, TD-47, TD-50, TD-80, TD-82, TD-84, TD-86, TD-87, TD-42, TD-85, TD-51, TD-81, TD-253, TD-203, TD-200, TD-223, TD-234, TD-242, TD-243, TD-255, TD-257, TD-260, TD-187, TD-188, TD-189, TD-169, TD-167, TD-89, TD-99, TD-106, TD-107, TD-113, TD-115, TD-117, TD-120, TD-121, TD-122, TD-124, TD-126, TD-127, TD-129, TD-131, TD-132, TD-133, TD-141, TD-143, TD-151, TD-153, TD-154, TD-155, TD-163, TD-180, TD-108, TD-118, TD-135, TD-137, TD-138, TD-194, TD-152, TD-130, TD-178, TD-173 | Platform IME CI drivers, tighter Linux sandbox binds, per-frame accessibility, AccessKit upstream upgrade, advanced MV2/Rustic Block extensions, and remaining CSS/layout/text/paint/JS/Web API edge-case tails before desktop 1.0 (moved from closed M11 row on 2026-12-02) |
 | M14 (Android and iOS devices, ADR 0067) | None yet; the device and simulator half of the hosted-CI row's mobile entry is paid here | Device, simulator and Apple-entitlement work deferred to the last milestone; mobile compile checks and the Android emulator job stay in CI meanwhile |
 | Standing (guarded by a rule or a test, no payoff date) | TD-04, TD-08, TD-13, TD-34, TD-35, TD-73, TD-90, TD-114, TD-144 | Reviewed whenever the guarded code changes |
 
@@ -306,6 +306,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-295 | Deliberate | Platform hosts | Windows reports no memory pressure (no safe wrapper for `CreateMemoryResourceNotification`), and macOS is polled through the `sysctl` command instead of the dispatch memory-pressure source | Open, M13 |
 | TD-296 | Deliberate | JavaScript | The optimizing JIT tier does not inline: every call leaves optimized code for the interpreter, and callee feedback is not used | Open, M12 |
 | TD-297 | Deliberate | JavaScript | Optimized code speculates only on Number and Boolean operands and writes every result through to the frame copy: property, element, global and call sites keep the baseline hooks, and there is no SSA register allocation | Open, M12 |
+| TD-298 | Deliberate | Desktop host | The strip fits text by an average character width rather than measured glyph runs, its theme, direction and UI scale come from `RUSTIC_THEME`, `RUSTIC_UI_DIRECTION` and `RUSTIC_UI_SCALE` until settings (HAR-04) and languages (HAR-12) drive them, and `system` does not read the OS dark mode yet | Open, M13 |
 | TD-224 | Deliberate | Network | HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to an origin each open a connection, and connections are not coalesced across origins sharing a certificate | Open, M12 |
 | TD-208 | Deliberate | WebAssembly | Table imports and independently linked function references needed shared allocations and traced function owners | Paid by ADR 0091 and ADR 0092 |
 | TD-209 | Deliberate | Layout | Grid subset: no masonry, `horizontal-tb` only (inline-axis baseline alignment falls back to `start`), no baseline sharing across subgrids, and auto repetitions in intrinsic sizing ignore percentage min/max sizes | Open, `layout.grid` (M9) |
@@ -4482,6 +4483,18 @@ process; the window host's real cost per tab (a renderer process with
 layout, images, fonts and scripts) is not measured on the reference devices
 of PERFORMANCE.md. **Pay:** a multi-tab `rustic view` workload in the
 cross-engine harness. **Trigger:** the `perf.gate` memory run.
+
+### TD-298 — Strip text fitting and environment-driven appearance
+
+The HAR-03 strip ([HARNESS.md](HARNESS.md) section 4) is drawn from the
+harness tokens, but it still elides titles and addresses by an average
+character width (8 px) instead of shaping and measuring the text, and its
+theme, direction and UI scale are read from `RUSTIC_THEME`,
+`RUSTIC_UI_DIRECTION` and `RUSTIC_UI_SCALE`. The `system` theme does not
+yet follow the OS appearance. **Pay:** measure runs with the shaping
+engine, and read the three from settings (HAR-04), the interface language
+(HAR-12) and the platform's appearance query. **Trigger:** HAR-04 and
+HAR-12.
 
 ### TD-296 — No inlining in the optimizing tier
 

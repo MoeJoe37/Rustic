@@ -310,12 +310,12 @@ fn fractional_scales_size_the_page_in_device_pixels() {
         "{lines:?}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    // 320x240 logical at 1.5: 480x360 device pixels; the 56px strip
-    // takes 84 rows.
+    // 320x240 logical at 1.5: 480x360 device pixels; the 77px strip
+    // takes 116 rows (115.5 rounded up).
     assert!(
         lines
             .iter()
-            .any(|l| l == "frame 480x360 scale 1.5 strip 84"),
+            .any(|l| l == "frame 480x360 scale 1.5 strip 116"),
         "{lines:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -452,14 +452,15 @@ fn the_curated_site_corpus_runs_in_the_desktop_window() {
         return;
     }
     let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
-    // The browser strip is two 28px rows above the page.
+    // The browser strip (tab row, toolbar and boundary: 77px) is above
+    // the page.
     let pages = [
         ("article", "frame"),
         ("blog", "frame"),
         ("landing", "frame"),
         ("gallery", "frame; frame"),
         ("docs", "frame; wheel 0,-5; frame"),
-        ("app", "frame; click 180,76; frame"),
+        ("app", "frame; click 180,97; frame"),
         (
             "motion",
             "frame; frame; frame; frame; frame; frame; frame; frame",

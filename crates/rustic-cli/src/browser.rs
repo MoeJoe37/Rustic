@@ -869,6 +869,7 @@ impl Browser {
             prompt: self.permissions.pending(),
             download,
             profile: &self.profile,
+            rtl: chrome::interface_rtl(),
         };
         f(&strip)
     }

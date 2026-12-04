@@ -23,7 +23,8 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use rustic_harness::tokens::{self, Role, Theme, metrics};
+use rustic_harness::icons::Icon;
+use rustic_harness::tokens::{self, Rgb, Role, Theme, metrics};
 
 use rustic_engine::Engine;
 use rustic_net::csp::CspList;
@@ -33,8 +34,13 @@ use rustic_url::{Origin, Url};
 use crate::loader::{self, LoaderLimits};
 use crate::network::{ResourceKind, Session, SessionDocument};
 
-/// The address row's height in CSS pixels.
-pub const ROW: u32 = 28;
+/// The height of each row under the toolbar (find bar, prompt, notice),
+/// in CSS pixels (`tokens::metrics::FIND_ROW`).
+pub const ROW: u32 = metrics::FIND_ROW;
+
+/// The strip without extra rows: the tab row, the toolbar and the
+/// boundary line under them (HAR-03: 36 + 40 + 1).
+pub const BASE: u32 = metrics::TAB_ROW + metrics::TOOLBAR_ROW + metrics::BOUNDARY;
 
 /// How long a new prompt ignores clicks on its buttons.
 pub const INPUT_PROTECTION: Duration = Duration::from_millis(500);
@@ -443,74 +449,153 @@ pub struct Strip<'a> {
     pub download: Option<String>,
     /// The profile's label.
     pub profile: &'a str,
+    /// Whether the interface runs right to left: the strip mirrors (the
+    /// address itself stays left to right).
+    pub rtl: bool,
 }
 
 /// The strip's height in CSS pixels for these rows.
 pub fn strip_height(strip: &Strip<'_>) -> u32 {
-    let rows = 2
-        + u32::from(strip.find.is_some())
+    let rows = u32::from(strip.find.is_some())
         + u32::from(strip.prompt.is_some())
         + u32::from(strip.download.is_some());
-    ROW * rows
+    BASE + ROW * rows
 }
 
-/// Where everything clickable is, for a strip `width` CSS pixels wide.
-pub fn layout(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
+/// The left edge and width of the address field (the origin plate) in a
+/// left-to-right strip `width` CSS pixels wide; prompts hang from it.
+fn plate_span(width: f64) -> (f64, f64) {
+    let button = f64::from(metrics::BUTTON);
+    let gap = f64::from(metrics::GRID);
+    let left = EDGE + 3.0 * (button + gap) + gap;
+    (left, (width - left - ZOOM_WIDTH - gap - EDGE).max(0.0))
+}
+
+/// The strip's outer margin.
+const EDGE: f64 = 8.0;
+/// The zoom indicator's width.
+const ZOOM_WIDTH: f64 = 56.0;
+/// Buttons in the rows under the toolbar, and the new-tab button.
+const SMALL_BUTTON: f64 = 28.0;
+
+/// Where everything clickable is, left to right.
+fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
     let mut regions = Vec::new();
+    let tab_row = f64::from(metrics::TAB_ROW);
+    let toolbar = f64::from(metrics::TOOLBAR_ROW);
+    let button = f64::from(metrics::BUTTON);
+    let target = f64::from(metrics::MIN_TARGET);
+    let gap = f64::from(metrics::GRID);
     let row = f64::from(ROW);
-    let (button, gap, inner) = (22.0, 4.0, 20.0);
-    // Row 1: tabs, the new-tab button, the profile label on the right.
+    // The tab row: tabs sit on the toolbar, the new-tab button after
+    // them, the profile label at the end.
     let profile = (strip.profile.chars().count().min(24) as f64 + 2.0) * CHARACTER_WIDTH;
-    let room = (width - profile - button - 2.0 * gap).max(0.0);
+    let room = (width - 2.0 * EDGE - profile - SMALL_BUTTON - gap).max(0.0);
     let count = strip.tabs.len().max(1) as f64;
-    let tab = (room / count).clamp(24.0, 200.0);
-    let mut x = gap;
+    let tab = (room / count)
+        .min(f64::from(metrics::TAB_MAX_WIDTH))
+        .max(f64::from(metrics::TAB_PINNED_WIDTH));
+    let tab_top = 6.0;
+    let mut x = EDGE;
     for index in 0..strip.tabs.len() {
-        regions.push((Region::Tab(index), (x, 4.0, tab - 2.0, row - 4.0)));
-        regions.push((Region::CloseTab(index), (x + tab - 20.0, 7.0, 16.0, 16.0)));
+        regions.push((
+            Region::Tab(index),
+            (x, tab_top, tab - 2.0, tab_row - tab_top),
+        ));
+        let close_top = tab_top + (tab_row - tab_top - target) / 2.0;
+        regions.push((
+            Region::CloseTab(index),
+            (x + tab - 2.0 - target - gap, close_top, target, target),
+        ));
         x += tab;
     }
-    regions.push((Region::NewTab, (x + 2.0, 4.0, button, inner)));
-    // Row 2: back, forward, reload/stop, the address, the zoom level.
-    let top = row + 4.0;
-    regions.push((Region::Back, (gap, top, button, inner)));
-    regions.push((Region::Forward, (gap * 2.0 + button, top, button, inner)));
-    regions.push((Region::Reload, (gap * 3.0 + button * 2.0, top, 48.0, inner)));
-    let zoom = 48.0;
-    let address_left = gap * 4.0 + button * 2.0 + 48.0;
-    let address_width = (width - address_left - zoom - gap * 2.0).max(0.0);
-    regions.push((Region::Address, (address_left, top, address_width, inner)));
+    regions.push((
+        Region::NewTab,
+        (
+            x + gap,
+            (tab_row - SMALL_BUTTON) / 2.0 + 2.0,
+            SMALL_BUTTON,
+            SMALL_BUTTON,
+        ),
+    ));
+    // The toolbar: back, forward, reload/stop, the origin plate, zoom.
+    let top = tab_row + (toolbar - button) / 2.0;
+    regions.push((Region::Back, (EDGE, top, button, button)));
+    regions.push((Region::Forward, (EDGE + button + gap, top, button, button)));
+    regions.push((
+        Region::Reload,
+        (EDGE + 2.0 * (button + gap), top, button, button),
+    ));
+    let (plate_left, plate_width) = plate_span(width);
+    let address_height = f64::from(metrics::ADDRESS_HEIGHT);
+    let address_top = tab_row + (toolbar - address_height) / 2.0;
+    regions.push((
+        Region::Address,
+        (plate_left, address_top, plate_width, address_height),
+    ));
     regions.push((
         Region::Zoom,
-        (address_left + address_width + gap, top, zoom, inner),
+        (plate_left + plate_width + gap, top, ZOOM_WIDTH, button),
     ));
-    let mut next = row * 2.0;
+    let mut next = f64::from(BASE);
+    let inner_top = |next: f64| next + (row - SMALL_BUTTON) / 2.0;
     if strip.find.is_some() {
-        let top = next + 4.0;
-        let field = (width * 0.4).clamp(80.0, 320.0);
-        regions.push((Region::FindField, (gap, top, field, inner)));
-        let after = gap * 2.0 + field + 96.0;
-        regions.push((Region::FindPrevious, (after, top, button, inner)));
-        regions.push((Region::FindNext, (after + button + gap, top, button, inner)));
+        let top = inner_top(next);
+        let field = (width * 0.4).clamp(120.0, 320.0);
+        regions.push((Region::FindField, (EDGE, top, field, SMALL_BUTTON)));
+        let after = EDGE + field + gap + 96.0;
+        regions.push((
+            Region::FindPrevious,
+            (after, top, SMALL_BUTTON, SMALL_BUTTON),
+        ));
+        regions.push((
+            Region::FindNext,
+            (after + SMALL_BUTTON + gap, top, SMALL_BUTTON, SMALL_BUTTON),
+        ));
         regions.push((
             Region::FindClose,
-            ((width - button - gap).max(0.0), top, button, inner),
+            (
+                (width - SMALL_BUTTON - EDGE).max(0.0),
+                top,
+                SMALL_BUTTON,
+                SMALL_BUTTON,
+            ),
         ));
         next += row;
     }
     if strip.prompt.is_some() {
-        let (wide, top) = (64.0, next + 4.0);
-        let allow_left = (width - wide - 8.0).max(0.0);
-        let block_left = (allow_left - wide - 8.0).max(0.0);
-        regions.push((Region::Block, (block_left, top, wide, inner)));
-        regions.push((Region::Allow, (allow_left, top, wide, inner)));
+        // The prompt hangs from the origin plate: its buttons sit at the
+        // plate's end, so the origin that asks is always the one above.
+        let top = inner_top(next);
+        let wide = 72.0;
+        let allow_left = (plate_left + plate_width - wide - gap).max(0.0);
+        let block_left = (allow_left - wide - 2.0 * gap).max(0.0);
+        regions.push((Region::Block, (block_left, top, wide, SMALL_BUTTON)));
+        regions.push((Region::Allow, (allow_left, top, wide, SMALL_BUTTON)));
         next += row;
     }
     if strip.download.is_some() {
         regions.push((
             Region::DownloadClose,
-            ((width - button - gap).max(0.0), next + 4.0, button, inner),
+            (
+                (width - SMALL_BUTTON - EDGE).max(0.0),
+                inner_top(next),
+                SMALL_BUTTON,
+                SMALL_BUTTON,
+            ),
         ));
+    }
+    regions
+}
+
+/// Where everything clickable is, for a strip `width` CSS pixels wide;
+/// a right-to-left strip is the left-to-right one mirrored.
+pub fn layout(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
+    let mut regions = layout_ltr(strip, width);
+    if strip.rtl {
+        for (_, rect) in &mut regions {
+            rect.0 = (width - rect.0 - rect.2).max(0.0);
+        }
     }
     regions
 }
@@ -568,6 +653,28 @@ pub fn theme() -> Theme {
     *THEME.get_or_init(|| {
         let setting = std::env::var("RUSTIC_THEME").unwrap_or_default();
         Theme::get(tokens::resolve(setting.trim(), false, false))
+    })
+}
+
+/// Whether the interface runs right to left (`RUSTIC_UI_DIRECTION=rtl`,
+/// until interface languages arrive with HAR-12).
+pub fn interface_rtl() -> bool {
+    static RTL: OnceLock<bool> = OnceLock::new();
+    *RTL.get_or_init(|| {
+        std::env::var("RUSTIC_UI_DIRECTION").is_ok_and(|v| v.trim().eq_ignore_ascii_case("rtl"))
+    })
+}
+
+/// The UI scale the strip is drawn at on top of the display scale
+/// (`RUSTIC_UI_SCALE`, 0.75 to 2; 1 by default).
+pub fn ui_scale() -> f64 {
+    static SCALE: OnceLock<f64> = OnceLock::new();
+    *SCALE.get_or_init(|| {
+        std::env::var("RUSTIC_UI_SCALE")
+            .ok()
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .map_or(1.0, |v| v.clamp(0.75, 2.0))
     })
 }
 
@@ -636,32 +743,39 @@ fn edited(text: &str, caret: usize, preedit: &str, room: usize) -> String {
     )
 }
 
+/// An absolutely placed box with escaped text.
 fn boxed(rect: Rect, label: &str, extra: &str) -> String {
     let (left, top, w, h) = rect;
     format!(
-        "<span style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;{extra}\">{}</span>",
-        (w - 2.0).max(0.0),
-        (h - 2.0).max(0.0),
+        "<span style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;line-height:{h}px;{extra}\">{}</span>",
         escape(label)
     )
 }
 
-/// A button whose label is markup the strip wrote itself (an entity for
-/// a glyph), not text from anywhere else.
-fn glyph_button(rect: Rect, glyph: &str, label: &str, extra: &str) -> String {
+/// An icon button: the icon centred in `rect`, its label as the tooltip.
+fn icon_button(rect: Rect, icon: Icon, color: Rgb, rtl: bool, extra: &str) -> String {
     let (left, top, w, h) = rect;
+    let size = 16.0;
     format!(
-        "<span title=\"{}\" style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;{extra}\">{glyph}</span>",
-        escape(label),
-        (w - 2.0).max(0.0),
-        (h - 2.0).max(0.0),
+        "<span title=\"{}\" style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;{extra}\">\
+         <b style=\"position:absolute;left:{}px;top:{}px;width:16px;height:16px;line-height:0\">{}</b></span>",
+        escape(icon.label()),
+        ((w - size) / 2.0).floor(),
+        ((h - size) / 2.0).floor(),
+        icon.svg(16, &color.to_string(), rtl),
     )
 }
 
-/// The strip as an HTML document `width` CSS pixels wide, in the
-/// harness theme's colours.
+/// The strip as an HTML document `width` CSS pixels wide, in the theme
+/// `RUSTIC_THEME` names.
 pub fn document(strip: &Strip<'_>, width: u32) -> String {
-    let t = theme();
+    document_in(strip, width, &theme())
+}
+
+/// The strip as an HTML document `width` CSS pixels wide in `theme`
+/// (HAR-03: geometry from `tokens::metrics`, colours from the theme's
+/// roles, icons from `rustic_harness::icons`).
+pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
     let surface = t.color(Role::Surface);
     let raised = t.color(Role::Raised);
     let sunken = t.color(Role::Sunken);
@@ -674,6 +788,13 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
     let danger = t.color(Role::Danger);
     let warning = t.color(Role::Warning);
     let radius = metrics::RADIUS_CONTROL;
+    let float = metrics::RADIUS_FLOAT;
+    let rtl = strip.rtl;
+    let (start, end) = if rtl {
+        ("right", "left")
+    } else {
+        ("left", "right")
+    };
     let width_f = f64::from(width);
     let regions = layout(strip, width_f);
     let at = |wanted: Region| {
@@ -683,32 +804,34 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
             .map(|&(_, rect)| rect)
     };
     let height = strip_height(strip);
+    let tab_row = metrics::TAB_ROW;
+    let toolbar_bottom = metrics::TAB_ROW + metrics::TOOLBAR_ROW;
     let mut html = format!(
-        "<!doctype html><html><head><meta charset=utf-8><style>\
+        "<!doctype html><html dir=\"{}\"><head><meta charset=utf-8><style>\
          html,body{{margin:0;background:{surface};color:{ink};}}\
-         div{{position:absolute;left:0;width:{width}px;height:{ROW}px;\
-         font:13px/{ROW}px system-ui,sans-serif;white-space:pre;overflow:hidden;}}\
+         div{{position:absolute;left:0;width:{width}px;overflow:hidden;white-space:pre;\
+         font:13px system-ui,sans-serif;}}\
          b{{font-weight:normal;color:{ink};}} i{{font-style:normal;color:{muted};}}\
          strong{{font-weight:500;color:{ink};}}\
-         span{{position:absolute;height:20px;font:13px/20px system-ui,sans-serif;text-align:center;\
-         border:1px solid transparent;border-radius:{radius}px;background:transparent;color:{ink};\
-         overflow:hidden;white-space:pre;}}\
+         span{{position:absolute;box-sizing:border-box;font:13px system-ui,sans-serif;\
+         text-align:center;border-radius:{radius}px;color:{ink};overflow:hidden;white-space:pre;}}\
          </style></head><body style=\"height:{height}px\">\
-         <div style=\"top:0;\"></div>"
+         <div style=\"top:{toolbar_bottom}px;height:1px;background:{boundary}\"></div>",
+        if rtl { "rtl" } else { "ltr" }
     );
+    // The tab row.
     for (index, tab) in strip.tabs.iter().enumerate() {
         let Some(rect) = at(Region::Tab(index)) else {
             continue;
         };
-        let room = ((rect.2 - 28.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        let (left, top, w, h) = rect;
+        let room = ((w - 44.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
         let title = escape(&fit(&tab.title, room));
-        // Loading shows as a small accent dot before the title.
         let dot = if tab.loading {
             format!("<em style=\"font-style:normal;color:{accent}\">&#8226; </em>")
         } else {
             String::new()
         };
-        let (left, top, w, h) = rect;
         let style = if index == strip.active {
             format!(
                 "background:{raised};color:{ink};border-top:2px solid {accent};\
@@ -719,74 +842,59 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
         };
         let _ = write!(
             html,
-            "<span style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;text-align:left;\
-             padding-left:8px;{style}\">{dot}{title}</span>",
-            (w - 10.0).max(0.0),
-            (h - 2.0).max(0.0),
+            "<span style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;line-height:{}px;\
+             text-align:{start};padding-{start}:12px;{style}\">{dot}{title}</span>",
+            h - 2.0
         );
         if let Some(close) = at(Region::CloseTab(index)) {
-            html.push_str(&glyph_button(close, "&#215;", "Close tab", ""));
+            let color = if index == strip.active { ink } else { muted };
+            html.push_str(&icon_button(close, Icon::Close, color, rtl, ""));
         }
     }
     if let Some(rect) = at(Region::NewTab) {
-        html.push_str(&glyph_button(rect, "+", "New tab", ""));
+        html.push_str(&icon_button(rect, Icon::NewTab, ink, rtl, ""));
     }
     let profile = fit(strip.profile, 24);
     if !profile.is_empty() {
         let _ = write!(
             html,
-            "<div style=\"top:0;left:auto;right:0;width:{}px;text-align:right;\"><i>{} </i></div>",
+            "<div style=\"top:0;{start}:auto;{end}:8px;width:{}px;height:{tab_row}px;\
+             line-height:{tab_row}px;text-align:{end};\"><i>{}</i></div>",
             (profile.chars().count() as f64 + 2.0) * CHARACTER_WIDTH,
             escape(&profile)
         );
     }
-    // The toolbar, and under it the boundary: the line of trust between
-    // the strip and the page. While the page loads, the boundary carries
-    // an accent progress line instead of a spinner.
-    let _ = write!(
-        html,
-        "<div style=\"top:{ROW}px;background:{surface};border-bottom:1px solid {boundary};\"></div>"
-    );
-    if strip.loading {
-        let _ = write!(
-            html,
-            "<div style=\"top:{}px;height:2px;width:{}px;background:{accent};\"></div>",
-            ROW * 2 - 2,
-            (width_f * 0.35).round()
-        );
-    }
-    let dim = |enabled: bool| {
-        if enabled {
-            String::new()
-        } else {
-            format!("color:{muted};")
-        }
-    };
+    // The toolbar's buttons.
+    let enabled = |on: bool| if on { ink } else { muted };
     if let Some(rect) = at(Region::Back) {
-        html.push_str(&glyph_button(rect, "&#8249;", "Back", &dim(strip.back)));
+        html.push_str(&icon_button(rect, Icon::Back, enabled(strip.back), rtl, ""));
     }
     if let Some(rect) = at(Region::Forward) {
-        html.push_str(&glyph_button(
+        html.push_str(&icon_button(
             rect,
-            "&#8250;",
-            "Forward",
-            &dim(strip.forward),
-        ));
-    }
-    if let Some(rect) = at(Region::Reload) {
-        html.push_str(&boxed(
-            rect,
-            if strip.loading { "Stop" } else { "Reload" },
+            Icon::Forward,
+            enabled(strip.forward),
+            rtl,
             "",
         ));
     }
+    if let Some(rect) = at(Region::Reload) {
+        let icon = if strip.loading {
+            Icon::Stop
+        } else {
+            Icon::Reload
+        };
+        html.push_str(&icon_button(rect, icon, ink, rtl, ""));
+    }
+    // The origin plate.
     if let Some(rect) = at(Region::Address) {
         let (left, top, w, h) = rect;
-        let room = ((w - 12.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        let room = ((w - 24.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        let editing = matches!(strip.address, AddressView::Editing { .. });
         let inner = match &strip.address {
             AddressView::Committed(address) => {
-                // The origin plate: no lock for the normal, secure case;
-                // "Not secure" in danger red before the plate otherwise.
+                // No lock for the normal, secure case; "Not secure" in
+                // danger red before the plate otherwise.
                 let badge = match address.security {
                     Security::NotSecure => "Not secure",
                     Security::Secure | Security::File | Security::Opaque => "",
@@ -826,44 +934,56 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
                 }
             }
         };
-        let border = if matches!(strip.address, AddressView::Editing { .. }) {
+        let border = if editing {
             format!("border:2px solid {focus};")
         } else {
             format!("border:1px solid {sunken};")
         };
+        // Addresses read left to right in every interface language.
         let _ = write!(
             html,
-            "<span style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;text-align:left;\
-             background:{raised};{border}\"> {inner}</span>",
-            (w - 2.0).max(0.0),
-            (h - 2.0).max(0.0),
+            "<span dir=\"ltr\" style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;\
+             line-height:{}px;text-align:left;padding-left:12px;background:{raised};{border}\">{inner}</span>",
+            h - 4.0,
         );
     }
     if let Some(rect) = at(Region::Zoom) {
         // Only a zoom other than 100% is worth the space.
         let percent = (strip.zoom * 100.0).round();
-        let label = if (percent - 100.0).abs() < 0.5 {
-            String::new()
-        } else {
-            format!("{percent}%")
-        };
-        html.push_str(&boxed(rect, &label, &format!("color:{muted};")));
+        if (percent - 100.0).abs() >= 0.5 {
+            html.push_str(&boxed(
+                rect,
+                &format!("{percent}%"),
+                &format!("color:{muted};"),
+            ));
+        }
     }
-    let mut next = ROW * 2;
+    // While the page loads, the boundary carries an accent progress line
+    // instead of a spinner.
+    if strip.loading {
+        let _ = write!(
+            html,
+            "<div style=\"top:{}px;height:2px;{start}:0;width:{}px;background:{accent};\"></div>",
+            toolbar_bottom - 1,
+            (width_f * 0.35).round()
+        );
+    }
+    let row = ROW;
+    let mut next = BASE;
     if let Some(find) = &strip.find {
         let _ = write!(
             html,
-            "<div style=\"top:{next}px;background:{surface};border-bottom:1px solid {boundary};\"></div>"
+            "<div style=\"top:{next}px;height:{row}px;background:{surface};\
+             border-bottom:1px solid {boundary};\"></div>"
         );
         if let Some(rect) = at(Region::FindField) {
             let (left, top, w, h) = rect;
-            let room = ((w - 12.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+            let room = ((w - 24.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
             let _ = write!(
                 html,
-                "<span style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;text-align:left;\
-                 background:{raised};border:2px solid {focus};\"> {}</span>",
-                (w - 2.0).max(0.0),
-                (h - 2.0).max(0.0),
+                "<span style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;line-height:{}px;\
+                 text-align:{start};padding-{start}:10px;background:{raised};border:2px solid {focus};\">{}</span>",
+                h - 4.0,
                 edited(&find.text, find.caret, &find.preedit, room)
             );
             let result = match find.result {
@@ -872,38 +992,59 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
                 None => String::new(),
             };
             if !result.is_empty() {
+                let result_left = if rtl {
+                    (left - 96.0).max(0.0)
+                } else {
+                    left + w + 8.0
+                };
                 let _ = write!(
                     html,
-                    "<div style=\"top:{next}px;left:{}px;width:92px;\"><i>{}</i></div>",
-                    left + w + 6.0,
+                    "<div style=\"top:{next}px;height:{row}px;line-height:{row}px;left:{result_left}px;width:88px;\">\
+                     <i style=\"font-variant-numeric:tabular-nums\">{}</i></div>",
                     escape(&result)
                 );
             }
         }
-        for (region, glyph, label) in [
-            (Region::FindPrevious, "&#8963;", "Previous match"),
-            (Region::FindNext, "&#8964;", "Next match"),
-            (Region::FindClose, "&#215;", "Close find bar"),
+        for (region, icon) in [
+            (Region::FindPrevious, Icon::Previous),
+            (Region::FindNext, Icon::Next),
+            (Region::FindClose, Icon::Close),
         ] {
             if let Some(rect) = at(region) {
-                html.push_str(&glyph_button(rect, glyph, label, ""));
+                html.push_str(&icon_button(rect, icon, ink, rtl, ""));
             }
         }
-        next += ROW;
+        next += row;
     }
     if let Some(pending) = strip.prompt {
+        // The prompt hangs from the origin plate: a raised card under it,
+        // naming the origin that asked, with a warning bar on its start
+        // edge. The page below stays out of reach.
+        let (plate_left, plate_width) = plate_span(width_f);
+        let card_left = if rtl {
+            (width_f - plate_left - plate_width).max(0.0)
+        } else {
+            plate_left
+        };
         let block = at(Region::Block).map_or(0.0, |rect| rect.0);
-        let room = ((block - 16.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
-        // The prompt names the origin that asked, which the plate above
-        // shows too; a warning bar on its start edge marks it as needing
-        // an answer.
-        let origin = pending.origin();
-        let ask = format!(" {origin} wants to {}", pending.permission().label());
+        let room = if rtl {
+            ((plate_width - 180.0) / CHARACTER_WIDTH).floor().max(0.0) as usize
+        } else {
+            ((block - plate_left - 24.0) / CHARACTER_WIDTH)
+                .floor()
+                .max(0.0) as usize
+        };
+        let ask = format!(
+            "{} wants to {}",
+            pending.origin(),
+            pending.permission().label()
+        );
         let ask: String = ask.chars().take(room).collect();
         let _ = write!(
             html,
-            "<div style=\"top:{next}px;background:{raised};border-left:4px solid {warning};\
-             border-bottom:1px solid {boundary};\"><b>{}</b></div>",
+            "<div style=\"top:{next}px;height:{row}px;left:{card_left}px;width:{plate_width}px;\
+             line-height:{row}px;background:{raised};border-{start}:4px solid {warning};\
+             border-bottom:1px solid {boundary};border-radius:0 0 {float}px {float}px;\"><b>  {}</b></div>",
             escape(&ask)
         );
         for (region, label) in [(Region::Block, "Block"), (Region::Allow, "Allow")] {
@@ -916,17 +1057,18 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
                 html.push_str(&boxed(rect, label, &style));
             }
         }
-        next += ROW;
+        next += row;
     }
     if let Some(download) = &strip.download {
-        let room = ((width_f - 40.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        let room = ((width_f - 56.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
         let _ = write!(
             html,
-            "<div style=\"top:{next}px;background:{raised};border-bottom:1px solid {boundary};\"><b> {}</b></div>",
+            "<div style=\"top:{next}px;height:{row}px;line-height:{row}px;background:{raised};\
+             border-bottom:1px solid {boundary};\"><b>  {}</b></div>",
             escape(&fit(download, room))
         );
         if let Some(rect) = at(Region::DownloadClose) {
-            html.push_str(&glyph_button(rect, "&#215;", "Close", ""));
+            html.push_str(&icon_button(rect, Icon::Close, ink, rtl, ""));
         }
     }
     html.push_str("</body></html>");
@@ -1649,6 +1791,7 @@ mod tests {
             prompt,
             download: None,
             profile: "Default",
+            rtl: false,
         }
     }
 
@@ -1661,7 +1804,7 @@ mod tests {
         }];
         let mut permissions = Permissions::default();
         let plain = strip(None, &tabs);
-        assert_eq!(strip_height(&plain), ROW * 2);
+        assert_eq!(strip_height(&plain), BASE);
         assert!(
             !layout(&plain, 400.0)
                 .iter()
@@ -1674,7 +1817,7 @@ mod tests {
             now,
         );
         let prompted = strip(permissions.pending(), &tabs);
-        assert_eq!(strip_height(&prompted), ROW * 3);
+        assert_eq!(strip_height(&prompted), BASE + ROW);
         let regions = layout(&prompted, 400.0);
         let at = |wanted: Region| {
             let (_, (x, y, _, _)) = *regions.iter().find(|(r, _)| *r == wanted).unwrap();
@@ -1688,6 +1831,84 @@ mod tests {
         let (x, y) = at(Region::CloseTab(0));
         assert_eq!(hit(&prompted, 400.0, x, y), Some(Region::CloseTab(0)));
         assert_eq!(hit(&prompted, 400.0, 399.0, 200.0), None);
+    }
+
+    /// The strip drawn in every theme at 1x, 1.5x and 2x (HAR-03 strip
+    /// reftests): the surface, the active tab's accent mark, the origin
+    /// plate's raised field and the boundary line land where the tokens
+    /// put them. `RUSTIC_STRIP_PNG_DIR` keeps the renderings for review.
+    #[test]
+    fn strip_reftests_per_theme_and_scale() {
+        let tabs = [
+            TabView {
+                title: "Rustic docs".into(),
+                loading: false,
+            },
+            TabView {
+                title: "example.org".into(),
+                loading: false,
+            },
+        ];
+        let width = 720_u32;
+        for name in rustic_harness::tokens::ThemeName::ALL {
+            let theme = Theme::get(name);
+            for scale in [1.0, 1.5, 2.0] {
+                for rtl in [false, true] {
+                    let mut view = strip(None, &tabs);
+                    view.rtl = rtl;
+                    view.address = AddressView::Committed(address(&url(
+                        "https://docs.rustic.example/harness",
+                    )));
+                    let html = document_in(&view, width, &theme);
+                    let device = (f64::from(width) * scale) as u32;
+                    let surface =
+                        paint_trusted(html, device, strip_height(&view), scale).expect("paints");
+                    if let Some(dir) = std::env::var_os("RUSTIC_STRIP_PNG_DIR") {
+                        let png = rustic_raster::encode_png(&surface, usize::MAX).unwrap();
+                        let file = format!(
+                            "strip-{}-{scale}x{}.png",
+                            name.key(),
+                            if rtl { "-rtl" } else { "" }
+                        );
+                        std::fs::write(std::path::Path::new(&dir).join(file), png).unwrap();
+                    }
+                    let mirror = |x: f64, w: f64| if rtl { f64::from(width) - x - w } else { x };
+                    let at = |x: f64, y: f64| {
+                        let p = surface
+                            .pixel((x * scale) as u32, (y * scale) as u32)
+                            .expect("inside");
+                        Rgb {
+                            r: p.r,
+                            g: p.g,
+                            b: p.b,
+                        }
+                    };
+                    let what = format!("{name:?} {scale}x rtl={rtl}");
+                    // Blank tab row past the tabs.
+                    assert_eq!(
+                        at(mirror(560.0, 1.0), 18.0),
+                        theme.color(Role::Surface),
+                        "{what}"
+                    );
+                    // The active tab's accent mark along its top.
+                    let tab = layout(&view, f64::from(width))[0].1;
+                    assert_eq!(
+                        at(tab.0 + tab.2 / 2.0, tab.1 + 0.6),
+                        theme.color(Role::Accent),
+                        "{what}"
+                    );
+                    // The plate's raised field, past its text.
+                    let (left, plate_width) = plate_span(f64::from(width));
+                    assert_eq!(
+                        at(mirror(left + plate_width - 12.0, 1.0), 56.0),
+                        theme.color(Role::Raised),
+                        "{what}"
+                    );
+                    // The boundary under the toolbar.
+                    assert_eq!(at(360.0, 76.2), theme.color(Role::Boundary), "{what}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -1779,7 +2000,7 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
         assert!(html.is_ascii());
         let height = strip_height(&view);
-        assert_eq!(height, ROW * 5);
+        assert_eq!(height, BASE + ROW * 3);
         let surface = paint_trusted(document(&view, 200), 400, height, 2.0).unwrap();
         assert_eq!(surface.width(), 400);
         assert_eq!(surface.height(), height * 2);

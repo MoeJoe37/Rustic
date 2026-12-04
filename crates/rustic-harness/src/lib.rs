@@ -17,6 +17,8 @@
 //! `rustic-storage`.
 //!
 //! Modules:
+//! - [`icons`]: the strip's vector icons, their accessible names and
+//!   right-to-left mirroring.
 //! - [`tokens`]: color roles, themes, spacing and sizing, with the WCAG
 //!   contrast arithmetic that checks every theme.
 //! - [`settings`]: the typed settings schema, validation, policy locks and
@@ -28,6 +30,7 @@
 //! - [`session`]: each tab's history, load state, zoom and find query,
 //!   and the one-line fields the strip edits.
 
+pub mod icons;
 pub mod keymap;
 pub mod omnibox;
 pub mod session;

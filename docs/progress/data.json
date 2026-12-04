@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "ebb72f151802ea51075bffbeb38964156d676e098f89bb24883328564b91d2fe",
-  "percent": "94.03",
-  "verified_percent": "92.99",
+  "source_fingerprint": "dc4822da629a0d237c29a20b41f835fd792c42b2d8fb7ee2e5b38b06bb7a7b0c",
+  "percent": "94.21",
+  "verified_percent": "93.17",
   "partial_percent": "1.04",
-  "completed": 219,
+  "completed": 220,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 2,
+      "completed": 3,
       "total": 18,
-      "percent": "28.72",
-      "verified_percent": "6.60",
+      "percent": "33.67",
+      "verified_percent": "11.55",
       "partial_percent": "22.12"
     },
     {
@@ -11837,9 +11837,45 @@
           "label": "Trusted strip drawn from tokens: themes, icons, origin plate, RTL and UI scale (HAR-03)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/icons.rs",
+              "marker": "pub enum Icon"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn document_in"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn plate(shown: &str, full: &str, security: Security)"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn strip_reftests_per_theme_and_scale"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn the_origin_plate_stresses_the_registrable_domain"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/icons.rs",
+              "marker": "fn every_icon_stays_inside_its_grid_with_room_for_the_stroke"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "fn every_theme_meets_its_contrast_thresholds"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -11954,12 +11990,12 @@
         }
       ],
       "points": 33,
-      "completed": 2,
+      "completed": 3,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.24",
-      "percent": "12.12",
-      "verified_percent": "12.12",
+      "contribution": "0.42",
+      "percent": "21.21",
+      "verified_percent": "21.21",
       "partial_percent": "0.00"
     },
     {

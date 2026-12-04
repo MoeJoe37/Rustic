@@ -11105,8 +11105,44 @@
           "label": "Trusted strip drawn from tokens: themes, icons, origin plate, RTL and UI scale (HAR-03)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/icons.rs",
+              "marker": "pub enum Icon"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub fn document_in"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn plate(shown: &str, full: &str, security: Security)"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn strip_reftests_per_theme_and_scale"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "fn the_origin_plate_stresses_the_registrable_domain"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/icons.rs",
+              "marker": "fn every_icon_stays_inside_its_grid_with_room_for_the_stroke"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "fn every_theme_meets_its_contrast_thresholds"
+            }
+          ]
         },
         {
           "id": "harness.settings",

@@ -1188,11 +1188,12 @@ impl rustic_shell::Content for ViewPage {
     }
 
     fn chrome_height(&self) -> f64 {
-        f64::from(self.browser.with_strip(chrome::strip_height))
+        f64::from(self.browser.with_strip(chrome::strip_height)) * chrome::ui_scale()
     }
 
     fn chrome(&mut self, width: u32, scale: f64) -> Result<Option<rustic_raster::Surface>, String> {
-        let scale = rustic_shell::usable_scale(scale);
+        // The strip is drawn at the UI scale on top of the display's.
+        let scale = rustic_shell::usable_scale(scale * chrome::ui_scale());
         self.strip_width = (f64::from(width) / scale).floor();
         let css_width = (self.strip_width as u32).max(1);
         let html = self
@@ -1218,7 +1219,18 @@ impl rustic_shell::Content for ViewPage {
             }
             return Response::HANDLED;
         }
-        let (response, _) = self.browser.input(input, self.strip_width);
+        // Strip clicks arrive in window CSS pixels; the strip's own are
+        // larger by the UI scale.
+        let ui = chrome::ui_scale();
+        let scaled;
+        let to_browser = match input {
+            Input::ChromeClick(x, y) if ui != 1.0 => {
+                scaled = Input::ChromeClick(x / ui, y / ui);
+                &scaled
+            }
+            other => other,
+        };
+        let (response, _) = self.browser.input(to_browser, self.strip_width);
         if response.handled || self.browser.focus() != Focus::Page {
             return response;
         }
@@ -1379,8 +1391,9 @@ impl rustic_shell::Content for ViewPage {
     }
 
     fn text_entry(&self) -> Option<(f64, f64, f64, f64)> {
-        if let Some(field) = self.browser.text_entry(self.strip_width) {
-            return Some(field);
+        if let Some((x, y, width, height)) = self.browser.text_entry(self.strip_width) {
+            let ui = chrome::ui_scale();
+            return Some((x * ui, y * ui, width * ui, height * ui));
         }
         if self.browser.focus() != Focus::Page {
             return None;

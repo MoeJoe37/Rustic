@@ -2242,6 +2242,14 @@ name = "rustic-ipc"
 version = "0.1.0"
 
 [[package]]
+name = "rustic-jit-mem"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "rustic-js"
 version = "0.1.0"
 dependencies = [

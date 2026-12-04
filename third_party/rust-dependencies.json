@@ -58,6 +58,20 @@
         "Win32_System_Threading"
       ]
     },
+    "crates/rustic-jit-mem:libc": {
+      "version": "=0.2.191",
+      "default-features": false
+    },
+    "crates/rustic-jit-mem:windows-sys": {
+      "version": "=0.61.2",
+      "default-features": false,
+      "features": [
+        "Win32_Foundation",
+        "Win32_System_Diagnostics_Debug",
+        "Win32_System_Memory",
+        "Win32_System_Threading"
+      ]
+    },
     "crates/rustic-shell:winit": {
       "version": "=0.30.13",
       "default-features": false,

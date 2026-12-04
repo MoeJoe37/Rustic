@@ -32,7 +32,7 @@ impl Attribute {
 ///
 /// The name and attributes are inline; what few elements have (a
 /// customized built-in name, registry and form-association flags,
-/// template contents, a shadow root) is boxed in [`ElementRare`] so that
+/// template contents, a shadow root) is boxed in `ElementRare` so that
 /// every element, and every node, stays small (PERF-10, ADR 0119).
 #[derive(Debug)]
 pub struct Element {

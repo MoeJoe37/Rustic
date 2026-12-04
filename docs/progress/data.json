@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "29f2e0c1de4ede3e22c23edb821fa9f3095f0745967ed8615b7ca6e988262d82",
-  "percent": "93.78",
-  "verified_percent": "92.61",
-  "partial_percent": "1.17",
-  "completed": 217,
-  "in_progress": 5,
+  "source_fingerprint": "7b44535efd582535668320f5f67a3eab5350e02389c64d45bc99ed6f9670f948",
+  "percent": "93.91",
+  "verified_percent": "92.86",
+  "partial_percent": "1.05",
+  "completed": 218,
+  "in_progress": 4,
   "total": 246,
   "fully_complete": false,
   "meaning": "100% requires the complete original engine with feature parity against Blink, Gecko and WebKit, measured performance leadership over all three, GPU/Wasm, Rustic MV2 extensions and uBO port, security/comparison gates and five-platform acceptance; weighted delivery progress is not web compatibility or time remaining.",
@@ -125,11 +125,11 @@
       "id": "M12",
       "label": "Performance leadership",
       "share": "7.54",
-      "completed": 10,
+      "completed": 11,
       "total": 13,
-      "percent": "87.84",
-      "verified_percent": "86.18",
-      "partial_percent": "1.66"
+      "percent": "89.50",
+      "verified_percent": "89.50",
+      "partial_percent": "0.00"
     },
     {
       "id": "M13",
@@ -11674,47 +11674,45 @@
           "label": "Startup and new-tab time with snapshots and code caching",
           "size": 2,
           "milestone": "M12",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Origin-partitioned, bounded in-memory code cache for classic scripts, shared by an engine (ADR 0120)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-js/src/vm/code_cache.rs",
-                  "marker": "pub struct CodeCache"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-engine/src/lifecycle.rs",
-                  "marker": "pub fn set_code_cache"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-js/tests/m12_code_cache.rs",
-                  "marker": "fn a_cached_script_runs_as_the_same_script_compiled_afresh"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-js/tests/m12_code_cache.rs",
-                  "marker": "fn entries_are_found_only_by_their_own_partition_and_fast_path_setting"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-engine/tests/classic_scripts.rs",
-                  "marker": "fn the_engine_code_cache_is_shared_within_an_origin_only"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/code_cache.rs",
+              "marker": "pub struct CodeCache"
             },
             {
-              "label": "Built-in realm startup snapshot copied into new agents (TD-267)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/agent.rs",
+              "marker": "fn from_realm_snapshot"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_code_cache.rs",
+              "marker": "fn a_cached_script_runs_as_the_same_script_compiled_afresh"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_realm_snapshot.rs",
+              "marker": "fn a_copied_realm_is_indistinguishable_from_a_built_one"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/heap.rs",
+              "marker": "pub(crate) fn snapshot_copy"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_realm_snapshot.rs",
+              "marker": "fn copies_share_nothing_with_each_other"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/classic_scripts.rs",
+              "marker": "fn the_engine_code_cache_is_shared_within_an_origin_only"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "0.25"
         },
         {
@@ -11729,13 +11727,13 @@
         }
       ],
       "points": 64,
-      "completed": 11,
-      "in_progress": 1,
+      "completed": 12,
+      "in_progress": 0,
       "total": 14,
-      "contribution": "7.00",
-      "percent": "87.50",
-      "verified_percent": "85.93",
-      "partial_percent": "1.57"
+      "contribution": "7.12",
+      "percent": "89.06",
+      "verified_percent": "89.06",
+      "partial_percent": "0.00"
     },
     {
       "id": "harness",

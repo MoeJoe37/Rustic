@@ -43,7 +43,7 @@ pub(crate) enum Track {
 /// Per-arena generation and barrier state: one bit per index each for
 /// "young" and "logged", plus lists so that a collection visits only those
 /// cells.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Generations {
     track: Track,
     /// New cells start young. Arenas whose cells are named from outside
@@ -54,6 +54,17 @@ struct Generations {
     young_list: Vec<u32>,
     logged: BitSet,
     log: Vec<u32>,
+}
+
+impl<T: Clone> Clone for Arena<T> {
+    fn clone(&self) -> Self {
+        Self {
+            cells: self.cells.clone(),
+            free: self.free.clone(),
+            live: self.live,
+            generations: self.generations.clone(),
+        }
+    }
 }
 
 impl<T> Default for Arena<T> {

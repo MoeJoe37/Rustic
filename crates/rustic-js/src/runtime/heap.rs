@@ -193,6 +193,77 @@ pub(crate) const ROPE_BYTES: usize = 40;
 const ROPE_MIN_UNITS: usize = 256;
 
 impl Heap {
+    /// Whether this heap can be copied into a new agent (the realm
+    /// startup snapshot, TD-267): it holds no compiled code (whose inline
+    /// caches and JIT state belong to one heap), no host roots or host
+    /// interfaces, and no collection is in progress.
+    pub(crate) fn snapshot_ready(&self) -> bool {
+        self.codes.live() == 0
+            && matches!(self.cycle, super::gc::Cycle::Idle)
+            && !self.host_attached
+            && self.roots.is_empty()
+            && self.html_dda.is_empty()
+            && self.host_interfaces.is_empty()
+    }
+
+    /// A copy of this heap for a new agent, cell for cell, so every handle
+    /// into it means the same value in the copy; `None` unless
+    /// [`Heap::snapshot_ready`]. The copy shares the original's string
+    /// hash seed.
+    pub(crate) fn snapshot_copy(&self) -> Option<Heap> {
+        if !self.snapshot_ready() {
+            return None;
+        }
+        let mut budget = Budget::new(self.budget.limit());
+        budget.charge(self.budget.used()).ok()?;
+        Some(Heap {
+            strings: self.strings.clone(),
+            ropes: self.ropes.clone(),
+            rope_bytes: self.rope_bytes.clone(),
+            stack_bytes: self.stack_bytes,
+            transient_bytes: self.transient_bytes,
+            #[cfg(debug_assertions)]
+            late_flattens: self.late_flattens.clone(),
+            atoms: self.atoms.clone(),
+            atom_next: self.atom_next.clone(),
+            interned: self.interned.clone(),
+            hasher: self.hasher.clone(),
+            symbols: self.symbols.clone(),
+            bigints: self.bigints.clone(),
+            objects: self.objects.clone(),
+            shapes: self.shapes.clone(),
+            envs: self.envs.clone(),
+            closures: self.closures.clone(),
+            codes: Arena::default(),
+            roots: self.roots.clone(),
+            host_interfaces: self.host_interfaces.clone(),
+            html_dda: self.html_dda.clone(),
+            budget,
+            gc_threshold: self.gc_threshold,
+            collections: self.collections,
+            gc_stress: self.gc_stress,
+            proto_epoch: self.proto_epoch,
+            realm: self.realm,
+            creating_intrinsics: self.creating_intrinsics,
+            peak_bytes: self.peak_bytes,
+            allocated_bytes: self.allocated_bytes,
+            gc_clock: self.gc_clock,
+            gc_pause_nanos: self.gc_pause_nanos,
+            gc_pause_max_nanos: self.gc_pause_max_nanos,
+            gc_pauses: self.gc_pauses.clone(),
+            gc_mode: self.gc_mode,
+            host_attached: self.host_attached,
+            cycle: super::gc::Cycle::default(),
+            last_gc_alloc: self.last_gc_alloc,
+            traced_states: self.traced_states.clone(),
+            minor_collections: self.minor_collections,
+            major_cycles: self.major_cycles,
+            stress_tick: self.stress_tick,
+            verify_steps: self.verify_steps,
+            background_freed: self.background_freed,
+        })
+    }
+
     /// Whether `o` has `[[IsHTMLDDA]]`.
     #[inline]
     pub(crate) fn is_html_dda(&self, o: ObjectId) -> bool {

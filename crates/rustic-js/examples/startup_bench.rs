@@ -1,4 +1,5 @@
-//! Startup costs (PERF-12, `perf.startup`): realm creation, and loading a
+//! Startup costs (PERF-12, `perf.startup`): realm creation (copied from
+//! the per-thread realm snapshot, and built from scratch), and loading a
 //! classic script compiled afresh, through a cold code cache (a miss that
 //! also stores the script) and through a warm one (a hit).
 //!
@@ -18,7 +19,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Instant;
 
-use rustic_js::runtime::Agent;
+use rustic_js::runtime::{Agent, DEFAULT_HEAP_BYTES};
 use rustic_js::{CodeCache, Source};
 
 fn median(mut values: Vec<f64>) -> f64 {
@@ -71,8 +72,21 @@ fn main() {
         })
         .collect();
     println!(
-        "realm creation (Agent::new): median {:.3} ms",
+        "realm creation (Agent::new, copied from the realm snapshot): median {:.3} ms",
         median(realm)
+    );
+    let built: Vec<f64> = (0..runs.max(30))
+        .map(|_| {
+            let start = Instant::now();
+            let agent = Agent::with_fresh_realm(DEFAULT_HEAP_BYTES).expect("an agent");
+            let elapsed = start.elapsed().as_secs_f64() * 1e3;
+            drop(agent);
+            elapsed
+        })
+        .collect();
+    println!(
+        "realm creation (Agent::with_fresh_realm, built): median {:.3} ms",
+        median(built)
     );
 
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));

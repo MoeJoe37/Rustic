@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 93.78%** = 92.61% verified complete + 1.17% partial credit. 217/246 capabilities complete, 5 in progress.
+**Overall completion: 93.91%** = 92.86% verified complete + 1.05% partial credit. 218/246 capabilities complete, 4 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `29f2e0c1de4ede3e22c23edb821fa9f3095f0745967ed8615b7ca6e988262d82`.
+Catalog: `engine-v6`. Source fingerprint: `7b44535efd582535668320f5f67a3eab5350e02389c64d45bc99ed6f9670f948`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -21,7 +21,7 @@ Catalog: `engine-v6`. Source fingerprint: `29f2e0c1de4ede3e22c23edb821fa9f3095f0
 | M9 Compatibility expansion | 58/58 | 100.00% | 100.00% | 23.38% |
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
-| M12 Performance leadership | 10/13 | 87.84% | 86.18% | 7.54% |
+| M12 Performance leadership | 11/13 | 89.50% | 89.50% | 7.54% |
 | M13 Desktop engine 1.0 | 1/18 | 25.42% | 3.30% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
@@ -52,7 +52,7 @@ Catalog: `engine-v6`. Source fingerprint: `29f2e0c1de4ede3e22c23edb821fa9f3095f0
 | DevTools | 4/4 | 0 | 100.00% | 100.00% | 1% | 1.00 |
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
-| Performance leadership | 11/14 | 1 | 87.50% | 85.93% | 8% | 7.00 |
+| Performance leadership | 12/14 | 0 | 89.06% | 89.06% | 8% | 7.12 |
 | Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
@@ -363,9 +363,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `perf.loading` — Loading pipeline: preload scanner, streaming parse, priorities, prerender and back/forward cache · size 5 · M12 · 0.62% of engine ([source](../../crates/rustic-html/src/preload.rs), [source](../../docs/adr/0118-loading-pipeline.md), [test](../../crates/rustic-cli/tests/loading.rs), [test](../../crates/rustic-cli/tests/loading.rs), [test](../../crates/rustic-cli/tests/loading.rs), [source](../../crates/rustic-cli/src/view.rs), [source](../../crates/rustic-engine/src/scripting.rs), [test](../../crates/rustic-engine/tests/page_transitions.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/tests/view.rs), [source](../../crates/rustic-cli/src/network.rs), [source](../../crates/rustic-html/src/preload.rs), [source](../../docs/adr/0118-loading-pipeline.md), [test](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-html/src/preload.rs), [test](../../crates/rustic-cli/tests/view.rs))
 - **complete** `perf.memory` — Memory leadership: compact DOM/style data, tab discarding and memory-pressure handling · size 3 · M12 · 0.37% of engine ([source](../../crates/rustic-style/src/values.rs), [source](../../crates/rustic-dom/src/static_names.rs), [source](../../crates/rustic-base/src/pressure.rs), [source](../../crates/rustic-cli/src/view.rs), [source](../../docs/adr/0119-tab-lifecycle-discarding-and-memory-pressure.md), [test](../../crates/rustic-style/src/values.rs), [test](../../crates/rustic-dom/src/name.rs), [test](../../crates/rustic-engine/tests/discard_blockers.rs), [test](../../crates/rustic-cli/tests/view.rs))
 - **complete** `perf.energy` — Energy: timer coalescing, background throttling and idle power · size 3 · M12 · 0.37% of engine ([source](../../crates/rustic-engine/src/throttle.rs), [source](../../crates/rustic-engine/src/scripting.rs), [source](../../crates/rustic-cli/src/view.rs), [test](../../crates/rustic-engine/tests/background_throttling.rs), [test](../../crates/rustic-engine/tests/background_throttling.rs), [test](../../crates/rustic-engine/tests/background_throttling.rs), [test](../../crates/rustic-cli/tests/view.rs))
-- **in progress 50.00%** `perf.startup` — Startup and new-tab time with snapshots and code caching · size 2 · M12 · 0.25% of engine
-  - [x] Origin-partitioned, bounded in-memory code cache for classic scripts, shared by an engine (ADR 0120) ([source](../../crates/rustic-js/src/vm/code_cache.rs), [source](../../crates/rustic-engine/src/lifecycle.rs), [test](../../crates/rustic-js/tests/m12_code_cache.rs), [test](../../crates/rustic-js/tests/m12_code_cache.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs))
-  - [ ] Built-in realm startup snapshot copied into new agents (TD-267)
+- **complete** `perf.startup` — Startup and new-tab time with snapshots and code caching · size 2 · M12 · 0.25% of engine ([source](../../crates/rustic-js/src/vm/code_cache.rs), [source](../../crates/rustic-js/src/runtime/agent.rs), [test](../../crates/rustic-js/tests/m12_code_cache.rs), [test](../../crates/rustic-js/tests/m12_realm_snapshot.rs), [source](../../crates/rustic-js/src/runtime/heap.rs), [test](../../crates/rustic-js/tests/m12_realm_snapshot.rs), [test](../../crates/rustic-engine/tests/classic_scripts.rs))
 - **planned** `perf.gate` — Benchmark leadership gate against Blink, Gecko and WebKit on every desktop reference device · size 5 · M12 · 0.62% of engine
 
 ### Browser harness

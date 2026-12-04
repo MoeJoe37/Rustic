@@ -402,6 +402,17 @@ pub struct Agent {
     pub(crate) regexp_legacy: Vec<crate::runtime::builtins::regexp::LegacyStatics>,
     /// The attached debugger (ADR 0072).
     pub(crate) debug: Option<Box<crate::debug::DebugState>>,
+    /// Whether the realm was copied from this thread's realm snapshot
+    /// rather than built (TD-267).
+    from_snapshot: bool,
+}
+
+thread_local! {
+    /// This thread's built-in realm snapshot (PERF-12, TD-267): an agent
+    /// built once and never run, whose heap later agents copy. `None`
+    /// until the first agent; `Some(None)` when it cannot be copied.
+    static REALM_SNAPSHOT: std::cell::RefCell<Option<Option<Agent>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 impl Agent {
@@ -410,8 +421,77 @@ impl Agent {
         Self::with_heap_limit(DEFAULT_HEAP_BYTES)
     }
 
-    /// An agent whose heap may hold `limit` bytes.
+    /// An agent whose heap may hold `limit` bytes. With the default
+    /// limit the built-in realm is copied from this thread's realm
+    /// snapshot (built by the first such agent), which is indistinguishable
+    /// from building it and several times faster (PERF-12).
     pub fn with_heap_limit(limit: usize) -> Result<Self, OutOfMemory> {
+        let copied = if limit == DEFAULT_HEAP_BYTES {
+            Self::from_realm_snapshot()?
+        } else {
+            None
+        };
+        match copied {
+            Some(agent) => Ok(agent),
+            None => Self::with_fresh_realm(limit),
+        }
+    }
+
+    /// A copy of this thread's realm snapshot, building the snapshot
+    /// first if this is the thread's first agent; `None` when there is
+    /// no usable snapshot.
+    fn from_realm_snapshot() -> Result<Option<Self>, OutOfMemory> {
+        REALM_SNAPSHOT
+            .try_with(|cell| {
+                let mut slot = cell.borrow_mut();
+                if slot.is_none() {
+                    let template = Self::with_fresh_realm(DEFAULT_HEAP_BYTES)?;
+                    let usable = template.heap.snapshot_ready();
+                    *slot = Some(usable.then_some(template));
+                }
+                match slot.as_ref() {
+                    Some(Some(template)) => template.copy_realm(),
+                    _ => Ok(None),
+                }
+            })
+            // The thread is exiting: build from scratch.
+            .unwrap_or(Ok(None))
+    }
+
+    /// A new agent whose heap, realms and intrinsics are copies of this
+    /// (never run) agent's.
+    fn copy_realm(&self) -> Result<Option<Self>, OutOfMemory> {
+        let Some(heap) = self.heap.snapshot_copy() else {
+            return Ok(None);
+        };
+        let id = NEXT_AGENT_ID.allocate().map_err(|_| OutOfMemory)?;
+        Ok(Some(Agent {
+            id: AgentId(id),
+            string_compilation: true,
+            execution_host: None,
+            heap,
+            names: self.names,
+            symbols: self.symbols,
+            intrinsics: self.intrinsics,
+            global_env: self.global_env,
+            realms: self.realms.clone(),
+            vm: self.vm.snapshot_copy(),
+            regexp_cache: Vec::new(),
+            regexp_legacy: self.regexp_legacy.clone(),
+            debug: None,
+            from_snapshot: true,
+        }))
+    }
+
+    /// Whether this agent's realm was copied from the realm snapshot
+    /// rather than built.
+    pub fn realm_from_snapshot(&self) -> bool {
+        self.from_snapshot
+    }
+
+    /// An agent whose heap may hold `limit` bytes, with its built-in realm
+    /// built from scratch (no snapshot).
+    pub fn with_fresh_realm(limit: usize) -> Result<Self, OutOfMemory> {
         let mut heap = Heap::new(limit);
         let names = Names::new(&mut heap)?;
         let symbols = WellKnownSymbols::new(&mut heap)?;
@@ -485,6 +565,7 @@ impl Agent {
             regexp_cache: Vec::new(),
             regexp_legacy: Vec::new(),
             debug: None,
+            from_snapshot: false,
         };
         agent.realms.push(RealmRecord {
             intrinsics: agent.intrinsics,

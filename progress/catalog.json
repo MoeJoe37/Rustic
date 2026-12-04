@@ -10958,44 +10958,42 @@
           "label": "Startup and new-tab time with snapshots and code caching",
           "size": 2,
           "milestone": "M12",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Origin-partitioned, bounded in-memory code cache for classic scripts, shared by an engine (ADR 0120)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-js/src/vm/code_cache.rs",
-                  "marker": "pub struct CodeCache"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-engine/src/lifecycle.rs",
-                  "marker": "pub fn set_code_cache"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-js/tests/m12_code_cache.rs",
-                  "marker": "fn a_cached_script_runs_as_the_same_script_compiled_afresh"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-js/tests/m12_code_cache.rs",
-                  "marker": "fn entries_are_found_only_by_their_own_partition_and_fast_path_setting"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-engine/tests/classic_scripts.rs",
-                  "marker": "fn the_engine_code_cache_is_shared_within_an_origin_only"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/code_cache.rs",
+              "marker": "pub struct CodeCache"
             },
             {
-              "label": "Built-in realm startup snapshot copied into new agents (TD-267)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/agent.rs",
+              "marker": "fn from_realm_snapshot"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_code_cache.rs",
+              "marker": "fn a_cached_script_runs_as_the_same_script_compiled_afresh"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_realm_snapshot.rs",
+              "marker": "fn a_copied_realm_is_indistinguishable_from_a_built_one"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/runtime/heap.rs",
+              "marker": "pub(crate) fn snapshot_copy"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/m12_realm_snapshot.rs",
+              "marker": "fn copies_share_nothing_with_each_other"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/classic_scripts.rs",
+              "marker": "fn the_engine_code_cache_is_shared_within_an_origin_only"
             }
           ]
         },

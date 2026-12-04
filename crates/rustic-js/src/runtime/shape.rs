@@ -100,7 +100,7 @@ pub struct Slot {
 
 /// Every shape of one heap. Shapes no live object uses are freed by the
 /// collector, and their indices reused.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ShapeTable {
     shapes: Vec<Option<Shape>>,
     /// Free indices, highest first.

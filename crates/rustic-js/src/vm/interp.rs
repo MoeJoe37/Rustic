@@ -180,6 +180,15 @@ fn stack_address() -> usize {
 }
 
 impl VmState {
+    /// The interpreter state of an agent copied from a realm snapshot
+    /// (TD-267): what the snapshot's own agent held before it ran script.
+    pub(crate) fn snapshot_copy(&self) -> VmState {
+        VmState {
+            lexical_generation: self.lexical_generation,
+            ..VmState::default()
+        }
+    }
+
     /// Report everything the interpreter holds to the collector.
     pub(crate) fn trace(&self, tracer: &mut impl Tracer) {
         for &v in &self.stack {

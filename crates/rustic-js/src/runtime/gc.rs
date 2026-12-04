@@ -134,7 +134,7 @@ pub struct HostRoot {
 /// Budget charge per host root.
 const HOST_ROOT_BYTES: usize = 16;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct HostRoots {
     entries: Vec<(u32, Option<Value>)>,
     free: Vec<u32>,
@@ -142,6 +142,11 @@ pub(crate) struct HostRoots {
 }
 
 impl HostRoots {
+    /// Whether no host root is held.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.live == 0
+    }
+
     fn values(&self) -> impl Iterator<Item = Value> + '_ {
         self.entries.iter().filter_map(|(_, v)| *v)
     }

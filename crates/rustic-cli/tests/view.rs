@@ -605,12 +605,20 @@ fn back_restores_the_frozen_page_from_the_back_forward_cache() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A page's extra markup, its response headers and why the cache refuses
+/// it.
+type Case = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+);
+
 #[test]
 fn unload_listeners_and_no_store_keep_pages_out_of_the_cache() {
     if !has_window_system() {
         return;
     }
-    let cases: [(&'static str, &'static [(&'static str, &'static str)], &str); 2] = [
+    let cases: [Case; 2] = [
         (
             "<script>addEventListener('unload', () => {});</script>",
             &[],

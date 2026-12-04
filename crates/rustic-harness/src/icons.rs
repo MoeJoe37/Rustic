@@ -44,11 +44,13 @@ pub enum Icon {
     ZoomIn,
     /// Zoom out.
     ZoomOut,
+    /// Site information and permissions.
+    SiteInfo,
 }
 
 impl Icon {
     /// Every icon.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Back,
         Self::Forward,
         Self::Reload,
@@ -65,6 +67,7 @@ impl Icon {
         Self::Next,
         Self::ZoomIn,
         Self::ZoomOut,
+        Self::SiteInfo,
     ];
 
     /// The SVG path data, on a [`GRID`]-unit square, for a stroke.
@@ -84,6 +87,7 @@ impl Icon {
             Self::Find => "M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.3 10.3L13.5 13.5",
             Self::Previous => "M3.5 10L8 5.5l4.5 4.5",
             Self::Next => "M3.5 6L8 10.5 12.5 6",
+            Self::SiteInfo => "M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.5v3.5M8 5.2v.1",
         }
     }
 
@@ -106,6 +110,7 @@ impl Icon {
             Self::Next => "Next match",
             Self::ZoomIn => "Zoom in",
             Self::ZoomOut => "Zoom out",
+            Self::SiteInfo => "Site information",
         }
     }
 

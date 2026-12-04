@@ -11188,8 +11188,39 @@
           "label": "Site permissions, anchored prompts, site information and auto-revoke (HAR-05)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/permissions.rs",
+              "marker": "pub fn auto_revoke"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub struct SiteView"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_permissions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/permissions.rs",
+              "marker": "fn unused_grants_are_revoked_and_blocks_stay"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/permissions.rs",
+              "marker": "fn three_dismissals_embargo_and_defaults_refuse_without_a_prompt"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn prompts_hang_from_the_plate_and_the_site_panel_resets_decisions"
+            }
+          ]
         },
         {
           "id": "harness.history",

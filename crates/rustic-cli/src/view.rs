@@ -1243,8 +1243,16 @@ impl rustic_shell::Content for ViewPage {
         let (response, _) = self.browser.input(to_browser, self.strip_width);
         if self.browser.settings_dirty {
             self.browser.settings_dirty = false;
-            if let Err(error) = crate::storage::save_settings(&self.browser.settings) {
+            let settings = self.browser.settings.clone();
+            self.browser.permissions.follow(&settings);
+            if let Err(error) = crate::storage::save_settings(&settings) {
                 eprintln!("rustic view: cannot save the settings: {error:?}");
+            }
+        }
+        if self.browser.permissions.dirty {
+            self.browser.permissions.dirty = false;
+            if let Err(error) = crate::storage::save_permissions(&self.browser.permissions.store) {
+                eprintln!("rustic view: cannot save the site permissions: {error:?}");
             }
         }
         if response.handled || self.browser.focus() != Focus::Page {
@@ -1579,6 +1587,21 @@ pub fn view_command(args: &[OsString]) -> u8 {
     let (settings, notice) = crate::storage::load_settings();
     browser.settings = settings;
     browser.download = notice;
+    // Site permissions follow the settings' defaults, and grants a site
+    // has not used for `permissions.auto_revoke_days` are revoked.
+    browser.permissions.store = crate::storage::load_permissions();
+    browser.permissions.follow(&browser.settings);
+    let days = browser
+        .settings
+        .integer("permissions.auto_revoke_days")
+        .unwrap_or(90);
+    let revoked = browser
+        .permissions
+        .store
+        .auto_revoke(chrome::epoch_seconds(), u64::try_from(days).unwrap_or(0));
+    if !revoked.is_empty() {
+        let _ = crate::storage::save_permissions(&browser.permissions.store);
+    }
     let page = ViewPage {
         browser,
         options: rest,

@@ -389,6 +389,8 @@ pub struct Browser {
     page: PageState,
     /// Settings changed since the last save (the window saves them).
     pub settings_dirty: bool,
+    /// Whether the site panel is open.
+    site_panel: bool,
 }
 
 impl Browser {
@@ -415,7 +417,32 @@ impl Browser {
             settings: Settings::new(),
             page: PageState::default(),
             settings_dirty: false,
+            site_panel: false,
         }
+    }
+
+    /// The active page's origin for site permissions ("" without one).
+    fn site_origin(&self) -> String {
+        self.tab()
+            .committed
+            .as_ref()
+            .map(|url| url.origin())
+            .filter(|origin| !origin.is_opaque())
+            .map(|origin| origin.serialize())
+            .unwrap_or_default()
+    }
+
+    /// The site panel's contents, when open.
+    fn site_view(&self) -> Option<chrome::SiteView> {
+        self.site_panel.then(|| {
+            let origin = self.site_origin();
+            let entries = if origin.is_empty() {
+                Vec::new()
+            } else {
+                self.permissions.store.site(&origin)
+            };
+            chrome::SiteView { origin, entries }
+        })
     }
 
     /// The theme the strip and the browser's pages use: `RUSTIC_THEME`
@@ -642,6 +669,7 @@ impl Browser {
                 }
             }
             Command::Navigate(target) => {
+                self.site_panel = false;
                 self.tab_mut().navigate(target);
                 self.leave_address();
                 self.permissions.navigated(std::time::Instant::now());
@@ -662,6 +690,7 @@ impl Browser {
     }
 
     fn after_switch(&mut self) {
+        self.site_panel = false;
         if self.tab().entry().target == Target::Blank && self.tab().load == Load::Idle {
             self.focus_address();
         } else {
@@ -863,6 +892,10 @@ impl Browser {
                 }
             },
             Focus::Page => match key {
+                Key::Escape if self.site_panel => {
+                    self.site_panel = false;
+                    done(redraw)
+                }
                 Key::Escape if self.permissions.pending().is_some() => {
                     let answered = self
                         .permissions
@@ -920,6 +953,20 @@ impl Browser {
                 }
             }
             Region::DownloadClose => self.apply(Command::CloseDownload),
+            Region::SiteInfo => {
+                self.site_panel = !self.site_panel;
+                redraw
+            }
+            Region::SiteReset(index) => {
+                let origin = self.site_origin();
+                let entry = self
+                    .site_view()
+                    .and_then(|site| site.entries.get(index).copied());
+                if let Some((permission, _)) = entry {
+                    self.permissions.reset(&origin, permission);
+                }
+                redraw
+            }
         }
     }
 
@@ -995,6 +1042,7 @@ impl Browser {
             profile: &self.profile,
             rtl: chrome::interface_rtl(),
             theme: self.theme(),
+            site: self.site_view(),
         };
         f(&strip)
     }
@@ -1374,6 +1422,81 @@ mod tests {
         );
         assert!(b.permissions.pending().is_some());
         b.apply(Command::SelectTab(1));
+        assert!(b.permissions.pending().is_none());
+    }
+
+    /// HAR-05: the prompt hangs from the origin plate, the site panel lists
+    /// the page's decisions and resets them, and decisions survive a save.
+    #[test]
+    fn prompts_hang_from_the_plate_and_the_site_panel_resets_decisions() {
+        let mut b = browser();
+        let url = rustic_url::Url::parse("https://a.test/", None).unwrap();
+        b.tab_mut().committed = Some(url.clone());
+        let now = std::time::Instant::now();
+        b.permissions
+            .request(&url.origin(), chrome::Permission::Camera, true, now);
+        let click = |b: &mut Browser, region: Region| {
+            let rect = b.with_strip(|strip| {
+                chrome::layout(strip, 800.0)
+                    .into_iter()
+                    .find(|(r, _)| *r == region)
+                    .map(|(_, rect)| rect)
+            });
+            let (l, t, w, h) = rect.expect("on the strip");
+            b.input(&Input::ChromeClick(l + w / 2.0, t + h / 2.0), 800.0)
+        };
+        // The prompt's buttons sit within the plate's span.
+        let (plate, allow) = b.with_strip(|strip| {
+            let regions = chrome::layout(strip, 800.0);
+            let find = |wanted: Region| regions.iter().find(|(r, _)| *r == wanted).unwrap().1;
+            (find(Region::Address), find(Region::Allow))
+        });
+        assert!(allow.0 >= plate.0 - 40.0 && allow.0 + allow.2 <= plate.0 + plate.2);
+        assert!(allow.1 >= plate.1 + plate.3);
+        // An Allow after input protection keeps the decision.
+        std::thread::sleep(chrome::INPUT_PROTECTION);
+        click(&mut b, Region::Allow);
+        assert!(b.permissions.pending().is_none());
+        assert!(b.permissions.dirty);
+        let saved = b.permissions.store.to_text();
+        // The site panel shows it, and Reset forgets it.
+        click(&mut b, Region::SiteInfo);
+        let site = b.with_strip(|strip| strip.site.clone()).expect("open");
+        assert_eq!(site.origin, "https://a.test");
+        assert_eq!(site.entries, vec![(chrome::Permission::Camera, true)]);
+        click(&mut b, Region::SiteReset(0));
+        let site = b.with_strip(|strip| strip.site.clone()).expect("open");
+        assert!(site.entries.is_empty());
+        let html = b.with_strip(|strip| chrome::document(strip, 800));
+        assert!(html.contains("has no permissions set"));
+        b.input(&Input::Key(Key::Escape, Modifiers::default()), 800.0);
+        assert!(b.with_strip(|strip| strip.site.is_none()));
+        // The saved text brings the decision back.
+        let (store, skipped) = rustic_harness::permissions::Permissions::from_text(&saved);
+        assert_eq!(skipped, 0);
+        assert_eq!(
+            store.site("https://a.test"),
+            vec![(chrome::Permission::Camera, true)]
+        );
+    }
+
+    /// A settings rule of "block" refuses without a prompt.
+    #[test]
+    fn a_blocking_setting_refuses_without_a_prompt() {
+        let mut b = browser();
+        b.settings.set("permissions.camera", "block").unwrap();
+        let settings = b.settings.clone();
+        b.permissions.follow(&settings);
+        let origin = rustic_url::Url::parse("https://a.test/", None)
+            .unwrap()
+            .origin();
+        let decision = b.permissions.request(
+            &origin,
+            chrome::Permission::Camera,
+            true,
+            std::time::Instant::now(),
+        );
+        assert_eq!(decision, chrome::Decision::Denied);
         assert!(b.permissions.pending().is_none());
     }
 }

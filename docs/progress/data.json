@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "e3523d29364df1fb74a470fec46713471cd35e6250b70c4e170d0646fbcb4ec1",
-  "percent": "94.33",
-  "verified_percent": "93.29",
+  "source_fingerprint": "ec64bfcda5fe5b0896cdcc07bcebf7a53fc74243379fdf5ff2799f185ab59a6d",
+  "percent": "94.45",
+  "verified_percent": "93.41",
   "partial_percent": "1.04",
-  "completed": 221,
+  "completed": 222,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 4,
+      "completed": 5,
       "total": 18,
-      "percent": "36.98",
-      "verified_percent": "14.85",
+      "percent": "40.28",
+      "verified_percent": "18.15",
       "partial_percent": "22.13"
     },
     {
@@ -11924,9 +11924,40 @@
           "label": "Site permissions, anchored prompts, site information and auto-revoke (HAR-05)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/permissions.rs",
+              "marker": "pub fn auto_revoke"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub struct SiteView"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/storage.rs",
+              "marker": "pub(crate) fn save_permissions"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/permissions.rs",
+              "marker": "fn unused_grants_are_revoked_and_blocks_stay"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/permissions.rs",
+              "marker": "fn three_dismissals_embargo_and_defaults_refuse_without_a_prompt"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn prompts_hang_from_the_plate_and_the_site_panel_resets_decisions"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.12"
         },
         {
@@ -12021,12 +12052,12 @@
         }
       ],
       "points": 33,
-      "completed": 4,
+      "completed": 5,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.54",
-      "percent": "27.27",
-      "verified_percent": "27.27",
+      "contribution": "0.66",
+      "percent": "33.33",
+      "verified_percent": "33.33",
       "partial_percent": "0.00"
     },
     {

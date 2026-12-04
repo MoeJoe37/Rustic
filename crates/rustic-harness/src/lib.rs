@@ -27,12 +27,15 @@
 //!   bindings, user overrides and the chords a page may never take.
 //! - [`omnibox`]: classification of address-field input into a URL, a
 //!   search, an internal page or nothing.
+//! - [`permissions`]: site permission decisions, prompts, embargo,
+//!   auto-revocation and their text form.
 //! - [`session`]: each tab's history, load state, zoom and find query,
 //!   and the one-line fields the strip edits.
 
 pub mod icons;
 pub mod keymap;
 pub mod omnibox;
+pub mod permissions;
 pub mod session;
 pub mod settings;
 pub mod tokens;

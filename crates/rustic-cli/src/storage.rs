@@ -215,6 +215,48 @@ pub(crate) fn save_settings(
     flush()
 }
 
+/// The profile record holding site permission decisions (HAR-05).
+const PERMISSIONS_RECORD: &str = "permissions";
+
+/// The saved site permission decisions (none for a new profile).
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn load_permissions() -> rustic_harness::permissions::Permissions {
+    let saved = profile().ok().and_then(|profile| {
+        locked(&profile)
+            .record(PERMISSIONS_RECORD)
+            .map(<[u8]>::to_vec)
+    });
+    saved.map_or_else(rustic_harness::permissions::Permissions::default, |bytes| {
+        let (store, skipped) =
+            rustic_harness::permissions::Permissions::from_text(&String::from_utf8_lossy(&bytes));
+        if skipped > 0 {
+            eprintln!("rustic: profile: {skipped} damaged site permission lines were dropped");
+        }
+        store
+    })
+}
+
+/// Keep the site permission decisions in the profile, then flush it.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn save_permissions(
+    store: &rustic_harness::permissions::Permissions,
+) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile)
+        .set_record(PERMISSIONS_RECORD, store.to_text().into_bytes())
+        .is_err()
+    {
+        eprintln!("rustic: profile: the site permissions are over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// The profile record holding the cookie jar's persistent cookies.
 const COOKIE_RECORD: &str = "cookies";
 

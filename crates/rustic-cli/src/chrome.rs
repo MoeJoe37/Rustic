@@ -17,11 +17,10 @@
 //! document, and its buttons ignore clicks for [`INPUT_PROTECTION`] after
 //! it appears so a page cannot time a click onto it.
 
-use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rustic_harness::icons::Icon;
 use rustic_harness::tokens::{self, Rgb, Role, Theme, metrics};
@@ -42,15 +41,11 @@ pub const ROW: u32 = metrics::FIND_ROW;
 /// boundary line under them (HAR-03: 36 + 40 + 1).
 pub const BASE: u32 = metrics::TAB_ROW + metrics::TOOLBAR_ROW + metrics::BOUNDARY;
 
-/// How long a new prompt ignores clicks on its buttons.
-pub const INPUT_PROTECTION: Duration = Duration::from_millis(500);
+pub use rustic_harness::permissions::{EMBARGO_DISMISSALS, INPUT_PROTECTION};
 
-/// Dismissals after which an origin's requests are denied unprompted.
-pub const EMBARGO_DISMISSALS: u8 = 3;
-
-/// Characters a CSS pixel of width holds in the strip's 13px monospace
-/// text (about 7.8px per character), rounded down.
-const CHARACTER_WIDTH: f64 = 8.0;
+/// The average width of a character of the strip's 13px UI text, for
+/// fitting titles and addresses (TD-298).
+const CHARACTER_WIDTH: f64 = 7.0;
 
 /// What the address display says about the connection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -157,92 +152,54 @@ pub fn elide(address: &Address, characters: usize) -> (String, String) {
     (address.host.clone(), detail)
 }
 
-/// A capability a page must ask the user for.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum Permission {
-    /// Notifications.
-    Notifications,
-    /// Geolocation.
-    Geolocation,
-    /// The camera.
-    Camera,
-    /// The microphone.
-    Microphone,
-    /// Reading the clipboard.
-    ClipboardRead,
+pub use rustic_harness::permissions::{Answer, Decision, Pending, Permission};
+use rustic_harness::permissions::{Request, Rule};
+
+/// The wall clock in seconds since the Unix epoch (0 before it).
+pub fn epoch_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
-impl Permission {
-    /// The prompt's wording.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Notifications => "show notifications",
-            Self::Geolocation => "know your location",
-            Self::Camera => "use your camera",
-            Self::Microphone => "use your microphone",
-            Self::ClipboardRead => "see text and images copied to the clipboard",
-        }
-    }
-}
-
-/// The verdict for one request.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Decision {
-    /// Allowed.
-    Granted,
-    /// Refused (by the user or by policy).
-    Denied,
-    /// Waiting for the user's answer in the prompt.
-    Prompt,
-}
-
-/// The user's answer to a prompt.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Answer {
-    /// The Allow button.
-    Allow,
-    /// The Block button.
-    Block,
-    /// Closed without choosing (Escape, or a navigation).
-    Dismiss,
-}
-
-/// The prompt on screen.
-#[derive(Clone, Debug)]
-pub struct Pending {
-    origin: Origin,
-    permission: Permission,
-    shown: Instant,
-}
-
-impl Pending {
-    /// The asking origin, serialized (ASCII).
-    pub fn origin(&self) -> String {
-        printable(&self.origin.serialize())
-    }
-
-    /// What it asks for.
-    pub fn permission(&self) -> Permission {
-        self.permission
-    }
-}
-
-/// The session's permission decisions (never stored on disk).
-#[derive(Debug, Default)]
+/// The window's permission decisions (HAR-05): the harness store, the
+/// rules the settings give each permission, and the broker's own checks
+/// (only secure, non-opaque origins may ask).
+#[derive(Clone, Debug, Default)]
 pub struct Permissions {
-    decided: HashMap<(String, Permission), bool>,
-    dismissed: HashMap<(String, Permission), u8>,
-    pending: Option<Pending>,
+    /// The decisions, the prompt and the embargo.
+    pub store: rustic_harness::permissions::Permissions,
+    /// The settings' rule per permission (ask when unset).
+    rules: Vec<(Permission, Rule)>,
+    /// Decisions changed since the last save.
+    pub dirty: bool,
 }
 
 impl Permissions {
-    /// The prompt on screen, if any.
+    /// The prompt on screen.
     pub fn pending(&self) -> Option<&Pending> {
-        self.pending.as_ref()
+        self.store.pending()
     }
 
-    /// A page of `origin` asks for `permission`; `activation` is whether
-    /// the broker saw transient user activation for it.
+    /// Take each permission's default from `settings`.
+    pub fn follow(&mut self, settings: &rustic_harness::settings::Settings) {
+        self.rules = Permission::ALL
+            .into_iter()
+            .filter_map(|p| {
+                let word = settings.text(p.setting()?)?;
+                Some((p, Rule::from_setting(&word)))
+            })
+            .collect();
+    }
+
+    fn rule(&self, permission: Permission) -> Rule {
+        self.rules
+            .iter()
+            .find(|(p, _)| *p == permission)
+            .map_or(Rule::Ask, |&(_, rule)| rule)
+    }
+
+    /// A page of `origin` asks for `permission`.
     pub fn request(
         &mut self,
         origin: &Origin,
@@ -250,76 +207,55 @@ impl Permissions {
         activation: bool,
         now: Instant,
     ) -> Decision {
-        if origin.is_opaque() || !rustic_net::mixed_content::is_secure_context(origin, None) {
-            return Decision::Denied;
+        let eligible =
+            !origin.is_opaque() && rustic_net::mixed_content::is_secure_context(origin, None);
+        let serialized = origin.serialize();
+        let decision = self.store.request(
+            Request {
+                origin: &serialized,
+                permission,
+                eligible,
+                activation,
+                rule: self.rule(permission),
+            },
+            now,
+            epoch_seconds(),
+        );
+        if decision == Decision::Granted {
+            // The last use moved forward.
+            self.dirty = true;
         }
-        let key = (origin.serialize(), permission);
-        if let Some(&granted) = self.decided.get(&key) {
-            return if granted {
-                Decision::Granted
-            } else {
-                Decision::Denied
-            };
-        }
-        if self.dismissed.get(&key).copied().unwrap_or(0) >= EMBARGO_DISMISSALS
-            || !activation
-            || self.pending.is_some()
-        {
-            return Decision::Denied;
-        }
-        self.pending = Some(Pending {
-            origin: origin.clone(),
-            permission,
-            shown: now,
-        });
-        Decision::Prompt
+        decision
     }
 
-    /// The user answered the prompt. A button press inside
-    /// [`INPUT_PROTECTION`] is ignored (`None`, the prompt stays); a
-    /// dismissal always closes it.
+    /// The user answered the prompt; see the harness for input
+    /// protection. Returns what was decided.
     pub fn answer(
         &mut self,
         answer: Answer,
         now: Instant,
-    ) -> Option<(Origin, Permission, Decision)> {
-        let pending = self.pending.as_ref()?;
-        if answer != Answer::Dismiss
-            && now.saturating_duration_since(pending.shown) < INPUT_PROTECTION
-        {
-            return None;
+    ) -> Option<(String, Permission, Decision)> {
+        let decided = self.store.answer(answer, now, epoch_seconds());
+        if decided.is_some() && answer != Answer::Dismiss {
+            self.dirty = true;
         }
-        let pending = self.pending.take()?;
-        let key = (pending.origin.serialize(), pending.permission);
-        let decision = match answer {
-            Answer::Allow => {
-                self.decided.insert(key, true);
-                Decision::Granted
-            }
-            Answer::Block => {
-                self.decided.insert(key, false);
-                Decision::Denied
-            }
-            Answer::Dismiss => {
-                let count = self.dismissed.entry(key).or_insert(0);
-                *count = count.saturating_add(1);
-                Decision::Denied
-            }
-        };
-        Some((pending.origin, pending.permission, decision))
+        decided
     }
 
-    /// The window committed a new document: its predecessor's prompt
-    /// closes unanswered (counted as a dismissal), so no answer can land on
-    /// another origin.
+    /// The document changed: a prompt on screen is dismissed.
     pub fn navigated(&mut self, now: Instant) {
-        if self.pending.is_some() {
-            let _ = self.answer(Answer::Dismiss, now);
-        }
+        self.store.navigated(now);
     }
 
-    /// Clipboard writes need transient activation and a focused window;
-    /// they never prompt.
+    /// Forget a site's decision.
+    pub fn reset(&mut self, origin: &str, permission: Permission) -> bool {
+        let reset = self.store.reset(origin, permission);
+        self.dirty |= reset;
+        reset
+    }
+
+    /// `navigator.clipboard.write*`: no prompt, but only a secure,
+    /// focused document with transient activation.
     pub fn clipboard_write(origin: &Origin, activation: bool, focused: bool) -> bool {
         !origin.is_opaque()
             && rustic_net::mixed_content::is_secure_context(origin, None)
@@ -327,7 +263,8 @@ impl Permissions {
             && focused
     }
 
-    /// Clipboard reads also need a focused window, then the permission.
+    /// `navigator.clipboard.read*`: a prompt like any permission, and
+    /// only for the focused document.
     pub fn clipboard_read(
         &mut self,
         origin: &Origin,
@@ -340,6 +277,15 @@ impl Permissions {
         }
         self.request(origin, Permission::ClipboardRead, activation, now)
     }
+}
+
+/// The site panel: the active page's origin and its kept decisions.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SiteView {
+    /// The origin, serialized.
+    pub origin: String,
+    /// Each decision: the permission and whether it is allowed.
+    pub entries: Vec<(Permission, bool)>,
 }
 
 /// A rectangle in CSS pixels from the strip's top-left corner: left, top,
@@ -380,6 +326,10 @@ pub enum Region {
     Allow,
     /// Close the download notice.
     DownloadClose,
+    /// The site information button at the start of the plate.
+    SiteInfo,
+    /// Reset the site panel's decision at this index.
+    SiteReset(usize),
 }
 
 /// One tab as the strip shows it.
@@ -454,14 +404,24 @@ pub struct Strip<'a> {
     pub rtl: bool,
     /// The colours to draw with.
     pub theme: Theme,
+    /// The site panel, when open.
+    pub site: Option<SiteView>,
 }
 
 /// The strip's height in CSS pixels for these rows.
 pub fn strip_height(strip: &Strip<'_>) -> u32 {
     let rows = u32::from(strip.find.is_some())
         + u32::from(strip.prompt.is_some())
+        + site_rows(strip)
         + u32::from(strip.download.is_some());
     BASE + ROW * rows
+}
+
+/// The rows the site panel takes: one per decision, at least one.
+fn site_rows(strip: &Strip<'_>) -> u32 {
+    strip.site.as_ref().map_or(0, |site| {
+        u32::try_from(site.entries.len().max(1)).unwrap_or(u32::MAX)
+    })
 }
 
 /// The left edge and width of the address field (the origin plate) in a
@@ -531,9 +491,26 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
     let (plate_left, plate_width) = plate_span(width);
     let address_height = f64::from(metrics::ADDRESS_HEIGHT);
     let address_top = tab_row + (toolbar - address_height) / 2.0;
+    // The site information button sits inside the plate's start; the
+    // rest of the plate edits the address.
+    let site_button = target + gap;
+    regions.push((
+        Region::SiteInfo,
+        (
+            plate_left + gap,
+            address_top + (address_height - target) / 2.0,
+            target,
+            target,
+        ),
+    ));
     regions.push((
         Region::Address,
-        (plate_left, address_top, plate_width, address_height),
+        (
+            plate_left + site_button,
+            address_top,
+            (plate_width - site_button).max(0.0),
+            address_height,
+        ),
     ));
     regions.push((
         Region::Zoom,
@@ -575,6 +552,24 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
         regions.push((Region::Block, (block_left, top, wide, SMALL_BUTTON)));
         regions.push((Region::Allow, (allow_left, top, wide, SMALL_BUTTON)));
         next += row;
+    }
+    if let Some(site) = &strip.site {
+        let wide = 72.0;
+        for index in 0..site.entries.len() {
+            regions.push((
+                Region::SiteReset(index),
+                (
+                    (plate_left + plate_width - wide - gap).max(0.0),
+                    inner_top(next),
+                    wide,
+                    SMALL_BUTTON,
+                ),
+            ));
+            next += row;
+        }
+        if site.entries.is_empty() {
+            next += row;
+        }
     }
     if strip.download.is_some() {
         regions.push((
@@ -887,9 +882,15 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         };
         html.push_str(&icon_button(rect, icon, ink, rtl, ""));
     }
-    // The origin plate.
+    // The origin plate: the site button, then the address.
     if let Some(rect) = at(Region::Address) {
-        let (left, top, w, h) = rect;
+        let (_, top, _, h) = rect;
+        let (plate_left, w) = plate_span(width_f);
+        let left = if rtl {
+            width_f - plate_left - w
+        } else {
+            plate_left
+        };
         let room = ((w - 24.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
         let editing = matches!(strip.address, AddressView::Editing { .. });
         let inner = match &strip.address {
@@ -944,9 +945,13 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         let _ = write!(
             html,
             "<span dir=\"ltr\" style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;\
-             line-height:{}px;text-align:left;padding-left:12px;background:{raised};{border}\">{inner}</span>",
+             line-height:{}px;text-align:left;padding-left:36px;background:{raised};{border}\">{inner}</span>",
             h - 4.0,
         );
+        if let Some(button) = at(Region::SiteInfo) {
+            let color = if strip.site.is_some() { accent } else { muted };
+            html.push_str(&icon_button(button, Icon::SiteInfo, color, rtl, ""));
+        }
     }
     if let Some(rect) = at(Region::Zoom) {
         // Only a zoom other than 100% is worth the space.
@@ -1059,6 +1064,55 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             }
         }
         next += row;
+    }
+    if let Some(site) = &strip.site {
+        // The site panel hangs from the plate like a prompt.
+        let (plate_left, plate_width) = plate_span(width_f);
+        let card_left = if rtl {
+            (width_f - plate_left - plate_width).max(0.0)
+        } else {
+            plate_left
+        };
+        let lines: Vec<(String, Option<usize>)> = if site.entries.is_empty() {
+            let text = if site.origin.is_empty() {
+                "This page has no site permissions.".to_owned()
+            } else {
+                format!("{} has no permissions set.", site.origin)
+            };
+            vec![(text, None)]
+        } else {
+            site.entries
+                .iter()
+                .enumerate()
+                .map(|(index, (permission, granted))| {
+                    let verdict = if *granted { "Allowed" } else { "Blocked" };
+                    (format!("{}: {verdict}", permission.title()), Some(index))
+                })
+                .collect()
+        };
+        let count = lines.len();
+        for (line, (text, index)) in lines.into_iter().enumerate() {
+            let last = line + 1 == count;
+            let corners = if last {
+                format!("border-radius:0 0 {float}px {float}px;")
+            } else {
+                String::new()
+            };
+            let room = ((plate_width - 120.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+            let _ = write!(
+                html,
+                "<div style=\"top:{next}px;height:{row}px;left:{card_left}px;width:{plate_width}px;\
+                 line-height:{row}px;background:{raised};border-{start}:4px solid {accent};\
+                 border-bottom:1px solid {boundary};{corners}\"><b>  {}</b></div>",
+                escape(&fit(&text, room))
+            );
+            if let Some(index) = index {
+                if let Some(rect) = at(Region::SiteReset(index)) {
+                    html.push_str(&boxed(rect, "Reset", &format!("background:{sunken};")));
+                }
+            }
+            next += row;
+        }
     }
     if let Some(download) = &strip.download {
         let room = ((width_f - 56.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
@@ -1798,6 +1852,7 @@ mod tests {
             profile: "Default",
             rtl: false,
             theme: theme(),
+            site: None,
         }
     }
 

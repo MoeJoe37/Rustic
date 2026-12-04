@@ -36,5 +36,5 @@ pub use source::{MAX_SOURCE_UNITS, Position, Source, SourceTooLong, Span};
 pub use token::{Punct, TemplatePart, Token, TokenKind};
 pub use vm::{
     CodeCache, CodeCacheLimits, CodeCacheStats, CodeId, CompileError, EvalError, FastPathStats,
-    VmLimits,
+    JitConfig, JitStats, JitTier, VmLimits,
 };

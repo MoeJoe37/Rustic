@@ -100,7 +100,7 @@ struct Frame {
 /// The interpreter's state in an agent.
 #[derive(Debug, Default)]
 pub(crate) struct VmState {
-    stack: Vec<Value>,
+    pub(super) stack: Vec<Value>,
     /// Environments, namespaces and code of graphs currently being evaluated.
     pub(crate) modules: Vec<crate::module::ModuleInstance>,
     pub(crate) import_loader: crate::module::ImportLoader,
@@ -170,6 +170,8 @@ pub(crate) struct VmState {
     /// Set by host/script explicit GC requests when called from a nested
     /// non-collectable native frame; serviced at the next safe point.
     pub(crate) gc_requested: bool,
+    /// The JIT tiers' switch, statistics and buffers (PERF-03/PERF-04).
+    pub(crate) jit: super::jit::JitState,
 }
 
 fn stack_address() -> usize {
@@ -417,6 +419,17 @@ impl Agent {
             return Err(self.throw(ErrorKind::RangeError, "Maximum call stack size exceeded"));
         }
         Ok(())
+    }
+
+    /// The lexical environment of the running frame (for JIT hooks).
+    pub(super) fn vm_frame_env(&self) -> EnvId {
+        self.vm.frames.last().expect("a running frame").env
+    }
+
+    /// Forget that the next native call comes from a safe site: JIT hooks
+    /// hold the frame in a copy the collector does not see.
+    pub(super) fn vm_clear_safe_site(&mut self) {
+        self.vm.safe_site = false;
     }
 
     /// Replace the interpreter's limits.
@@ -1414,6 +1427,21 @@ impl Agent {
                 self.vm.frames.last_mut().expect("a frame to run")
             };
         }
+        // A loop's back edge: run the loop in compiled code if there is
+        // code for its header (PERF-03).
+        macro_rules! jit_reenter {
+            () => {
+                if self.vm.jit.enabled() {
+                    pc = match self.jit_enter(code, base, pc) {
+                        Ok(next) => next,
+                        Err((abrupt, at)) => {
+                            *pc_out = at;
+                            return Err(abrupt);
+                        }
+                    };
+                }
+            };
+        }
         // A quickened op's guard failed: write its generic op back and run
         // that instead (PERF-02).
         macro_rules! deopt {
@@ -1424,6 +1452,17 @@ impl Agent {
             }};
         }
 
+        // Compiled code for this frame runs first, if it can start here
+        // (PERF-03).
+        if self.vm.jit.enabled() {
+            pc = match self.jit_enter(code, base, pc) {
+                Ok(next) => next,
+                Err((abrupt, at)) => {
+                    *pc_out = at;
+                    return Err(abrupt);
+                }
+            };
+        }
         loop {
             let op = code.ops[pc].get();
             pc += 1;
@@ -2824,6 +2863,7 @@ impl Agent {
                 Op::Loop { target } => {
                     t!(self.safepoint());
                     jump!(target);
+                    jit_reenter!();
                 }
                 Op::Nop => {}
 
@@ -2962,6 +3002,7 @@ impl Agent {
                     pc += 1;
                     t!(self.safepoint());
                     jump!(target);
+                    jit_reenter!();
                 }
                 Op::Step { point } | Op::DebuggerStep { point } => {
                     if let (Some(_), Some(tables)) = (&self.debug, &code.debug) {
@@ -3019,7 +3060,7 @@ impl Agent {
 
     // ---- globals --------------------------------------------------------
 
-    fn get_global(&mut self, code: &FunctionCode, site: u16) -> JsResult<Value> {
+    pub(super) fn get_global(&mut self, code: &FunctionCode, site: u16) -> JsResult<Value> {
         let site = &code.sites[usize::from(site)];
         let cache = site.cache.get();
         let global = self.intrinsics.global;
@@ -3087,7 +3128,12 @@ impl Agent {
         self.get(self.global_property_object(self.global_env), key)
     }
 
-    fn set_global(&mut self, code: &FunctionCode, site: u16, value: Value) -> JsResult<()> {
+    pub(super) fn set_global(
+        &mut self,
+        code: &FunctionCode,
+        site: u16,
+        value: Value,
+    ) -> JsResult<()> {
         // A write site only ever caches a mutable lexical binding or a
         // writable data property of a global object that is nobody's
         // prototype.
@@ -3286,7 +3332,12 @@ impl Agent {
         self.heap.object(o).shape.0 != 0 && name != self.names.length
     }
 
-    fn get_named(&mut self, code: &FunctionCode, site: u16, object: Value) -> JsResult<Value> {
+    pub(super) fn get_named(
+        &mut self,
+        code: &FunctionCode,
+        site: u16,
+        object: Value,
+    ) -> JsResult<Value> {
         let site = &code.sites[usize::from(site)];
         let key = PropertyKey::String(site.name);
         let Some(o) = object.as_object() else {
@@ -3377,7 +3428,7 @@ impl Agent {
             || (object.class == Class::Array && key == PropertyKey::String(self.names.length))
     }
 
-    fn set_named(
+    pub(super) fn set_named(
         &mut self,
         code: &FunctionCode,
         site: u16,
@@ -3493,7 +3544,7 @@ impl Agent {
     }
 
     /// A dense element read that needs no conversion.
-    fn element_fast(&self, object: Value, key: Value) -> Option<Value> {
+    pub(super) fn element_fast(&self, object: Value, key: Value) -> Option<Value> {
         let o = object.as_object()?;
         let n = key.as_number()?;
         let i = n as usize;
@@ -3510,7 +3561,7 @@ impl Agent {
 
     /// Overwrite an existing dense element (a writable data property by
     /// construction).
-    fn set_element_fast(&mut self, object: Value, key: Value, value: Value) -> bool {
+    pub(super) fn set_element_fast(&mut self, object: Value, key: Value, value: Value) -> bool {
         let (Some(o), Some(n)) = (object.as_object(), key.as_number()) else {
             return false;
         };
@@ -3527,7 +3578,7 @@ impl Agent {
         }
     }
 
-    fn get_property(&mut self, object: Value, key: Value) -> JsResult<Value> {
+    pub(super) fn get_property(&mut self, object: Value, key: Value) -> JsResult<Value> {
         if object.is_nullish() {
             return self.type_error("cannot access a property of undefined or null");
         }
@@ -3535,7 +3586,7 @@ impl Agent {
         self.get_v(object, key)
     }
 
-    fn set_property(
+    pub(super) fn set_property(
         &mut self,
         object: Value,
         key: Value,
@@ -4404,7 +4455,7 @@ impl Agent {
 
     /// `ToBoolean`, with the Boolean case inline.
     #[inline]
-    fn truthy(&self, value: Value) -> bool {
+    pub(super) fn truthy(&self, value: Value) -> bool {
         if value == Value::TRUE {
             true
         } else if value == Value::FALSE {
@@ -4419,7 +4470,7 @@ impl Agent {
         Ok(Value::string(self.heap.intern_str(text)?))
     }
 
-    fn unary(&mut self, op: UnOp, v: Value) -> JsResult<Value> {
+    pub(super) fn unary(&mut self, op: UnOp, v: Value) -> JsResult<Value> {
         use crate::runtime::Numeric;
         Ok(match op {
             UnOp::Not => Value::boolean(!self.to_boolean(v)),
@@ -4457,7 +4508,7 @@ impl Agent {
         })
     }
 
-    fn binary(&mut self, op: BinOp, x: Value, y: Value) -> JsResult<Value> {
+    pub(super) fn binary(&mut self, op: BinOp, x: Value, y: Value) -> JsResult<Value> {
         Ok(match op {
             BinOp::StrictEq => Value::boolean(self.is_strictly_equal(x, y)),
             BinOp::StrictNotEq => Value::boolean(!self.is_strictly_equal(x, y)),

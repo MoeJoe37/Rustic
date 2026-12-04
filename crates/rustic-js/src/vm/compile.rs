@@ -549,6 +549,7 @@ impl<'a, 't> Gen<'a, 't> {
             deopts: Cell::new(0),
             templates: self.templates.into_boxed_slice(),
             arguments_map: self.arguments_map,
+            jit: Default::default(),
             debug: (self.debug_script != 0).then(|| {
                 Box::new(super::bytecode::DebugTables {
                     script: self.debug_script,

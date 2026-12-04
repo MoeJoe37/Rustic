@@ -10507,8 +10507,54 @@
           "label": "Baseline JIT for x64 and ARM64 behind W^X with interpreter fallback",
           "size": 8,
           "milestone": "M12",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit/src/baseline.rs",
+              "marker": "pub fn compile"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-jit-mem/src/lib.rs",
+              "marker": "pub struct ExecutableCode"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-js/src/vm/jit.rs",
+              "marker": "pub(super) fn jit_enter"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0117-jit-code-memory-boundary.md",
+              "marker": "## Decision"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn baseline_matches_the_reference_on_random_programs"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-jit/src/tests.rs",
+              "marker": "fn arm64_baseline_code_generates"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn tiers_match_the_interpreter_on_the_corpus"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn tiers_match_the_interpreter_on_the_benchmark_corpus"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-js/tests/jit.rs",
+              "marker": "fn collections_during_jit_loops_keep_values"
+            }
+          ]
         },
         {
           "id": "perf.optimizing_jit",

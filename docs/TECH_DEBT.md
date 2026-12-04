@@ -289,7 +289,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-273 | Deliberate | JS | No minor collections while a major cycle marks or sweeps: nursery garbage made during a cycle waits for the next cycle | Open, M13 |
 | TD-274 | Watch | JS | Survivors are promoted on their first minor collection (no aging), so medium-lived garbage reaches the old generation | Open, M13 |
 | TD-275 | Deliberate | JS | The atomic finish of a major cycle rescans the roots and traced host state and runs the ephemeron fixpoint in one pause, so its length follows the roots and weak maps | Open, M13 |
-| TD-276 | Deliberate | JavaScript | The baseline and optimizing JIT tiers run only when `RUSTIC_JIT` or `Agent::set_jit` turns them on; every other agent interprets | Open, M12 |
+| TD-276 | Deliberate | JavaScript | The baseline JIT tier runs only when `RUSTIC_JIT` or `Agent::set_jit` turns it on; every other agent interprets | Open, M12 |
 | TD-280 | Deliberate | Security, JavaScript | Renderer sandboxes do not restrict executable memory (seccomp allows `PROT_EXEC`, no Windows ACG) and macOS release signing lacks the allow-jit entitlement; W^X is the boundary's own | Open, M12 |
 | TD-282 | Deliberate | CSS & style | The parallel style pre-pass runs only for whole-document walks without shadow roots or `@container` rules; restyles, shadow trees and container queries take the sequential walk | Open, M12 |
 | TD-288 | Deliberate | Network / loading | The preload scanner skips what it cannot reproduce exactly (elements with their own `referrerpolicy`, `as=font` preloads without `crossorigin`, `as=fetch`, module scripts with `crossorigin=use-credentials`); `preconnect` and `dns-prefetch` are recognized but warm no connection; image viewport placement before layout is a document-order guess | Open, M12 |
@@ -4384,16 +4384,20 @@ in one pause. **Pay:** barrier the value stack by frame, and process
 ephemerons incrementally. **Trigger:** finish pauses over the budget on real
 pages.
 
-### TD-276 — The JIT tiers are off by default
+### TD-276 — The JIT tier is off by default
 
-The baseline and optimizing JIT tiers ([ADR 0117](adr/0117-jit-code-memory-boundary.md),
-[JS.md](JS.md#jit-tiers-m12)) run only when `RUSTIC_JIT` names a tier or an
+The baseline JIT tier ([ADR 0117](adr/0117-jit-code-memory-boundary.md))
+runs only when `RUSTIC_JIT` names it (`baseline`, `on`, `eager`) or an
 embedder calls `Agent::set_jit`. Every other agent interprets. Correctness
-evidence so far is the differential corpus, the deopt stress mode, the fuzz
-target and the Test262 gates run with the JIT on, on x86-64 Linux and on
-aarch64 under QEMU; the native macOS, Windows and ARM64 runs come from CI.
-**Pay:** turn the tiers on by default for x86-64 and ARM64 desktop and Android
-renderers after one release cycle of native CI and fuzzing with them on.
+evidence so far: `rustic-jit`'s encoder byte tests and its differential
+tests against a reference interpreter of its instruction set (native
+x86-64 and aarch64 under QEMU), and `rustic-js/tests/jit.rs`, which runs a
+corpus and the JS-09 benchmarks interpreted and with baseline code and
+compares results. There is no fuzz target and no Test262 run with the JIT
+on yet, and no optimizing tier (`perf.optimizing_jit`).
+**Pay:** a JIT-on fuzz target and Test262 gate run in CI, then turn the
+tier on by default for x86-64 and ARM64 desktop and Android renderers after
+one release cycle of native CI with it on.
 **Trigger:** PERF-13 (`perf.gate`) measurements, or the first release that
 ships the JIT.
 

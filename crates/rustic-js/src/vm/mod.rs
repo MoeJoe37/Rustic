@@ -10,6 +10,7 @@ pub mod code_cache;
 mod compile;
 pub(crate) mod fast_path;
 pub(crate) mod interp;
+mod jit;
 mod scope;
 
 use std::collections::HashSet;
@@ -22,6 +23,7 @@ pub(crate) use compile::{ModuleCode, compile_module};
 pub use fast_path::FastPathStats;
 pub use interp::VmLimits;
 pub(crate) use interp::{LoopCollect, exponentiate};
+pub use jit::{JitConfig, JitStats, JitTier};
 pub(crate) use scope::DEFAULT_EXPORT;
 
 use crate::ast::Program;

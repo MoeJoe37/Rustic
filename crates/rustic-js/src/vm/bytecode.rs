@@ -735,6 +735,8 @@ pub struct FunctionCode {
     /// Debugger tables, present only for code compiled while a debugger
     /// was attached (ADR 0072), so other code pays one pointer.
     pub(crate) debug: Option<Box<DebugTables>>,
+    /// Hotness, feedback and compiled code of the JIT tiers (PERF-03).
+    pub(crate) jit: super::jit::JitSlot,
 }
 
 /// What the debugger needs of one compiled function (ADR 0072).

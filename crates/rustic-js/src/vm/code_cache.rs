@@ -515,6 +515,7 @@ fn instantiate_function(heap: &mut Heap, t: &FunctionTemplate) -> Result<CodeId,
             .collect(),
         arguments_map: t.arguments_map.clone(),
         debug: None,
+        jit: Default::default(),
     };
     heap.alloc_code(code)
 }

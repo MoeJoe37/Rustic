@@ -340,6 +340,18 @@ pub enum Region {
     Downloads,
     /// "Show all downloads" in the downloads panel.
     AllDownloads,
+    /// The toolbar's Shields button.
+    Shields,
+    /// The Shields panel's switch for this site.
+    ShieldsToggle,
+    /// "Shields settings" in the Shields panel.
+    ShieldsPage,
+    /// The toolbar's extensions button.
+    Extensions,
+    /// The extension action at this index of the extensions panel.
+    ExtensionAction(usize),
+    /// "Manage extensions" in the extensions panel.
+    ExtensionsPage,
 }
 
 /// One tab as the strip shows it.
@@ -437,14 +449,33 @@ pub struct Strip<'a> {
     pub downloads: Option<Vec<(String, String, bool)>>,
     /// Whether this is a private window (its strip is darker and says so).
     pub private: bool,
+    /// The Shields badge: requests blocked on this page's site, when
+    /// content filtering is on.
+    pub shields_count: Option<u64>,
+    /// The Shields panel, when open.
+    pub shields: Option<ShieldsView>,
+    /// Whether any extension shows a toolbar action.
+    pub has_extensions: bool,
+    /// The extensions panel, when open: each action's name and badge.
+    pub extensions: Option<Vec<(String, Option<String>)>>,
+    /// In full screen: the origin shown in the exit notice, while the
+    /// notice is up. A full-screen strip has nothing else.
+    pub fullscreen: Option<String>,
 }
 
 /// The strip's height in CSS pixels for these rows.
 pub fn strip_height(strip: &Strip<'_>) -> u32 {
+    if strip.fullscreen.is_some() {
+        return ROW;
+    }
     let rows = u32::try_from(strip.suggestions.len()).unwrap_or(u32::MAX)
         + u32::from(strip.bar.is_some())
         + strip.downloads.as_ref().map_or(0, |rows| {
             u32::try_from(rows.len().clamp(1, 4) + 1).unwrap_or(u32::MAX)
+        })
+        + strip.shields.as_ref().map_or(0, |_| 3)
+        + strip.extensions.as_ref().map_or(0, |rows| {
+            u32::try_from(rows.len().min(6) + 1).unwrap_or(u32::MAX)
         })
         + u32::from(strip.find.is_some())
         + u32::from(strip.prompt.is_some())
@@ -462,15 +493,56 @@ fn site_rows(strip: &Strip<'_>) -> u32 {
 
 /// The left edge and width of the address field (the origin plate) in a
 /// left-to-right strip `width` CSS pixels wide; prompts hang from it.
-fn plate_span(width: f64) -> (f64, f64) {
+fn plate_span(strip: &Strip<'_>, width: f64) -> (f64, f64) {
+    let (shields, extensions) = toolbar_extras(strip, width);
+    plate_with(width, shields, extensions)
+}
+
+/// The plate's span with these optional toolbar buttons after it.
+fn plate_with(width: f64, shields: bool, extensions: bool) -> (f64, f64) {
     let button = f64::from(metrics::BUTTON);
     let gap = f64::from(metrics::GRID);
     let left = EDGE + 3.0 * (button + gap) + gap;
+    // After the plate: zoom, Shields, extensions, downloads.
+    let buttons = 1.0 + f64::from(u8::from(shields)) + f64::from(u8::from(extensions));
     (
         left,
-        (width - left - ZOOM_WIDTH - gap - button - gap - EDGE).max(0.0),
+        (width - left - ZOOM_WIDTH - gap - buttons * (button + gap) - EDGE).max(0.0),
     )
 }
+
+/// The narrowest the plate gets before toolbar extras give way.
+const MIN_PLATE: f64 = 160.0;
+
+/// Which optional toolbar buttons fit: extensions go first, then
+/// Shields, so a narrow window keeps a usable address field.
+fn toolbar_extras(strip: &Strip<'_>, width: f64) -> (bool, bool) {
+    let extensions = strip.has_extensions;
+    if plate_with(width, true, extensions).1 >= MIN_PLATE {
+        (true, extensions)
+    } else if plate_with(width, true, false).1 >= MIN_PLATE {
+        (true, false)
+    } else {
+        (false, false)
+    }
+}
+
+/// The Shields panel: the page's host, what was blocked on it, and
+/// whether Shields are up there.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ShieldsView {
+    /// The host the panel is about ("" without a web page).
+    pub host: String,
+    /// Requests blocked on pages of this host.
+    pub blocked: u64,
+    /// Whether filtering runs on this site.
+    pub up: bool,
+    /// Whether content filtering is configured at all.
+    pub available: bool,
+}
+
+/// The rows a panel hanging from a toolbar button takes, and its width.
+const PANEL: f64 = 340.0;
 
 /// The strip's outer margin.
 const EDGE: f64 = 8.0;
@@ -529,7 +601,7 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
         Region::Reload,
         (EDGE + 2.0 * (button + gap), top, button, button),
     ));
-    let (plate_left, plate_width) = plate_span(width);
+    let (plate_left, plate_width) = plate_span(strip, width);
     let address_height = f64::from(metrics::ADDRESS_HEIGHT);
     let address_top = tab_row + (toolbar - address_height) / 2.0;
     // The site information button sits inside the plate's start; the
@@ -566,10 +638,48 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
         Region::Zoom,
         (plate_left + plate_width + gap, top, ZOOM_WIDTH, button),
     ));
-    let downloads_left = plate_left + plate_width + gap + ZOOM_WIDTH + gap;
-    regions.push((Region::Downloads, (downloads_left, top, button, button)));
+    let (shields_button, extensions_button) = toolbar_extras(strip, width);
+    let mut after = plate_left + plate_width + gap + ZOOM_WIDTH + gap;
+    if shields_button {
+        regions.push((Region::Shields, (after, top, button, button)));
+        after += button + gap;
+    }
+    if extensions_button {
+        regions.push((Region::Extensions, (after, top, button, button)));
+        after += button + gap;
+    }
+    regions.push((Region::Downloads, (after, top, button, button)));
     let mut next = f64::from(BASE);
     let inner_top = |next: f64| next + (row - SMALL_BUTTON) / 2.0;
+    let panel = PANEL.min(width - 2.0 * EDGE);
+    let panel_left = (width - EDGE - panel).max(0.0);
+    // The Shields panel: the host and count, the switch, the page link.
+    if strip.shields.is_some() {
+        next += row;
+        regions.push((
+            Region::ShieldsToggle,
+            (
+                panel_left + panel - 52.0 - gap * 2.0,
+                next + (row - 24.0) / 2.0,
+                48.0,
+                24.0,
+            ),
+        ));
+        next += row;
+        regions.push((Region::ShieldsPage, (panel_left, next, panel, row)));
+        next += row;
+    }
+    if let Some(rows) = &strip.extensions {
+        for index in 0..rows.len().min(6) {
+            regions.push((
+                Region::ExtensionAction(index),
+                (panel_left, next, panel, row),
+            ));
+            next += row;
+        }
+        regions.push((Region::ExtensionsPage, (panel_left, next, panel, row)));
+        next += row;
+    }
     // The bookmarks bar, right under the toolbar.
     if let Some(bar) = &strip.bar {
         let mut x = EDGE;
@@ -674,6 +784,9 @@ fn layout_ltr(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
 /// Where everything clickable is, for a strip `width` CSS pixels wide;
 /// a right-to-left strip is the left-to-right one mirrored.
 pub fn layout(strip: &Strip<'_>, width: f64) -> Vec<(Region, Rect)> {
+    if strip.fullscreen.is_some() {
+        return Vec::new();
+    }
     let mut regions = layout_ltr(strip, width);
     if strip.rtl {
         for (_, rect) in &mut regions {
@@ -895,6 +1008,17 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             .map(|&(_, rect)| rect)
     };
     let height = strip_height(strip);
+    if let Some(origin) = &strip.fullscreen {
+        // Full screen: only the exit notice, naming the page's origin.
+        return format!(
+            "<!doctype html><html><head><meta charset=utf-8><style>\
+             html,body{{margin:0;background:{surface};color:{ink};\
+             font:13px/{height}px system-ui,sans-serif;text-align:center;}}\
+             strong{{font-weight:500}} i{{font-style:normal;color:{muted}}}\
+             </style></head><body><strong>{}</strong>  <i>is full screen. Press Esc to exit full screen.</i></body></html>",
+            escape(origin)
+        );
+    }
     let tab_row = metrics::TAB_ROW;
     let toolbar_bottom = metrics::TAB_ROW + metrics::TOOLBAR_ROW;
     let mut html = format!(
@@ -1004,13 +1128,13 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
     // The origin plate: the site button, then the address.
     if let Some(rect) = at(Region::Address) {
         let (_, top, _, h) = rect;
-        let (plate_left, w) = plate_span(width_f);
+        let (plate_left, w) = plate_span(strip, width_f);
         let left = if rtl {
             width_f - plate_left - w
         } else {
             plate_left
         };
-        let room = ((w - 24.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        let room = ((w - 76.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
         let editing = matches!(strip.address, AddressView::Editing { .. });
         let inner = match &strip.address {
             AddressView::Committed(address) => {
@@ -1086,6 +1210,41 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             html.push_str(&icon_button(button, Icon::Bookmark, color, rtl, ""));
         }
     }
+    if let Some(rect) = at(Region::Shields) {
+        let up = strip.shields_count.is_some();
+        let color = if strip.shields.is_some() || up {
+            accent
+        } else {
+            muted
+        };
+        html.push_str(&icon_button(rect, Icon::Shields, color, rtl, ""));
+        // The badge: how much was blocked here, in tabular figures.
+        if let Some(count) = strip.shields_count.filter(|&c| c > 0) {
+            let shown = if count > 99 {
+                "99+".to_owned()
+            } else {
+                count.to_string()
+            };
+            let (l, t, w, _) = rect;
+            let badge = 6.0 + 6.0 * shown.len() as f64;
+            let _ = write!(
+                html,
+                "<span style=\"left:{}px;top:{}px;width:{badge}px;height:14px;line-height:14px;\
+                 font-size:10px;font-variant-numeric:tabular-nums;border-radius:7px;\
+                 background:{accent};color:{accent_ink}\">{shown}</span>",
+                l + w - badge + 2.0,
+                t - 2.0
+            );
+        }
+    }
+    if let Some(rect) = at(Region::Extensions) {
+        let color = if strip.extensions.is_some() {
+            accent
+        } else {
+            ink
+        };
+        html.push_str(&icon_button(rect, Icon::Extensions, color, rtl, ""));
+    }
     if let Some(rect) = at(Region::Downloads) {
         let color = if strip.downloads.is_some() {
             accent
@@ -1140,6 +1299,93 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         }
         next += row;
     }
+    let panel = PANEL.min(width_f - 16.0);
+    let panel_left = if rtl {
+        8.0
+    } else {
+        (width_f - 8.0 - panel).max(0.0)
+    };
+    let panel_row = |html: &mut String, top: u32, inner: &str, last: bool| {
+        let corners = if last {
+            format!("border-radius:0 0 {float}px {float}px;")
+        } else {
+            String::new()
+        };
+        let _ = write!(
+            html,
+            "<div style=\"top:{top}px;height:{row}px;left:{panel_left}px;width:{panel}px;line-height:{row}px;\
+             background:{raised};border-bottom:1px solid {sunken};{corners}\">{inner}</div>"
+        );
+    };
+    if let Some(shields) = &strip.shields {
+        let room = ((panel - 40.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        let first = if !shields.available {
+            "<i>  Content filtering is off: no filter lists are loaded.</i>".to_owned()
+        } else if shields.host.is_empty() {
+            "<i>  Shields work on web pages.</i>".to_owned()
+        } else {
+            format!(
+                "<b>  {}</b>  <i style=\"font-variant-numeric:tabular-nums\">{} blocked</i>",
+                escape(&fit(&shields.host, room.saturating_sub(14))),
+                shields.blocked
+            )
+        };
+        panel_row(&mut html, next, &first, false);
+        next += row;
+        let state = if shields.up {
+            "Shields are up for this site"
+        } else {
+            "Shields are down for this site"
+        };
+        panel_row(&mut html, next, &format!("<b>  {state}</b>"), false);
+        if let Some((l, t, w, h)) = at(Region::ShieldsToggle) {
+            let (track, knob) = if shields.up {
+                (accent, w - 20.0)
+            } else {
+                (sunken, 4.0)
+            };
+            let _ = write!(
+                html,
+                "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;border-radius:12px;\
+                 background:{track};border:1px solid {boundary}\"></span>\
+                 <span style=\"left:{}px;top:{}px;width:16px;height:16px;border-radius:8px;\
+                 background:{raised};border:1px solid {boundary}\"></span>",
+                l + knob,
+                t + 4.0
+            );
+        }
+        next += row;
+        panel_row(
+            &mut html,
+            next,
+            &format!("<em style=\"font-style:normal;color:{accent}\">  Shields settings</em>"),
+            true,
+        );
+        next += row;
+    }
+    if let Some(rows) = &strip.extensions {
+        let room = ((panel - 40.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
+        for (name, badge) in rows.iter().take(6) {
+            let badge = badge
+                .as_ref()
+                .map(|b| format!("  <i>{}</i>", escape(&fit(b, 6))))
+                .unwrap_or_default();
+            panel_row(
+                &mut html,
+                next,
+                &format!("<b>  {}</b>{badge}", escape(&fit(name, room))),
+                false,
+            );
+            next += row;
+        }
+        panel_row(
+            &mut html,
+            next,
+            &format!("<em style=\"font-style:normal;color:{accent}\">  Manage extensions</em>"),
+            true,
+        );
+        next += row;
+    }
     if let Some(rows) = &strip.downloads {
         let panel = 360.0_f64.min(width_f - 2.0 * f64::from(metrics::GRID) * 2.0);
         let panel_left = if rtl {
@@ -1181,7 +1427,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         next += row;
     }
     if !strip.suggestions.is_empty() {
-        let (plate_left, plate_width) = plate_span(width_f);
+        let (plate_left, plate_width) = plate_span(strip, width_f);
         let card_left = if rtl {
             (width_f - plate_left - plate_width).max(0.0)
         } else {
@@ -1276,7 +1522,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         // The prompt hangs from the origin plate: a raised card under it,
         // naming the origin that asked, with a warning bar on its start
         // edge. The page below stays out of reach.
-        let (plate_left, plate_width) = plate_span(width_f);
+        let (plate_left, plate_width) = plate_span(strip, width_f);
         let card_left = if rtl {
             (width_f - plate_left - plate_width).max(0.0)
         } else {
@@ -1317,7 +1563,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
     }
     if let Some(site) = &strip.site {
         // The site panel hangs from the plate like a prompt.
-        let (plate_left, plate_width) = plate_span(width_f);
+        let (plate_left, plate_width) = plate_span(strip, width_f);
         let card_left = if rtl {
             (width_f - plate_left - plate_width).max(0.0)
         } else {
@@ -2109,6 +2355,11 @@ mod tests {
             bar: None,
             downloads: None,
             private: false,
+            shields_count: None,
+            shields: None,
+            has_extensions: false,
+            extensions: None,
+            fullscreen: None,
         }
     }
 
@@ -2221,7 +2472,7 @@ mod tests {
                         "{what}"
                     );
                     // The plate's raised field, past its text.
-                    let (left, plate_width) = plate_span(f64::from(width));
+                    let (left, plate_width) = plate_span(&view, f64::from(width));
                     assert_eq!(
                         at(mirror(left + plate_width - 40.0, 1.0), 45.0),
                         theme.color(Role::Raised),

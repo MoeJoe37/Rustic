@@ -75,7 +75,9 @@ impl Target {
                     page @ (InternalPage::Settings
                     | InternalPage::History
                     | InternalPage::Bookmarks
-                    | InternalPage::Downloads),
+                    | InternalPage::Downloads
+                    | InternalPage::Shields
+                    | InternalPage::Extensions),
                     _,
                 ) => Ok(Self::Internal(page)),
                 Interpretation::Internal(page, _) => {
@@ -312,6 +314,8 @@ impl Tab {
             (None, Target::Internal(InternalPage::History)) => "History".to_owned(),
             (None, Target::Internal(InternalPage::Bookmarks)) => "Bookmarks".to_owned(),
             (None, Target::Internal(InternalPage::Downloads)) => "Downloads".to_owned(),
+            (None, Target::Internal(InternalPage::Shields)) => "Shields".to_owned(),
+            (None, Target::Internal(InternalPage::Extensions)) => "Extensions".to_owned(),
             (None, Target::Source(inner)) => format!("Source: {}", short_label(inner)),
             (None, Target::Reader(inner)) => format!("Reader: {}", short_label(inner)),
             (None, target) => target.label(),
@@ -425,6 +429,8 @@ pub enum Command {
     Print,
     /// Save the page's source in the download folder.
     SavePage,
+    /// Enter or leave full screen.
+    Fullscreen,
 }
 
 /// A page tool the window carries out (it needs the document options).
@@ -496,6 +502,7 @@ pub fn shortcut(key: &Key, modifiers: Modifiers) -> Option<Command> {
         H::ReaderMode => Command::ReaderMode,
         H::Print => Command::Print,
         H::SavePage => Command::SavePage,
+        H::Fullscreen => Command::Fullscreen,
         _ => return None,
     })
 }
@@ -574,6 +581,28 @@ pub struct Browser {
     pub site_zoom: SiteZoom,
     /// Site zooms changed since the last save.
     pub zoom_dirty: bool,
+    /// The Shields state of the active page, from the window (HAR-11).
+    pub shields_info: Option<chrome::ShieldsView>,
+    /// Whether the Shields panel is open.
+    shields_panel: bool,
+    /// Turn Shields down (or up) for this host: the window applies it.
+    pub shields_toggle: Option<String>,
+    /// The Shields page's figures, from the window.
+    pub shields_page: crate::tool_pages::ShieldsPage,
+    /// A trusted site the Shields page removed: the window applies it.
+    pub shields_untrust: Option<String>,
+    /// The extension toolbar actions (name, badge), from the window.
+    pub extension_actions: Vec<(String, Option<String>)>,
+    /// Whether the extensions panel is open.
+    extensions_panel: bool,
+    /// An extension action was clicked: the window runs it.
+    pub extension_click: Option<usize>,
+    /// Whether the window is full screen.
+    pub fullscreen: bool,
+    /// When full screen began (the exit notice shows for four seconds).
+    fullscreen_since: Option<std::time::Instant>,
+    /// The user asked to make Rustic the default browser.
+    pub make_default: bool,
 }
 
 impl Browser {
@@ -620,7 +649,53 @@ impl Browser {
             tool_request: None,
             site_zoom: SiteZoom::default(),
             zoom_dirty: false,
+            shields_info: None,
+            shields_panel: false,
+            shields_toggle: None,
+            shields_page: crate::tool_pages::ShieldsPage::default(),
+            shields_untrust: None,
+            extension_actions: Vec::new(),
+            extensions_panel: false,
+            extension_click: None,
+            fullscreen: false,
+            fullscreen_since: None,
+            make_default: false,
         }
+    }
+
+    /// How long the full-screen exit notice stays.
+    pub const FULLSCREEN_NOTICE: std::time::Duration = std::time::Duration::from_secs(4);
+
+    /// Whether the full-screen exit notice is up.
+    pub fn fullscreen_notice(&self) -> bool {
+        self.fullscreen
+            && self
+                .fullscreen_since
+                .is_some_and(|since| since.elapsed() < Self::FULLSCREEN_NOTICE)
+    }
+
+    /// Whether the strip is drawn at all (not after the full-screen
+    /// notice).
+    pub fn strip_shown(&self) -> bool {
+        !self.fullscreen || self.fullscreen_notice()
+    }
+
+    /// The active page's host for Shields ("" without a web page).
+    pub fn shields_host(&self) -> String {
+        self.tab()
+            .committed
+            .as_ref()
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+            .and_then(|url| url.host().map(rustic_url::Host::serialize))
+            .unwrap_or_default()
+    }
+
+    /// Close every panel hanging from the toolbar.
+    fn close_panels(&mut self) {
+        self.shields_panel = false;
+        self.extensions_panel = false;
+        self.downloads_panel = false;
+        self.site_panel = false;
     }
 
     /// The page the tools work on: the active entry, or what a source or
@@ -969,6 +1044,26 @@ impl Browser {
     /// pixels.
     pub fn internal_document(&self, width: f64, height: f64) -> String {
         let scroll = self.tab().entry().scroll.1;
+        match &self.tab().entry().target {
+            Target::Internal(InternalPage::Shields) => {
+                return crate::tool_pages::shields_document(
+                    &self.shields_page,
+                    width,
+                    height,
+                    scroll,
+                    &self.theme(),
+                );
+            }
+            Target::Internal(InternalPage::Extensions) => {
+                return crate::tool_pages::extensions_document(
+                    &self.extension_actions,
+                    width,
+                    height,
+                    &self.theme(),
+                );
+            }
+            _ => {}
+        }
         if self.on_downloads() {
             return crate::downloads_page::document(
                 &self.downloads,
@@ -1047,6 +1142,10 @@ impl Browser {
             self.page.cancel();
             return was;
         };
+        if hit == settings_page::Hit::MakeDefault {
+            self.make_default = true;
+            return true;
+        }
         if self.page.click(&mut self.settings, hit).is_some() {
             self.settings_dirty = true;
         }
@@ -1279,6 +1378,12 @@ impl Browser {
                 }
             }
             Command::NewPrivateWindow => self.open_private = true,
+            Command::Fullscreen => {
+                self.fullscreen = !self.fullscreen;
+                self.fullscreen_since = self.fullscreen.then(std::time::Instant::now);
+                self.close_panels();
+                self.leave_address();
+            }
             Command::ViewSource => {
                 let Some(target) = self.tool_target() else {
                     return Effect::default();
@@ -1432,6 +1537,25 @@ impl Browser {
                     Some(region) => handled(self.click(region)),
                     None => (Response::HANDLED, Effect::default()),
                 }
+            }
+            Input::PageClick(x, y, _)
+                if self.tab().entry().target == Target::Internal(InternalPage::Shields) =>
+            {
+                self.focus = Focus::Page;
+                let scroll = self.tab().entry().scroll.1;
+                let hit = crate::tool_pages::shields_hit(
+                    &self.shields_page,
+                    strip_width,
+                    *x,
+                    *y + scroll,
+                );
+                if let Some(host) = hit {
+                    self.shields_untrust = Some(host);
+                }
+                handled(Effect {
+                    redraw: true,
+                    close: false,
+                })
             }
             Input::PageClick(x, y, _) if self.on_downloads() => {
                 self.focus = Focus::Page;
@@ -1625,6 +1749,15 @@ impl Browser {
                 }
             },
             Focus::Page => match key {
+                Key::Escape if self.fullscreen => {
+                    self.fullscreen = false;
+                    self.fullscreen_since = None;
+                    done(redraw)
+                }
+                Key::Escape if self.shields_panel || self.extensions_panel => {
+                    self.close_panels();
+                    done(redraw)
+                }
                 Key::Escape if self.downloads_panel => {
                     self.downloads_panel = false;
                     done(redraw)
@@ -1705,8 +1838,42 @@ impl Browser {
             }
             Region::Star => self.apply(Command::Bookmark),
             Region::Downloads => {
-                self.downloads_panel = !self.downloads_panel;
+                let open = !self.downloads_panel;
+                self.close_panels();
+                self.downloads_panel = open;
                 redraw
+            }
+            Region::Shields => {
+                let open = !self.shields_panel;
+                self.close_panels();
+                self.shields_panel = open;
+                redraw
+            }
+            Region::ShieldsToggle => {
+                let host = self.shields_host();
+                if !host.is_empty() {
+                    self.shields_toggle = Some(host);
+                }
+                redraw
+            }
+            Region::ShieldsPage => {
+                self.close_panels();
+                self.apply(Command::OpenPage(InternalPage::Shields))
+            }
+            Region::Extensions => {
+                let open = !self.extensions_panel;
+                self.close_panels();
+                self.extensions_panel = open;
+                redraw
+            }
+            Region::ExtensionAction(index) => {
+                self.close_panels();
+                self.extension_click = Some(index);
+                redraw
+            }
+            Region::ExtensionsPage => {
+                self.close_panels();
+                self.apply(Command::OpenPage(InternalPage::Extensions))
             }
             Region::AllDownloads => {
                 self.downloads_panel = false;
@@ -1852,6 +2019,31 @@ impl Browser {
             },
             selected: self.selected,
             private: self.private,
+            shields_count: self
+                .shields_info
+                .as_ref()
+                .filter(|s| s.available)
+                .map(|s| s.blocked),
+            shields: self.shields_panel.then(|| {
+                self.shields_info.clone().unwrap_or(chrome::ShieldsView {
+                    host: String::new(),
+                    blocked: 0,
+                    up: false,
+                    available: false,
+                })
+            }),
+            has_extensions: !self.extension_actions.is_empty(),
+            extensions: self
+                .extensions_panel
+                .then(|| self.extension_actions.clone()),
+            fullscreen: self.fullscreen_notice().then(|| {
+                self.tab()
+                    .committed
+                    .as_ref()
+                    .map(|url| url.origin().serialize())
+                    .filter(|o| o != "null")
+                    .unwrap_or_else(|| self.tab().title())
+            }),
             bookmarked: self
                 .bookmark_url()
                 .is_some_and(|url| self.bookmarks.find(&url).is_some()),
@@ -1960,7 +2152,7 @@ impl Browser {
         let line = format!(
             "tabs={} active={} focus={focus} load={load} history={}/{} zoom={} scroll={},{} \
              find={find} address={address} field=[{field}] notice=[{notice}] settings=[{changed}] \
-             downloads={}",
+             downloads={} shields={} fullscreen={}",
             self.tabs.len(),
             self.active,
             tab.history.index() + 1,
@@ -1969,6 +2161,11 @@ impl Browser {
             tab.entry().scroll.0,
             tab.entry().scroll.1,
             self.downloads.list().len(),
+            self.shields_info.as_ref().map_or_else(
+                || "-".to_owned(),
+                |s| format!("{}{}", s.blocked, if s.up { "" } else { "-down" })
+            ),
+            u8::from(self.fullscreen),
         );
         line.chars()
             .map(|c| {

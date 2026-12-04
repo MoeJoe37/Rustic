@@ -77,6 +77,8 @@ struct Shell<C: Content> {
     /// The input method's state as last set, and whether a composition
     /// is in progress (text from key presses is then not sent).
     ime_allowed: bool,
+    /// Whether the window fills the screen.
+    fullscreen: bool,
     composing: bool,
     title: Option<String>,
     /// The next script step to run, and what the current one waits for.
@@ -325,6 +327,12 @@ impl<C: Content> Shell<C> {
         if title.is_some() && title != self.title {
             window.set_title(title.as_deref().unwrap_or_default());
             self.title = title;
+        }
+        let fullscreen = self.content.fullscreen();
+        if fullscreen != self.fullscreen {
+            self.fullscreen = fullscreen;
+            window
+                .set_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)));
         }
         let entry = self.content.text_entry();
         if entry.is_some() != self.ime_allowed {
@@ -736,6 +744,7 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
         occluded: false,
         visible: false,
         ime_allowed: false,
+        fullscreen: false,
         composing: false,
         title: None,
         step: 0,

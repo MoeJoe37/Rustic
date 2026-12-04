@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "bdd4ae87e3459430f74f8dd606a3391ec763bffb6fb55393d031c1ccee421a8f",
-  "percent": "95.18",
-  "verified_percent": "94.14",
+  "source_fingerprint": "c14dda289b433859b2f90fbf234a1920e81fde7da320915ceea6f68acd952e49",
+  "percent": "95.36",
+  "verified_percent": "94.32",
   "partial_percent": "1.04",
-  "completed": 227,
+  "completed": 228,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,11 +135,11 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 10,
+      "completed": 11,
       "total": 18,
-      "percent": "60.08",
-      "verified_percent": "37.96",
-      "partial_percent": "22.12"
+      "percent": "65.04",
+      "verified_percent": "42.91",
+      "partial_percent": "22.13"
     },
     {
       "id": "M14",
@@ -12175,9 +12175,40 @@
           "label": "Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/tool_pages.rs",
+              "marker": "pub fn make_default"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn refresh_toolbar"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-shell/src/lib.rs",
+              "marker": "fn fullscreen(&self) -> bool"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn shields_count_blocked_requests_and_full_screen_toggles"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/tool_pages.rs",
+              "marker": "fn the_shields_page_lists_trusted_sites_and_its_buttons_hit"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/tool_pages.rs",
+              "marker": "fn the_desktop_entry_registers_web_links_without_shell_tricks"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.18"
         },
         {
@@ -12212,12 +12243,12 @@
         }
       ],
       "points": 33,
-      "completed": 10,
+      "completed": 11,
       "in_progress": 0,
       "total": 14,
-      "contribution": "1.39",
-      "percent": "69.69",
-      "verified_percent": "69.69",
+      "contribution": "1.57",
+      "percent": "78.78",
+      "verified_percent": "78.78",
       "partial_percent": "0.00"
     },
     {

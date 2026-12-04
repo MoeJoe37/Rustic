@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 95.18%** = 94.14% verified complete + 1.04% partial credit. 227/246 capabilities complete, 4 in progress.
+**Overall completion: 95.36%** = 94.32% verified complete + 1.04% partial credit. 228/246 capabilities complete, 4 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `bdd4ae87e3459430f74f8dd606a3391ec763bffb6fb55393d031c1ccee421a8f`.
+Catalog: `engine-v6`. Source fingerprint: `c14dda289b433859b2f90fbf234a1920e81fde7da320915ceea6f68acd952e49`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -22,7 +22,7 @@ Catalog: `engine-v6`. Source fingerprint: `bdd4ae87e3459430f74f8dd606a3391ec763b
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
 | M12 Performance leadership | 11/13 | 89.50% | 89.50% | 7.54% |
-| M13 Desktop engine 1.0 | 10/18 | 60.08% | 37.96% | 3.67% |
+| M13 Desktop engine 1.0 | 11/18 | 65.04% | 42.91% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
 ## Subsystems
@@ -53,7 +53,7 @@ Catalog: `engine-v6`. Source fingerprint: `bdd4ae87e3459430f74f8dd606a3391ec763b
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 12/14 | 0 | 89.06% | 89.06% | 8% | 7.12 |
-| Browser harness | 10/14 | 0 | 69.69% | 69.69% | 2% | 1.39 |
+| Browser harness | 11/14 | 0 | 78.78% | 78.78% | 2% | 1.57 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
 ## Capability evidence
@@ -378,7 +378,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 - **complete** `harness.downloads` — Downloads panel and page, dangerous types and platform quarantine marks (HAR-08) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/downloads.rs), [source](../../crates/rustic-cli/src/quarantine.rs), [source](../../crates/rustic-cli/src/downloads_page.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/src/quarantine.rs), [test](../../crates/rustic-harness/src/downloads.rs))
 - **complete** `harness.sessions` — Windows, pinned tabs, groups, closed tabs, crash-safe restore and private windows (HAR-09) · size 3 · M13 · 0.18% of engine ([source](../../crates/rustic-harness/src/session.rs), [source](../../crates/rustic-cli/src/browser.rs), [source](../../crates/rustic-cli/src/storage.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/src/browser.rs), [test](../../crates/rustic-harness/src/session.rs))
 - **complete** `harness.tools` — Per-site zoom, view source, reader mode, print and save page (HAR-10) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-cli/src/reader.rs), [source](../../crates/rustic-harness/src/session.rs), [source](../../crates/rustic-cli/src/view.rs), [test](../../crates/rustic-cli/src/reader.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-harness/src/session.rs))
-- **planned** `harness.integration` — Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11) · size 3 · M13 · 0.18% of engine
+- **complete** `harness.integration` — Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11) · size 3 · M13 · 0.18% of engine ([source](../../crates/rustic-cli/src/tool_pages.rs), [source](../../crates/rustic-cli/src/view.rs), [source](../../crates/rustic-shell/src/lib.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-cli/src/tool_pages.rs), [test](../../crates/rustic-cli/src/tool_pages.rs))
 - **planned** `harness.languages` — Interface languages, plurals, right-to-left strip and fuzzed harness parsers (HAR-12) · size 2 · M13 · 0.12% of engine
 - **planned** `harness.performance` — Harness budgets as benchmarks on reference devices (HAR-13) · size 2 · M13 · 0.12% of engine
 - **planned** `harness.acceptance` — Keyboard-only and screen-reader browser acceptance on Windows, macOS and Linux (HAR-14) · size 3 · M13 · 0.18% of engine

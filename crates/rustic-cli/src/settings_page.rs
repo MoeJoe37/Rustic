@@ -55,6 +55,8 @@ pub enum Hit {
     EditText(&'static str),
     /// Back to the default.
     Reset(&'static str),
+    /// Make Rustic the default browser.
+    MakeDefault,
 }
 
 /// Which field of the page has the keyboard.
@@ -119,15 +121,21 @@ fn choice_label(word: &str) -> String {
 /// the page's full height.
 pub fn layout(settings: &Settings, state: &PageState, width: f64) -> (Vec<(Hit, Rect)>, f64) {
     let (left, content) = column(width);
-    let mut hits = vec![(
-        Hit::Search,
+    let mut hits = vec![
         (
-            left,
-            SEARCH_TOP,
-            content.min(420.0),
-            f64::from(metrics::ADDRESS_HEIGHT),
+            Hit::Search,
+            (
+                left,
+                SEARCH_TOP,
+                content.min(420.0),
+                f64::from(metrics::ADDRESS_HEIGHT),
+            ),
         ),
-    )];
+        (
+            Hit::MakeDefault,
+            (left + content - 208.0, 34.0, 208.0, 32.0),
+        ),
+    ];
     let control_left = left + content - CONTROL;
     let mut y = LIST_TOP;
     for (_, defs) in listed(state.search.text()) {
@@ -224,6 +232,7 @@ impl PageState {
             })
         };
         match hit {
+            Hit::MakeDefault => None,
             Hit::Search => {
                 self.field = Field::Search;
                 None
@@ -370,6 +379,13 @@ pub fn document(
         html,
         "<h1 style=\"left:{left}px;top:36px;width:{content}px;height:28px\">Settings</h1>"
     );
+    if let Some(&(_, (l, t, w, h))) = hits.iter().find(|(hit, _)| *hit == Hit::MakeDefault) {
+        let _ = write!(
+            html,
+            "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;\
+             background:{raised};border:1px solid {sunken};color:{accent}\">Make default browser</span>"
+        );
+    }
     // The search box.
     if let Some(&(_, (l, t, w, h))) = hits.iter().find(|(hit, _)| *hit == Hit::Search) {
         let searching = state.field == Field::Search;

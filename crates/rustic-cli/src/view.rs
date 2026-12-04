@@ -533,6 +533,8 @@ impl Slot {
 /// The window's content.
 pub struct ViewPage {
     browser: Browser,
+    /// Whether the full-screen notice was up at the last poll.
+    notice_up: bool,
     /// Page source text by (tab, generation), for view source and reader
     /// mode.
     sources: HashMap<(u64, u64), Result<String, String>>,
@@ -1179,6 +1181,7 @@ impl ViewPage {
                 eprintln!("rustic view: cannot save the site permissions: {error:?}");
             }
         }
+        self.run_toolbar_requests();
         if let Some(request) = self.browser.tool_request.take() {
             self.run_tool(request);
             self.browser.downloads_dirty = false;
@@ -1365,6 +1368,89 @@ impl ViewPage {
         self.browser.record_download(&name, &label, outcome);
     }
 
+    /// Give the browser the Shields state and extension actions of the
+    /// active page (HAR-11), from the filtering engine and extension host.
+    fn refresh_toolbar(&mut self) {
+        let host = self.browser.shields_host();
+        let engine = crate::network::blocker();
+        self.browser.shields_info = Some(match &engine {
+            Some(engine) => chrome::ShieldsView {
+                blocked: if host.is_empty() {
+                    0
+                } else {
+                    engine.blocked_on(&host)
+                },
+                up: engine.settings().enabled && !engine.rules().is_trusted(&host),
+                available: true,
+                host,
+            },
+            None => chrome::ShieldsView {
+                host,
+                blocked: 0,
+                up: false,
+                available: false,
+            },
+        });
+        self.browser.shields_page = match &engine {
+            Some(engine) => crate::tool_pages::ShieldsPage {
+                available: true,
+                blocked_total: engine.with_logger(|logger| logger.blocked_total()),
+                trusted: engine.rules().trusted().map(str::to_owned).collect(),
+            },
+            None => crate::tool_pages::ShieldsPage::default(),
+        };
+        let tab = self.browser.tab().id;
+        self.browser.extension_actions = crate::network::extension_toolbar_actions(tab)
+            .into_iter()
+            .filter(|action| action.visible)
+            .map(|action| (action.name, action.badge_text))
+            .collect();
+    }
+
+    /// Carry out what the toolbar's panels and pages asked for.
+    fn run_toolbar_requests(&mut self) {
+        if let Some(host) = self.browser.shields_toggle.take() {
+            if let Some(engine) = crate::network::blocker() {
+                let mut rules = engine.rules();
+                if rules.is_trusted(&host) {
+                    rules.untrust(&host);
+                } else {
+                    rules.trust(&host);
+                }
+                engine.set_rules(rules);
+            }
+        }
+        if let Some(host) = self.browser.shields_untrust.take() {
+            if let Some(engine) = crate::network::blocker() {
+                let mut rules = engine.rules();
+                rules.untrust(&host);
+                engine.set_rules(rules);
+            }
+        }
+        if let Some(index) = self.browser.extension_click.take() {
+            let tab = self.browser.tab().id;
+            let actions = crate::network::extension_toolbar_actions(tab);
+            let url = self.browser.tab().committed.clone();
+            if let (Some(action), Some(url)) =
+                (actions.into_iter().filter(|a| a.visible).nth(index), url)
+            {
+                if let Err(why) =
+                    crate::network::extension_click_action(&action.extension, tab, &url)
+                {
+                    eprintln!("rustic view: extension action: {why}");
+                }
+            }
+        }
+        if self.browser.make_default {
+            self.browser.make_default = false;
+            self.browser.download = Some(match crate::tool_pages::make_default() {
+                Ok(said) => said,
+                Err(why) => format!("Rustic could not be made the default browser: {why}"),
+            });
+        }
+        self.refresh_toolbar();
+    }
+
     /// Hand a click or key the browser left to the active page.
     fn send_to_page(&mut self, job: Job) {
         if let Some(slot) = self.active_mut() {
@@ -1481,10 +1567,21 @@ impl rustic_shell::Content for ViewPage {
     }
 
     fn chrome_height(&self) -> f64 {
+        if !self.browser.strip_shown() {
+            return 0.0;
+        }
         f64::from(self.browser.with_strip(chrome::strip_height)) * self.browser.ui_scale()
     }
 
+    fn fullscreen(&self) -> bool {
+        self.browser.fullscreen
+    }
+
     fn chrome(&mut self, width: u32, scale: f64) -> Result<Option<rustic_raster::Surface>, String> {
+        if !self.browser.strip_shown() {
+            return Ok(None);
+        }
+        self.refresh_toolbar();
         // The strip is drawn at the UI scale on top of the display's.
         let scale = rustic_shell::usable_scale(scale * self.browser.ui_scale());
         self.strip_width = (f64::from(width) / scale).floor();
@@ -1598,6 +1695,12 @@ impl rustic_shell::Content for ViewPage {
     }
 
     fn poll(&mut self) -> bool {
+        // The full-screen notice ends: draw without the strip.
+        if self.browser.fullscreen && !self.browser.strip_shown() && self.notice_up {
+            self.notice_up = false;
+            return true;
+        }
+        self.notice_up = self.browser.fullscreen_notice();
         self.poll_cache();
         self.poll_pressure();
         self.sync_visibility();
@@ -1914,6 +2017,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
         pressure_level: rustic_base::MemoryPressure::Normal,
         discarded: 0,
         saved_session: String::new(),
+        notice_up: false,
         sources: HashMap::new(),
     };
     let config = rustic_shell::WindowConfig {

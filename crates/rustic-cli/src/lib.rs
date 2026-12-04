@@ -46,6 +46,8 @@ mod srcset;
 mod storage;
 mod stylesheets;
 mod svg_image;
+#[cfg(feature = "window")]
+mod tool_pages;
 pub mod updates;
 #[cfg(feature = "window")]
 mod view;

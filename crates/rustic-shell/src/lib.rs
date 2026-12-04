@@ -305,6 +305,11 @@ pub trait Content {
     fn describe(&self) -> Option<String> {
         None
     }
+
+    /// Whether the window should fill the screen without decorations.
+    fn fullscreen(&self) -> bool {
+        false
+    }
 }
 
 /// A window buffer of 0RGB pixels as an opaque surface (scripted

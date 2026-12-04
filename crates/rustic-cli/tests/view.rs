@@ -1138,3 +1138,108 @@ fn page_tools_zoom_source_reader_print_and_save() {
     assert!(states.last().unwrap().contains("zoom=1.25"), "{states:#?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// HAR-11: the Shields badge counts what the filtering engine blocked on
+/// the page, the panel turns Shields down for the site, and full screen
+/// comes and goes with F11 (Ctrl+Cmd+F on macOS) and Escape.
+#[test]
+fn shields_count_blocked_requests_and_full_screen_toggles() {
+    if !has_window_system() {
+        return;
+    }
+    use rustic_net::fixture::{FixtureServer, Reply};
+    let server = FixtureServer::start([
+        (
+            "/",
+            Reply::response(
+                200,
+                &[("Content-Type", "text/html")],
+                b"<!doctype html><body style=margin:0><img src=http://ads.test/banner.png>\
+                  <img src=http://ads.test/pixel.png><p>page</p>",
+            ),
+        ),
+        (
+            "/banner.png",
+            Reply::response(200, &[("Content-Type", "image/png")], b"x"),
+        ),
+        (
+            "/pixel.png",
+            Reply::response(200, &[("Content-Type", "image/png")], b"x"),
+        ),
+    ])
+    .unwrap();
+    let dir = std::env::temp_dir().join(format!("rustic-shields-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("list.txt");
+    std::fs::write(&list, "||ads.test^\n").unwrap();
+    let a = format!("http://a.test={}", server.address());
+    let ads = format!("http://ads.test={}", server.address());
+    let fullscreen = if cfg!(target_os = "macos") {
+        "ctrl+cmd+f"
+    } else {
+        "F11"
+    };
+    // 640px wide: the Shields button is at x 564-596 of the toolbar, and
+    // the panel's switch at x 572-620 of its second row.
+    let script = format!(
+        "frame; frame; frame; click 580,56; frame; click 596,131; frame; key {fullscreen}; frame; \
+         key Escape; frame"
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .args([
+            "view",
+            "--window",
+            "640x400",
+            "--allow-origin",
+            &a,
+            "--allow-origin",
+            &ads,
+        ])
+        .arg("--filter-list")
+        .arg(&list)
+        .arg("http://a.test/")
+        .env("RUSTIC_TEST_WINDOW_SCRIPT", script)
+        .env("WINIT_X11_SCALE_FACTOR", "1")
+        .output()
+        .expect("run rustic");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let states: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("window: state ").map(str::to_owned))
+        .collect();
+    // The badge is the engine's own count for the site: both images,
+    // each blocked once for the preload scanner and once for the parser.
+    let count = |s: &str| {
+        s.split("shields=")
+            .nth(1)
+            .and_then(|rest| rest.split([' ', '-']).next())
+            .and_then(|n| n.parse::<u64>().ok())
+    };
+    let blocked = states.iter().filter_map(|s| count(s)).max().unwrap_or(0);
+    assert!(blocked >= 2, "{states:#?}");
+    assert!(
+        states
+            .iter()
+            .any(|s| s.contains(&format!("shields={blocked}-down"))),
+        "{states:#?}"
+    );
+    assert!(
+        states.iter().any(|s| s.contains("fullscreen=1")),
+        "{states:#?}"
+    );
+    assert!(
+        states.last().unwrap().contains("fullscreen=0"),
+        "{states:#?}"
+    );
+    let requests = server.requests();
+    assert!(
+        !requests.iter().any(|r| r.target.ends_with(".png")),
+        "nothing blocked got through"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -11427,8 +11427,39 @@
           "label": "Shields and extensions UI, fullscreen, notifications, default browser and protocol handlers (HAR-11)",
           "size": 3,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/tool_pages.rs",
+              "marker": "pub fn make_default"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn refresh_toolbar"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-shell/src/lib.rs",
+              "marker": "fn fullscreen(&self) -> bool"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn shields_count_blocked_requests_and_full_screen_toggles"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/tool_pages.rs",
+              "marker": "fn the_shields_page_lists_trusted_sites_and_its_buttons_hit"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/tool_pages.rs",
+              "marker": "fn the_desktop_entry_registers_web_links_without_shell_tricks"
+            }
+          ]
         },
         {
           "id": "harness.languages",

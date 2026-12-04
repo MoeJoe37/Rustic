@@ -20,7 +20,10 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
+
+use rustic_harness::tokens::{self, Role, Theme, metrics};
 
 use rustic_engine::Engine;
 use rustic_net::csp::CspList;
@@ -556,8 +559,58 @@ fn fit(text: &str, room: usize) -> String {
     }
 }
 
+/// The colours the strip is drawn with: the harness theme (HAR-03,
+/// "verdigris on mineral", `docs/HARNESS.md` section 4) that
+/// `RUSTIC_THEME` names (`light`, `dark`, `high-contrast` or `system`,
+/// the default, which is light until the OS appearance is wired).
+pub fn theme() -> Theme {
+    static THEME: OnceLock<Theme> = OnceLock::new();
+    *THEME.get_or_init(|| {
+        let setting = std::env::var("RUSTIC_THEME").unwrap_or_default();
+        Theme::get(tokens::resolve(setting.trim(), false, false))
+    })
+}
+
+/// The bundled Public Suffix List, for the origin plate's registrable
+/// domain.
+fn suffixes() -> &'static rustic_net::site::PublicSuffixList {
+    static LIST: OnceLock<rustic_net::site::PublicSuffixList> = OnceLock::new();
+    LIST.get_or_init(rustic_net::site::PublicSuffixList::bundled)
+}
+
+/// The origin plate's two parts for a host as fitted into the field
+/// (`shown`, possibly elided at its start) of the full host `full`: what
+/// comes before the registrable domain, and the registrable domain
+/// itself. A secure scheme says nothing, so `https://` is not shown.
+fn plate(shown: &str, full: &str, security: Security) -> (String, String) {
+    let strip_scheme = |host: &str| -> String {
+        match security {
+            Security::Secure => host.strip_prefix("https://").unwrap_or(host).to_owned(),
+            Security::NotSecure => host.strip_prefix("http://").unwrap_or(host).to_owned(),
+            Security::File | Security::Opaque => host.to_owned(),
+        }
+    };
+    let shown = strip_scheme(shown);
+    if matches!(security, Security::File | Security::Opaque) {
+        return (String::new(), shown);
+    }
+    let full = strip_scheme(full);
+    let bare = full.rsplit("://").next().unwrap_or(&full);
+    // IP addresses have no registrable domain.
+    if bare.starts_with('[') || bare.parse::<std::net::Ipv4Addr>().is_ok() {
+        return (String::new(), shown);
+    }
+    match suffixes().registrable_domain(bare) {
+        Some(domain) if shown.ends_with(domain) => {
+            let cut = shown.len() - domain.len();
+            (shown[..cut].to_owned(), domain.to_owned())
+        }
+        _ => (String::new(), shown),
+    }
+}
+
 /// An edited line with its caret: the visible window keeps the caret in
-/// view; the caret is a left border on the text after it.
+/// view; the caret is a 2px focus-coloured bar before the text after it.
 fn edited(text: &str, caret: usize, preedit: &str, room: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
     let caret = caret.min(chars.len());
@@ -566,16 +619,18 @@ fn edited(text: &str, caret: usize, preedit: &str, room: usize) -> String {
     let start = caret.saturating_sub(room.saturating_sub(4));
     let before: String = chars[start..caret].iter().collect();
     let after: String = chars[caret..].iter().take(room).collect();
+    let ink = theme().color(Role::Ink);
+    let focus = theme().color(Role::Focus);
     let composing = if preedit.is_empty() {
         String::new()
     } else {
         format!(
-            "<u style=\"text-decoration:underline;color:#111\">{}</u>",
+            "<u style=\"text-decoration:underline;color:{ink}\">{}</u>",
             escape(&preedit)
         )
     };
     format!(
-        "<b>{}</b>{composing}<b style=\"border-left:1px solid #111\">{}&#8203;</b>",
+        "<b>{}</b>{composing}<b style=\"border-left:2px solid {focus}\">{}&#8203;</b>",
         escape(&before),
         escape(&after)
     )
@@ -591,8 +646,34 @@ fn boxed(rect: Rect, label: &str, extra: &str) -> String {
     )
 }
 
-/// The strip as an HTML document `width` CSS pixels wide.
+/// A button whose label is markup the strip wrote itself (an entity for
+/// a glyph), not text from anywhere else.
+fn glyph_button(rect: Rect, glyph: &str, label: &str, extra: &str) -> String {
+    let (left, top, w, h) = rect;
+    format!(
+        "<span title=\"{}\" style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;{extra}\">{glyph}</span>",
+        escape(label),
+        (w - 2.0).max(0.0),
+        (h - 2.0).max(0.0),
+    )
+}
+
+/// The strip as an HTML document `width` CSS pixels wide, in the
+/// harness theme's colours.
 pub fn document(strip: &Strip<'_>, width: u32) -> String {
+    let t = theme();
+    let surface = t.color(Role::Surface);
+    let raised = t.color(Role::Raised);
+    let sunken = t.color(Role::Sunken);
+    let ink = t.color(Role::Ink);
+    let muted = t.color(Role::InkMuted);
+    let accent = t.color(Role::Accent);
+    let accent_ink = t.color(Role::AccentInk);
+    let boundary = t.color(Role::Boundary);
+    let focus = t.color(Role::Focus);
+    let danger = t.color(Role::Danger);
+    let warning = t.color(Role::Warning);
+    let radius = metrics::RADIUS_CONTROL;
     let width_f = f64::from(width);
     let regions = layout(strip, width_f);
     let at = |wanted: Region| {
@@ -604,12 +685,14 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
     let height = strip_height(strip);
     let mut html = format!(
         "<!doctype html><html><head><meta charset=utf-8><style>\
-         html,body{{margin:0;background:#dcdcdc;}}\
+         html,body{{margin:0;background:{surface};color:{ink};}}\
          div{{position:absolute;left:0;width:{width}px;height:{ROW}px;\
-         font:13px/{ROW}px monospace;white-space:pre;overflow:hidden;}}\
-         b{{font-weight:normal;color:#111;}} i{{font-style:normal;color:#666;}}\
-         span{{position:absolute;height:20px;font:13px/20px monospace;text-align:center;\
-         border:1px solid #999;background:#f4f4f4;color:#111;overflow:hidden;white-space:pre;}}\
+         font:13px/{ROW}px system-ui,sans-serif;white-space:pre;overflow:hidden;}}\
+         b{{font-weight:normal;color:{ink};}} i{{font-style:normal;color:{muted};}}\
+         strong{{font-weight:500;color:{ink};}}\
+         span{{position:absolute;height:20px;font:13px/20px system-ui,sans-serif;text-align:center;\
+         border:1px solid transparent;border-radius:{radius}px;background:transparent;color:{ink};\
+         overflow:hidden;white-space:pre;}}\
          </style></head><body style=\"height:{height}px\">\
          <div style=\"top:0;\"></div>"
     );
@@ -618,42 +701,77 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
             continue;
         };
         let room = ((rect.2 - 28.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
-        let title = if tab.loading {
-            format!("* {}", tab.title)
+        let title = escape(&fit(&tab.title, room));
+        // Loading shows as a small accent dot before the title.
+        let dot = if tab.loading {
+            format!("<em style=\"font-style:normal;color:{accent}\">&#8226; </em>")
         } else {
-            tab.title.clone()
+            String::new()
         };
+        let (left, top, w, h) = rect;
         let style = if index == strip.active {
-            "background:#fff;border-bottom:1px solid #fff;text-align:left;"
+            format!(
+                "background:{raised};color:{ink};border-top:2px solid {accent};\
+                 border-radius:{radius}px {radius}px 0 0;"
+            )
         } else {
-            "background:#e8e8e8;text-align:left;"
+            format!("background:{sunken};color:{muted};border-radius:{radius}px {radius}px 0 0;")
         };
-        html.push_str(&boxed(rect, &format!(" {}", fit(&title, room)), style));
+        let _ = write!(
+            html,
+            "<span style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;text-align:left;\
+             padding-left:8px;{style}\">{dot}{title}</span>",
+            (w - 10.0).max(0.0),
+            (h - 2.0).max(0.0),
+        );
         if let Some(close) = at(Region::CloseTab(index)) {
-            html.push_str(&boxed(close, "x", "border:0;background:transparent;"));
+            html.push_str(&glyph_button(close, "&#215;", "Close tab", ""));
         }
     }
     if let Some(rect) = at(Region::NewTab) {
-        html.push_str(&boxed(rect, "+", ""));
+        html.push_str(&glyph_button(rect, "+", "New tab", ""));
     }
     let profile = fit(strip.profile, 24);
+    if !profile.is_empty() {
+        let _ = write!(
+            html,
+            "<div style=\"top:0;left:auto;right:0;width:{}px;text-align:right;\"><i>{} </i></div>",
+            (profile.chars().count() as f64 + 2.0) * CHARACTER_WIDTH,
+            escape(&profile)
+        );
+    }
+    // The toolbar, and under it the boundary: the line of trust between
+    // the strip and the page. While the page loads, the boundary carries
+    // an accent progress line instead of a spinner.
     let _ = write!(
         html,
-        "<div style=\"top:0;left:auto;right:0;width:{}px;text-align:right;\"><i>{} </i></div>",
-        (profile.chars().count() as f64 + 2.0) * CHARACTER_WIDTH,
-        escape(&profile)
+        "<div style=\"top:{ROW}px;background:{surface};border-bottom:1px solid {boundary};\"></div>"
     );
-    // Toolbar.
-    let _ = write!(
-        html,
-        "<div style=\"top:{ROW}px;background:#fff;border-bottom:1px solid #aaa;\"></div>"
-    );
-    let dim = |enabled: bool| if enabled { "" } else { "color:#aaa;" };
+    if strip.loading {
+        let _ = write!(
+            html,
+            "<div style=\"top:{}px;height:2px;width:{}px;background:{accent};\"></div>",
+            ROW * 2 - 2,
+            (width_f * 0.35).round()
+        );
+    }
+    let dim = |enabled: bool| {
+        if enabled {
+            String::new()
+        } else {
+            format!("color:{muted};")
+        }
+    };
     if let Some(rect) = at(Region::Back) {
-        html.push_str(&boxed(rect, "<", dim(strip.back)));
+        html.push_str(&glyph_button(rect, "&#8249;", "Back", &dim(strip.back)));
     }
     if let Some(rect) = at(Region::Forward) {
-        html.push_str(&boxed(rect, ">", dim(strip.forward)));
+        html.push_str(&glyph_button(
+            rect,
+            "&#8250;",
+            "Forward",
+            &dim(strip.forward),
+        ));
     }
     if let Some(rect) = at(Region::Reload) {
         html.push_str(&boxed(
@@ -667,20 +785,30 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
         let room = ((w - 12.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
         let inner = match &strip.address {
             AddressView::Committed(address) => {
-                let (badge, badge_color) = match address.security {
-                    Security::Secure => ("Secure", "#1a7f37"),
-                    Security::NotSecure => ("Not secure", "#b42318"),
-                    Security::File => ("File", "#444"),
-                    Security::Opaque => ("", "#444"),
+                // The origin plate: no lock for the normal, secure case;
+                // "Not secure" in danger red before the plate otherwise.
+                let badge = match address.security {
+                    Security::NotSecure => "Not secure",
+                    Security::Secure | Security::File | Security::Opaque => "",
                 };
                 let badge_chars = if badge.is_empty() { 0 } else { badge.len() + 2 };
                 let (host, detail) = elide(address, room.saturating_sub(badge_chars));
-                format!(
-                    "<i style=\"color:{badge_color}\">{badge}</i>{sep}<b>{}</b><i>{}</i>",
-                    escape(&host),
-                    escape(&detail),
-                    sep = if badge.is_empty() { "" } else { "  " },
-                )
+                let (prefix, domain) = plate(&host, &address.host, address.security);
+                let mut plate_html = String::new();
+                if !badge.is_empty() {
+                    let _ = write!(
+                        plate_html,
+                        "<em style=\"font-style:normal;color:{danger}\">{badge}</em>  "
+                    );
+                }
+                if !prefix.is_empty() {
+                    let _ = write!(plate_html, "<i>{}</i>", escape(&prefix));
+                }
+                let _ = write!(plate_html, "<strong>{}</strong>", escape(&domain));
+                if !detail.is_empty() {
+                    let _ = write!(plate_html, "<i>{}</i>", escape(&detail));
+                }
+                plate_html
             }
             AddressView::Editing {
                 text,
@@ -690,7 +818,7 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
             } => {
                 if *selected && preedit.is_empty() {
                     format!(
-                        "<b style=\"background:#b3d4fc\">{}</b>",
+                        "<b style=\"background:{accent};color:{accent_ink}\">{}</b>",
                         escape(&fit(text, room))
                     )
                 } else {
@@ -699,27 +827,33 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
             }
         };
         let border = if matches!(strip.address, AddressView::Editing { .. }) {
-            "border-color:#1f6feb;"
+            format!("border:2px solid {focus};")
         } else {
-            ""
+            format!("border:1px solid {sunken};")
         };
         let _ = write!(
             html,
             "<span style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;text-align:left;\
-             background:#fff;{border}\"> {inner}</span>",
+             background:{raised};{border}\"> {inner}</span>",
             (w - 2.0).max(0.0),
             (h - 2.0).max(0.0),
         );
     }
     if let Some(rect) = at(Region::Zoom) {
+        // Only a zoom other than 100% is worth the space.
         let percent = (strip.zoom * 100.0).round();
-        html.push_str(&boxed(rect, &format!("{percent}%"), ""));
+        let label = if (percent - 100.0).abs() < 0.5 {
+            String::new()
+        } else {
+            format!("{percent}%")
+        };
+        html.push_str(&boxed(rect, &label, &format!("color:{muted};")));
     }
     let mut next = ROW * 2;
     if let Some(find) = &strip.find {
         let _ = write!(
             html,
-            "<div style=\"top:{next}px;background:#f2f2f2;border-bottom:1px solid #aaa;\"></div>"
+            "<div style=\"top:{next}px;background:{surface};border-bottom:1px solid {boundary};\"></div>"
         );
         if let Some(rect) = at(Region::FindField) {
             let (left, top, w, h) = rect;
@@ -727,7 +861,7 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
             let _ = write!(
                 html,
                 "<span style=\"left:{left}px;top:{top}px;width:{}px;height:{}px;text-align:left;\
-                 background:#fff;border-color:#1f6feb;\"> {}</span>",
+                 background:{raised};border:2px solid {focus};\"> {}</span>",
                 (w - 2.0).max(0.0),
                 (h - 2.0).max(0.0),
                 edited(&find.text, find.caret, &find.preedit, room)
@@ -737,20 +871,22 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
                 Some((count, active)) => format!("{} of {count}", active + 1),
                 None => String::new(),
             };
-            let _ = write!(
-                html,
-                "<div style=\"top:{next}px;left:{}px;width:92px;\"><i>{}</i></div>",
-                left + w + 6.0,
-                escape(&result)
-            );
+            if !result.is_empty() {
+                let _ = write!(
+                    html,
+                    "<div style=\"top:{next}px;left:{}px;width:92px;\"><i>{}</i></div>",
+                    left + w + 6.0,
+                    escape(&result)
+                );
+            }
         }
-        for (region, label) in [
-            (Region::FindPrevious, "^"),
-            (Region::FindNext, "v"),
-            (Region::FindClose, "x"),
+        for (region, glyph, label) in [
+            (Region::FindPrevious, "&#8963;", "Previous match"),
+            (Region::FindNext, "&#8964;", "Next match"),
+            (Region::FindClose, "&#215;", "Close find bar"),
         ] {
             if let Some(rect) = at(region) {
-                html.push_str(&boxed(rect, label, ""));
+                html.push_str(&glyph_button(rect, glyph, label, ""));
             }
         }
         next += ROW;
@@ -758,20 +894,26 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
     if let Some(pending) = strip.prompt {
         let block = at(Region::Block).map_or(0.0, |rect| rect.0);
         let room = ((block - 16.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
-        let ask = format!(
-            " {} wants to {}",
-            pending.origin(),
-            pending.permission().label()
-        );
+        // The prompt names the origin that asked, which the plate above
+        // shows too; a warning bar on its start edge marks it as needing
+        // an answer.
+        let origin = pending.origin();
+        let ask = format!(" {origin} wants to {}", pending.permission().label());
         let ask: String = ask.chars().take(room).collect();
         let _ = write!(
             html,
-            "<div style=\"top:{next}px;background:#fff8d6;border-bottom:1px solid #aaa;\">{}</div>",
+            "<div style=\"top:{next}px;background:{raised};border-left:4px solid {warning};\
+             border-bottom:1px solid {boundary};\"><b>{}</b></div>",
             escape(&ask)
         );
         for (region, label) in [(Region::Block, "Block"), (Region::Allow, "Allow")] {
             if let Some(rect) = at(region) {
-                html.push_str(&boxed(rect, label, ""));
+                let style = if region == Region::Allow {
+                    format!("background:{accent};color:{accent_ink};")
+                } else {
+                    format!("background:{sunken};")
+                };
+                html.push_str(&boxed(rect, label, &style));
             }
         }
         next += ROW;
@@ -780,11 +922,11 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
         let room = ((width_f - 40.0) / CHARACTER_WIDTH).floor().max(0.0) as usize;
         let _ = write!(
             html,
-            "<div style=\"top:{next}px;background:#e6f0ff;border-bottom:1px solid #aaa;\"> {}</div>",
+            "<div style=\"top:{next}px;background:{raised};border-bottom:1px solid {boundary};\"><b> {}</b></div>",
             escape(&fit(download, room))
         );
         if let Some(rect) = at(Region::DownloadClose) {
-            html.push_str(&boxed(rect, "x", ""));
+            html.push_str(&glyph_button(rect, "&#215;", "Close", ""));
         }
     }
     html.push_str("</body></html>");
@@ -793,14 +935,20 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
 
 /// A trusted page the browser shows in place of a document (a load
 /// error, a refused download, an empty tab): a heading and a detail line,
-/// escaped printable ASCII.
+/// escaped printable ASCII, in the harness theme.
 pub fn message_document(heading: &str, detail: &str) -> String {
+    let t = theme();
+    let surface = t.color(Role::Surface);
+    let ink = t.color(Role::Ink);
+    let muted = t.color(Role::InkMuted);
+    let accent = t.color(Role::Accent);
     format!(
         "<!doctype html><html><head><meta charset=utf-8><style>\
-         html,body{{margin:0;background:#fff;color:#222;}}\
-         h1{{font:20px/28px sans-serif;margin:48px 32px 12px;}}\
-         p{{font:14px/20px sans-serif;margin:0 32px;color:#555;white-space:pre-wrap;}}\
-         </style></head><body><h1>{}</h1><p>{}</p></body></html>",
+         html,body{{margin:0;background:{surface};color:{ink};}}\
+         main{{max-width:36em;margin:96px 48px 0;padding-left:20px;border-left:4px solid {accent};}}\
+         h1{{font:500 20px/28px system-ui,sans-serif;margin:0 0 8px;}}\
+         p{{font:14px/22px system-ui,sans-serif;margin:0;color:{muted};white-space:pre-wrap;}}\
+         </style></head><body><main><h1>{}</h1><p>{}</p></main></body></html>",
         escape(heading),
         escape(detail)
     )
@@ -938,12 +1086,20 @@ impl ExtensionToolbar {
 
     /// Render the extension toolbar strip as trusted HTML.
     pub fn render_toolbar_html(&self, width: u32) -> String {
+        let t = theme();
+        let (surface, raised, sunken) = (
+            t.color(Role::Surface),
+            t.color(Role::Raised),
+            t.color(Role::Sunken),
+        );
+        let (ink, muted) = (t.color(Role::Ink), t.color(Role::InkMuted));
+        let radius = metrics::RADIUS_CONTROL;
         let mut html = format!(
             "<!doctype html><html><head><meta charset=utf-8><style>\
-             html,body{{margin:0;background:#f4f4f4;font:12px/20px monospace;color:#111;}}\
-             .act{{display:inline-block;padding:0 6px;margin:3px 2px;border:1px solid #999;\
-             background:#fff;}} .dis{{color:#999;background:#eee;}}\
-             .badge{{padding:0 3px;margin-left:3px;color:#fff;font-size:10px;}}\
+             html,body{{margin:0;background:{surface};font:12px/20px system-ui,sans-serif;color:{ink};}}\
+             .act{{display:inline-block;padding:0 8px;margin:3px 2px;border:1px solid {sunken};\
+             border-radius:{radius}px;background:{raised};}} .dis{{color:{muted};background:{sunken};}}\
+             .badge{{padding:0 4px;margin-left:4px;border-radius:{radius}px;color:#fff;font-size:10px;}}\
              </style></head><body style=\"width:{width}px;height:{ROW}px;\">"
         );
         for action in &self.actions {
@@ -1532,6 +1688,62 @@ mod tests {
         let (x, y) = at(Region::CloseTab(0));
         assert_eq!(hit(&prompted, 400.0, x, y), Some(Region::CloseTab(0)));
         assert_eq!(hit(&prompted, 400.0, 399.0, 200.0), None);
+    }
+
+    #[test]
+    fn the_origin_plate_stresses_the_registrable_domain() {
+        let whole = |host: &str, security| plate(host, host, security);
+        assert_eq!(
+            whole("https://news.bbc.co.uk", Security::Secure),
+            ("news.".to_owned(), "bbc.co.uk".to_owned())
+        );
+        assert_eq!(
+            whole("http://login.example.com", Security::NotSecure),
+            ("login.".to_owned(), "example.com".to_owned())
+        );
+        // An elided host keeps its registrable domain whole.
+        assert_eq!(
+            plate(
+                "...ery.long.example.org",
+                "https://a.very.long.example.org",
+                Security::Secure
+            ),
+            ("...ery.long.".to_owned(), "example.org".to_owned())
+        );
+        // Addresses and files have no registrable domain to stress.
+        assert_eq!(
+            whole("https://127.0.0.1", Security::Secure),
+            (String::new(), "127.0.0.1".to_owned())
+        );
+        assert_eq!(
+            whole("file://", Security::File),
+            (String::new(), "file://".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_strip_is_drawn_in_the_harness_theme() {
+        let tabs = [TabView {
+            title: "a.test".into(),
+            loading: true,
+        }];
+        let mut view = strip(None, &tabs);
+        view.address = AddressView::Committed(address(&url("http://www.a.test/path")));
+        view.loading = true;
+        let html = document(&view, 600);
+        let t = theme();
+        for role in [Role::Surface, Role::Raised, Role::Accent, Role::Danger] {
+            assert!(html.contains(&t.color(role).to_string()), "{role:?}");
+        }
+        assert!(html.contains("Not secure"));
+        assert!(html.contains("<strong>a.test</strong>"));
+        // A secure address says nothing about it.
+        view.address = AddressView::Committed(address(&url("https://a.test/")));
+        let html = document(&view, 600);
+        assert!(!html.contains("Secure") && !html.contains("secure"));
+        assert!(!html.contains("https://"));
+        let page = message_document("Can't reach a.test", "The connection was refused.");
+        assert!(page.contains(&t.color(Role::Accent).to_string()));
     }
 
     #[test]

@@ -524,6 +524,69 @@ impl SavedSession {
     }
 }
 
+/// The zoom file's header line.
+pub const ZOOM_HEADER: &str = "rustic-zoom 1";
+
+/// Most sites with a remembered zoom.
+pub const MAX_ZOOM_SITES: usize = 2_000;
+
+/// Zoom remembered per site (HAR-10): pages of a site open at the zoom
+/// last chosen there; 100% is not stored.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SiteZoom {
+    sites: std::collections::BTreeMap<String, f64>,
+}
+
+impl SiteZoom {
+    /// The zoom for `site` (1.0 when none is kept).
+    pub fn get(&self, site: &str) -> f64 {
+        self.sites.get(site).copied().unwrap_or(1.0)
+    }
+
+    /// Remember `zoom` for `site`; returns whether anything changed.
+    pub fn set(&mut self, site: &str, zoom: f64) -> bool {
+        if site.is_empty() || !zoom.is_finite() || site.len() > 2048 {
+            return false;
+        }
+        if (zoom - 1.0).abs() < 1e-9 {
+            return self.sites.remove(site).is_some();
+        }
+        if !self.sites.contains_key(site) && self.sites.len() >= MAX_ZOOM_SITES {
+            return false;
+        }
+        let zoom = zoom.clamp(ZOOM_LEVELS[0], ZOOM_LEVELS[ZOOM_LEVELS.len() - 1]);
+        self.sites.insert(site.to_owned(), zoom) != Some(zoom)
+    }
+
+    /// The zooms as text: `site zoom` lines.
+    pub fn to_text(&self) -> String {
+        let mut out = format!("{ZOOM_HEADER}\n");
+        for (site, zoom) in &self.sites {
+            out.push_str(&format!("{site} {zoom}\n"));
+        }
+        out
+    }
+
+    /// Reads zooms; damaged lines are skipped.
+    pub fn from_text(text: &str) -> Self {
+        let mut out = Self::default();
+        let mut lines = text.lines();
+        if lines.next().map(str::trim_end) != Some(ZOOM_HEADER) {
+            return out;
+        }
+        for line in lines {
+            if let Some((site, zoom)) = line.rsplit_once(' ') {
+                if let Ok(zoom) = zoom.parse::<f64>() {
+                    if !site.chars().any(|c| c.is_control() || c == ' ') {
+                        out.set(site, zoom);
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Recently closed tabs, most recent last.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClosedTabs {
@@ -705,5 +768,20 @@ mod tests {
             last.entries[0].0,
             format!("https://{}.example/", MAX_CLOSED + 2)
         );
+    }
+
+    #[test]
+    fn site_zoom_is_remembered_bounded_and_round_trips() {
+        let mut zoom = SiteZoom::default();
+        assert!(zoom.set("https://a.example", 1.25));
+        assert!(!zoom.set("https://a.example", 1.25));
+        assert_eq!(zoom.get("https://a.example"), 1.25);
+        assert_eq!(zoom.get("https://b.example"), 1.0);
+        assert!(zoom.set("https://b.example", 99.0));
+        assert_eq!(zoom.get("https://b.example"), 5.0);
+        let back = SiteZoom::from_text(&format!("{}junk\nx y z\n", zoom.to_text()));
+        assert_eq!(back, zoom);
+        assert!(zoom.set("https://a.example", 1.0));
+        assert_eq!(zoom.get("https://a.example"), 1.0);
     }
 }

@@ -1070,3 +1070,71 @@ fn a_killed_session_is_restored_and_private_windows_write_nothing() {
     assert_eq!(before, after);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// HAR-10: zoom is remembered per site across a restart, view source and
+/// reader mode open, and print and save write into the download folder.
+#[test]
+fn page_tools_zoom_source_reader_print_and_save() {
+    if !has_window_system() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("rustic-tools-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/corpus/article_reader.html");
+    let profile = dir.join("profile");
+    let run = |script: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
+            .args(["view", "--window", "640x480", "--download-dir"])
+            .arg(&out)
+            .arg("--profile")
+            .arg(&profile)
+            .arg(&corpus)
+            .env("RUSTIC_TEST_WINDOW_SCRIPT", script)
+            .output()
+            .expect("run rustic");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix("window: state ").map(str::to_owned))
+            .collect::<Vec<_>>()
+    };
+    let states = run(
+        "frame; key mod+=; key mod+=; frame; key mod+alt+r; frame; key mod+alt+r; \
+                      key mod+u; frame; key mod+p; key mod+s; frame",
+    );
+    assert!(
+        states.iter().any(|s| s.contains("zoom=1.25")),
+        "{states:#?}"
+    );
+    assert!(
+        states.iter().any(|s| s.contains("address=reader:")),
+        "{states:#?}"
+    );
+    let last = states.last().unwrap();
+    assert!(
+        last.contains("address=view-source:") && last.contains("downloads=2"),
+        "{last}"
+    );
+    let mut names: Vec<String> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["article_reader.html", "article_reader.pdf"]);
+    assert!(
+        std::fs::read(out.join("article_reader.pdf"))
+            .unwrap()
+            .starts_with(b"%PDF")
+    );
+    // The site's zoom comes back with the page in a new run.
+    let states = run("frame; key mod+1; frame");
+    assert!(states.last().unwrap().contains("zoom=1.25"), "{states:#?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

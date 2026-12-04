@@ -35,6 +35,7 @@ mod network;
 mod print;
 #[cfg(feature = "window")]
 mod quarantine;
+mod reader;
 mod reftest;
 mod renderer;
 #[cfg(feature = "window")]
@@ -446,6 +447,9 @@ pub(crate) fn run_command(engine: &mut Engine, args: &[OsString]) -> Option<u8> 
     if args[0] == "print" {
         return Some(print::print_command(engine, &args[1..]));
     }
+    if args[0] == "page-source" {
+        return Some(page_source_command(&args[1..]));
+    }
     if args[0] == "hit-test" {
         return Some(hit_test_command(engine, &args[1..]));
     }
@@ -464,6 +468,56 @@ pub(crate) fn run_command(engine: &mut Engine, args: &[OsString]) -> Option<u8> 
         ));
     }
     None
+}
+
+/// `rustic page-source [OPTIONS] [--] <file-or-url>` (hidden; the window's
+/// view source and reader mode, HAR-10): print the document's source text,
+/// decoded, to standard output. A network page is fetched with the run's
+/// grants in this process, never in the window's broker.
+fn page_source_command(args: &[OsString]) -> u8 {
+    use std::io::Write as _;
+    let Some(target) = args.iter().rev().find(|a| *a != "--") else {
+        eprintln!("rustic page-source: name a file or URL");
+        return 2;
+    };
+    let text = if network::is_network_argument(target) {
+        let Some(url) = target.to_str() else {
+            return 2;
+        };
+        match network::navigate(
+            url,
+            reader::MAX_SOURCE,
+            rustic_base::CancellationToken::default(),
+        ) {
+            Ok(document) => {
+                let mut bytes = document.bytes.clone();
+                while bytes.len() < reader::MAX_SOURCE {
+                    match crate::network::Session::next_document_chunk(&*document.session) {
+                        Ok(Some(chunk)) => bytes.extend_from_slice(&chunk),
+                        _ => break,
+                    }
+                }
+                reader::decode(&bytes, document.transport_encoding)
+            }
+            Err(error) => {
+                eprintln!("rustic page-source: {error}");
+                return 1;
+            }
+        }
+    } else {
+        match std::fs::read(target) {
+            Ok(bytes) => reader::decode(&bytes, None),
+            Err(error) => {
+                eprintln!("rustic page-source: {error}");
+                return 1;
+            }
+        }
+    };
+    let mut out = std::io::stdout().lock();
+    if out.write_all(text.as_bytes()).is_err() {
+        return 1;
+    }
+    0
 }
 
 /// `rustic automate`: serve the page to an automation client over the

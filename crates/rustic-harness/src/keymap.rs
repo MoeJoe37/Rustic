@@ -355,6 +355,8 @@ pub enum Command {
     SavePage,
     /// Pin or unpin the active tab.
     PinTab,
+    /// Show the page in reader mode, or leave it.
+    ReaderMode,
 }
 
 impl Command {
@@ -394,6 +396,7 @@ impl Command {
             Self::Print => "print",
             Self::SavePage => "save-page",
             Self::PinTab => "pin-tab",
+            Self::ReaderMode => "reader-mode",
         };
         name.to_owned()
     }
@@ -408,7 +411,7 @@ impl Command {
     }
 
     /// Every command without a parameter.
-    pub const SIMPLE: [Self; 32] = [
+    pub const SIMPLE: [Self; 33] = [
         Self::NewTab,
         Self::CloseTab,
         Self::ReopenClosedTab,
@@ -441,6 +444,7 @@ impl Command {
         Self::Print,
         Self::SavePage,
         Self::PinTab,
+        Self::ReaderMode,
     ];
 }
 
@@ -563,6 +567,7 @@ impl Keymap {
             (c('p', p), Command::Print),
             (c('s', p), Command::SavePage),
             (c('p', p.alt()), Command::PinTab),
+            (c('r', p.alt()), Command::ReaderMode),
         ]);
         for n in 0..9u8 {
             let digit = char::from(b'1' + n);

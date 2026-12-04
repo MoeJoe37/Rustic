@@ -429,6 +429,18 @@ pub fn extension_close_popup() -> bool {
         .is_some_and(|ext| ext.close_popup())
 }
 
+/// The download folder `--download-dir` granted, if any.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn download_dir() -> Option<std::path::PathBuf> {
+    CONFIG
+        .get_or_init(NetworkConfig::default)
+        .download_dir
+        .clone()
+}
+
 /// Whether any origin is routed to a loopback fixture address (an
 /// AppContainer cannot reach those, TD-176).
 #[cfg(windows)]

@@ -533,6 +533,9 @@ impl Slot {
 /// The window's content.
 pub struct ViewPage {
     browser: Browser,
+    /// Page source text by (tab, generation), for view source and reader
+    /// mode.
+    sources: HashMap<(u64, u64), Result<String, String>>,
     /// The session text last saved.
     saved_session: String,
     /// Document options for every page (the path removed).
@@ -622,7 +625,7 @@ impl ViewPage {
         // until the user reloads or navigates (a new generation).
         let stopped = matches!(tab.load, Load::Stopped | Load::Failed(_));
         let target = match &tab.entry().target {
-            Target::Blank | Target::Internal(_) => None,
+            Target::Blank | Target::Internal(_) | Target::Source(_) | Target::Reader(_) => None,
             Target::File(path) => Some(path.clone().into_os_string()),
             Target::Url(url) => Some(OsString::from(url)),
         };
@@ -1176,6 +1179,19 @@ impl ViewPage {
                 eprintln!("rustic view: cannot save the site permissions: {error:?}");
             }
         }
+        if let Some(request) = self.browser.tool_request.take() {
+            self.run_tool(request);
+            self.browser.downloads_dirty = false;
+            if let Err(error) = crate::storage::save_downloads(&self.browser.downloads) {
+                eprintln!("rustic view: cannot save the download list: {error:?}");
+            }
+        }
+        if self.browser.zoom_dirty {
+            self.browser.zoom_dirty = false;
+            if let Err(error) = crate::storage::save_zoom(&self.browser.site_zoom) {
+                eprintln!("rustic view: cannot save the site zoom: {error:?}");
+            }
+        }
         if self.browser.open_private {
             self.browser.open_private = false;
             open_private_window();
@@ -1187,6 +1203,166 @@ impl ViewPage {
             }
             self.saved_session = session;
         }
+    }
+
+    /// The source text of `target`, read once per tab load: a file is read
+    /// here; a network page comes from `rustic page-source` in its own
+    /// process with this window's grants.
+    fn page_source(&mut self, key: (u64, u64), target: &Target) -> Result<String, String> {
+        if let Some(cached) = self.sources.get(&key) {
+            return cached.clone();
+        }
+        let read = match target {
+            Target::File(path) => std::fs::read(path)
+                .map(|bytes| crate::reader::decode(&bytes, None))
+                .map_err(|e| e.to_string()),
+            Target::Url(url) => std::env::current_exe()
+                .map_err(|e| e.to_string())
+                .and_then(|exe| {
+                    std::process::Command::new(exe)
+                        .arg("page-source")
+                        .args(&self.options)
+                        .arg("--")
+                        .arg(url)
+                        .stdin(std::process::Stdio::null())
+                        .output()
+                        .map_err(|e| e.to_string())
+                })
+                .and_then(|output| {
+                    if output.status.success() {
+                        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+                    } else {
+                        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+                    }
+                }),
+            _ => Err("there is no source".to_owned()),
+        };
+        if self.sources.len() >= 16 {
+            self.sources.clear();
+        }
+        self.sources.insert(key, read.clone());
+        read
+    }
+
+    /// The folder prints and saved pages go to: the download folder
+    /// setting, else `--download-dir`, else the system's Downloads.
+    fn save_folder(&self) -> Option<PathBuf> {
+        if let Some(dir) = self
+            .browser
+            .settings
+            .text("downloads.directory")
+            .filter(|d| !d.is_empty())
+        {
+            return Some(PathBuf::from(dir));
+        }
+        if let Some(dir) = crate::network::download_dir() {
+            return Some(dir);
+        }
+        let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+        let dir = PathBuf::from(home).join("Downloads");
+        dir.is_dir().then_some(dir)
+    }
+
+    /// A free name in `dir`: `stem.ext`, else `stem (n).ext`.
+    fn free_name(dir: &Path, stem: &str, extension: &str) -> PathBuf {
+        let stem: String = stem
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .take(80)
+            .collect();
+        let stem = if stem.trim_matches(['.', '_']).is_empty() {
+            "page".to_owned()
+        } else {
+            stem
+        };
+        (0..1000)
+            .map(|n| {
+                if n == 0 {
+                    dir.join(format!("{stem}.{extension}"))
+                } else {
+                    dir.join(format!("{stem} ({n}).{extension}"))
+                }
+            })
+            .find(|p| !p.exists())
+            .unwrap_or_else(|| dir.join(format!("{stem}.{extension}")))
+    }
+
+    /// Carry out a print or save the browser asked for; the result joins
+    /// the download list.
+    fn run_tool(&mut self, request: crate::browser::ToolRequest) {
+        use crate::browser::ToolRequest;
+        let (target, print) = match request {
+            ToolRequest::Print(target) => (target, true),
+            ToolRequest::Save(target) => (target, false),
+        };
+        let label = target.label();
+        let stem = label
+            .trim_end_matches('/')
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("page")
+            .trim_end_matches(".html")
+            .trim_end_matches(".htm")
+            .to_owned();
+        let Some(dir) = self.save_folder() else {
+            self.browser.record_download(
+                &stem,
+                &label,
+                rustic_harness::downloads::Outcome::Failed(
+                    "choose a download folder in settings first".to_owned(),
+                ),
+            );
+            return;
+        };
+        let file = Self::free_name(&dir, &stem, if print { "pdf" } else { "html" });
+        let name = file
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let result = if print {
+            let source: OsString = match &target {
+                Target::File(path) => path.clone().into_os_string(),
+                other => OsString::from(other.label()),
+            };
+            std::env::current_exe()
+                .map_err(|e| e.to_string())
+                .and_then(|exe| {
+                    std::process::Command::new(exe)
+                        .arg("print")
+                        .arg("--output")
+                        .arg(&file)
+                        .args(&self.options)
+                        .arg("--")
+                        .arg(source)
+                        .stdin(std::process::Stdio::null())
+                        .output()
+                        .map_err(|e| e.to_string())
+                })
+                .and_then(|output| {
+                    if output.status.success() && file.is_file() {
+                        Ok(())
+                    } else {
+                        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+                    }
+                })
+        } else {
+            let key = (u64::MAX, self.uses);
+            self.page_source(key, &target)
+                .and_then(|text| std::fs::write(&file, text).map_err(|e| e.to_string()))
+        };
+        let outcome = match result {
+            Ok(()) => {
+                let _ = crate::quarantine::mark(&file, &label);
+                rustic_harness::downloads::Outcome::Saved(file.to_string_lossy().into_owned())
+            }
+            Err(why) => rustic_harness::downloads::Outcome::Failed(why),
+        };
+        self.browser.record_download(&name, &label, outcome);
     }
 
     /// Hand a click or key the browser left to the active page.
@@ -1213,6 +1389,42 @@ impl rustic_shell::Content for ViewPage {
                 let detail = format!("{}\n\n{why}", target.label());
                 return Ok(Painted {
                     surface: self.message("This page could not be shown", &detail, size, scale)?,
+                    settled: true,
+                });
+            }
+            (_, Target::Source(inner) | Target::Reader(inner)) => {
+                let reader = matches!(tab.entry().target, Target::Reader(_));
+                let inner = (**inner).clone();
+                let key = (tab.id, tab.generation);
+                let scroll = tab.entry().scroll.1;
+                let css_height = ((f64::from(size.1) / scale).ceil() as u32).max(1);
+                let source = self.page_source(key, &inner);
+                let theme = self.browser.theme();
+                let html = match source {
+                    Err(why) => chrome::message_document_in(
+                        "The source could not be read",
+                        &format!("{}\n\n{why}", inner.label()),
+                        &theme,
+                    ),
+                    Ok(text) if reader => match crate::reader::extract(text.as_bytes()) {
+                        Some(article) => crate::reader::reader_document(
+                            &article,
+                            f64::from(css_size.0),
+                            scroll,
+                            &theme,
+                        ),
+                        None => chrome::message_document_in(
+                            "This page has no article to read",
+                            "Reader mode shows the main text of articles and posts.",
+                            &theme,
+                        ),
+                    },
+                    Ok(text) => {
+                        crate::reader::source_document(&text, &inner.label(), scroll, &theme)
+                    }
+                };
+                return Ok(Painted {
+                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
                     settled: true,
                 });
             }
@@ -1519,7 +1731,7 @@ impl rustic_shell::Content for ViewPage {
         }
         let tab = self.browser.tab();
         let failed = matches!(tab.load, Load::Failed(_));
-        if failed || matches!(tab.entry().target, Target::Blank | Target::Internal(_)) {
+        if failed || tab.entry().target == Target::Blank || tab.entry().target.is_browser_page() {
             return None;
         }
         self.active().and_then(|slot| slot.tree.clone())
@@ -1659,6 +1871,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
     browser.history = crate::storage::load_history();
     browser.bookmarks = crate::storage::load_bookmarks();
     browser.downloads = crate::storage::load_downloads();
+    browser.site_zoom = crate::storage::load_zoom();
     browser.private = crate::storage::is_private();
     // Reopen last time's tabs (HAR-09); a page named on the command line
     // opens after them.
@@ -1701,6 +1914,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
         pressure_level: rustic_base::MemoryPressure::Normal,
         discarded: 0,
         saved_session: String::new(),
+        sources: HashMap::new(),
     };
     let config = rustic_shell::WindowConfig {
         title,

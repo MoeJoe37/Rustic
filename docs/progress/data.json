@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "258b90bb439f6beb675d7a9d1f4783c700390018ed72efb452517a4e24d73ff1",
-  "percent": "95.06",
-  "verified_percent": "94.02",
+  "source_fingerprint": "bdd4ae87e3459430f74f8dd606a3391ec763bffb6fb55393d031c1ccee421a8f",
+  "percent": "95.18",
+  "verified_percent": "94.14",
   "partial_percent": "1.04",
-  "completed": 226,
+  "completed": 227,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 9,
+      "completed": 10,
       "total": 18,
-      "percent": "56.78",
-      "verified_percent": "34.66",
+      "percent": "60.08",
+      "verified_percent": "37.96",
       "partial_percent": "22.12"
     },
     {
@@ -12134,9 +12134,40 @@
           "label": "Per-site zoom, view source, reader mode, print and save page (HAR-10)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/reader.rs",
+              "marker": "pub fn extract"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct SiteZoom"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn run_tool"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/reader.rs",
+              "marker": "fn reader_mode_keeps_the_article_from_the_corpus"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn page_tools_zoom_source_reader_print_and_save"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn site_zoom_is_remembered_bounded_and_round_trips"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.12"
         },
         {
@@ -12181,12 +12212,12 @@
         }
       ],
       "points": 33,
-      "completed": 9,
+      "completed": 10,
       "in_progress": 0,
       "total": 14,
-      "contribution": "1.27",
-      "percent": "63.63",
-      "verified_percent": "63.63",
+      "contribution": "1.39",
+      "percent": "69.69",
+      "verified_percent": "69.69",
       "partial_percent": "0.00"
     },
     {

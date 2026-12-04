@@ -22,7 +22,7 @@ use rustic_harness::tokens::{self, Theme};
 #[cfg(test)]
 pub use rustic_harness::session::MAX_HISTORY;
 use rustic_harness::session::{
-    ClosedTabs, Composition, EditKey, History, SavedSession, SavedTab, Zoom,
+    ClosedTabs, Composition, EditKey, History, SavedSession, SavedTab, SiteZoom, Zoom,
 };
 pub use rustic_harness::session::{Find, LineEdit, Load, MAX_TABS};
 
@@ -37,6 +37,10 @@ pub enum Target {
     Url(String),
     /// A page the browser draws itself (`rustic://settings`).
     Internal(InternalPage),
+    /// The source text of a page (`view-source:`).
+    Source(Box<Target>),
+    /// A page in reader mode (`reader:`).
+    Reader(Box<Target>),
 }
 
 impl Target {
@@ -48,6 +52,20 @@ impl Target {
         let text = text.trim();
         if text.is_empty() || text.eq_ignore_ascii_case("about:blank") {
             return Ok(Self::Blank);
+        }
+        for (prefix, reader) in [("view-source:", false), ("reader:", true)] {
+            if text.len() > prefix.len() && text[..prefix.len()].eq_ignore_ascii_case(prefix) {
+                let inner = Self::from_entry(&text[prefix.len()..], base)?;
+                if !matches!(inner, Self::File(_) | Self::Url(_)) {
+                    return Err(format!("{prefix} needs a web page or a file"));
+                }
+                let inner = Box::new(inner);
+                return Ok(if reader {
+                    Self::Reader(inner)
+                } else {
+                    Self::Source(inner)
+                });
+            }
         }
         if text.len() >= 7 && text[..7].eq_ignore_ascii_case("rustic:") {
             let search = rustic_harness::omnibox::engine("duckduckgo");
@@ -107,6 +125,28 @@ impl Target {
             Self::File(path) => path.to_string_lossy().into_owned(),
             Self::Url(url) => url.clone(),
             Self::Internal(page) => page.url(),
+            Self::Source(inner) => format!("view-source:{}", inner.label()),
+            Self::Reader(inner) => format!("reader:{}", inner.label()),
+        }
+    }
+
+    /// Whether the browser draws this target itself (no renderer).
+    pub fn is_browser_page(&self) -> bool {
+        matches!(self, Self::Internal(_) | Self::Source(_) | Self::Reader(_))
+    }
+}
+
+/// A target's label without its scheme or directories, for titles.
+fn short_label(target: &Target) -> String {
+    match target {
+        Target::File(path) => path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        other => {
+            let label = other.label();
+            label.split_once("://").map_or(label.clone(), |(_, rest)| {
+                rest.trim_end_matches('/').to_owned()
+            })
         }
     }
 }
@@ -230,7 +270,8 @@ impl Tab {
     fn start_load(&mut self) {
         self.generation += 1;
         self.committed = None;
-        self.load = if matches!(self.entry().target, Target::Blank | Target::Internal(_)) {
+        self.load = if self.entry().target == Target::Blank || self.entry().target.is_browser_page()
+        {
             Load::Idle
         } else {
             Load::Loading
@@ -271,6 +312,8 @@ impl Tab {
             (None, Target::Internal(InternalPage::History)) => "History".to_owned(),
             (None, Target::Internal(InternalPage::Bookmarks)) => "Bookmarks".to_owned(),
             (None, Target::Internal(InternalPage::Downloads)) => "Downloads".to_owned(),
+            (None, Target::Source(inner)) => format!("Source: {}", short_label(inner)),
+            (None, Target::Reader(inner)) => format!("Reader: {}", short_label(inner)),
             (None, target) => target.label(),
         }
     }
@@ -374,6 +417,23 @@ pub enum Command {
     OpenPage(InternalPage),
     /// Open a private window (a new process with a private profile).
     NewPrivateWindow,
+    /// Open the page's source in a new tab.
+    ViewSource,
+    /// Show the page in reader mode, or leave it.
+    ReaderMode,
+    /// Print the page to a PDF in the download folder.
+    Print,
+    /// Save the page's source in the download folder.
+    SavePage,
+}
+
+/// A page tool the window carries out (it needs the document options).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ToolRequest {
+    /// Print this target to PDF.
+    Print(Target),
+    /// Save this target's source.
+    Save(Target),
 }
 
 /// The browser shortcut for a key, if any: the harness keymap's default
@@ -432,6 +492,10 @@ pub fn shortcut(key: &Key, modifiers: Modifiers) -> Option<Command> {
         H::ShowDownloads => Command::OpenPage(InternalPage::Downloads),
         H::OpenSettings => Command::OpenPage(InternalPage::Settings),
         H::NewPrivateWindow => Command::NewPrivateWindow,
+        H::ViewSource => Command::ViewSource,
+        H::ReaderMode => Command::ReaderMode,
+        H::Print => Command::Print,
+        H::SavePage => Command::SavePage,
         _ => return None,
     })
 }
@@ -504,6 +568,12 @@ pub struct Browser {
     pub private: bool,
     /// A private window was asked for (the window opens it).
     pub open_private: bool,
+    /// A print or save the window should carry out.
+    pub tool_request: Option<ToolRequest>,
+    /// Zoom remembered per site (HAR-10).
+    pub site_zoom: SiteZoom,
+    /// Site zooms changed since the last save.
+    pub zoom_dirty: bool,
 }
 
 impl Browser {
@@ -547,6 +617,30 @@ impl Browser {
             tab_matches: Vec::new(),
             private: false,
             open_private: false,
+            tool_request: None,
+            site_zoom: SiteZoom::default(),
+            zoom_dirty: false,
+        }
+    }
+
+    /// The page the tools work on: the active entry, or what a source or
+    /// reader view shows.
+    fn tool_target(&self) -> Option<Target> {
+        match &self.tab().entry().target {
+            target @ (Target::File(_) | Target::Url(_)) => Some(target.clone()),
+            Target::Source(inner) | Target::Reader(inner) => Some((**inner).clone()),
+            _ => None,
+        }
+    }
+
+    /// The site a tab's zoom is remembered for: its committed origin
+    /// (local files share one zoom).
+    fn zoom_site(tab: &Tab) -> Option<String> {
+        match (&tab.committed, &tab.entry().target) {
+            (Some(url), _) if url.scheme() == "file" => Some("file:".to_owned()),
+            (Some(url), _) => Some(url.origin().serialize()).filter(|o| o != "null"),
+            (None, Target::File(_)) => Some("file:".to_owned()),
+            _ => None,
         }
     }
 
@@ -733,13 +827,18 @@ impl Browser {
     /// keep the visit in the history (typed if the user typed it).
     pub fn commit(&mut self, id: u64, generation: u64, url: Option<rustic_url::Url>) {
         let typed = self.typed.contains(&id);
-        let Some(tab) = self.tab_by_id(id) else {
+        let Some(index) = self.tabs.iter().position(|t| t.id == id) else {
             return;
         };
-        if tab.generation != generation {
+        if self.tabs[index].generation != generation {
             return;
         }
-        tab.committed = url;
+        self.tabs[index].committed = url;
+        // The site's remembered zoom.
+        if let Some(site) = Self::zoom_site(&self.tabs[index]) {
+            self.tabs[index].zoom = self.site_zoom.get(&site);
+        }
+        let tab = &self.tabs[index];
         let Some(url) = tab.committed.clone() else {
             return;
         };
@@ -1105,6 +1204,10 @@ impl Browser {
                     _ => Zoom::Reset,
                 };
                 tab.zoom = rustic_harness::session::zoom(tab.zoom, step);
+                let zoom = tab.zoom;
+                if let Some(site) = Self::zoom_site(self.tab()) {
+                    self.zoom_dirty |= self.site_zoom.set(&site, zoom);
+                }
             }
             Command::FocusAddress => self.focus_address(),
             Command::Find => {
@@ -1176,6 +1279,38 @@ impl Browser {
                 }
             }
             Command::NewPrivateWindow => self.open_private = true,
+            Command::ViewSource => {
+                let Some(target) = self.tool_target() else {
+                    return Effect::default();
+                };
+                if self.tabs.len() >= MAX_TABS {
+                    return Effect::default();
+                }
+                self.tabs
+                    .push(Tab::new(Target::Source(Box::new(target)), self.next_id));
+                self.next_id += 1;
+                self.switch(self.tabs.len() - 1);
+            }
+            Command::ReaderMode => {
+                let next = match &self.tab().entry().target {
+                    Target::Reader(inner) => (**inner).clone(),
+                    Target::File(_) | Target::Url(_) => {
+                        Target::Reader(Box::new(self.tab().entry().target.clone()))
+                    }
+                    _ => return Effect::default(),
+                };
+                return self.apply(Command::Navigate(next));
+            }
+            Command::Print | Command::SavePage => {
+                let Some(target) = self.tool_target() else {
+                    return Effect::default();
+                };
+                self.tool_request = Some(if command == Command::Print {
+                    ToolRequest::Print(target)
+                } else {
+                    ToolRequest::Save(target)
+                });
+            }
             Command::Bookmark => {
                 let Some(url) = self.bookmark_url() else {
                     return Effect::default();

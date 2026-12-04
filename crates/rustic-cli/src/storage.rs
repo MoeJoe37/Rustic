@@ -215,6 +215,39 @@ pub(crate) fn save_settings(
     flush()
 }
 
+/// The profile record holding per-site zoom (HAR-10).
+const ZOOM_RECORD: &str = "zoom";
+
+/// The saved per-site zoom.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn load_zoom() -> rustic_harness::session::SiteZoom {
+    let saved = profile()
+        .ok()
+        .and_then(|profile| locked(&profile).record(ZOOM_RECORD).map(<[u8]>::to_vec));
+    saved.map_or_else(rustic_harness::session::SiteZoom::default, |bytes| {
+        rustic_harness::session::SiteZoom::from_text(&String::from_utf8_lossy(&bytes))
+    })
+}
+
+/// Keep the per-site zoom in the profile, then flush it.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "read by the window shell")
+)]
+pub(crate) fn save_zoom(zoom: &rustic_harness::session::SiteZoom) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile)
+        .set_record(ZOOM_RECORD, zoom.to_text().into_bytes())
+        .is_err()
+    {
+        eprintln!("rustic: profile: the site zoom is over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// The profile record holding the window's session (HAR-09).
 const SESSION_RECORD: &str = "session";
 

@@ -11388,8 +11388,39 @@
           "label": "Per-site zoom, view source, reader mode, print and save page (HAR-10)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/reader.rs",
+              "marker": "pub fn extract"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct SiteZoom"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "fn run_tool"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/reader.rs",
+              "marker": "fn reader_mode_keeps_the_article_from_the_corpus"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn page_tools_zoom_source_reader_print_and_save"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn site_zoom_is_remembered_bounded_and_round_trips"
+            }
+          ]
         },
         {
           "id": "harness.integration",

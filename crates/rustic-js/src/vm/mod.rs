@@ -6,6 +6,7 @@
 //! three.
 
 pub(crate) mod bytecode;
+pub mod code_cache;
 mod compile;
 pub(crate) mod fast_path;
 pub(crate) mod interp;
@@ -15,6 +16,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 pub use bytecode::CodeId;
+pub use code_cache::{CodeCache, CodeCacheLimits, CodeCacheStats};
 pub use compile::CompileError;
 pub(crate) use compile::{ModuleCode, compile_module};
 pub use fast_path::FastPathStats;
@@ -102,7 +104,25 @@ impl Agent {
 
     /// Parse, compile and run script source with exact UTF-16 code units.
     /// As with [`Self::evaluate`], root any handles kept across this call.
+    ///
+    /// With a code cache attached ([`Self::set_code_cache`]) and no
+    /// debugger, a source this agent's partition compiled before is
+    /// instantiated from the cache instead of parsed and compiled again
+    /// (PERF-12).
     pub fn evaluate_source(&mut self, source: &Source) -> Result<Value, EvalError> {
+        let cache = if self.debug.is_none() {
+            self.code_cache_handle()
+        } else {
+            None
+        };
+        let fast = self.fast_paths();
+        if let Some(template) = cache.as_ref().and_then(|c| c.lookup(source.units(), fast)) {
+            // Instantiating allocates but never collects, as compiling.
+            let code = template
+                .instantiate(&mut self.heap)
+                .map_err(|_| EvalError::OutOfMemory)?;
+            return Ok(self.run_script(code)?);
+        }
         let mut limits = ParseLimits::default();
         if let Some(token) = self.cancellation() {
             limits.cancellation = token;
@@ -112,7 +132,11 @@ impl Agent {
             .map_err(|_| EvalError::OutOfMemory)?;
         let code = self.compile_source(source, &limits);
         self.heap.release_transient(charged);
-        Ok(self.run_script(code?)?)
+        let code = code?;
+        if let Some(cache) = &cache {
+            cache.store(&self.heap, source.units(), fast, code);
+        }
+        Ok(self.run_script(code)?)
     }
 
     /// Parse and compile script source; the parse tree is dropped on return.

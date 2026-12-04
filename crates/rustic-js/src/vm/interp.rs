@@ -135,6 +135,8 @@ pub(crate) struct VmState {
     fast_paths_off: bool,
     /// Counts of fast-path rewrites.
     fast_path_stats: FastPathStats,
+    /// The embedder's script code cache and this agent's partition of it.
+    code_cache: Option<super::code_cache::CodeCacheHandle>,
     /// `NewTarget` of the running native function: `None` when it was
     /// called rather than constructed.
     native_new_target: Option<ObjectId>,
@@ -344,6 +346,25 @@ impl Agent {
     /// Counts of the fast-path rewrites this agent has made.
     pub fn fast_path_stats(&self) -> FastPathStats {
         self.vm.fast_path_stats
+    }
+
+    /// Share `cache` with this agent: classic scripts it evaluates are
+    /// kept in, and found in, the entries of `partition` (PERF-12). The
+    /// partition must separate whatever must not observe each other's
+    /// loads, such as sites (a hit is faster than a miss); `None`
+    /// detaches the cache.
+    pub fn set_code_cache(
+        &mut self,
+        cache: Option<(Rc<std::cell::RefCell<super::code_cache::CodeCache>>, &str)>,
+    ) {
+        self.vm.code_cache = cache.map(|(cache, partition)| super::code_cache::CodeCacheHandle {
+            cache,
+            partition: Rc::from(partition),
+        });
+    }
+
+    pub(crate) fn code_cache_handle(&self) -> Option<super::code_cache::CodeCacheHandle> {
+        self.vm.code_cache.clone()
     }
 
     /// Record superinstructions the compiler wrote.

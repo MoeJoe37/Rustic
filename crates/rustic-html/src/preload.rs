@@ -36,6 +36,13 @@ pub const MAX_PRELOAD_CANDIDATES: usize = 512;
 /// Most `<source>` elements kept for one `<picture>`.
 const MAX_PICTURE_SOURCES: usize = 16;
 
+/// Inline speculation-rule sets kept at most per document.
+pub const MAX_SPECULATION_RULE_SETS: usize = 8;
+
+/// Bytes of one inline speculation-rule set kept at most; a longer one is
+/// dropped whole.
+pub const MAX_SPECULATION_RULES_BYTES: usize = 64 * 1024;
+
 /// A `<source>` of a `<picture>`, in document order.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PictureSource {
@@ -145,6 +152,16 @@ pub struct PreloadScanner {
     images: usize,
     reported: usize,
     stopped: Option<ScanStop>,
+    /// The text of the inline `<script type=speculationrules>` being read,
+    /// `None` outside one (or once it grew too long).
+    rules_text: Option<String>,
+    /// Whether the speculation-rule set being read is still within
+    /// [`MAX_SPECULATION_RULES_BYTES`].
+    rules_fit: bool,
+    /// Finished inline speculation-rule sets not taken yet.
+    rules: Vec<String>,
+    /// Inline speculation-rule sets seen so far.
+    rule_sets: usize,
 }
 
 fn attribute<'a>(tag: &'a Tag, name: &str) -> Option<&'a str> {
@@ -212,7 +229,19 @@ impl PreloadScanner {
             images: 0,
             reported: 0,
             stopped: None,
+            rules_text: None,
+            rules_fit: false,
+            rules: Vec::new(),
+            rule_sets: 0,
         })
+    }
+
+    /// The inline `<script type=speculationrules>` texts read since the
+    /// last call, in document order (at most
+    /// [`MAX_SPECULATION_RULE_SETS`] per document, each at most
+    /// [`MAX_SPECULATION_RULES_BYTES`]). The caller parses and checks them.
+    pub fn take_speculation_rules(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.rules)
     }
 
     /// Why the scanner stopped, if it did.
@@ -249,6 +278,16 @@ impl PreloadScanner {
             match token {
                 Token::StartTag(tag) => self.start_tag(&tag, &mut found),
                 Token::EndTag(name) => self.end_tag(&name),
+                Token::Characters(text) => {
+                    if let Some(rules) = self.rules_text.as_mut() {
+                        if self.rules_fit && rules.len() + text.len() <= MAX_SPECULATION_RULES_BYTES
+                        {
+                            rules.push_str(&text);
+                        } else {
+                            self.rules_fit = false;
+                        }
+                    }
+                }
                 Token::Eof => break,
                 _ => {}
             }
@@ -257,6 +296,14 @@ impl PreloadScanner {
     }
 
     fn end_tag(&mut self, name: &str) {
+        if name == "script" {
+            if let Some(text) = self.rules_text.take() {
+                if self.rules_fit && self.rule_sets < MAX_SPECULATION_RULE_SETS {
+                    self.rules.push(text);
+                }
+                self.rule_sets += 1;
+            }
+        }
         match name {
             "template" => self.template_depth = self.template_depth.saturating_sub(1),
             "svg" | "math" => self.foreign_depth = self.foreign_depth.saturating_sub(1),
@@ -304,6 +351,17 @@ impl PreloadScanner {
             _ => {}
         }
         if self.template_depth > 0 {
+            return;
+        }
+        // An inline speculation-rule set: its text is read until its end
+        // tag (the script data mode was chosen above).
+        if name == "script"
+            && attribute(tag, "src").is_none()
+            && attribute(tag, "type")
+                .is_some_and(|value| trimmed(value).eq_ignore_ascii_case("speculationrules"))
+        {
+            self.rules_text = Some(String::new());
+            self.rules_fit = true;
             return;
         }
         let candidate = match name {
@@ -560,6 +618,31 @@ mod tests {
             true,
         );
         assert_eq!(urls(&found), ["e.js"]);
+    }
+
+    #[test]
+    fn inline_speculation_rules_are_collected_in_order() {
+        let mut scanner = PreloadScanner::new(
+            Encoding::Utf8,
+            true,
+            TokenizerLimits::default(),
+            CancellationToken::default(),
+        )
+        .unwrap();
+        scanner.write(
+            br#"<script type=speculationrules>{"prefetch":[{"urls":["/a<b>"]}]}</script>
+              <script type=speculationrules src=x.json></script>
+              <template><script type=speculationrules>{"hidden":1}</script></template>
+              <script type=" SpeculationRules ">{"second":</script><script>{"js":1}</script>"#,
+        );
+        scanner.end();
+        let found = scanner.scan();
+        assert!(found.is_empty(), "{found:?}");
+        assert_eq!(
+            scanner.take_speculation_rules(),
+            [r#"{"prefetch":[{"urls":["/a<b>"]}]}"#, r#"{"second":"#]
+        );
+        assert!(scanner.take_speculation_rules().is_empty());
     }
 
     #[test]

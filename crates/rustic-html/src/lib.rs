@@ -72,7 +72,8 @@ pub use parser::{
     TreeDiagnostic, TreeDiagnosticKind,
 };
 pub use preload::{
-    MAX_PRELOAD_CANDIDATES, PictureSource, PreloadCandidate, PreloadKind, PreloadScanner, ScanStop,
+    MAX_PRELOAD_CANDIDATES, MAX_SPECULATION_RULE_SETS, MAX_SPECULATION_RULES_BYTES, PictureSource,
+    PreloadCandidate, PreloadKind, PreloadScanner, ScanStop,
 };
 pub use rustic_encoding::Encoding;
 pub use token::{Attribute, Doctype, ProcessingInstruction, Tag, Token};

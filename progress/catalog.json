@@ -10720,75 +10720,87 @@
           "label": "Loading pipeline: preload scanner, streaming parse, priorities, prerender and back/forward cache",
           "size": 5,
           "milestone": "M12",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Preload scanner with broker-decided preloads and RFC 9218 request priorities (ADR 0118)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-html/src/preload.rs",
-                  "marker": "pub struct PreloadScanner"
-                },
-                {
-                  "kind": "source",
-                  "path": "docs/adr/0118-loading-pipeline.md",
-                  "marker": "## Decision"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/loading.rs",
-                  "marker": "fn the_preload_scanner_loads_past_a_blocking_script_once_each"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/loading.rs",
-                  "marker": "fn requests_carry_rfc9218_priorities_for_their_role_and_hint"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/loading.rs",
-                  "marker": "fn csp_blocked_preloads_are_never_sent"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-html/src/preload.rs",
+              "marker": "pub struct PreloadScanner"
             },
             {
-              "label": "Back/forward cache in the window host with pagehide/pageshow persisted (ADR 0118)",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-cli/src/view.rs",
-                  "marker": "struct BackForwardCache"
-                },
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-engine/src/scripting.rs",
-                  "marker": "pub fn bfcache_blockers"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-engine/tests/page_transitions.rs",
-                  "marker": "fn page_transition_events_reach_window_listeners_with_persisted"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/view.rs",
-                  "marker": "fn back_restores_the_frozen_page_from_the_back_forward_cache"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/view.rs",
-                  "marker": "fn unload_listeners_and_no_store_keep_pages_out_of_the_cache"
-                }
-              ]
+              "kind": "source",
+              "path": "docs/adr/0118-loading-pipeline.md",
+              "marker": "## Decision"
             },
             {
-              "label": "Speculation-rules prefetch and prerender (TD-289)",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/loading.rs",
+              "marker": "fn the_preload_scanner_loads_past_a_blocking_script_once_each"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/loading.rs",
+              "marker": "fn requests_carry_rfc9218_priorities_for_their_role_and_hint"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/loading.rs",
+              "marker": "fn csp_blocked_preloads_are_never_sent"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/view.rs",
+              "marker": "struct BackForwardCache"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/scripting.rs",
+              "marker": "pub fn bfcache_blockers"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/page_transitions.rs",
+              "marker": "fn page_transition_events_reach_window_listeners_with_persisted"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn back_restores_the_frozen_page_from_the_back_forward_cache"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn unload_listeners_and_no_store_keep_pages_out_of_the_cache"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn start_navigation_prefetches"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-html/src/preload.rs",
+              "marker": "pub fn take_speculation_rules"
+            },
+            {
+              "kind": "source",
+              "path": "docs/adr/0118-loading-pipeline.md",
+              "marker": "### 4. Speculation rules"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "fn speculation_rules_name_list_urls_to_prefetch"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-html/src/preload.rs",
+              "marker": "fn inline_speculation_rules_are_collected_in_order"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn speculation_rules_prefetch_answers_the_next_navigation"
             }
           ]
         },

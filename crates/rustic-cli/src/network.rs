@@ -614,6 +614,17 @@ pub(crate) struct NetworkSession {
     /// The document was served with `Cache-Control: no-store` (it may not
     /// enter the back/forward cache, ADR 0118).
     no_store: bool,
+    /// The scanner looking for inline speculation rules in the document's
+    /// bytes as the broker relays them (ADR 0118), when navigation
+    /// prefetch is on.
+    rules: RefCell<Option<RulesScan>>,
+}
+
+/// A document's speculation-rules scan.
+struct RulesScan {
+    scanner: rustic_html::PreloadScanner,
+    /// The largest document a prefetch may fetch.
+    max_bytes: usize,
 }
 
 impl fmt::Debug for NetworkSession {
@@ -817,23 +828,29 @@ pub fn navigate(
             eprintln!("rustic: profile: the saved cookies are malformed; ignored");
         }
     }
-    let navigation = Navigation::new(NavigationRequest::browser(url), NETWORK_TIMEOUT);
-    let outcome = navigation
-        .run(&mut fetcher)
-        .map_err(NetworkLoadError::Navigation)?;
-    let committed = match outcome {
-        NavigationOutcome::Commit(committed) => committed,
-        NavigationOutcome::Download(download) => {
-            let name = download.sanitized_filename();
-            let Some(dir) = &config.download_dir else {
-                return Err(NetworkLoadError::Download(name));
-            };
-            return Err(match save_download(*download, dir, max_bytes) {
-                Ok(path) => NetworkLoadError::Saved(path.to_string_lossy().into_owned()),
-                Err(error) => NetworkLoadError::DownloadFailed(error.to_string()),
-            });
+    // A speculation-rules prefetch of this URL answers it (ADR 0118).
+    let prefetched = take_prefetched(&url);
+    let committed = if let Some(committed) = prefetched {
+        committed
+    } else {
+        let navigation = Navigation::new(NavigationRequest::browser(url), NETWORK_TIMEOUT);
+        let outcome = navigation
+            .run(&mut fetcher)
+            .map_err(NetworkLoadError::Navigation)?;
+        match outcome {
+            NavigationOutcome::Commit(committed) => committed,
+            NavigationOutcome::Download(download) => {
+                let name = download.sanitized_filename();
+                let Some(dir) = &config.download_dir else {
+                    return Err(NetworkLoadError::Download(name));
+                };
+                return Err(match save_download(*download, dir, max_bytes) {
+                    Ok(path) => NetworkLoadError::Saved(path.to_string_lossy().into_owned()),
+                    Err(error) => NetworkLoadError::DownloadFailed(error.to_string()),
+                });
+            }
+            NavigationOutcome::NoContent => return Err(NetworkLoadError::NoContent),
         }
-        NavigationOutcome::NoContent => return Err(NetworkLoadError::NoContent),
     };
     if committed.kind != DocumentKind::Html {
         return Err(NetworkLoadError::NotHtml(committed.mime.essence()));
@@ -860,17 +877,289 @@ pub fn navigate(
     let mut session = NetworkSession::new(fetcher, document_url, origin, &policy, cancellation);
     session.isolation = isolation;
     session.no_store = no_store;
+    let streamed = rest.is_some();
     session.document_rest = RefCell::new(rest.map(|exchange| DocumentRest {
         exchange,
         left: max_bytes - bytes.len(),
         max_bytes,
     }));
+    // Inline speculation rules are honored only without a CSP, which could
+    // forbid them (ADR 0118).
+    if navigation_prefetch() && session.csp.is_empty() {
+        if let Ok(scanner) = rustic_html::PreloadScanner::new(
+            transport_encoding.unwrap_or(Encoding::Utf8),
+            true,
+            rustic_html::TokenizerLimits::default(),
+            session.cancellation.clone(),
+        ) {
+            *session.rules.borrow_mut() = Some(RulesScan { scanner, max_bytes });
+            session.scan_speculation_rules(Some(&bytes));
+            if !streamed {
+                session.scan_speculation_rules(None);
+            }
+        }
+    }
     Ok(NetworkDocument {
         session: Rc::new(session),
         bytes,
         transport_encoding,
         policy,
     })
+}
+
+// ---- Speculation-rules navigation prefetch (PERF-09, ADR 0118) ----------
+
+/// Navigation prefetches kept at most, across all documents.
+const MAX_NAVIGATION_PREFETCHES: usize = 4;
+
+/// How long a prefetched navigation response may answer a navigation.
+const PREFETCH_LIFETIME: Duration = Duration::from_secs(300);
+
+/// Whether the window host turned navigation prefetch on.
+static NAVIGATION_PREFETCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Turn speculation-rules navigation prefetch on for this process (the
+/// window host, whose navigations can use it).
+pub(crate) fn enable_navigation_prefetch() {
+    NAVIGATION_PREFETCH.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn navigation_prefetch() -> bool {
+    NAVIGATION_PREFETCH.load(std::sync::atomic::Ordering::Relaxed) && speculative_loading()
+}
+
+/// A prefetched navigation response: everything its commit needs.
+struct Prefetched {
+    url_list: Vec<Url>,
+    status: u16,
+    origin: Origin,
+    policy: PolicyContainer,
+    mime: MimeType,
+    kind: DocumentKind,
+    encoding: Option<Encoding>,
+    headers: rustic_net::Headers,
+    bytes: Vec<u8>,
+}
+
+/// Where a prefetch stands.
+enum PrefetchState {
+    Pending,
+    Ready(Box<Prefetched>),
+    Failed,
+}
+
+/// One prefetch, keyed by its URL (without fragment).
+struct PrefetchEntry {
+    url: String,
+    started: std::time::Instant,
+    state: std::sync::Arc<(std::sync::Mutex<PrefetchState>, std::sync::Condvar)>,
+}
+
+/// The process's navigation prefetches, oldest first.
+static PREFETCHES: std::sync::Mutex<Vec<PrefetchEntry>> = std::sync::Mutex::new(Vec::new());
+
+/// The URLs an inline speculation-rule set asks to prefetch: `list` rules
+/// of `prefetch` and `prerender` (prerendering is not implemented, so a
+/// prerender rule is prefetched; TD-289), resolved against `base`. Rules
+/// with `where` (document rules) or `requires` are skipped, as is
+/// malformed JSON.
+pub(crate) fn speculation_rule_urls(text: &str, base: &Url) -> Vec<Url> {
+    use rustic_devtools::json::Value;
+    let Ok(rules) = Value::parse(text) else {
+        return Vec::new();
+    };
+    let mut urls: Vec<Url> = Vec::new();
+    for action in ["prefetch", "prerender"] {
+        let Some(list) = rules.get(action).and_then(Value::as_array) else {
+            continue;
+        };
+        for rule in list {
+            let source = rule.get("source").and_then(Value::as_str);
+            if source.is_some_and(|source| source != "list")
+                || rule.get("where").is_some()
+                || rule.get("requires").is_some()
+            {
+                continue;
+            }
+            let Some(entries) = rule.get("urls").and_then(Value::as_array) else {
+                continue;
+            };
+            for entry in entries {
+                let Some(Ok(url)) = entry.as_str().map(|text| Url::parse(text, Some(base))) else {
+                    continue;
+                };
+                if !urls.iter().any(|seen| seen.serialize() == url.serialize()) {
+                    urls.push(url);
+                }
+            }
+        }
+    }
+    urls
+}
+
+/// Prefetch the same-origin `http(s)` documents among `urls` that
+/// `document` asked for, each on its own thread with `Sec-Purpose:
+/// prefetch`; at most [`MAX_NAVIGATION_PREFETCHES`] are kept, oldest
+/// evicted first.
+fn start_navigation_prefetches(document: &Url, urls: Vec<Url>, max_bytes: usize) {
+    let origin = document.origin();
+    for url in urls {
+        let key = url.serialize_without_fragment();
+        if !matches!(url.scheme(), "http" | "https")
+            || !url.origin().is_same_origin(&origin)
+            || key == document.serialize_without_fragment()
+        {
+            continue;
+        }
+        let state = std::sync::Arc::new((
+            std::sync::Mutex::new(PrefetchState::Pending),
+            std::sync::Condvar::new(),
+        ));
+        {
+            let Ok(mut entries) = PREFETCHES.lock() else {
+                return;
+            };
+            entries.retain(|entry| entry.started.elapsed() < PREFETCH_LIFETIME);
+            if entries.iter().any(|entry| entry.url == key) {
+                continue;
+            }
+            if entries.len() >= MAX_NAVIGATION_PREFETCHES {
+                entries.remove(0);
+            }
+            entries.push(PrefetchEntry {
+                url: key,
+                started: std::time::Instant::now(),
+                state: std::sync::Arc::clone(&state),
+            });
+        }
+        let finish = std::sync::Arc::clone(&state);
+        let spawned = std::thread::Builder::new()
+            .name("rustic-prefetch".into())
+            .spawn(move || {
+                let result = prefetch_navigation(url, max_bytes);
+                let (lock, ready) = &*finish;
+                if let Ok(mut slot) = lock.lock() {
+                    *slot = match result {
+                        Some(prefetched) => PrefetchState::Ready(Box::new(prefetched)),
+                        None => PrefetchState::Failed,
+                    };
+                }
+                ready.notify_all();
+            });
+        if spawned.is_err() {
+            let (lock, ready) = &*state;
+            if let Ok(mut slot) = lock.lock() {
+                *slot = PrefetchState::Failed;
+            }
+            ready.notify_all();
+        }
+    }
+}
+
+/// Fetch `url` as a navigation would, with its own fetcher and the
+/// profile's saved cookies; keep a same-origin, successful, storable HTML
+/// response within `max_bytes`.
+fn prefetch_navigation(url: Url, max_bytes: usize) -> Option<Prefetched> {
+    let config = CONFIG.get()?;
+    let mut fetcher = build_fetcher(config, max_bytes).ok()?;
+    if let Ok(Some(saved)) = crate::storage::saved_cookies() {
+        let _ = fetcher.cookies_mut().import_persistent(&saved, now());
+    }
+    let origin = url.origin();
+    let outcome = Navigation::new(NavigationRequest::browser(url), NETWORK_TIMEOUT)
+        .with_purpose("prefetch")
+        .run(&mut fetcher)
+        .ok()?;
+    let NavigationOutcome::Commit(committed) = outcome else {
+        return None;
+    };
+    let rustic_net::navigation::CommittedNavigation {
+        url_list,
+        status,
+        origin: document_origin,
+        policy,
+        mime,
+        kind,
+        encoding,
+        headers,
+        body,
+    } = *committed;
+    let same_origin = url_list
+        .last()
+        .is_some_and(|last| last.origin().is_same_origin(&origin));
+    if kind != DocumentKind::Html
+        || !(200..300).contains(&status)
+        || !same_origin
+        || has_no_store(&headers)
+    {
+        return None;
+    }
+    let bytes = body.read_all(NETWORK_TIMEOUT).ok()?;
+    if bytes.len() > max_bytes {
+        return None;
+    }
+    Some(Prefetched {
+        url_list,
+        status,
+        origin: document_origin,
+        policy,
+        mime,
+        kind,
+        encoding,
+        headers,
+        bytes,
+    })
+}
+
+/// The prefetched response for a navigation to `url`, waiting for a
+/// prefetch still in flight (at most [`NETWORK_TIMEOUT`]); each prefetch
+/// answers one navigation.
+fn take_prefetched(url: &Url) -> Option<Box<rustic_net::navigation::CommittedNavigation>> {
+    if url.fragment().is_some() {
+        return None;
+    }
+    let key = url.serialize();
+    let state = {
+        let mut entries = PREFETCHES.lock().ok()?;
+        let at = entries
+            .iter()
+            .position(|entry| entry.url == key && entry.started.elapsed() < PREFETCH_LIFETIME)?;
+        entries.remove(at).state
+    };
+    let (lock, ready) = &*state;
+    let mut slot = lock.lock().ok()?;
+    let deadline = std::time::Instant::now() + NETWORK_TIMEOUT;
+    while matches!(*slot, PrefetchState::Pending) {
+        let left = deadline.checked_duration_since(std::time::Instant::now())?;
+        slot = ready.wait_timeout(slot, left).ok()?.0;
+    }
+    let PrefetchState::Ready(prefetched) = std::mem::replace(&mut *slot, PrefetchState::Failed)
+    else {
+        return None;
+    };
+    let Prefetched {
+        url_list,
+        status,
+        origin,
+        policy,
+        mime,
+        kind,
+        encoding,
+        headers,
+        bytes,
+    } = *prefetched;
+    Some(Box::new(rustic_net::navigation::CommittedNavigation {
+        url_list,
+        status,
+        origin,
+        policy,
+        mime,
+        kind,
+        encoding,
+        headers,
+        body: rustic_net::navigation::DocumentBody::Bytes(bytes),
+    }))
 }
 
 /// Whether a response's `Cache-Control` has the `no-store` directive
@@ -1048,6 +1337,38 @@ impl NetworkSession {
             inflight: RefCell::default(),
             document_rest: RefCell::new(None),
             no_store: false,
+            rules: RefCell::new(None),
+        }
+    }
+
+    /// Give the speculation-rules scanner the document's next `bytes`
+    /// (`None` at the end) and start the navigation prefetches the rule
+    /// sets it finished ask for (ADR 0118).
+    fn scan_speculation_rules(&self, bytes: Option<&[u8]>) {
+        let (urls, max_bytes) = {
+            let Ok(mut slot) = self.rules.try_borrow_mut() else {
+                return;
+            };
+            let Some(scan) = slot.as_mut() else {
+                return;
+            };
+            match bytes {
+                Some(bytes) => scan.scanner.write(bytes),
+                None => scan.scanner.end(),
+            }
+            // Only the rule sets matter here; the renderer's own scanner
+            // preloads subresources.
+            drop(scan.scanner.scan());
+            let urls: Vec<Url> = scan
+                .scanner
+                .take_speculation_rules()
+                .iter()
+                .flat_map(|text| speculation_rule_urls(text, &self.document_url))
+                .collect();
+            (urls, scan.max_bytes)
+        };
+        if !urls.is_empty() {
+            start_navigation_prefetches(&self.document_url, urls, max_bytes);
         }
     }
 
@@ -1145,6 +1466,7 @@ impl NetworkSession {
             inflight: RefCell::default(),
             document_rest: RefCell::new(None),
             no_store: false,
+            rules: RefCell::new(None),
             origin,
         };
         Ok(NetworkDocument {
@@ -1299,6 +1621,7 @@ impl NetworkSession {
             inflight: RefCell::default(),
             document_rest: RefCell::new(None),
             no_store: false,
+            rules: RefCell::new(None),
             origin,
         };
         Ok(NetworkDocument {
@@ -1451,10 +1774,14 @@ impl NetworkSession {
                     return Err(NetworkLoadError::TooLarge(max_bytes));
                 }
                 rest.left -= bytes.len();
+                drop(slot);
+                self.scan_speculation_rules(Some(&bytes));
                 Ok(Some(bytes))
             }
             rustic_net::NetEvent::Finished => {
                 *slot = None;
+                drop(slot);
+                self.scan_speculation_rules(None);
                 Ok(None)
             }
             rustic_net::NetEvent::Failed(error) => {
@@ -2428,6 +2755,36 @@ impl rustic_style::InlineStylePolicy for StylePolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speculation_rules_name_list_urls_to_prefetch() {
+        let base = Url::parse("https://a.test/dir/page.html", None).unwrap();
+        let urls = |text: &str| -> Vec<String> {
+            speculation_rule_urls(text, &base)
+                .iter()
+                .map(Url::serialize)
+                .collect()
+        };
+        assert_eq!(
+            urls(
+                r#"{"prefetch": [{"source": "list", "urls": ["next.html", "/top", "next.html"]},
+                                 {"urls": ["https://b.test/x"]},
+                                 {"where": {"href_matches": "/*"}},
+                                 {"source": "document", "urls": ["skipped"]},
+                                 {"urls": ["/needs"], "requires": ["anonymous-client-ip-when-cross-origin"]}],
+                    "prerender": [{"source": "list", "urls": ["/rendered"]}]}"#
+            ),
+            [
+                "https://a.test/dir/next.html",
+                "https://a.test/top",
+                "https://b.test/x",
+                "https://a.test/rendered",
+            ]
+        );
+        assert!(urls("{not json").is_empty());
+        assert!(urls(r#"{"prefetch": {"urls": ["/x"]}}"#).is_empty());
+        assert!(urls(r#"[1, 2]"#).is_empty());
+    }
 
     #[test]
     fn grants_need_http_origins_and_loopback_addresses() {

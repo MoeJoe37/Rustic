@@ -1475,6 +1475,9 @@ pub fn view_command(args: &[OsString]) -> u8 {
             "view shows pages from renderer processes; it cannot run with --single-process",
         );
     }
+    // Speculation-rules prefetches answer this window's later navigations
+    // (ADR 0118).
+    crate::network::enable_navigation_prefetch();
     let mut size = (1024, 768);
     let mut exit_after = None;
     let mut bfcache = true;

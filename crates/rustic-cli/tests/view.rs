@@ -741,3 +741,65 @@ fn critical_memory_pressure_discards_background_tabs() {
     assert_eq!(last_captured_pixel(&capture), [255, 0, 0, 255]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn speculation_rules_prefetch_answers_the_next_navigation() {
+    use rustic_net::fixture::{FixtureServer, Reply};
+    if !has_window_system() {
+        return;
+    }
+    let html = [("Content-Type", "text/html")];
+    let server = FixtureServer::start([
+        (
+            "/",
+            Reply::response(
+                200,
+                &html,
+                b"<!doctype html><script type=speculationrules>\
+                  {\"prefetch\": [{\"source\": \"list\", \"urls\": [\"/b\"]}]}\
+                  </script><p>first",
+            ),
+        ),
+        (
+            "/b",
+            Reply::response(200, &html, b"<!doctype html><p>second"),
+        ),
+    ])
+    .unwrap();
+    let grant = format!("http://a.test={}", server.address());
+    let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .args([
+            "view",
+            "--window",
+            "320x240",
+            "--allow-origin",
+            &grant,
+            "http://a.test/",
+        ])
+        .env(
+            "RUSTIC_TEST_WINDOW_SCRIPT",
+            "frame; frame; frame; key mod+l; text http://a.test/b; key Enter; frame; frame",
+        )
+        .output()
+        .expect("run rustic");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("window: ").map(str::to_owned))
+        .collect();
+    let last = *states(&lines).last().unwrap();
+    assert!(last.contains("history=2/2"), "{last}");
+    // The second page was fetched once, by the prefetch, and the
+    // navigation took that response.
+    let requests = server.requests();
+    let second: Vec<_> = requests.iter().filter(|r| r.target == "/b").collect();
+    assert_eq!(second.len(), 1, "{requests:?}");
+    assert!(
+        second[0]
+            .headers
+            .iter()
+            .any(|(name, value)| name.eq_ignore_ascii_case("sec-purpose") && value == "prefetch"),
+        "{requests:?}"
+    );
+}

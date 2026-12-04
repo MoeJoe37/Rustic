@@ -413,6 +413,8 @@ pub struct Navigation {
     state: NavigationState,
     cancel: CancellationToken,
     head_timeout: Duration,
+    /// The `Sec-Purpose` request header, for speculative navigations.
+    purpose: Option<&'static str>,
 }
 
 impl Navigation {
@@ -430,7 +432,17 @@ impl Navigation {
             state: NavigationState::Pending,
             cancel: CancellationToken::default(),
             head_timeout,
+            purpose: None,
         }
+    }
+
+    /// Send `Sec-Purpose: purpose` with every request of this navigation
+    /// (`prefetch` for speculation-rules prefetches), so servers can tell
+    /// speculative loads apart.
+    #[must_use]
+    pub fn with_purpose(mut self, purpose: &'static str) -> Self {
+        self.purpose = Some(purpose);
+        self
     }
 
     /// The current state.
@@ -507,6 +519,12 @@ impl Navigation {
             fetch
                 .headers
                 .append("Content-Type", content_type.as_bytes())
+                .map_err(|_| NavigationError::InvalidUrl)?;
+        }
+        if let Some(purpose) = self.purpose {
+            fetch
+                .headers
+                .append("Sec-Purpose", purpose.as_bytes())
                 .map_err(|_| NavigationError::InvalidUrl)?;
         }
         if let Some(initiator) = initiator {

@@ -293,7 +293,7 @@ progress), **Paid** (kept for history, with the change that paid it).
 | TD-280 | Deliberate | Security, JavaScript | Renderer sandboxes do not restrict executable memory (seccomp allows `PROT_EXEC`, no Windows ACG) and macOS release signing lacks the allow-jit entitlement; W^X is the boundary's own | Open, M12 |
 | TD-282 | Deliberate | CSS & style | The parallel style pre-pass runs only for whole-document walks without shadow roots or `@container` rules; restyles, shadow trees and container queries take the sequential walk | Open, M12 |
 | TD-288 | Deliberate | Network / loading | The preload scanner skips what it cannot reproduce exactly (elements with their own `referrerpolicy`, `as=font` preloads without `crossorigin`, `as=fetch`, module scripts with `crossorigin=use-credentials`); `preconnect` and `dns-prefetch` are recognized but warm no connection; image viewport placement before layout is a document-order guess | Open, M12 |
-| TD-289 | Deliberate | Loading / desktop host | No speculation-rules prefetch or prerender; the back/forward cache lives only in `rustic view` (not `--single-process` or dump commands) and freezes pages by withholding frames, without suspending dedicated workers explicitly | Open, M12 |
+| TD-289 | Deliberate | Loading / desktop host | Speculation rules: only inline `list` prefetch (prerender rules degrade to prefetch; no document rules, external rule sets or `<base>`; prefetch cookies are dropped); the back/forward cache lives only in `rustic view` and freezes pages by withholding frames, without suspending dedicated workers explicitly | Open, M12 |
 | TD-264 | Deliberate | JavaScript | Interpreter fast paths are narrow: quickening specializes only Number `+ - *`, integer-literal `+ - &`, relational jumps and `++`/`--` (no int32 representation, no string or element ops); property sites keep at most 4 shapes, then fall back to the generic lookup (no megamorphic stub cache); call caches are cleared by every collection | Open, `perf.interpreter` (M12) |
 | TD-265 | Deliberate | JavaScript | The script code cache covers classic scripts run through `Agent::evaluate_source` only: modules, workers, event-handler attributes, `eval`/`Function` and code compiled with a debugger attached are compiled every time, and an entry is instantiated by copying (strings re-interned, functions re-allocated) rather than shared copy-on-write | Open, `perf.startup` (M12) |
 | TD-266 | Deliberate | JavaScript, security | The code cache lives in memory per `rustic_engine::Engine` and is partitioned by document origin only: the CLI's renderer runs one document per process and attaches no cache, so shipped navigations never reuse compiled code; there is no on-disk cache and no (top-level site, frame origin) double keying | Open, `perf.startup` (M12) |
@@ -4488,19 +4488,22 @@ macOS reference-device runs under memory pressure.
 
 ### TD-289 — Speculation rules and back/forward cache scope
 
-`<script type=speculationrules>` is recognized but nothing is prefetched or
-prerendered: each committed page has its own renderer and broker session,
-and no navigation-response cache lets a later navigation take a prefetched
-response, so prefetching would only warm the HTTP cache (and risk
-credentials leaking cross-site if done carelessly). The back/forward cache
+The window host's broker prefetches the same-origin URLs of inline
+`list` rules and hands the response to the next navigation to that URL
+([ADR 0118](adr/0118-loading-pipeline.md) §4). Prerender rules are only
+prefetched; document rules (`where`), external rule sets (`src`, the
+`Speculation-Rules` header) and `<base>` are not supported, documents with
+a CSP are not scanned, and cookies a prefetch response sets are dropped
+with its fetcher. The back/forward cache
 ([ADR 0118](adr/0118-loading-pipeline.md)) is the window host's: a cached
 page is frozen because the host stops asking it for frames, which stops its
 clock; dedicated workers keep running and their messages queue until it
 is shown again; in-flight fetches complete into the broker. Cached pages are
 renderer processes, bounded to three.
-**Pay:** a broker navigation-response cache keyed by partition for
-same-origin, credential-less prefetch; prerender as a hidden live page
-activated on navigation; an explicit worker suspend hook.
+**Pay:** prerender as a hidden live page activated on navigation; document
+rules matched against the renderer's links; CSP `inline-speculation-rules`
+checks; merging a prefetch's cookies into the profile; an explicit worker
+suspend hook.
 **Trigger:** speculation-rules use in the page corpus, or worker-heavy
 pages restored from the cache misbehaving.
 

@@ -135,13 +135,30 @@ frozen page's open fetches finish into the broker's memory.
 
 ### 4. Speculation rules
 
-`<script type=speculationrules>` is recognized by the preload scanner
-only to keep it from being fetched as a script. Neither prefetch nor
-prerender of navigations is implemented (TD-289): Rustic's process model
-has one renderer per committed page and no way to hand a prefetched
-navigation response to the next navigation's broker, so the safe part
-(same-origin prefetch without credentials) needs a navigation-response
-cache in the broker first.
+Navigation prefetch lives in the broker, which relays every byte of a
+navigated document to the renderer anyway. In the window host
+(`rustic view`), the broker runs a second `PreloadScanner` over those
+bytes that only collects inline `<script type=speculationrules>` texts
+(at most 8 sets of 64 KiB per document); a document with any CSP is not
+scanned, since its policy could forbid the rules. `list` rules of
+`prefetch` (and of `prerender`, which is not implemented and degrades to
+a prefetch) name URLs resolved against the document URL; rules with
+`where` (document rules) or `requires` are skipped. Each same-origin
+`http(s)` URL other than the document itself is fetched once, on its own
+thread, as a top-level navigation with its own fetcher and the profile's
+saved cookies and `Sec-Purpose: prefetch`. A successful, same-origin
+(after redirects), storable (`no-store` refused) HTML response within the
+document size limit is kept in a process-wide cache of at most four
+entries for five minutes. A later navigation to exactly that URL (no
+fragment) takes the response instead of fetching, waiting for a prefetch
+still in flight; each entry answers one navigation. Only same-origin
+URLs are prefetched, so a prefetch never sends one site's cookies on
+another site's behalf, and the cached response is only ever committed
+as the document of its own origin.
+
+Not covered (TD-289): prerendering, document rules, external rule sets
+(`src` and the `Speculation-Rules` header), `<base>` for rule URLs, and
+cookies set by a prefetch response (its fetcher is discarded).
 
 ## Alternatives considered
 

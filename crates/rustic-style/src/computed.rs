@@ -108,7 +108,7 @@ impl ComputeContext {
 /// never `currentcolor`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputedStyle {
-    values: Vec<PropertyValue>,
+    pub(crate) values: crate::values::StyleValues,
     pub(crate) custom: CustomProperties,
     font_ratios: EmRatios,
     /// Insets and sizes given by `anchor()` or `anchor-size()`, with their
@@ -119,10 +119,7 @@ pub struct ComputedStyle {
 }
 
 fn index(property: PropertyId) -> usize {
-    PropertyId::ALL
-        .iter()
-        .position(|&p| p == property)
-        .expect("every PropertyId is listed in ALL")
+    crate::values::property_index(property)
 }
 
 /// Font sizes for the absolute-size keywords (CSS Fonts Level 4 §2.5), with
@@ -359,7 +356,7 @@ impl ComputedStyle {
 
     /// The computed value of `property`.
     pub fn get(&self, property: PropertyId) -> &PropertyValue {
-        &self.values[index(property)]
+        self.values.get(property)
     }
 
     /// The `anchor()` or `anchor-size()` function an inset or size was
@@ -402,7 +399,7 @@ impl ComputedStyle {
     /// Replace the computed value of `property` (layout uses this to
     /// substitute resolved anchor positions into a copy of the style).
     pub fn set(&mut self, property: PropertyId, value: PropertyValue) {
-        self.values[index(property)] = value;
+        self.values.set(property, value);
     }
 
     /// The computed custom properties (registered ones that do not inherit
@@ -444,7 +441,7 @@ impl ComputedStyle {
     pub fn dump_non_initial(&self) -> String {
         let initial = Self::initial();
         let mut out = String::new();
-        for (&property, value) in PropertyId::ALL.iter().zip(&self.values) {
+        for (&property, value) in PropertyId::ALL.iter().zip(self.values.iter()) {
             if !property.is_logical() && value != initial.get(property) {
                 out.push_str(property.name());
                 out.push_str(": ");
@@ -960,7 +957,13 @@ fn compute_values(
         (!out.is_default()).then(|| Box::new(out))
     });
     ComputedStyle {
-        values,
+        values: crate::values::StyleValues::from_values(
+            values,
+            &[
+                &specified.values,
+                parent.map_or(&specified.values, |p| &p.values),
+            ],
+        ),
         // Registered lengths compute to pixels, against this element.
         custom: specified
             .custom_properties()

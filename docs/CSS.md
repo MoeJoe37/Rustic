@@ -864,6 +864,26 @@ its snapshot `styled.dump` cover it.
   finite and non-negative, no computed value serializes as NaN or infinity, and
   the dump always succeeds (300,000 executions before landing, no failures).
 
+### Shared value groups (PERF-10, ADR 0119)
+
+`SpecifiedStyle` and `ComputedStyle` keep their longhand values in
+`StyleValues` (`crates/rustic-style/src/values.rs`): fixed groups of 16
+longhands, inherited ones first, each group an `Arc<[PropertyValue]>` shared
+with any other style whose values for those longhands are equal. When a
+style is built, each group is shared, in order, with the parent's (the
+"inherited struct" of other engines), with the specified style's (for a
+computed style), with the initial values, or through a small per-thread
+sharing cache of recently built groups (four per group index).
+`ComputedStyle::set` copies only the written group, and only when the value
+changes. Values are compared with `PartialEq`, so sharing never changes what
+a style reads; every dump and computed-style test is unchanged.
+
+`rustic_style::purge_style_sharing_cache()` empties every thread's cache
+(memory pressure); styles keep what they hold. `rustic_style::style_memory`
+reports flat versus held bytes, counting each shared group once. The change
+is local to the storage type: the cascade and computation still produce one
+full value vector per element, which `StyleValues::from_values` then shares.
+
 ## Media queries
 
 `rustic-css` parses [Media Queries Level 4](https://drafts.csswg.org/mediaqueries-4/)

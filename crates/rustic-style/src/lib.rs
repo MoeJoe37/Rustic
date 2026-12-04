@@ -61,6 +61,7 @@ mod sheet;
 mod text;
 mod text_extras;
 mod transforms;
+mod values;
 mod variables;
 mod view;
 
@@ -111,6 +112,10 @@ pub use text_extras::{
     FontVariantEastAsian, FontVariantLigatures, FontVariantNumeric, FontVariantPosition,
     HyphenateCharacter, SizeAdjustMetric, TabSize, TextAlignLast, TextExtras, TextIndentFlags,
     TextJustify, TextWrapMode, TextWrapStyle, WhiteSpaceCollapse,
+};
+pub use values::{
+    GROUP_LEN as STYLE_GROUP_LEN, StyleMemory, purge_sharing_cache as purge_style_sharing_cache,
+    sharing_cache_len as style_sharing_cache_len, style_memory,
 };
 pub use variables::{CustomProperties, PropertyRegistration};
 pub use view::{AttributeRef, ChildRef, ElementView};

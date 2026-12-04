@@ -125,6 +125,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0113](0113-image-codecs-avif-apng-heif-jxl.md) | In-tree safe-Rust APNG and AVIF container/AV1 OBU pipeline; HEIF/HEIC (patent encumbrance) and JPEG XL (ecosystem status) declined with revisit triggers | Accepted for M11 |
 | [0114](0114-webgl-webgpu-gpu-process-isolation.md) | WebGL 1/2 GLSL ES -> WGSL translation and WebGPU/WGSL validation across the sandboxed GPU process boundary (`rustic-gpu` decoupled from `rustic-bindings`) | Accepted for M11 |
 | [0115](0115-hardware-device-apis-privacy.md) | Brave-comparable default-off privacy policy for WebUSB, WebBluetooth, WebHID, WebSerial and WebNFC with an explicit opt-in secure-context + chooser host boundary | Accepted for M11 |
+| [0119](0119-tab-lifecycle-discarding-and-memory-pressure.md) | Tab lifecycle: Arc-shared copy-on-write style value groups and compact DOM nodes, timer alignment and CPU budgets for hidden documents, discarding background tabs with blockers, and memory-pressure fan-out | Accepted for M12 |
 
 ## Records by area
 

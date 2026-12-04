@@ -112,7 +112,7 @@ jobs:
         run: |
           cargo build --locked --release -p rustic-js --example js_bench \
             -p rustic-engine --example dom_bench -p rustic-raster --example page_bench \
-            -p rustic-gpu --example gpu_frame_bench
+            -p rustic-gpu --example gpu_frame_bench -p rustic-cli --example harness_bench
       - name: Measure this reference device
         env:
           DEVICE: ${{ matrix.name }} (${{ matrix.os }})
@@ -137,6 +137,7 @@ jobs:
             --dom "target/release/examples/dom_bench$exe" \
             --page "target/release/examples/page_bench$exe" \
             --gpu "target/release/examples/gpu_frame_bench$exe" \
+            --harness "target/release/examples/harness_bench$exe" \
             "${engines[@]}" --runs "$RUNS" --device "$DEVICE" --commit "$GITHUB_SHA" \
             --json "perf-report/$SLUG.json" --output "perf-report/$SLUG.md" --enforce-budgets
       - name: Show the device report

@@ -239,9 +239,22 @@ fn chained_variables_are_computed_once_and_shared() {
     let first = paragraphs[0].computed.custom_properties();
     assert!(first.get("--v12").is_some());
     assert!(first.get("--v39").is_none(), "past the budget");
-    for p in &paragraphs[1..2000] {
-        assert!(p.computed.custom_properties().shares_storage_with(first));
+    // Storage is shared within each style thread (the parallel pre-pass
+    // gives every worker its own substitution cache, PERF-06), so there
+    // are at most as many storages as threads, all with equal values.
+    let mut storages: Vec<&rustic_style::CustomProperties> = Vec::new();
+    for p in &paragraphs[..2000] {
+        let custom = p.computed.custom_properties();
+        assert_eq!(custom, first);
+        if !storages.iter().any(|s| s.shares_storage_with(custom)) {
+            storages.push(custom);
+        }
     }
+    assert!(
+        storages.len() <= rustic_style::parallel::MAX_STYLE_THREADS + 1,
+        "{} storages",
+        storages.len()
+    );
     // Same values under another parent (not shared storage, equal content).
     assert_eq!(paragraphs[2000].computed.custom_properties(), first);
     assert_eq!(page.get("far", PropertyId::Width), "auto");

@@ -4,7 +4,13 @@
 //!
 //! ```text
 //! cargo run --release -p rustic-raster --example page_bench -- [--runs K] [--scale N]
+//!     [--style-reference] [--style-threads T]
 //! ```
+//!
+//! `--style-reference` styles with `StyleOptions::reference()` (one thread,
+//! no ancestor Bloom filter, no style sharing) instead of the production
+//! defaults, for PERF-06 before/after comparisons; `--style-threads 1`
+//! keeps the Bloom filter and sharing but no worker threads.
 //!
 //! Stages are HTML parse, style (UA sheet, author sheet and cascade), layout
 //! (box tree and block layout with the bundled test font), paint (display
@@ -24,7 +30,8 @@ use rustic_layout::{BlockLayout, BoxTree, CssSize, DeviceScale, LayoutLimits};
 use rustic_paint::{DisplayList, PaintLimits};
 use rustic_raster::{RasterLimits, rasterize};
 use rustic_style::{
-    ComputeContext, MatchContext, Origin, StyleSheet, document_cascade, style_tree,
+    ComputeContext, MatchContext, Origin, StyleOptions, StyleSheet, document_cascade,
+    style_tree_with_options,
 };
 
 /// `(name, html, css)` built on demand so large fixtures are not static data.
@@ -108,6 +115,7 @@ fn run_once(
     html: &str,
     css: &str,
     scale: DeviceScale,
+    style_options: &StyleOptions,
 ) -> Result<Vec<(&'static str, f64, u64)>, String> {
     let fonts = rustic_text::bundled::test_database();
     let cancel = CancellationToken::default();
@@ -132,13 +140,15 @@ fn run_once(
     let (sheet, _) =
         StyleSheet::parse(&css_parser, css, Origin::Author).map_err(|e| format!("style: {e:?}"))?;
     cascade.push(sheet);
-    let styles = style_tree(
+    let (styles, _) = style_tree_with_options(
         &doc,
         doc.root(),
         &cascade,
         &css_parser,
         &MatchContext::html(),
         &ComputeContext::default(),
+        &std::collections::HashMap::new(),
+        style_options,
     )
     .map_err(|e| format!("style: {e:?}"))?;
     stages.push(("style", ms(start), styles.len() as u64));
@@ -186,11 +196,19 @@ fn ms(start: Instant) -> f64 {
 fn main() {
     let mut runs = 11_usize;
     let mut scale = 1.0_f64;
+    let mut style_options = StyleOptions::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--runs" => runs = args.next().and_then(|v| v.parse().ok()).unwrap_or(runs),
             "--scale" => scale = args.next().and_then(|v| v.parse().ok()).unwrap_or(scale),
+            "--style-reference" => style_options = StyleOptions::reference(),
+            "--style-threads" => {
+                style_options.threads = args
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(style_options.threads);
+            }
             _ => {}
         }
     }
@@ -201,7 +219,7 @@ fn main() {
     let mut failed = false;
     for (name, html, css) in fixtures() {
         for _ in 0..runs.max(1) {
-            match run_once(&html, &css, scale) {
+            match run_once(&html, &css, scale, &style_options) {
                 Ok(stages) => {
                     for (stage, time, check) in stages {
                         println!("sample {name}.{stage} {time} {check}");

@@ -39,6 +39,7 @@
 #![warn(missing_docs)]
 
 mod animation;
+mod bloom;
 mod cascade;
 mod computed;
 mod containers;
@@ -57,12 +58,14 @@ mod loading;
 mod matching;
 pub mod parallel;
 mod scope;
+mod sharing;
 mod sheet;
 mod text;
 mod text_extras;
 mod transforms;
 mod variables;
 mod view;
+mod walk;
 
 pub use animation::{
     AnimatedValues, Animation, AnimationController, AnimationError, AnimationEvent,
@@ -79,7 +82,8 @@ pub use cssom::{
 };
 pub use dom::{
     DomElement, ElementStyle, ScopedSelector, SelectorQueryError, SelectorWork, query_selector_all,
-    shadow_tree_context, style_tree, style_tree_animated, style_tree_with_sizes,
+    shadow_tree_context, style_tree, style_tree_animated, style_tree_with_options,
+    style_tree_with_sizes,
 };
 pub use font_face::{FontFaceRule, FontFaceSource, FontFaceStyle};
 pub use font_palette::{FontPaletteBase, FontPaletteValuesRule};
@@ -100,6 +104,7 @@ pub use loading::{
     StylesheetFetcher,
 };
 pub use matching::{MatchContext, matches, matches_complex};
+pub use parallel::{StyleOptions, StyleStats};
 pub use rustic_text::EmRatios;
 pub use scope::{ScopeRule, ScopeStart};
 pub use sheet::{

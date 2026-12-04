@@ -120,7 +120,7 @@ impl Document {
             let Ok(element) = self.element(host) else {
                 continue;
             };
-            let Some((root, options)) = element.shadow_root else {
+            let Some((root, options)) = element.shadow_root_entry() else {
                 continue;
             };
             let mut names = HashMap::new();

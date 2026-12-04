@@ -379,12 +379,12 @@ impl Document {
                 Link::ContentsOf(template) => {
                     let template = created[template];
                     self.live_mut(id).template_host = Some(template);
-                    self.element_mut(template).template_contents = Some(id);
+                    self.element_mut(template).rare_mut().template_contents = Some(id);
                 }
                 Link::ShadowOf(host, mode) => {
                     let host = created[host];
                     self.live_mut(id).shadow_host = Some(host);
-                    self.element_mut(host).shadow_root = Some((id, mode));
+                    self.element_mut(host).rare_mut().shadow_root = Some((id, mode));
                     self.shadow_roots += 1;
                 }
             }
@@ -481,7 +481,7 @@ fn snapshot(
             parents.push(index);
             if let NodeKind::Element(element) = node.kind() {
                 if let Some((shadow_root, mode)) = element
-                    .shadow_root
+                    .shadow_root_entry()
                     .filter(|(_, options)| adopting || options.clonable)
                 {
                     pending.push((shadow_root, Link::ShadowOf(index, mode), true));
@@ -513,11 +513,20 @@ fn copy_kind(kind: &NodeKind, adoption: bool) -> NodeKind {
         NodeKind::Element(element) => NodeKind::Element(Element {
             name: element.name.clone(),
             attributes: element.attributes.clone(),
-            custom_is: element.custom_is.clone(),
-            keep_registry_null: element.keep_registry_null,
-            form_associated: adoption && element.form_associated,
-            template_contents: None,
-            shadow_root: None,
+            rare: element
+                .rare
+                .as_ref()
+                .map(|rare| crate::node::ElementRare {
+                    custom_is: rare.custom_is.clone(),
+                    keep_registry_null: rare.keep_registry_null,
+                    form_associated: adoption && rare.form_associated,
+                    template_contents: None,
+                    shadow_root: None,
+                })
+                .filter(|rare| {
+                    rare.custom_is.is_some() || rare.keep_registry_null || rare.form_associated
+                })
+                .map(Box::new),
         }),
         NodeKind::Text(value) => NodeKind::Text(value.clone()),
         NodeKind::Comment(value) => NodeKind::Comment(value.clone()),

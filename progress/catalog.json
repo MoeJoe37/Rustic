@@ -11066,8 +11066,39 @@
           "label": "The M8 browser model and shortcuts running on the harness with no behaviour change (HAR-02)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct History<T>"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct LineEdit"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "Keymap::defaults(rustic_harness::Platform::current())"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn history_drops_forward_entries_and_keeps_its_bound"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn line_edit_replaces_selection_edits_by_character_and_is_bounded"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn history_goes_back_and_forward_and_new_navigations_drop_forward"
+            }
+          ]
         },
         {
           "id": "harness.strip",

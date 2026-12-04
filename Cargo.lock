@@ -2116,6 +2116,7 @@ dependencies = [
  "rustic-engine",
  "rustic-extensions",
  "rustic-gpu",
+ "rustic-harness",
  "rustic-html",
  "rustic-ipc",
  "rustic-js",

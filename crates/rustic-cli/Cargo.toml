@@ -28,6 +28,7 @@ rustic-extensions = { path = "../rustic-extensions" }
 rustic-engine = { path = "../rustic-engine" }
 rustic-html = { path = "../rustic-html" }
 rustic-gpu = { path = "../rustic-gpu" }
+rustic-harness = { path = "../rustic-harness" }
 rustic-ipc = { path = "../rustic-ipc" }
 rustic-sandbox = { path = "../rustic-sandbox" }
 rustic-net = { path = "../rustic-net" }

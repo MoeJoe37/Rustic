@@ -561,7 +561,7 @@ the ledger entry and this document updated.
 | Task | Scope | Completion test | Depends on |
 | --- | --- | --- | --- |
 | **HAR-01** | `rustic-harness` crate: tokens, settings schema and layers, keymap, address interpretation | Unit tests in the crate (32), workspace gates | — |
-| HAR-02 | Move `browser.rs`'s tab, entry, load, find and line-edit model and the shortcut table onto the harness; the broker translates `rustic_shell::Input` to harness chords | Every `view.rs` and `browser.rs` test passes unchanged; `browser.rs` keeps only integration | HAR-01 |
+| **HAR-02** | Move `browser.rs`'s tab, entry, load, find and line-edit model and the shortcut table onto the harness; the broker translates `rustic_shell::Input` to harness chords. Done 2026-12-04: `rustic_harness::session` (history, load, find, line edit, zoom); shortcuts are the harness keymap's defaults | Every `view.rs` and `browser.rs` test passes unchanged; `browser.rs` keeps only integration | HAR-01 |
 | HAR-03 | Strip drawn from tokens: themes, icons table, origin plate, progress line, RTL mirroring, UI scale | Strip reftests per theme and scale; contrast tests | HAR-02 |
 | HAR-04 | Settings in the profile, the policy locations, `rustic://settings` page with search and reset | Window script changes a setting, restarts, sees it; managed key shown locked | HAR-03 |
 | HAR-05 | Permissions model out of `chrome.rs`, anchored prompts, site information panel, auto-revoke | Existing prompt tests plus anchoring, embargo and revoke tests | HAR-03 |

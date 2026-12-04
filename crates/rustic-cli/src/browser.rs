@@ -12,16 +12,10 @@ use rustic_shell::{Ime, Input, Key, Modifiers, Response, ScrollInput};
 
 use crate::chrome::{self, AddressView, FindView, Region, Strip, TabView};
 
-/// Most tabs one window holds.
-pub const MAX_TABS: usize = 32;
-/// Most session history entries one tab keeps (the oldest are dropped).
-pub const MAX_HISTORY: usize = 50;
-/// Longest address or find text, in characters.
-pub const MAX_FIELD: usize = 2048;
-/// The zoom steps, as in other browsers.
-pub const ZOOM_LEVELS: [f64; 17] = [
-    0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0,
-];
+#[cfg(test)]
+pub use rustic_harness::session::MAX_HISTORY;
+use rustic_harness::session::{Composition, EditKey, History, Zoom};
+pub use rustic_harness::session::{Find, LineEdit, Load, MAX_TABS};
 
 /// What a tab shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -87,52 +81,15 @@ impl Target {
     }
 }
 
-/// A tab's load state.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Load {
-    /// Showing its document, or nothing to load.
-    Idle,
-    /// A navigation or reload is in flight.
-    Loading,
-    /// The user stopped the load.
-    Stopped,
-    /// The load failed; the trusted error page shows why.
-    Failed(String),
-}
-
 /// One session history entry.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry {
-    /// Its identity in its tab (never reused there; the back/forward
-    /// cache keys pages by it, ADR 0118).
-    pub id: u64,
-    /// What it shows.
-    pub target: Target,
-    /// Its scroll position, restored on back and forward.
-    pub scroll: (f64, f64),
-}
-
-/// One tab's find query and the page's answer.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Find {
-    /// The query.
-    pub field: LineEdit,
-    /// The active match (counted from 0).
-    pub index: usize,
-    /// The match count and active match the page reported, with the
-    /// active match's top and bottom in CSS pixels.
-    pub result: Option<(usize, usize, f64, f64)>,
-}
+pub type Entry = rustic_harness::session::Entry<Target>;
 
 /// One tab.
 #[derive(Clone, Debug)]
 pub struct Tab {
     /// Its identity in this window (never reused).
     pub id: u64,
-    history: Vec<Entry>,
-    index: usize,
-    /// The next entry's id.
-    next_entry: u64,
+    history: History<Target>,
     /// Its load state.
     pub load: Load,
     /// Its zoom factor.
@@ -151,13 +108,7 @@ impl Tab {
     fn new(target: Target, id: u64) -> Self {
         Self {
             id,
-            history: vec![Entry {
-                id: 0,
-                target,
-                scroll: (0.0, 0.0),
-            }],
-            index: 0,
-            next_entry: 1,
+            history: History::new(target),
             load: Load::Idle,
             zoom: 1.0,
             committed: None,
@@ -168,33 +119,33 @@ impl Tab {
 
     /// The current entry.
     pub fn entry(&self) -> &Entry {
-        &self.history[self.index]
+        self.history.current()
     }
 
     /// The current entry, mutably (the scroll position).
     pub fn entry_mut(&mut self) -> &mut Entry {
-        &mut self.history[self.index]
+        self.history.current_mut()
     }
 
     /// Whether back leads anywhere.
     pub fn can_back(&self) -> bool {
-        self.index > 0
+        self.history.can_back()
     }
 
     /// Whether forward leads anywhere.
     pub fn can_forward(&self) -> bool {
-        self.index + 1 < self.history.len()
+        self.history.can_forward()
     }
 
     /// Whether the history still holds the entry `id`.
     pub fn has_entry(&self, id: u64) -> bool {
-        self.history.iter().any(|entry| entry.id == id)
+        self.history.has_entry(id)
     }
 
     /// The history, oldest first, and the current index.
     #[cfg(test)]
     pub fn history(&self) -> (&[Entry], usize) {
-        (&self.history, self.index)
+        (self.history.entries(), self.history.index())
     }
 
     fn start_load(&mut self) {
@@ -206,24 +157,12 @@ impl Tab {
             Load::Loading
         };
         if let Some(find) = &mut self.find {
-            find.result = None;
-            find.index = 0;
+            find.reset();
         }
     }
 
     fn navigate(&mut self, target: Target) {
-        self.history.truncate(self.index + 1);
-        let id = self.next_entry;
-        self.next_entry += 1;
-        self.history.push(Entry {
-            id,
-            target,
-            scroll: (0.0, 0.0),
-        });
-        if self.history.len() > MAX_HISTORY {
-            self.history.remove(0);
-        }
-        self.index = self.history.len() - 1;
+        self.history.push(target);
         self.start_load();
     }
 
@@ -250,110 +189,37 @@ impl Tab {
     }
 }
 
-/// A one-line text field: the address or the find query.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct LineEdit {
-    text: String,
-    /// The caret, in characters.
-    caret: usize,
-    /// Whether everything is selected (typing replaces it).
-    selected: bool,
-    /// The IME composition at the caret.
-    preedit: String,
+/// The editing key a shell key is in a text field, if any.
+fn edit_key(key: &Key) -> Option<EditKey> {
+    Some(match key {
+        Key::Backspace => EditKey::Backspace,
+        Key::Delete => EditKey::Delete,
+        Key::Left => EditKey::Left,
+        Key::Right => EditKey::Right,
+        Key::Home => EditKey::Home,
+        Key::End => EditKey::End,
+        _ => return None,
+    })
 }
 
-impl LineEdit {
-    /// A field holding `text`, all selected.
-    pub fn selected(text: &str) -> Self {
-        Self {
-            text: text.chars().take(MAX_FIELD).collect(),
-            caret: text.chars().count().min(MAX_FIELD),
-            selected: true,
-            preedit: String::new(),
+/// Apply an editing key to `field`; returns whether it was one.
+fn edit(field: &mut LineEdit, key: &Key) -> bool {
+    match edit_key(key) {
+        Some(key) => {
+            field.key(key);
+            true
         }
+        None => false,
     }
+}
 
-    /// The text.
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    fn byte(&self, caret: usize) -> usize {
-        self.text
-            .char_indices()
-            .nth(caret)
-            .map_or(self.text.len(), |(at, _)| at)
-    }
-
-    /// Type `text` at the caret (replacing a selection).
-    pub fn insert(&mut self, text: &str) {
-        if self.selected {
-            self.text.clear();
-            self.caret = 0;
-            self.selected = false;
-        }
-        let room = MAX_FIELD.saturating_sub(self.text.chars().count());
-        let typed: String = text
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(room)
-            .collect();
-        let at = self.byte(self.caret);
-        self.text.insert_str(at, &typed);
-        self.caret += typed.chars().count();
-    }
-
-    /// Apply an editing key; returns whether it was one.
-    pub fn key(&mut self, key: &Key) -> bool {
-        let count = self.text.chars().count();
-        match key {
-            Key::Backspace | Key::Delete if self.selected => {
-                self.text.clear();
-                self.caret = 0;
-            }
-            Key::Backspace if self.caret > 0 => {
-                let (from, to) = (self.byte(self.caret - 1), self.byte(self.caret));
-                self.text.replace_range(from..to, "");
-                self.caret -= 1;
-            }
-            Key::Delete if self.caret < count => {
-                let (from, to) = (self.byte(self.caret), self.byte(self.caret + 1));
-                self.text.replace_range(from..to, "");
-            }
-            Key::Left if self.selected => self.caret = 0,
-            Key::Left => self.caret = self.caret.saturating_sub(1),
-            Key::Right => self.caret = (self.caret + 1).min(count),
-            Key::Home => self.caret = 0,
-            Key::End => self.caret = count,
-            Key::Backspace | Key::Delete => {}
-            _ => return false,
-        }
-        self.selected = false;
-        true
-    }
-
-    /// Apply an IME event.
-    pub fn ime(&mut self, ime: &Ime) {
-        match ime {
-            Ime::Preedit(text, _) => {
-                self.preedit = text.chars().filter(|c| !c.is_control()).collect();
-            }
-            Ime::Commit(text) => {
-                self.preedit.clear();
-                self.insert(text);
-            }
-            Ime::Enabled | Ime::Disabled => self.preedit.clear(),
-        }
-    }
-
-    fn view(&self) -> (String, usize, bool, String) {
-        (
-            self.text.clone(),
-            self.caret,
-            self.selected,
-            self.preedit.clone(),
-        )
-    }
+/// Apply an input-method event to `field`.
+fn compose(field: &mut LineEdit, ime: &Ime) {
+    field.compose(match ime {
+        Ime::Preedit(text, _) => Composition::Preedit(text),
+        Ime::Commit(text) => Composition::Commit(text),
+        Ime::Enabled | Ime::Disabled => Composition::Clear,
+    });
 }
 
 /// Where keyboard input goes.
@@ -411,39 +277,53 @@ pub enum Command {
     CloseDownload,
 }
 
-/// The browser shortcut for a key, if any. `mod` is Command on macOS and
-/// Control elsewhere.
+/// The browser shortcut for a key, if any: the harness keymap's default
+/// bindings for this platform (HAR-02), limited to the commands this
+/// window carries out. `mod` is Command on macOS and Control elsewhere.
 pub fn shortcut(key: &Key, modifiers: Modifiers) -> Option<Command> {
-    let command = modifiers.command();
-    let alt_only = modifiers.alt && !modifiers.ctrl && !modifiers.meta;
-    Some(match key {
-        Key::Character('t') if command => Command::NewTab,
-        Key::Character('w') if command => Command::CloseTab(None),
-        Key::Function(4) if modifiers.ctrl => Command::CloseTab(None),
-        Key::Tab if modifiers.ctrl && modifiers.shift => Command::PreviousTab,
-        Key::Tab if modifiers.ctrl => Command::NextTab,
-        Key::PageDown if modifiers.ctrl => Command::NextTab,
-        Key::PageUp if modifiers.ctrl => Command::PreviousTab,
-        Key::Character(c @ '1'..='9') if command || (cfg!(target_os = "linux") && alt_only) => {
-            Command::SelectTab(*c as usize - '1' as usize)
-        }
-        Key::Left if alt_only => Command::Back,
-        Key::Right if alt_only => Command::Forward,
-        Key::Character('[') if command => Command::Back,
-        Key::Character(']') if command => Command::Forward,
-        Key::Function(5) if modifiers.plain() => Command::Reload,
-        Key::Character('r') if command => Command::Reload,
-        Key::Character('=' | '+') if command => Command::ZoomIn,
-        Key::Character('-') if command => Command::ZoomOut,
-        Key::Character('0') if command => Command::ZoomReset,
-        Key::Character('l') if command => Command::FocusAddress,
-        Key::Character('d') if alt_only => Command::FocusAddress,
-        Key::Function(6) if modifiers.plain() => Command::FocusAddress,
-        Key::Character('f') if command => Command::Find,
-        Key::Function(3) if modifiers.shift => Command::FindPrevious,
-        Key::Function(3) => Command::FindNext,
-        Key::Character('g') if command && modifiers.shift => Command::FindPrevious,
-        Key::Character('g') if command => Command::FindNext,
+    use rustic_harness::keymap::{self, Chord, Command as H, Keymap, Mods};
+    static KEYMAP: std::sync::OnceLock<Keymap> = std::sync::OnceLock::new();
+    let key = match key {
+        Key::Enter => keymap::Key::Enter,
+        Key::Escape => keymap::Key::Escape,
+        Key::Backspace => keymap::Key::Backspace,
+        Key::Delete => keymap::Key::Delete,
+        Key::Tab => keymap::Key::Tab,
+        Key::Left => keymap::Key::Left,
+        Key::Right => keymap::Key::Right,
+        Key::Up => keymap::Key::Up,
+        Key::Down => keymap::Key::Down,
+        Key::Home => keymap::Key::Home,
+        Key::End => keymap::Key::End,
+        Key::PageUp => keymap::Key::PageUp,
+        Key::PageDown => keymap::Key::PageDown,
+        Key::Space => keymap::Key::Space,
+        Key::Function(n) => keymap::Key::F(*n),
+        Key::Character(c) => keymap::Key::Char(c.to_ascii_lowercase()),
+    };
+    let mods = Mods {
+        ctrl: modifiers.ctrl,
+        alt: modifiers.alt,
+        shift: modifiers.shift,
+        meta: modifiers.meta,
+    };
+    let keymap = KEYMAP.get_or_init(|| Keymap::defaults(rustic_harness::Platform::current()));
+    Some(match keymap.lookup(Chord::new(key, mods))? {
+        H::NewTab => Command::NewTab,
+        H::CloseTab => Command::CloseTab(None),
+        H::NextTab => Command::NextTab,
+        H::PreviousTab => Command::PreviousTab,
+        H::SelectTab(n) => Command::SelectTab(usize::from(n)),
+        H::Back => Command::Back,
+        H::Forward => Command::Forward,
+        H::Reload | H::HardReload => Command::Reload,
+        H::FocusAddress => Command::FocusAddress,
+        H::Find => Command::Find,
+        H::FindNext => Command::FindNext,
+        H::FindPrevious => Command::FindPrevious,
+        H::ZoomIn => Command::ZoomIn,
+        H::ZoomOut => Command::ZoomOut,
+        H::ZoomReset => Command::ZoomReset,
         _ => return None,
     })
 }
@@ -536,9 +416,7 @@ impl Browser {
         let Some(tab) = self.tab_by_id(id) else {
             return;
         };
-        if tab.index > 0 {
-            tab.history.remove(tab.index);
-            tab.index -= 1;
+        if tab.history.drop_current() {
             tab.start_load();
         } else {
             tab.load = Load::Failed(notice);
@@ -621,9 +499,9 @@ impl Browser {
                     return Effect::default();
                 }
                 if command == Command::Back {
-                    tab.index -= 1;
+                    tab.history.back();
                 } else {
-                    tab.index += 1;
+                    tab.history.forward();
                 }
                 tab.start_load();
                 self.leave_address();
@@ -643,21 +521,18 @@ impl Browser {
             }
             Command::ZoomIn | Command::ZoomOut | Command::ZoomReset => {
                 let tab = self.tab_mut();
-                let at = ZOOM_LEVELS
-                    .iter()
-                    .position(|&level| level >= tab.zoom - 1e-9)
-                    .unwrap_or(ZOOM_LEVELS.len() - 1);
-                tab.zoom = match command {
-                    Command::ZoomIn => ZOOM_LEVELS[(at + 1).min(ZOOM_LEVELS.len() - 1)],
-                    Command::ZoomOut => ZOOM_LEVELS[at.saturating_sub(1)],
-                    _ => 1.0,
+                let step = match command {
+                    Command::ZoomIn => Zoom::In,
+                    Command::ZoomOut => Zoom::Out,
+                    _ => Zoom::Reset,
                 };
+                tab.zoom = rustic_harness::session::zoom(tab.zoom, step);
             }
             Command::FocusAddress => self.focus_address(),
             Command::Find => {
                 let tab = self.tab_mut();
                 match &mut tab.find {
-                    Some(find) => find.field.selected = true,
+                    Some(find) => find.field.select_all(),
                     None => tab.find = Some(Find::default()),
                 }
                 self.focus = Focus::Find;
@@ -666,15 +541,9 @@ impl Browser {
                 let Some(find) = &mut self.tab_mut().find else {
                     return self.apply(Command::Find);
                 };
-                let count = find.result.map_or(0, |(count, ..)| count);
-                if count == 0 {
+                if !find.step(command == Command::FindNext) {
                     return Effect::default();
                 }
-                find.index = if command == Command::FindNext {
-                    (find.index + 1) % count
-                } else {
-                    (find.index + count - 1) % count
-                };
             }
             Command::CloseFind => {
                 self.tab_mut().find = None;
@@ -757,7 +626,7 @@ impl Browser {
             },
             Input::Ime(ime) => match self.focus {
                 Focus::Address => {
-                    self.address.ime(ime);
+                    compose(&mut self.address, ime);
                     handled(Effect {
                         redraw: true,
                         close: false,
@@ -766,9 +635,9 @@ impl Browser {
                 Focus::Find => {
                     let commits = matches!(ime, Ime::Commit(_));
                     if commits {
-                        self.edit_find(|field| field.ime(ime));
+                        self.edit_find(|field| compose(field, ime));
                     } else if let Some(find) = &mut self.tab_mut().find {
-                        find.field.ime(ime);
+                        compose(&mut find.field, ime);
                     }
                     handled(Effect {
                         redraw: true,
@@ -807,14 +676,9 @@ impl Browser {
         }
     }
 
-    fn edit_find(&mut self, edit: impl FnOnce(&mut LineEdit)) {
+    fn edit_find(&mut self, change: impl FnOnce(&mut LineEdit)) {
         if let Some(find) = &mut self.tab_mut().find {
-            let before = find.field.text().to_owned();
-            edit(&mut find.field);
-            if find.field.text() != before {
-                find.index = 0;
-                find.result = None;
-            }
+            find.edit(change);
         }
     }
 
@@ -856,7 +720,7 @@ impl Browser {
                 other => {
                     // Typed characters arrive as text; their key presses
                     // are used here so the page does not scroll.
-                    if self.address.key(other) {
+                    if edit(&mut self.address, other) {
                         self.entry_error = None;
                     }
                     done(redraw)
@@ -869,7 +733,7 @@ impl Browser {
                 other => {
                     let other = other.clone();
                     self.edit_find(|field| {
-                        field.key(&other);
+                        edit(field, &other);
                     });
                     done(redraw)
                 }
@@ -947,7 +811,12 @@ impl Browser {
             .collect();
         let tab = self.tab();
         let address = if self.focus == Focus::Address {
-            let (text, caret, selected, preedit) = self.address.view();
+            let rustic_harness::session::FieldView {
+                text,
+                caret,
+                selected,
+                preedit,
+            } = self.address.view();
             AddressView::Editing {
                 text,
                 caret,
@@ -974,7 +843,12 @@ impl Browser {
             })
         };
         let find = tab.find.as_ref().map(|find| {
-            let (text, caret, _, preedit) = find.field.view();
+            let rustic_harness::session::FieldView {
+                text,
+                caret,
+                preedit,
+                ..
+            } = find.field.view();
             FindView {
                 text,
                 caret,
@@ -1062,8 +936,8 @@ impl Browser {
              find={find} address={address} field=[{field}] notice=[{notice}]",
             self.tabs.len(),
             self.active,
-            tab.index + 1,
-            tab.history.len(),
+            tab.history.index() + 1,
+            tab.history.entries().len(),
             tab.zoom,
             tab.entry().scroll.0,
             tab.entry().scroll.1,

@@ -1,8 +1,8 @@
 # Engine progress snapshot
 
-**Overall completion: 93.91%** = 92.86% verified complete + 1.05% partial credit. 218/246 capabilities complete, 4 in progress.
+**Overall completion: 94.03%** = 92.99% verified complete + 1.04% partial credit. 219/246 capabilities complete, 4 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `7b44535efd582535668320f5f67a3eab5350e02389c64d45bc99ed6f9670f948`.
+Catalog: `engine-v6`. Source fingerprint: `ebb72f151802ea51075bffbeb38964156d676e098f89bb24883328564b91d2fe`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 
@@ -22,7 +22,7 @@ Catalog: `engine-v6`. Source fingerprint: `7b44535efd582535668320f5f67a3eab5350e
 | M10 Embedding & beta release | 6/6 | 100.00% | 100.00% | 1.70% |
 | M11 Web platform parity | 30/30 | 100.00% | 100.00% | 14.43% |
 | M12 Performance leadership | 11/13 | 89.50% | 89.50% | 7.54% |
-| M13 Desktop engine 1.0 | 1/18 | 25.42% | 3.30% | 3.67% |
+| M13 Desktop engine 1.0 | 2/18 | 28.72% | 6.60% | 3.67% |
 | M14 Mobile devices & 1.0 | 0/9 | 8.33% | 0.00% | 2.78% |
 
 ## Subsystems
@@ -53,7 +53,7 @@ Catalog: `engine-v6`. Source fingerprint: `7b44535efd582535668320f5f67a3eab5350e
 | Extensions (MV2) | 10/11 | 0 | 96.87% | 96.87% | 3% | 2.90 |
 | uBO port & filtering | 8/8 | 0 | 100.00% | 100.00% | 2% | 2.00 |
 | Performance leadership | 12/14 | 0 | 89.06% | 89.06% | 8% | 7.12 |
-| Browser harness | 1/14 | 0 | 6.06% | 6.06% | 2% | 0.12 |
+| Browser harness | 2/14 | 0 | 12.12% | 12.12% | 2% | 0.24 |
 | Embedding & release | 7/10 | 0 | 69.44% | 69.44% | 2% | 1.38 |
 
 ## Capability evidence
@@ -369,7 +369,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem)
 ### Browser harness
 
 - **complete** `harness.foundation` — Std-only harness crate: WCAG-checked design tokens, settings schema with policy, keymap and address-field interpretation (HAR-01) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/tokens.rs), [source](../../crates/rustic-harness/src/settings.rs), [source](../../crates/rustic-harness/src/keymap.rs), [source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/tokens.rs), [test](../../crates/rustic-harness/src/settings.rs), [test](../../crates/rustic-harness/src/keymap.rs), [test](../../crates/rustic-harness/src/omnibox.rs))
-- **planned** `harness.model` — The M8 browser model and shortcuts running on the harness with no behaviour change (HAR-02) · size 2 · M13 · 0.12% of engine
+- **complete** `harness.model` — The M8 browser model and shortcuts running on the harness with no behaviour change (HAR-02) · size 2 · M13 · 0.12% of engine ([source](../../crates/rustic-harness/src/session.rs), [source](../../crates/rustic-harness/src/session.rs), [source](../../crates/rustic-cli/src/browser.rs), [test](../../crates/rustic-harness/src/session.rs), [test](../../crates/rustic-harness/src/session.rs), [test](../../crates/rustic-cli/src/browser.rs))
 - **planned** `harness.strip` — Trusted strip drawn from tokens: themes, icons, origin plate, RTL and UI scale (HAR-03) · size 3 · M13 · 0.18% of engine
 - **planned** `harness.settings` — Persistent settings, administrator policy locations and the settings page (HAR-04) · size 2 · M13 · 0.12% of engine
 - **planned** `harness.permissions` — Site permissions, anchored prompts, site information and auto-revoke (HAR-05) · size 2 · M13 · 0.12% of engine

@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "7b44535efd582535668320f5f67a3eab5350e02389c64d45bc99ed6f9670f948",
-  "percent": "93.91",
-  "verified_percent": "92.86",
-  "partial_percent": "1.05",
-  "completed": 218,
+  "source_fingerprint": "ebb72f151802ea51075bffbeb38964156d676e098f89bb24883328564b91d2fe",
+  "percent": "94.03",
+  "verified_percent": "92.99",
+  "partial_percent": "1.04",
+  "completed": 219,
   "in_progress": 4,
   "total": 246,
   "fully_complete": false,
@@ -135,10 +135,10 @@
       "id": "M13",
       "label": "Desktop engine 1.0",
       "share": "3.67",
-      "completed": 1,
+      "completed": 2,
       "total": 18,
-      "percent": "25.42",
-      "verified_percent": "3.30",
+      "percent": "28.72",
+      "verified_percent": "6.60",
       "partial_percent": "22.12"
     },
     {
@@ -11796,9 +11796,40 @@
           "label": "The M8 browser model and shortcuts running on the harness with no behaviour change (HAR-02)",
           "size": 2,
           "milestone": "M13",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct History<T>"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "pub struct LineEdit"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "Keymap::defaults(rustic_harness::Platform::current())"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn history_drops_forward_entries_and_keeps_its_bound"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/src/session.rs",
+              "marker": "fn line_edit_replaces_selection_edits_by_character_and_is_bounded"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/src/browser.rs",
+              "marker": "fn history_goes_back_and_forward_and_new_navigations_drop_forward"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "0.12"
         },
         {
@@ -11923,12 +11954,12 @@
         }
       ],
       "points": 33,
-      "completed": 1,
+      "completed": 2,
       "in_progress": 0,
       "total": 14,
-      "contribution": "0.12",
-      "percent": "6.06",
-      "verified_percent": "6.06",
+      "contribution": "0.24",
+      "percent": "12.12",
+      "verified_percent": "12.12",
       "partial_percent": "0.00"
     },
     {

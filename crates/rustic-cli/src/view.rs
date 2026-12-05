@@ -533,6 +533,8 @@ impl Slot {
 /// The window's content.
 pub struct ViewPage {
     browser: Browser,
+    /// The strip's last display list and surface (damage repaint).
+    strip_cache: chrome::StripCache,
     /// Whether the full-screen notice was up at the last poll.
     notice_up: bool,
     /// Page source text by (tab, generation), for view source and reader
@@ -1611,7 +1613,7 @@ impl rustic_shell::Content for ViewPage {
             }
         }
         let height = self.browser.with_strip(chrome::strip_height);
-        let surface = chrome::paint_trusted(html.clone(), width, height, scale)?;
+        let surface = self.strip_cache.paint(html.clone(), width, height, scale)?;
         self.strip = Some((html, width, scale.to_bits(), surface.clone()));
         Ok(Some(surface))
     }
@@ -2033,6 +2035,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
         pressure_level: rustic_base::MemoryPressure::Normal,
         discarded: 0,
         saved_session: String::new(),
+        strip_cache: chrome::StripCache::default(),
         notice_up: false,
         sources: HashMap::new(),
     };

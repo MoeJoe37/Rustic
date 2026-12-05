@@ -970,17 +970,56 @@ fn boxed(rect: Rect, label: &str, extra: &str) -> String {
     )
 }
 
+/// An icon the strip places: drawn inline as SVG, or (for the window's
+/// cached strip) blended from a pre-drawn bitmap after the strip is
+/// rasterized, which keeps 45 elements out of every restyle (TD-306).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedIcon {
+    /// Which icon.
+    pub icon: Icon,
+    /// Its colour.
+    pub color: Rgb,
+    /// Mirrored for right to left.
+    pub rtl: bool,
+    /// The icon's 16 px square, left and top in strip CSS pixels.
+    pub at: (f64, f64),
+}
+
+/// Where the strip's icons go.
+struct Icons {
+    inline: bool,
+    placed: Vec<PlacedIcon>,
+}
+
 /// An icon button: the icon centred in `rect`, its label as the tooltip.
-fn icon_button(rect: Rect, icon: Icon, color: Rgb, rtl: bool, extra: &str) -> String {
+fn icon_button(
+    out: &mut Icons,
+    rect: Rect,
+    icon: Icon,
+    color: Rgb,
+    rtl: bool,
+    extra: &str,
+) -> String {
     let (left, top, w, h) = rect;
     let size = 16.0;
+    let (dx, dy) = (((w - size) / 2.0).floor(), ((h - size) / 2.0).floor());
+    let glyph = if out.inline {
+        format!(
+            "<b style=\"position:absolute;left:{dx}px;top:{dy}px;width:16px;height:16px;line-height:0\">{}</b>",
+            icon.svg(16, &color.to_string(), rtl)
+        )
+    } else {
+        out.placed.push(PlacedIcon {
+            icon,
+            color,
+            rtl,
+            at: (left + dx, top + dy),
+        });
+        String::new()
+    };
     format!(
-        "<span title=\"{}\" style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;{extra}\">\
-         <b style=\"position:absolute;left:{}px;top:{}px;width:16px;height:16px;line-height:0\">{}</b></span>",
+        "<span title=\"{}\" style=\"left:{left}px;top:{top}px;width:{w}px;height:{h}px;{extra}\">{glyph}</span>",
         escape(icon.label()),
-        ((w - size) / 2.0).floor(),
-        ((h - size) / 2.0).floor(),
-        icon.svg(16, &color.to_string(), rtl),
     )
 }
 
@@ -993,6 +1032,25 @@ pub fn document(strip: &Strip<'_>, width: u32) -> String {
 /// (HAR-03: geometry from `tokens::metrics`, colours from the theme's
 /// roles, icons from `rustic_harness::icons`).
 pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
+    document_with(strip, width, t, true).0
+}
+
+/// The strip without its icons, and where they go: the window's cached
+/// strip blends pre-drawn icons over the raster.
+pub fn document_parts(strip: &Strip<'_>, width: u32) -> (String, Vec<PlacedIcon>) {
+    document_with(strip, width, &strip.theme, false)
+}
+
+fn document_with(
+    strip: &Strip<'_>,
+    width: u32,
+    t: &Theme,
+    inline: bool,
+) -> (String, Vec<PlacedIcon>) {
+    let mut icons = Icons {
+        inline,
+        placed: Vec::new(),
+    };
     // A private window's strip is always drawn in the dark theme, so
     // private browsing is visible at a glance and every colour pair keeps
     // its checked contrast (HARNESS.md section 4).
@@ -1032,7 +1090,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
     let height = strip_height(strip);
     if let Some(origin) = &strip.fullscreen {
         // Full screen: only the exit notice, naming the page's origin.
-        return format!(
+        let html = format!(
             "<!doctype html><html><head><meta charset=utf-8><style>\
              html,body{{margin:0;background:{surface};color:{ink};\
              font:13px/{height}px system-ui,sans-serif;text-align:center;}}\
@@ -1040,6 +1098,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
              </style></head><body><strong>{}</strong>  <i>is full screen. Press Esc to exit full screen.</i></body></html>",
             escape(origin)
         );
+        return (html, Vec::new());
     }
     let tab_row = metrics::TAB_ROW;
     let toolbar_bottom = metrics::TAB_ROW + metrics::TOOLBAR_ROW;
@@ -1109,11 +1168,11 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         );
         if let Some(close) = at(Region::CloseTab(index)) {
             let color = if index == strip.active { ink } else { muted };
-            html.push_str(&icon_button(close, Icon::Close, color, rtl, ""));
+            html.push_str(&icon_button(&mut icons, close, Icon::Close, color, rtl, ""));
         }
     }
     if let Some(rect) = at(Region::NewTab) {
-        html.push_str(&icon_button(rect, Icon::NewTab, ink, rtl, ""));
+        html.push_str(&icon_button(&mut icons, rect, Icon::NewTab, ink, rtl, ""));
     }
     let profile = fit(strip.profile, 24);
     if !profile.is_empty() {
@@ -1128,10 +1187,18 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
     // The toolbar's buttons.
     let enabled = |on: bool| if on { ink } else { muted };
     if let Some(rect) = at(Region::Back) {
-        html.push_str(&icon_button(rect, Icon::Back, enabled(strip.back), rtl, ""));
+        html.push_str(&icon_button(
+            &mut icons,
+            rect,
+            Icon::Back,
+            enabled(strip.back),
+            rtl,
+            "",
+        ));
     }
     if let Some(rect) = at(Region::Forward) {
         html.push_str(&icon_button(
+            &mut icons,
             rect,
             Icon::Forward,
             enabled(strip.forward),
@@ -1145,7 +1212,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         } else {
             Icon::Reload
         };
-        html.push_str(&icon_button(rect, icon, ink, rtl, ""));
+        html.push_str(&icon_button(&mut icons, rect, icon, ink, rtl, ""));
     }
     // The origin plate: the site button, then the address.
     if let Some(rect) = at(Region::Address) {
@@ -1230,11 +1297,25 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         );
         if let Some(button) = at(Region::SiteInfo) {
             let color = if strip.site.is_some() { accent } else { muted };
-            html.push_str(&icon_button(button, Icon::SiteInfo, color, rtl, ""));
+            html.push_str(&icon_button(
+                &mut icons,
+                button,
+                Icon::SiteInfo,
+                color,
+                rtl,
+                "",
+            ));
         }
         if let Some(button) = at(Region::Star) {
             let color = if strip.bookmarked { accent } else { muted };
-            html.push_str(&icon_button(button, Icon::Bookmark, color, rtl, ""));
+            html.push_str(&icon_button(
+                &mut icons,
+                button,
+                Icon::Bookmark,
+                color,
+                rtl,
+                "",
+            ));
         }
     }
     if let Some(rect) = at(Region::Shields) {
@@ -1244,7 +1325,14 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         } else {
             muted
         };
-        html.push_str(&icon_button(rect, Icon::Shields, color, rtl, ""));
+        html.push_str(&icon_button(
+            &mut icons,
+            rect,
+            Icon::Shields,
+            color,
+            rtl,
+            "",
+        ));
         // The badge: how much was blocked here, in tabular figures.
         if let Some(count) = strip.shields_count.filter(|&c| c > 0) {
             let shown = if count > 99 {
@@ -1270,7 +1358,14 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         } else {
             ink
         };
-        html.push_str(&icon_button(rect, Icon::Extensions, color, rtl, ""));
+        html.push_str(&icon_button(
+            &mut icons,
+            rect,
+            Icon::Extensions,
+            color,
+            rtl,
+            "",
+        ));
     }
     if let Some(rect) = at(Region::Downloads) {
         let color = if strip.downloads.is_some() {
@@ -1278,7 +1373,14 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
         } else {
             ink
         };
-        html.push_str(&icon_button(rect, Icon::Downloads, color, rtl, ""));
+        html.push_str(&icon_button(
+            &mut icons,
+            rect,
+            Icon::Downloads,
+            color,
+            rtl,
+            "",
+        ));
     }
     if let Some(rect) = at(Region::Zoom) {
         // Only a zoom other than 100% is worth the space.
@@ -1550,7 +1652,7 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             (Region::FindClose, Icon::Close),
         ] {
             if let Some(rect) = at(region) {
-                html.push_str(&icon_button(rect, icon, ink, rtl, ""));
+                html.push_str(&icon_button(&mut icons, rect, icon, ink, rtl, ""));
             }
         }
         next += row;
@@ -1664,11 +1766,11 @@ pub fn document_in(strip: &Strip<'_>, width: u32, t: &Theme) -> String {
             escape(&fit(download, room))
         );
         if let Some(rect) = at(Region::DownloadClose) {
-            html.push_str(&icon_button(rect, Icon::Close, ink, rtl, ""));
+            html.push_str(&icon_button(&mut icons, rect, Icon::Close, ink, rtl, ""));
         }
     }
     html.push_str("</body></html>");
-    html
+    (html, icons.placed)
 }
 
 /// A trusted page the browser shows in place of a document (a load
@@ -1739,6 +1841,29 @@ pub fn paint_trusted(
     css_height: u32,
     scale: f64,
 ) -> Result<rustic_raster::Surface, String> {
+    let list = trusted_list(html, width, css_height, scale)?;
+    rustic_raster::rasterize(
+        &list,
+        trusted_scale(scale)?,
+        rustic_raster::RasterLimits::default(),
+        &rustic_base::CancellationToken::default(),
+    )
+    .map_err(|error| format!("cannot draw the browser's own UI: {error:?}"))
+}
+
+fn trusted_scale(scale: f64) -> Result<rustic_layout::DeviceScale, String> {
+    rustic_layout::DeviceScale::new(rustic_shell::usable_scale(scale))
+        .map_err(|_| "cannot size the browser's own UI".to_owned())
+}
+
+/// The display list of a trusted document `width` device pixels wide
+/// (parse, style, layout and paint, no raster).
+pub fn trusted_list(
+    html: String,
+    width: u32,
+    css_height: u32,
+    scale: f64,
+) -> Result<rustic_paint::DisplayList, String> {
     let scale = rustic_shell::usable_scale(scale);
     let css_width = ((f64::from(width) / scale).floor() as u32).max(1);
     let url = Url::parse("about:blank", None).map_err(|_| "no strip URL".to_owned())?;
@@ -1761,9 +1886,58 @@ pub fn paint_trusted(
         1.0,
     )
     .map_err(|_| "cannot size the browser's own UI".to_owned())?;
-    loader::render_list(&parsed, std::path::Path::new("about:blank"), limits, view)
-        .map(|(_, surface)| surface)
+    loader::trusted_display_list(&parsed, std::path::Path::new("about:blank"), limits, view)
         .map_err(|error| format!("cannot draw the browser's own UI: {error}"))
+}
+
+/// The strip kept between redraws: its display list and surface, so a
+/// change repaints only the tiles it damaged (HAR-13, TD-306).
+#[derive(Debug, Default)]
+pub struct StripCache {
+    last: Option<(rustic_paint::DisplayList, rustic_raster::Surface, u64)>,
+}
+
+impl StripCache {
+    /// The strip for `html` at `width` device pixels and `scale`: the
+    /// previous surface with only the damaged tiles repainted when the
+    /// size and scale are unchanged, else a full raster.
+    pub fn paint(
+        &mut self,
+        html: String,
+        width: u32,
+        css_height: u32,
+        scale: f64,
+    ) -> Result<rustic_raster::Surface, String> {
+        let list = trusted_list(html, width, css_height, scale)?;
+        let device = trusted_scale(scale)?;
+        let cancellation = rustic_base::CancellationToken::default();
+        let limits = rustic_raster::RasterLimits::default();
+        let key = scale.to_bits();
+        if let Some((old, surface, old_key)) = &mut self.last {
+            if *old_key == key {
+                if let Ok(regions) = rustic_raster::damage(old, &list, device) {
+                    let mut next = surface.clone();
+                    if rustic_raster::repaint(
+                        &mut next,
+                        &list,
+                        device,
+                        &regions,
+                        limits,
+                        &cancellation,
+                    )
+                    .is_ok()
+                    {
+                        self.last = Some((list, next.clone(), key));
+                        return Ok(next);
+                    }
+                }
+            }
+        }
+        let surface = rustic_raster::rasterize(&list, device, limits, &cancellation)
+            .map_err(|error| format!("cannot draw the browser's own UI: {error:?}"))?;
+        self.last = Some((list, surface.clone(), key));
+        Ok(surface)
+    }
 }
 
 // ---------------------------------------------------------------------------

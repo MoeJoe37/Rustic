@@ -175,11 +175,21 @@ fn main() {
             group: None,
         })
         .collect();
-    // Warm the font database and the layout code once.
-    let _ = chrome::paint_trusted(strip_html(&tabs, 1280), 2560, chrome::BASE, 2.0);
+    // A redraw after a state change: the loading tab finished, so its dot
+    // and the progress line go (the window repaints the damaged tiles).
+    let done: Vec<TabView> = tabs
+        .iter()
+        .map(|t| TabView {
+            loading: false,
+            ..t.clone()
+        })
+        .collect();
+    let mut cache = chrome::StripCache::default();
+    let mut flip = false;
     let strip = time(runs, || {
-        let html = strip_html(&tabs, 1280);
-        std::hint::black_box(chrome::paint_trusted(html, 2560, chrome::BASE, 2.0).expect("paints"));
+        flip = !flip;
+        let html = strip_html(if flip { &tabs } else { &done }, 1280);
+        std::hint::black_box(cache.paint(html, 2560, chrome::BASE, 2.0).expect("paints"));
     });
     let session_text = session(20).to_text();
     let history_text = h.to_text();

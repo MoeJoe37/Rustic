@@ -4212,6 +4212,20 @@ pub fn render_list(
     rasterize_list(parsed.layout_input(path, limits, view))
 }
 
+/// A trusted document's display list (the browser's own UI).
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "drawn by the window shell")
+)]
+pub fn trusted_display_list(
+    parsed: &LoadedDocument,
+    path: &Path,
+    limits: LoaderLimits,
+    view: rustic_layout::View,
+) -> Result<rustic_paint::DisplayList, LoadError> {
+    display_list(parsed.layout_input(path, limits, view))
+}
+
 fn rasterize_list(
     input: LayoutInput<'_>,
 ) -> Result<(rustic_paint::DisplayList, rustic_raster::Surface), LoadError> {

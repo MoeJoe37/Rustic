@@ -161,6 +161,36 @@ impl Surface {
         Ok(())
     }
 
+    /// Draw `source` over this surface with its top-left corner at
+    /// (`x`, `y`) (premultiplied source-over); parts outside the surface
+    /// are clipped.
+    pub fn blend(&mut self, source: &Surface, x: i64, y: i64) {
+        for row in 0..source.height {
+            let ty = y + i64::from(row);
+            if ty < 0 || ty >= i64::from(self.height) {
+                continue;
+            }
+            for column in 0..source.width {
+                let tx = x + i64::from(column);
+                if tx < 0 || tx >= i64::from(self.width) {
+                    continue;
+                }
+                let s = ((row * source.width + column) * 4) as usize;
+                let alpha = u32::from(source.pixels[s + 3]);
+                if alpha == 0 {
+                    continue;
+                }
+                let t = ((ty as usize) * self.width as usize + tx as usize) * 4;
+                for channel in 0..4 {
+                    let under = u32::from(self.pixels[t + channel]);
+                    let over = u32::from(source.pixels[s + channel]);
+                    self.pixels[t + channel] =
+                        (over + (under * (255 - alpha) + 127) / 255).min(255) as u8;
+                }
+            }
+        }
+    }
+
     /// Width in device pixels.
     pub const fn width(&self) -> u32 {
         self.width
@@ -2284,6 +2314,22 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blending_is_premultiplied_source_over_and_clipped() {
+        let limits = RasterLimits::default();
+        let mut under =
+            Surface::from_premultiplied(2, 1, vec![0, 0, 255, 255, 0, 0, 255, 255], limits)
+                .unwrap();
+        // Half-transparent red over opaque blue; the second pixel is off the edge.
+        let over = Surface::from_premultiplied(2, 1, vec![128, 0, 0, 128, 255, 0, 0, 255], limits)
+            .unwrap();
+        under.blend(&over, 1, 0);
+        assert_eq!(&under.premultiplied()[..4], &[0, 0, 255, 255]);
+        assert_eq!(&under.premultiplied()[4..], &[128, 0, 127, 255]);
+        under.blend(&over, -5, -5);
+        assert_eq!(&under.premultiplied()[4..], &[128, 0, 127, 255]);
+    }
 
     #[test]
     fn foreign_surfaces_are_checked_and_frames_add_by_coverage() {

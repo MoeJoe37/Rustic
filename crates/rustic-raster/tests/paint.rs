@@ -2,9 +2,7 @@
 use rustic_base::CancellationToken;
 use rustic_dom::{Document, NodeId, NodeKind};
 use rustic_layout::{BlockLayout, BoxTree, CssSize, DeviceScale, LayoutLimits};
-use rustic_paint::{
-    DisplayCommand, DisplayList, ItemRole, PaintError, PaintLimits, Shape, Srgba, UnsupportedPaint,
-};
+use rustic_paint::{DisplayCommand, DisplayList, ItemRole, PaintError, PaintLimits, Shape, Srgba};
 use rustic_raster::{
     DeviceRect, RasterError, RasterLimits, Surface, TILE_SIZE, damage, encode_png, rasterize,
     rasterize_reference, rasterize_region, repaint,
@@ -375,33 +373,28 @@ fn unsupported_paint_features_fail_atomically_with_their_node() {
         );
         assert!(p.list().is_ok(), "{css}");
     }
+    // Background images are not painted yet (TD-307): the box keeps its
+    // background color, as when the image fails to load.
     let p = page(
         "<div id=x></div>",
-        &format!("{RESET} div {{ height: 2px; background-image: url(x.png) }}"),
+        &format!("{RESET} div {{ height: 2px; background: rgb(255, 0, 0) url(x.png) }}"),
         4.0,
         4.0,
     );
-    assert_eq!(
-        p.list(),
-        Err(PaintError::Unsupported {
-            node: p.id("x"),
-            reason: UnsupportedPaint::BackgroundImage
-        })
+    let list = p.list().expect("a background image does not fail the page");
+    assert!(
+        list.items()
+            .iter()
+            .any(|i| i.node == p.id("x") && i.color == rgb(255, 0, 0))
     );
-    // The propagated canvas background image is unsupported too.
+    // The propagated canvas background image is skipped too.
     let p = page(
         "",
-        &format!("{RESET} body {{ background-image: url(x.png) }}"),
+        &format!("{RESET} body {{ background: rgb(0, 0, 255) url(x.png) }}"),
         4.0,
         4.0,
     );
-    assert!(matches!(
-        p.list(),
-        Err(PaintError::Unsupported {
-            reason: UnsupportedPaint::BackgroundImage,
-            ..
-        })
-    ));
+    assert_eq!(p.list().expect("paints").canvas(), rgb(0, 0, 255));
 }
 
 #[test]
@@ -1041,14 +1034,13 @@ fn decorations_propagate_to_in_flow_text_only_and_fail_on_unsupported_styles() {
             ("inner".to_string(), rgb(0, 0, 255)),
         ]
     );
-    // Dotted, dashed and wavy fail atomically with the decorating node.
+    // Dotted, dashed and wavy paint solid (TD-307).
     let (page, list) = build("<p id=p>x</p>", "#p { text-decoration: underline dashed }");
-    assert_eq!(
-        list,
-        Err(PaintError::Unsupported {
-            node: page.id("p"),
-            reason: UnsupportedPaint::DecorationStyle,
-        })
+    assert!(
+        list.expect("paints")
+            .items()
+            .iter()
+            .any(|i| i.role == ItemRole::Decoration && i.node == page.id("p"))
     );
 }
 
@@ -1125,19 +1117,19 @@ fn outlines_paint_last_in_their_stacking_context_and_collapse_inward() {
         (rect.size().width().get(), rect.size().height().get()),
         (2.0, 2.0)
     );
-    // Unsupported styles fail atomically with their node.
+    // Other styles paint solid, as borders do (TD-307).
     let p = page(
         "<div id=d></div>",
-        "#d { outline: 1px dotted red }",
+        "#d { outline: 1px dotted rgb(255, 0, 0) }",
         20.0,
         20.0,
     );
-    assert_eq!(
-        p.list(),
-        Err(PaintError::Unsupported {
-            node: p.id("d"),
-            reason: UnsupportedPaint::OutlineStyle,
-        })
+    assert!(
+        p.list()
+            .expect("paints")
+            .items()
+            .iter()
+            .any(|i| i.node == p.id("d") && i.color == rgb(255, 0, 0))
     );
 }
 
@@ -1221,13 +1213,10 @@ fn clip_paths_form_contexts_clip_descendants_and_hits() {
     let dump = list.dump(1 << 20).unwrap();
     assert!(dump.contains("clip-path box="), "{dump}");
     assert!(dump.contains("end-clip-path\n"));
-    // References to SVG and the evenodd rule fail atomically.
-    for (css, reason) in [
-        ("url(#a)", UnsupportedPaint::ClipPathUrl),
-        (
-            "polygon(evenodd, 0 0, 1px 0, 0 1px)",
-            UnsupportedPaint::ClipPathFillRule,
-        ),
+    // SVG references do not clip and evenodd clips as nonzero (TD-307).
+    for (css, clipped) in [
+        ("url(#a)", false),
+        ("polygon(evenodd, 0 0, 1px 0, 0 1px)", true),
     ] {
         let p = page(
             "<div id=d></div>",
@@ -1235,13 +1224,8 @@ fn clip_paths_form_contexts_clip_descendants_and_hits() {
             20.0,
             20.0,
         );
-        assert_eq!(
-            p.list(),
-            Err(PaintError::Unsupported {
-                node: p.id("d"),
-                reason,
-            })
-        );
+        let dump = p.list().expect("paints").dump(1 << 20).unwrap();
+        assert_eq!(dump.contains("clip-path box="), clipped, "{css}: {dump}");
     }
 }
 
@@ -1487,13 +1471,9 @@ fn blend_modes_and_filters_composite_groups_in_order() {
         20.0,
         20.0,
     );
-    assert_eq!(
-        p.list(),
-        Err(PaintError::Unsupported {
-            node: p.id("u"),
-            reason: UnsupportedPaint::FilterUrl,
-        })
-    );
+    // SVG filter references are skipped (TD-307).
+    let dump = p.list().expect("paints").dump(1 << 20).unwrap();
+    assert!(!dump.contains("filter="), "{dump}");
 }
 
 #[test]

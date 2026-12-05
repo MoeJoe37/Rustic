@@ -9,9 +9,9 @@ use crate::rounded::{RoundedRect, clip_convex, used_corners};
 use rustic_base::CancellationToken;
 use rustic_css::Overflow;
 use rustic_css::{
-    BackfaceVisibility, BasicShape, BorderStyle, BorderWidth, ClipPath, Float, GeometryBox,
-    Image as CssImage, LengthPercentage, LengthUnit, OutlineStyle, Position, PropertyId as P,
-    PropertyValue as V, TextDecorationStyle, Visibility, VisualBox, ZIndex,
+    BackfaceVisibility, BorderStyle, BorderWidth, ClipPath, Float, GeometryBox, Image as CssImage,
+    LengthPercentage, LengthUnit, OutlineStyle, Position, PropertyId as P, PropertyValue as V,
+    TextDecorationStyle, Visibility, VisualBox, ZIndex,
 };
 use rustic_css::{BlendMode, FilterFunction, Isolation};
 use rustic_dom::{Document, HTML_NAMESPACE, NodeId, NodeKind};
@@ -932,7 +932,7 @@ struct Builder<'a> {
 
 impl Builder<'_> {
     /// Store a box's `filter` as operations, or `None` for `none`.
-    fn filter(&mut self, node: NodeId, style: &ComputedStyle) -> Result<Option<usize>, PaintError> {
+    fn filter(&mut self, style: &ComputedStyle) -> Result<Option<usize>, PaintError> {
         let V::Filter(functions) = style.get(P::Filter) else {
             return Err(PaintError::InvalidInput);
         };
@@ -946,12 +946,8 @@ impl Builder<'_> {
         let mut ops = Vec::with_capacity(functions.len());
         for function in functions {
             ops.push(match function {
-                FilterFunction::Url(_) => {
-                    return Err(PaintError::Unsupported {
-                        node,
-                        reason: UnsupportedPaint::FilterUrl,
-                    });
-                }
+                // SVG filter references are not applied yet (TD-307).
+                FilterFunction::Url(_) => continue,
                 FilterFunction::Blur(r) => FilterOp::Blur(px(Some(r))?.max(0.0)),
                 FilterFunction::DropShadow(s) => FilterOp::DropShadow {
                     dx: px(Some(&s.x))?,
@@ -964,6 +960,10 @@ impl Builder<'_> {
                 },
                 other => FilterOp::Color(color_matrix(other).ok_or(PaintError::InvalidInput)?),
             });
+        }
+        if ops.is_empty() {
+            // Only skipped references: no filter group.
+            return Ok(None);
         }
         self.filters.push(ops);
         Ok(Some(self.filters.len() - 1))
@@ -1037,13 +1037,10 @@ impl Builder<'_> {
         style: &ComputedStyle,
         path: &ClipPath,
     ) -> Result<Option<(Shape, Resolved)>, PaintError> {
-        let unsupported = |reason| PaintError::Unsupported {
-            node: fragment.node(),
-            reason,
-        };
         let (shape, reference) = match path {
             ClipPath::None => return Ok(None),
-            ClipPath::Url(_) => return Err(unsupported(UnsupportedPaint::ClipPathUrl)),
+            // SVG clip-path references are not applied yet (TD-307).
+            ClipPath::Url(_) => return Ok(None),
             ClipPath::Shape(shape, reference) => (Some(shape), *reference),
             ClipPath::Box(reference) => (None, Some(*reference)),
         };
@@ -1066,9 +1063,7 @@ impl Builder<'_> {
             GeometryBox::ContentBox | GeometryBox::FillBox => fragment.content(),
         };
         let resolved = match shape {
-            Some(BasicShape::Polygon { evenodd: true, .. }) => {
-                return Err(unsupported(UnsupportedPaint::ClipPathFillRule));
-            }
+            // `evenodd` polygons clip as `nonzero` (TD-307).
             Some(shape) => {
                 let (x0, y0, x1, y1) = edges(area);
                 resolve_shape(shape, (x0, y0, x1 - x0, y1 - y0)).ok_or(PaintError::InvalidInput)?
@@ -1548,12 +1543,8 @@ impl Builder<'_> {
             V::OutlineStyle(OutlineStyle::None) => return Ok(()),
             V::OutlineStyle(OutlineStyle::Solid | OutlineStyle::Auto) => false,
             V::OutlineStyle(OutlineStyle::Double) => true,
-            V::OutlineStyle(_) => {
-                return Err(PaintError::Unsupported {
-                    node: fragment.node,
-                    reason: UnsupportedPaint::OutlineStyle,
-                });
-            }
+            // Other styles paint solid, as borders do (TD-219, TD-307).
+            V::OutlineStyle(_) => false,
             _ => return Err(PaintError::InvalidInput),
         };
         let color = color(style, P::OutlineColor)?;
@@ -2025,12 +2016,9 @@ fn decorations(tree: &BoxTree, text: usize) -> Result<Vec<Decoration>, PaintErro
                 let double = match style.get(P::TextDecorationStyle) {
                     V::TextDecorationStyle(TextDecorationStyle::Solid) => false,
                     V::TextDecorationStyle(TextDecorationStyle::Double) => true,
-                    _ => {
-                        return Err(PaintError::Unsupported {
-                            node: b.node(),
-                            reason: UnsupportedPaint::DecorationStyle,
-                        });
-                    }
+                    // Dotted, dashed and wavy paint solid (TD-307).
+                    V::TextDecorationStyle(_) => false,
+                    _ => return Err(PaintError::InvalidInput),
                 };
                 let color = color(style, P::TextDecorationColor)?;
                 for (on, kind) in [
@@ -2250,13 +2238,9 @@ impl DisplayList {
                     source = body;
                 }
             }
+            // Background images are not painted yet (TD-307): the box keeps
+            // its background color, as when an image fails to load.
             let chosen = style_of(&fragments[source])?;
-            if has_image(chosen)? {
-                return Err(PaintError::Unsupported {
-                    node: fragments[source].node(),
-                    reason: UnsupportedPaint::BackgroundImage,
-                });
-            }
             let c = color(chosen, P::BackgroundColor)?;
             canvas = over(c, Srgba::WHITE);
             canvas_source = Some(source);
@@ -2285,12 +2269,6 @@ impl DisplayList {
         for (i, fragment) in fragments.iter().enumerate() {
             cancellation.check().map_err(|_| PaintError::Cancelled)?;
             let style = style_of(fragment)?;
-            if canvas_source != Some(i) && has_image(style)? {
-                return Err(PaintError::Unsupported {
-                    node: fragment.node(),
-                    reason: UnsupportedPaint::BackgroundImage,
-                });
-            }
             let alpha = match style.get(P::Opacity) {
                 V::Opacity(o) if o.is_finite() => o.clamp(0.0, 1.0),
                 _ => return Err(PaintError::InvalidInput),
@@ -2796,7 +2774,7 @@ impl DisplayList {
                         stack.push(Task::End);
                     }
                     // Filters apply before clipping (Filter Effects 1 §4).
-                    let filter = builder.filter(fragments[i].node(), style)?;
+                    let filter = builder.filter(style)?;
                     if let V::ClipPath(path) = style.get(P::ClipPath) {
                         if let Some((shape, area)) =
                             builder.clip_path(&fragments[i], style, path)?

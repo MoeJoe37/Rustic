@@ -52,8 +52,11 @@ beyond checking element names.
   Out-of-gamut channels clip (TD-41). Fully transparent items are dropped.
 - **Visibility.** `visibility: hidden/collapse` boxes paint nothing of their
   own; visible descendants still paint.
-- **Unsupported, fails atomically:** background images and unsupported border
-  styles or formatting. The text, image and effect sections below describe
+- **Unsupported, degrades:** background images are not drawn (the box keeps
+  its background color), SVG `filter` and `clip-path` references are skipped,
+  `evenodd` clip polygons clip as `nonzero`, and dotted, dashed and wavy
+  outlines and text decorations paint solid (TD-307), so one unsupported
+  feature no longer fails a whole page. The text, image and effect sections below describe
   the implemented inline, replaced-element and compositing paths.
 - **Limits.** `PaintLimits::max_items` (default 400,000) and cancellation.
 

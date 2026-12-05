@@ -1,0 +1,126 @@
+# Finishing and polish snapshot
+
+**Overall completion: 17.35%** = 13.99% verified complete + 3.36% partial credit. 11/58 capabilities complete, 4 in progress.
+
+Catalog: `polish-v1`.
+
+100% means Rustic runs any website and offers every everyday browser feature, verified by the tracker's gates. Weights and sizes are scope allocations, not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md#polish-v1-finishing-and-polish-2026-12-05).
+
+## Phases
+
+| Phase | Capabilities complete | Progress | Verified | Share of tracker |
+| --- | --- | --- | --- | --- |
+| P1 Runs real websites | 2/15 | 17.86% | 13.40% | 35.00% |
+| P2 Complete everyday browser | 8/25 | 26.97% | 25.58% | 31.65% |
+| P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
+
+## Areas
+
+| Area | Completed | In progress | Progress | Verified | Weight | Points |
+| --- | --- | --- | --- | --- | --- | --- |
+| Real-site rendering | 1/9 | 1 | 11.53% | 7.69% | 22% | 2.53 |
+| Getting online | 0/6 | 1 | 7.14% | 0.00% | 10% | 0.71 |
+| Resilience | 1/3 | 0 | 37.50% | 37.50% | 8% | 3.00 |
+| Browser features | 7/19 | 1 | 32.00% | 30.00% | 22% | 7.04 |
+| Accessible browser | 1/3 | 0 | 25.00% | 25.00% | 6% | 1.50 |
+| Interface polish | 0/6 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Speed and memory | 0/4 | 1 | 13.63% | 0.00% | 10% | 1.36 |
+| Install and update | 0/4 | 0 | 0.00% | 0.00% | 6% | 0.00 |
+| Stability | 1/4 | 0 | 20.00% | 20.00% | 6% | 1.20 |
+
+## Capability evidence
+
+Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), phase and share of the whole tracker.
+
+### Real-site rendering
+
+- **complete** `render.fallback` — Unsupported paint features degrade instead of failing the whole page · size 3 · P1 · 1.69% of tracker ([source](../../crates/rustic-paint/src/display.rs), [test](../../crates/rustic-raster/tests/paint.rs))
+- **planned** `render.background_images` — CSS background images: url() images with size, position, repeat, origin, clip and attachment · size 8 · P1 · 4.51% of tracker
+- **planned** `render.gradients` — Linear, radial and conic gradients in backgrounds, borders and masks · size 5 · P1 · 2.82% of tracker
+- **planned** `render.system_fonts` — System font fallback draws every script on Linux, Windows and macOS (no missing-glyph boxes) · size 3 · P1 · 1.69% of tracker
+- **in progress 50.00%** `render.web_fonts` — Web fonts from sites (@font-face, WOFF/WOFF2) load over the network with font-display · size 3 · P1 · 1.69% of tracker
+  - [x] @font-face rules load local web fonts by family and unicode-range ([source](../../crates/rustic-cli/src/web_fonts.rs), [test](../../crates/rustic-cli/tests/cli.rs))
+  - [ ] Fonts on network pages load across origins with font-display and CORS
+- **planned** `render.decorations` — Dashed, dotted, double, groove and ridge borders, outlines and wavy/dotted/dashed text decorations as specified · size 3 · P1 · 1.69% of tracker
+- **planned** `render.effects` — text-shadow, SVG filter and clip-path references, CSS masks and mask images · size 3 · P1 · 1.69% of tracker
+- **planned** `render.images` — object-fit, object-position, image-rendering and animated GIF, WebP and APNG playback · size 3 · P1 · 1.69% of tracker
+- **planned** `render.top_sites` — The top 100 sites load and render in the window without renderer failure and match reference screenshots within tolerance · size 8 · P1 · 4.51% of tracker
+
+### Getting online
+
+- **planned** `web.network_default` — The browser window reaches the web out of the box, with per-site controls in place of command-line grants · size 3 · P1 · 2.14% of tracker
+- **in progress 50.00%** `web.search` — Searching from the address field opens and renders the chosen engine's results · size 2 · P1 · 1.42% of tracker
+  - [x] The address field turns text into the chosen engine's search URL ([source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/omnibox.rs))
+  - [ ] DuckDuckGo, Google and Bing result pages render in the window
+- **planned** `web.errors` — Specific pages for DNS, TLS, offline and timeout failures with retry · size 2 · P1 · 1.42% of tracker
+- **planned** `web.login` — Sign-in flows on major sites: OAuth popups, third-party cookie policy and the Storage Access API · size 3 · P2 · 2.14% of tracker
+- **planned** `web.auth` — HTTP authentication and client certificate prompts · size 2 · P2 · 1.42% of tracker
+- **planned** `web.proxy` — System proxy settings and PAC files · size 2 · P2 · 1.42% of tracker
+
+### Resilience
+
+- **complete** `resilience.renderer_recovery` — Crashed and hung renderers are replaced and the page recovers · size 3 · P1 · 3.00% of tracker ([source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/live.rs))
+- **planned** `resilience.errors_named` — Failures name their real cause (an unsupported feature, not an IPC protocol error) on a page-level error view · size 2 · P1 · 2.00% of tracker
+- **planned** `resilience.layout_fallback` — Unsupported layout features degrade instead of failing the whole page · size 3 · P1 · 3.00% of tracker
+
+### Browser features
+
+- **complete** `features.tabs` — Tabs, pinned tabs, closed-tab stack, tab search, session restore and private windows · size 3 · P2 · 1.32% of tracker ([source](../../crates/rustic-harness/src/session.rs), [test](../../crates/rustic-cli/tests/view.rs))
+- **complete** `features.history` — History with frecency suggestions, inline completion and clearing browsing data · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/history.rs), [test](../../crates/rustic-harness/src/history.rs))
+- **complete** `features.bookmarks` — Bookmarks bar, star, manager and import/export with other browsers · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/bookmarks.rs), [test](../../crates/rustic-harness/src/bookmarks.rs))
+- **complete** `features.settings` — Settings page with search, reset and administrator policy · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-cli/src/settings_page.rs), [test](../../crates/rustic-cli/tests/view.rs))
+- **complete** `features.permissions` — Site permissions, anchored prompts, site information panel and auto-revoke · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/permissions.rs), [test](../../crates/rustic-harness/src/permissions.rs))
+- **complete** `features.page_tools` — Find, per-site zoom, view source, reader mode, print and save page · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-cli/src/reader.rs), [test](../../crates/rustic-cli/tests/view.rs))
+- **complete** `features.shields` — Shields with blocked counts, per-site exceptions and the extensions toolbar · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-cli/src/view.rs), [test](../../crates/rustic-cli/tests/view.rs))
+- **in progress 50.00%** `features.downloads` — Downloads with progress, pause and resume, the download folder setting and dangerous-file confirmation · size 2 · P2 · 0.88% of tracker
+  - [x] Downloads panel and page, dangerous types and quarantine marks ([source](../../crates/rustic-harness/src/downloads.rs), [test](../../crates/rustic-cli/tests/view.rs))
+  - [ ] Progress, pause and resume, the download folder setting and holding dangerous files (TD-301)
+- **planned** `features.passwords` — Password manager: save, fill, generate and protect sign-ins · size 5 · P2 · 2.20% of tracker
+- **planned** `features.autofill` — Form autofill for addresses and payment cards · size 3 · P2 · 1.32% of tracker
+- **planned** `features.pdf` — Built-in PDF viewer · size 5 · P2 · 2.20% of tracker
+- **planned** `features.devtools` — Developer tools in the window: inspect element, console, network and sources · size 5 · P2 · 2.20% of tracker
+- **planned** `features.context_menus` — Context menus for links, images, selected text and the page · size 2 · P2 · 0.88% of tracker
+- **planned** `features.file_dialogs` — File upload picker and Save As dialogs from the operating system · size 2 · P2 · 0.88% of tracker
+- **planned** `features.spellcheck` — Spell checking in text fields · size 2 · P2 · 0.88% of tracker
+- **planned** `features.media` — Media controls, picture-in-picture and an autoplay policy · size 3 · P2 · 1.32% of tracker
+- **planned** `features.windows` — Several windows per process, moving tabs between windows and tab group commands · size 2 · P2 · 0.88% of tracker
+- **planned** `features.notifications` — Web notifications shown by the operating system and extension popups · size 2 · P2 · 0.88% of tracker
+- **planned** `features.profiles` — Several user profiles with their own data · size 2 · P2 · 0.88% of tracker
+
+### Accessible browser
+
+- **complete** `access.strip` — The browser strip is a named toolbar in the accessibility tree, read before the page · size 2 · P2 · 1.50% of tracker ([source](../../crates/rustic-shell/src/accessibility.rs), [test](../../crates/rustic-shell/src/accessibility.rs))
+- **planned** `access.pages` — Browser pages (settings, history, bookmarks, downloads, Shields, reader) in the accessibility tree and keyboard reachable · size 3 · P2 · 2.25% of tracker
+- **planned** `access.screen_readers` — Screen-reader runs with NVDA, Narrator, VoiceOver and Orca · size 3 · P3 · 2.25% of tracker · **external dependency:** People running each screen reader on Windows, macOS and Linux
+
+### Interface polish
+
+- **planned** `ui.app_icon` — The Rustic icon on the window, taskbar, desktop entry and installers · size 1 · P2 · 0.90% of tracker
+- **planned** `ui.os_theme` — Light, dark and accent colours follow the operating system · size 2 · P3 · 1.81% of tracker
+- **planned** `ui.translations` — Every browser page and label translated (TD-305) · size 2 · P3 · 1.81% of tracker
+- **planned** `ui.scrolling` — Smooth and kinetic scrolling, touchpad gestures and overscroll · size 2 · P3 · 1.81% of tracker
+- **planned** `ui.tabs` — Tab drag reordering, overflow scrolling and hover cards · size 2 · P3 · 1.81% of tracker
+- **planned** `ui.first_run` — First run: import from other browsers and choose the search engine · size 2 · P3 · 1.81% of tracker
+
+### Speed and memory
+
+- **in progress 50.00%** `speed.strip` — The strip redraws within its 4 ms budget · size 3 · P3 · 2.72% of tracker
+  - [x] Damaged strip tiles are repainted instead of the whole strip ([source](../../crates/rustic-cli/src/chrome.rs), [test](../../crates/rustic-raster/tests/paint.rs))
+  - [ ] The 4 ms budget is met on the reference devices (TD-306)
+- **planned** `speed.page_load` — Site corpus pages load within budget on the reference devices · size 3 · P3 · 2.72% of tracker
+- **planned** `speed.scroll` — Scrolling and animation hold 60 frames per second on the site corpus · size 3 · P3 · 2.72% of tracker
+- **planned** `speed.memory` — Memory per tab within budget with many tabs open · size 2 · P3 · 1.81% of tracker
+
+### Install and update
+
+- **planned** `ship.linux` — Linux packages (Flatpak, deb and rpm) with a desktop entry and icon · size 3 · P3 · 1.63% of tracker
+- **planned** `ship.windows` — Windows installer with Start menu entry and uninstall · size 3 · P3 · 1.63% of tracker
+- **planned** `ship.macos` — Signed and notarized macOS app bundle · size 3 · P3 · 1.63% of tracker
+- **planned** `ship.auto_update` — The browser checks for, downloads and applies signed updates itself · size 2 · P3 · 1.09% of tracker
+
+### Stability
+
+- **complete** `stability.fuzz` — Every parser the browser feeds untrusted input to is fuzzed in CI · size 2 · P3 · 1.20% of tracker ([source](../../crates/rustic-fuzz/src/harness_parsers.rs), [test](../../crates/rustic-harness/src/bookmarks.rs))
+- **planned** `stability.crash_reports` — Crash reports the user can review and send · size 2 · P3 · 1.20% of tracker
+- **planned** `stability.debt` — The desktop 1.0 technical-debt rows are paid or accepted · size 3 · P3 · 1.80% of tracker
+- **planned** `stability.soak` — Long sessions over the site corpus run without crashes, hangs or leaks on every desktop platform · size 3 · P3 · 1.80% of tracker

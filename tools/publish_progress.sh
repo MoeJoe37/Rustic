@@ -15,6 +15,12 @@ if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
 fi
 
 git add -- README.md docs/progress/engine.svg docs/progress/data.json docs/progress/summary.md
+# The finishing-and-polish tracker's outputs, where the tree has one.
+for generated in docs/progress/polish.svg docs/progress/polish-data.json docs/progress/polish.md; do
+  if [ -e "$generated" ]; then
+    git add -- "$generated"
+  fi
+done
 if git diff --cached --quiet; then
   echo "Progress already matches this source snapshot."
   exit 0

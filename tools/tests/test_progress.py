@@ -201,5 +201,71 @@ class ProgressTests(unittest.TestCase):
         self.assertLessEqual(abs(total - 100), Fraction(len(data["milestones"]), 100))
 
 
+    def polish(self):
+        catalog = json.loads((ROOT / "progress/polish.json").read_text())
+        for group in catalog["groups"]:
+            for feature in group["features"]:
+                feature["status"] = "planned"
+                feature["evidence"] = []
+                feature.pop("steps", None)
+        return catalog
+
+    def test_the_repository_polish_tracker_is_valid(self):
+        catalog = json.loads((ROOT / "progress/polish.json").read_text())
+        progress.validate(catalog, ROOT, progress.POLISH)
+        data = progress.measure(catalog, None)
+        self.assertNotIn("source_fingerprint", data)
+        self.assertTrue(set(catalog["gates"]) <= {f["id"] for g in catalog["groups"] for f in g["features"]})
+
+    def test_the_polish_tracker_needs_its_own_rules(self):
+        catalog = self.polish()
+        progress.validate(catalog, self.root, progress.POLISH)
+        for change, message in [
+            (lambda c: c.update(catalog_version="engine-v7"), "catalog version"),
+            (lambda c: c["milestones"][0].update(id="M1"), "milestones"),
+            (lambda c: c.update(gates=[]), "gates"),
+            (lambda c: c.update(gates=["render.missing"]), "gates"),
+            (lambda c: c["groups"][0].pop("short"), "short label"),
+            (lambda c: c["groups"][0].update(weight=c["groups"][0]["weight"] + 1), "weights"),
+        ]:
+            broken = copy.deepcopy(catalog)
+            change(broken)
+            with self.assertRaises(ValueError, msg=message):
+                progress.validate(broken, self.root, progress.POLISH)
+        # The engine catalog is not a polish catalog.
+        with self.assertRaises(ValueError):
+            progress.validate(self.catalog, self.root, progress.POLISH)
+
+    def test_the_polish_tracker_writes_its_own_files_and_readme_block(self):
+        (self.root / "progress").mkdir()
+        (self.root / "progress/catalog.json").write_text(json.dumps(self.catalog))
+        _, outputs = progress.generate(self.root)
+        self.assertNotIn(self.root / progress.POLISH_OUTPUTS[0], outputs)
+        (self.root / progress.POLISH_CATALOG).write_text(json.dumps(self.polish()))
+        with self.assertRaises(ValueError):
+            progress.generate(self.root)
+        (self.root / "README.md").write_text("# Test engine\n\n" + progress.START + "\n" + progress.END + "\n\n"
+                                             + progress.POLISH_START + "\nold\n" + progress.POLISH_END + "\n")
+        _, outputs = progress.generate(self.root)
+        readme = outputs[self.root / "README.md"]
+        self.assertIn("**Finishing and polish: 0.00%**", readme)
+        self.assertIn("**Overall engine completion:", readme)
+        self.assertIn("Rustic · finishing and polish", outputs[self.root / progress.POLISH_OUTPUTS[0]])
+        ET.fromstring(outputs[self.root / progress.POLISH_OUTPUTS[0]])
+        self.assertIn("| Area |", outputs[self.root / progress.POLISH_OUTPUTS[2]])
+
+    def test_polish_outputs_and_block_do_not_change_the_fingerprint(self):
+        (self.root / "README.md").write_text("# Test engine\n\n" + progress.START + "\n" + progress.END + "\n\n"
+                                             + progress.POLISH_START + "\nold\n" + progress.POLISH_END + "\n")
+        before = progress.source_fingerprint(self.root)
+        for name in progress.POLISH_OUTPUTS:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("generated data")
+        (self.root / "README.md").write_text("# Test engine\n\n" + progress.START + "\n" + progress.END + "\n\n"
+                                             + progress.POLISH_START + "\nnew\n" + progress.POLISH_END + "\n")
+        self.assertEqual(progress.source_fingerprint(self.root), before)
+
+
 if __name__ == "__main__":
     unittest.main()

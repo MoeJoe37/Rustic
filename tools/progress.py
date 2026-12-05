@@ -15,13 +15,46 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- rustic-progress:start -->"
 END = "<!-- rustic-progress:end -->"
+POLISH_START = "<!-- rustic-polish:start -->"
+POLISH_END = "<!-- rustic-polish:end -->"
 OUTPUTS = ("docs/progress/engine.svg", "docs/progress/data.json", "docs/progress/summary.md")
+# The finishing-and-polish tracker (PROGRESS.md "polish-v1"): optional, so a
+# tree with only the engine catalog still generates.
+POLISH_CATALOG = "progress/polish.json"
+POLISH_OUTPUTS = ("docs/progress/polish.svg", "docs/progress/polish-data.json", "docs/progress/polish.md")
 IGNORED = {".git", "target", "artifacts", "__pycache__", "checkouts", ".idea", ".vscode"}
 GROUPS = {"base", "url", "dom", "html", "css", "text", "layout", "paint", "js", "wasm", "web", "media", "graphics", "devices", "network", "storage", "security", "compositor", "platform", "a11y", "devtools", "extensions", "filtering", "perf", "harness", "release"}
 SIZES = {1, 2, 3, 5, 8}
 SHORT = {"base": "Base", "url": "URL", "dom": "DOM", "html": "HTML", "css": "CSS", "text": "Text", "layout": "Layout", "paint": "Paint", "js": "JS", "wasm": "Wasm", "web": "Web", "media": "Media", "graphics": "Gfx", "devices": "Device", "network": "Net", "storage": "Store", "security": "Sec", "compositor": "GPU", "platform": "Host", "a11y": "A11y", "devtools": "Dev", "extensions": "Ext", "filtering": "uBO", "perf": "Perf", "harness": "Harn", "release": "Rel"}
 REQUIRED = {"release.complete", "platform.android", "platform.ios", "platform.linux", "platform.windows", "platform.macos", "js.conformance", "js.wasm", "security.audit", "html.conformance", "css.conformance", "layout.incremental", "compositor.parity", "wasm.conformance", "extensions.conformance", "filtering.acceptance", "security.brave", "security.privacy", "security.updates", "release.comparison",
             "media.conformance", "graphics.conformance", "devices.conformance", "perf.gate", "release.inventory", "release.interop", "release.mobile", "harness.acceptance"}
+
+ENGINE = {
+    "version": r"engine-v[1-9][0-9]*", "milestone": "M", "groups": GROUPS, "required": REQUIRED,
+    "title": "Rustic engine completion", "heading": "Rustic · engine progress", "caption": "weighted engine completion",
+    "summary": "Engine progress snapshot", "groups_title": "Subsystems", "whole": "engine",
+    "desc": "Weighted engine completion",
+    "scope_note": "block width = share of engine · fill = subsystem progress",
+    "phases_title": "Roadmap milestones", "phases_heading": "Milestones", "phase_word": "Milestone",
+    "phase_note": "share = portion of the whole engine scheduled in that milestone",
+    "group_word": "Subsystem", "weight_word": "Engine weight", "points_word": "Engine points",
+    "evidence": "Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem), roadmap milestone and share of the whole engine.",
+    "legend": "Points: a subsystem's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and final acceptance on all five platforms.",
+    "meaning": "100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).",
+}
+POLISH = {
+    "version": r"polish-v[1-9][0-9]*", "milestone": "P", "groups": None, "required": None,
+    "title": "Rustic finishing and polish", "heading": "Rustic · finishing and polish", "caption": "weighted finishing and polish",
+    "summary": "Finishing and polish snapshot", "groups_title": "Areas", "whole": "tracker",
+    "desc": "Weighted finishing and polish",
+    "scope_note": "block width = share of the tracker · fill = area progress",
+    "phases_title": "Phases", "phases_heading": "Phases", "phase_word": "Phase",
+    "phase_note": "share = portion of the whole tracker scheduled in that phase",
+    "group_word": "Area", "weight_word": "Weight", "points_word": "Points",
+    "evidence": "Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), phase and share of the whole tracker.",
+    "legend": "Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and the tracker's acceptance gates.",
+    "meaning": "100% means Rustic runs any website and offers every everyday browser feature, verified by the tracker's gates. Weights and sizes are scope allocations, not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md#polish-v1-finishing-and-polish-2026-12-05).",
+}
 
 
 def percent(value: Fraction) -> str:
@@ -30,12 +63,19 @@ def percent(value: Fraction) -> str:
     return f"{whole}.{remainder:02d}"
 
 
+def strip_block(text: str, start: str, end: str) -> str:
+    if text.count(start) != 1 or text.count(end) != 1 or text.index(start) >= text.index(end):
+        raise ValueError(f"README must contain one ordered {start} marker pair")
+    before, rest = text.split(start)
+    _, after = rest.split(end)
+    return before + start + end + after
+
+
 def normalize_readme(text: str) -> str:
-    if text.count(START) != 1 or text.count(END) != 1 or text.index(START) >= text.index(END):
-        raise ValueError("README must contain one ordered progress marker pair")
-    before, rest = text.split(START)
-    _, after = rest.split(END)
-    return before + START + END + after
+    text = strip_block(text, START, END)
+    if POLISH_START in text or POLISH_END in text:
+        text = strip_block(text, POLISH_START, POLISH_END)
+    return text
 
 
 def check_evidence(evidence: list, root: Path, identifier: str) -> None:
@@ -52,18 +92,27 @@ def proven(evidence: list) -> bool:
     return {entry.get("kind") for entry in evidence} == {"source", "test"}
 
 
-def validate(catalog: dict, root: Path) -> None:
-    if catalog.get("schema_version") != 2 or not re.fullmatch(r"engine-v[1-9][0-9]*", catalog.get("catalog_version", "")):
+def validate(catalog: dict, root: Path, spec: dict | None = None) -> None:
+    spec = spec or ENGINE
+    if catalog.get("schema_version") != 2 or not re.fullmatch(spec["version"], catalog.get("catalog_version", "")):
         raise ValueError("unsupported progress schema/catalog version")
+    prefix = spec["milestone"]
     milestones = catalog.get("milestones", [])
     milestone_ids = [milestone.get("id") for milestone in milestones]
-    if milestone_ids != [f"M{index}" for index in range(1, len(milestones) + 1)] or not milestones:
-        raise ValueError("milestones must be listed in order as M1, M2, ...")
+    if milestone_ids != [f"{prefix}{index}" for index in range(1, len(milestones) + 1)] or not milestones:
+        raise ValueError(f"milestones must be listed in order as {prefix}1, {prefix}2, ...")
     if any(not isinstance(milestone.get("label"), str) or not milestone["label"] for milestone in milestones):
         raise ValueError("every milestone needs a label")
     groups = catalog.get("groups", [])
-    if {group.get("id") for group in groups} != GROUPS or len(groups) != len(GROUPS):
-        raise ValueError(f"catalog must retain all {len(GROUPS)} engine subsystems")
+    if spec["groups"] is not None:
+        if {group.get("id") for group in groups} != spec["groups"] or len(groups) != len(spec["groups"]):
+            raise ValueError(f"catalog must retain all {len(spec['groups'])} engine subsystems")
+    else:
+        ids = [group.get("id") for group in groups]
+        if not groups or len(set(ids)) != len(ids) or not all(isinstance(i, str) and re.fullmatch(r"[a-z]+", i) for i in ids):
+            raise ValueError("every group needs a unique lowercase ID")
+        if any(not isinstance(group.get("short"), str) or not 0 < len(group["short"]) <= 8 for group in groups):
+            raise ValueError("every group needs a short label of at most 8 characters")
     if any(type(group.get("weight")) is not int or group["weight"] <= 0 for group in groups) or sum(group["weight"] for group in groups) != 100:
         raise ValueError("positive integer subsystem weights must sum to 100")
     identifiers = set()
@@ -103,7 +152,10 @@ def validate(catalog: dict, root: Path) -> None:
                 check_evidence(step.get("evidence", []), root, identifier)
             if all(step["status"] == "complete" for step in steps):
                 raise ValueError(f"every step is complete; mark the capability complete: {identifier}")
-    if not REQUIRED.issubset(identifiers):
+    required = spec["required"] if spec["required"] is not None else set(catalog.get("gates", []))
+    if spec["required"] is None and not required:
+        raise ValueError("the catalog must name its acceptance gates")
+    if not required.issubset(identifiers):
         raise ValueError("catalog is missing mandatory full-engine/platform acceptance gates")
 
 
@@ -124,7 +176,7 @@ def source_fingerprint(root: Path) -> str:
         files.extend(Path(directory) / name for name in names if name not in {".DS_Store", ".git"})
     for path in sorted(files):
         relative = path.relative_to(root).as_posix()
-        if relative in OUTPUTS:
+        if relative in OUTPUTS or relative in POLISH_OUTPUTS:
             continue
         if path.is_symlink():
             raise ValueError(f"source snapshot does not follow symlinks: {relative}")
@@ -181,8 +233,9 @@ def measure(catalog: dict, fingerprint: str) -> dict:
                                **split(100 * milestone["done"] / share, 100 * milestone["verified"] / share)})
     completed = sum(group["completed"] for group in groups)
     total = sum(group["total"] for group in groups)
+    stamp = {"source_fingerprint": fingerprint} if fingerprint else {}
     return {"schema_version": 2, "catalog_version": catalog["catalog_version"],
-            "source_fingerprint": fingerprint, **split(overall, verified),
+            **stamp, **split(overall, verified),
             "completed": completed, "in_progress": sum(group["in_progress"] for group in groups),
             "total": total, "fully_complete": completed == total,
             "meaning": catalog["meaning"], "milestones": milestone_rows, "groups": groups}
@@ -210,7 +263,8 @@ def text(x: float, y: float, value: str, size: int = 12, fill: str = SECONDARY, 
             + (f' font-weight="{weight}"' if weight != "400" else "") + f'>{value}</text>')
 
 
-def render_svg(data: dict) -> str:
+def render_svg(data: dict, spec: dict | None = None) -> str:
+    spec = spec or ENGINE
     left, width = 24, 952
     milestone_rows = (len(data["milestones"]) + 1) // 2
     scope_y = 150
@@ -220,15 +274,15 @@ def render_svg(data: dict) -> str:
     legend_y = table_y + 34 + len(data["groups"]) * row + 18
     height = legend_y + 76
     lines = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="{height}" viewBox="0 0 1000 {height}" role="img" aria-labelledby="title desc">',
-             f'<title id="title">Rustic engine completion: {data["percent"]}%</title>',
-             f'<desc id="desc">Weighted engine completion is {data["percent"]}%: {data["verified_percent"]}% from capabilities verified complete and {data["partial_percent"]}% partial credit from verified steps of in-progress capabilities. '
+             f'<title id="title">{spec["title"]}: {data["percent"]}%</title>',
+             f'<desc id="desc">{spec["desc"]} is {data["percent"]}%: {data["verified_percent"]}% from capabilities verified complete and {data["partial_percent"]}% partial credit from verified steps of in-progress capabilities. '
              'A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>',
              f'<rect width="1000" height="{height}" rx="12" fill="#0d1117"/>',
              '<g font-family="DejaVu Sans,Arial,sans-serif">',
-             text(left, 38, "Rustic · engine progress", 22, INK, weight="700"),
-             text(left, 60, f'{data["completed"]}/{data["total"]} capabilities complete · {data["in_progress"]} in progress · {len(data["groups"])} subsystems · {escape(data["catalog_version"])}', 12, MUTED),
+             text(left, 38, spec["heading"], 22, INK, weight="700"),
+             text(left, 60, f'{data["completed"]}/{data["total"]} capabilities complete · {data["in_progress"]} in progress · {len(data["groups"])} {spec["groups_title"].lower()} · {escape(data["catalog_version"])}', 12, MUTED),
              text(976, 42, f'{data["percent"]}%', 32, INK, "end", "700"),
-             text(976, 60, "weighted engine completion", 11, MUTED, "end")]
+             text(976, 60, spec["caption"], 11, MUTED, "end")]
     lines += bar(left, 76, width, 14, data["percent"], data["verified_percent"], 4)
     remaining = percent(100 - Fraction(data["percent"]))
     lines += [f'<rect x="{left}" y="104" width="10" height="10" rx="2" fill="{GREEN}"/>',
@@ -239,7 +293,7 @@ def render_svg(data: dict) -> str:
               text(left + 516, 113, f'{remaining}% remaining', 12)]
     # Scope map: each block's width is its share of the engine, so filled area equals overall completion.
     lines += [text(left, scope_y - 8, "Scope map", 14, INK, weight="600"),
-              text(976, scope_y - 8, "block width = share of engine · fill = subsystem progress", 11, MUTED, "end")]
+              text(976, scope_y - 8, spec["scope_note"], 11, MUTED, "end")]
     x = float(left)
     for index, group in enumerate(data["groups"]):
         span = width * group["weight"] / 100
@@ -248,12 +302,12 @@ def render_svg(data: dict) -> str:
         lines += bar(x + 1, scope_y, span - 2, 32, group["percent"], group["verified_percent"], 3)
         # Alternate label rows so narrow neighbouring blocks never collide.
         lines += [f'<rect x="{x + span / 2 - 0.5:.2f}" y="{scope_y + 34}" width="1" height="{4 + 12 * (index % 2)}" fill="{LINE}"/>',
-                  text(x + span / 2, scope_y + 48 + 12 * (index % 2), SHORT[group["id"]], 10, MUTED, "middle")]
+                  text(x + span / 2, scope_y + 48 + 12 * (index % 2), escape(group.get("short") or SHORT[group["id"]]), 10, MUTED, "middle")]
         lines.append('</g>')
         x += span
     # Milestones from docs/ROADMAP.md, weighted by the engine share of their capabilities.
-    lines += [text(left, milestone_y + 4, "Roadmap milestones", 14, INK, weight="600"),
-              text(976, milestone_y + 4, "share = portion of the whole engine scheduled in that milestone", 11, MUTED, "end")]
+    lines += [text(left, milestone_y + 4, spec["phases_title"], 14, INK, weight="600"),
+              text(976, milestone_y + 4, spec["phase_note"], 11, MUTED, "end")]
     for index, milestone in enumerate(data["milestones"]):
         column, line = divmod(index, milestone_rows)
         mx, my = left + column * 488, milestone_y + 24 + line * 30
@@ -265,8 +319,8 @@ def render_svg(data: dict) -> str:
         lines += [text(mx + 410, my + 12, f'{milestone["percent"]}%', 12, INK, "end", "600"),
                   text(mx + 464, my + 12, f'{milestone["share"]}%', 11, MUTED, "end"), '</g>']
     # Subsystem table.
-    lines += [text(left, table_y, "Subsystems", 14, INK, weight="600"),
-              text(left, table_y + 22, "Subsystem", 11, MUTED), text(236, table_y + 22, "Weight", 11, MUTED, "end"),
+    lines += [text(left, table_y, spec["groups_title"], 14, INK, weight="600"),
+              text(left, table_y + 22, spec["group_word"], 11, MUTED), text(236, table_y + 22, "Weight", 11, MUTED, "end"),
               text(252, table_y + 22, "Progress", 11, MUTED), text(504, table_y + 22, "Done", 11, MUTED, "end"),
               text(520, table_y + 22, "Capabilities (width = relative scope)", 11, MUTED),
               text(976, table_y + 22, "Points", 11, MUTED, "end"),
@@ -306,25 +360,28 @@ def render_svg(data: dict) -> str:
                                      (450, EMPTY, "In progress (outlined)", True), (640, EMPTY, "Planned / remaining", False)]:
         lines.append(f'<rect x="{x}" y="{legend_y}" width="12" height="12" rx="2" fill="{color}"' + (f' stroke="{BLUE}"' if outline else "") + '/>')
         lines.append(text(x + 20, legend_y + 11, label, 12))
-    lines += [text(left, legend_y + 38, "Points: a subsystem's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and final acceptance on all five platforms.", 11, SECONDARY),
-              text(left, legend_y + 58, f'Weighted delivery progress · not a web-compatibility percentage · source snapshot {data["source_fingerprint"][:12]}', 11, MUTED),
+    snapshot = f' · source snapshot {data["source_fingerprint"][:12]}' if "source_fingerprint" in data else ""
+    lines += [text(left, legend_y + 38, spec["legend"], 11, SECONDARY),
+              text(left, legend_y + 58, f'Weighted delivery progress · not a web-compatibility percentage{snapshot}', 11, MUTED),
               '</g>', '</svg>']
     return "\n".join(lines) + "\n"
 
 
-def summary(data: dict) -> str:
-    lines = ["# Engine progress snapshot", "",
+def summary(data: dict, spec: dict | None = None) -> str:
+    spec = spec or ENGINE
+    stamp = f" Source fingerprint: `{data['source_fingerprint']}`." if "source_fingerprint" in data else ""
+    lines = [f"# {spec['summary']}", "",
              f"**Overall completion: {data['percent']}%** = {data['verified_percent']}% verified complete + {data['partial_percent']}% partial credit. "
              f"{data['completed']}/{data['total']} capabilities complete, {data['in_progress']} in progress.", "",
-             f"Catalog: `{data['catalog_version']}`. Source fingerprint: `{data['source_fingerprint']}`.", "",
-             "100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).", "",
-             "## Milestones", "", "| Milestone | Capabilities complete | Progress | Verified | Share of engine |", "| --- | --- | --- | --- | --- |"]
+             f"Catalog: `{data['catalog_version']}`.{stamp}", "",
+             spec["meaning"], "",
+             f"## {spec['phases_heading']}", "", f"| {spec['phase_word']} | Capabilities complete | Progress | Verified | Share of {spec['whole']} |", "| --- | --- | --- | --- | --- |"]
     for milestone in data["milestones"]:
         lines.append(f"| {milestone['id']} {milestone['label']} | {milestone['completed']}/{milestone['total']} | {milestone['percent']}% | {milestone['verified_percent']}% | {milestone['share']}% |")
-    lines += ["", "## Subsystems", "", "| Subsystem | Completed | In progress | Progress | Verified | Engine weight | Engine points |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    lines += ["", f"## {spec['groups_title']}", "", f"| {spec['group_word']} | Completed | In progress | Progress | Verified | {spec['weight_word']} | {spec['points_word']} |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for group in data["groups"]:
         lines.append(f"| {group['label']} | {group['completed']}/{group['total']} | {group['in_progress']} | {group['percent']}% | {group['verified_percent']}% | {group['weight']}% | {group['contribution']} |")
-    lines += ["", "## Capability evidence", "", "Each line shows status, scope size (1, 2, 3, 5 or 8 points within its subsystem), roadmap milestone and share of the whole engine.", ""]
+    lines += ["", "## Capability evidence", "", spec["evidence"], ""]
     for group in data["groups"]:
         lines.extend([f"### {group['label']}", ""])
         for feature in group["features"]:
@@ -332,7 +389,7 @@ def summary(data: dict) -> str:
             status = feature["status"].replace("_", " ")
             if feature["status"] == "in_progress":
                 status += f" {feature['credit']}%"
-            lines.append(f"- **{status}** `{feature['id']}` — {feature['label']} · size {feature['size']} · {feature['milestone']} · {feature['engine_share']}% of engine"
+            lines.append(f"- **{status}** `{feature['id']}` — {feature['label']} · size {feature['size']} · {feature['milestone']} · {feature['engine_share']}% of {spec['whole']}"
                          + (f" ({proof})" if proof else "")
                          + (f" · **external dependency:** {feature['external']}" if feature.get("external") else ""))
             for step in feature.get("steps", []):
@@ -353,15 +410,44 @@ def readme_block(data: dict) -> str:
         "100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).", "", END])
 
 
+def polish_block(data: dict) -> str:
+    current = next((milestone for milestone in data["milestones"] if milestone["completed"] < milestone["total"]), None)
+    focus = f" Current phase: **{current['id']} {current['label']}**, {current['percent']}% done." if current else ""
+    return "\n".join([POLISH_START, "", "## Finishing and polish", "",
+        "[![Rustic finishing and polish map](docs/progress/polish.svg)](docs/progress/polish.md)", "",
+        f"**Finishing and polish: {data['percent']}%** ({data['verified_percent']}% verified complete + {data['partial_percent']}% partial credit) — "
+        f"{data['completed']}/{data['total']} capabilities complete and {data['in_progress']} in progress across {len(data['groups'])} areas.{focus}", "",
+        "This tracker measures what is left for Rustic to run any website and offer every everyday browser feature; see [the polish tracker](docs/PROGRESS.md#polish-v1-finishing-and-polish-2026-12-05).", "",
+        POLISH_END])
+
+
+def replace_block(text: str, start: str, end: str, block: str) -> str:
+    before, rest = text.split(start)
+    _, after = rest.split(end)
+    return before + block + after
+
+
 def generate(root: Path) -> tuple[dict, dict[Path, str]]:
     catalog = json.loads((root / "progress/catalog.json").read_text(encoding="utf-8"))
     validate(catalog, root)
     data = measure(catalog, source_fingerprint(root))
     readme = (root / "README.md").read_text(encoding="utf-8")
-    before, rest = readme.split(START)
-    _, after = rest.split(END)
-    return data, {root / OUTPUTS[0]: render_svg(data), root / OUTPUTS[1]: json.dumps(data, indent=2) + "\n",
-                  root / OUTPUTS[2]: summary(data), root / "README.md": before + readme_block(data) + after}
+    readme = replace_block(readme, START, END, readme_block(data))
+    outputs = {root / OUTPUTS[0]: render_svg(data), root / OUTPUTS[1]: json.dumps(data, indent=2) + "\n",
+               root / OUTPUTS[2]: summary(data)}
+    polish_path = root / POLISH_CATALOG
+    if polish_path.is_file():
+        polish = json.loads(polish_path.read_text(encoding="utf-8"))
+        validate(polish, root, POLISH)
+        measured = measure(polish, None)
+        outputs.update({root / POLISH_OUTPUTS[0]: render_svg(measured, POLISH),
+                        root / POLISH_OUTPUTS[1]: json.dumps(measured, indent=2) + "\n",
+                        root / POLISH_OUTPUTS[2]: summary(measured, POLISH)})
+        if POLISH_START not in readme:
+            raise ValueError("README needs the rustic-polish marker pair for the polish tracker")
+        readme = replace_block(readme, POLISH_START, POLISH_END, polish_block(measured))
+    outputs[root / "README.md"] = readme
+    return data, outputs
 
 
 def main() -> int:

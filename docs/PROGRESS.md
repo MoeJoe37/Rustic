@@ -63,6 +63,47 @@ implementations to raise the number.
   the overall percentage). An outlined cell is in progress; its blue fill is its
   verified step fraction.
 
+## polish-v1 finishing and polish (2026-12-05)
+
+`engine-v6` measures the engine plan and stands at 95.67%: what is left
+there are external reviews, reference hardware and mobile devices. That
+number does not say whether Rustic can be used as a browser today, and it
+cannot yet: pages with a background image failed outright, system fonts
+draw missing-glyph boxes on some Linux machines, the window reaches the
+web only with `--allow-remote`, and everyday features such as a password
+manager or a PDF viewer are absent. The maintainer asked for a second
+tracker for that finishing and polishing work, so the README now shows two
+maps.
+
+[progress/polish.json](../progress/polish.json) defines `polish-v1`. It uses
+the same rules as the engine catalog (sizes 1, 2, 3, 5 or 8, credit only
+from source and test evidence, verified steps for partial credit, weights
+summing to 100), with its own areas, three phases and its own acceptance
+gates, so neither number can raise the other:
+
+| Area | Weight | Covers |
+| --- | --- | --- |
+| Real-site rendering | 22 | Background images, gradients, fonts, decorations, effects, images, and the top-100-sites gate |
+| Getting online | 10 | Network out of the box, search, error pages, sign-in flows, HTTP auth, proxies |
+| Resilience | 8 | Graceful degradation, renderer recovery, honest error reporting |
+| Browser features | 22 | Tabs, history, bookmarks, settings, permissions, page tools, Shields, downloads, passwords, autofill, PDF, developer tools, context menus, file dialogs, spell checking, media, windows, notifications, profiles |
+| Accessible browser | 6 | The strip, the browser pages and screen-reader runs |
+| Interface polish | 10 | App icon, OS theme, translations, scrolling, tab handling, first run |
+| Speed and memory | 10 | Strip redraw, page load, scrolling and memory budgets |
+| Install and update | 6 | Linux packages, Windows installer, macOS bundle, automatic updates |
+| Stability | 6 | Fuzzing, crash reports, desktop 1.0 debt, soak runs |
+
+Phases: **P1 Runs real websites**, **P2 Complete everyday browser** and
+**P3 Polish and release quality**. The gates are `render.top_sites` (the
+top 100 sites render in the window without failure and match reference
+screenshots), `web.network_default`, `access.pages` and `stability.soak`.
+Capabilities the harness and engine work already deliver are marked
+complete with their existing evidence; the first measurement is
+**17.35%** (11/58 complete, 4 in progress). `tools/progress.py` writes
+`docs/progress/polish.svg`, `polish-data.json` and `polish.md` and the
+README block between the `rustic-polish` markers; the polish outputs are
+not part of the source fingerprint.
+
 ## engine-v6 M9 usability and site compatibility (2026-11-29)
 
 ROADMAP §12 lists two M9 workstreams that had no capability of their own:

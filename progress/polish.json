@@ -3,7 +3,7 @@
   "catalog_version": "polish-v1",
   "meaning": "100% means Rustic runs any website a user opens and offers every everyday browser feature, verified by the tracker's acceptance gates; the engine-v6 catalog keeps measuring the engine plan itself.",
   "gates": [
-    "render.top_sites",
+    "render.any_website",
     "web.network_default",
     "access.pages",
     "stability.soak"
@@ -11,7 +11,7 @@
   "milestones": [
     {
       "id": "P1",
-      "label": "Runs real websites"
+      "label": "Runs any website (old and new)"
     },
     {
       "id": "P2",
@@ -312,38 +312,28 @@
           ]
         },
         {
-          "id": "render.top_sites",
-          "label": "The top 100 sites load and render in the window without renderer failure and match reference screenshots within tolerance",
+          "id": "render.legacy_web",
+          "label": "Legacy and old-web compatibility: quirks mode, HTML4 presentational attributes (bgcolor, align, cellpadding/cellspacing, font/center), legacy CSS vendor prefixes (-webkit-/-moz-), frameset/iframe navigation, and forgiving malformed HTML/CSS/JS recovery",
+          "size": 5,
+          "milestone": "P1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "render.modern_web",
+          "label": "Modern web apps and SPAs: live ES modules/importmaps/dynamic import, CSS nesting/subgrid/layers/container queries, Shadow DOM/custom elements, React/Next.js/Vue/Tailwind DOM/JS patterns, client-side routing, and non-fatal JS/DOM compatibility",
+          "size": 5,
+          "milestone": "P1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "render.any_website",
+          "label": "Universal website compatibility gate: real live and archived websites spanning 1996-2026 (old HTML4/table/blog/gov sites through modern JS-heavy apps, search, news, e-commerce, docs, international/RTL/CJK) open and render in the window without renderer failure and match a reference browser within tolerance",
           "size": 8,
           "milestone": "P1",
-          "status": "complete",
-          "evidence": [
-            {
-              "kind": "source",
-              "path": "tests/corpus/top100/manifest.json",
-              "marker": "\"top100-v1\""
-            },
-            {
-              "kind": "source",
-              "path": "tools/top_sites_gate.py",
-              "marker": "def validate_manifest"
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/top_sites.rs",
-              "marker": "fn top100_sites_render_cleanly_within_screenshot_tolerance_and_hit_test"
-            },
-            {
-              "kind": "test",
-              "path": "crates/rustic-cli/tests/top_sites.rs",
-              "marker": "fn top_sites_representative_batch_present_in_live_renderer_and_window"
-            },
-            {
-              "kind": "test",
-              "path": "tools/tests/test_top_sites.py",
-              "marker": "class TopSitesGateTests"
-            }
-          ]
+          "status": "planned",
+          "evidence": []
         }
       ]
     },

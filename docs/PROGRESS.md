@@ -83,8 +83,8 @@ gates, so neither number can raise the other:
 
 | Area | Weight | Covers |
 | --- | --- | --- |
-| Real-site rendering | 22 | Background images, gradients, fonts, decorations, effects, images, and the top-100-sites gate |
-| Getting online | 10 | Network out of the box, search, error pages, sign-in flows, HTTP auth, proxies |
+| Real-site rendering | 22 | Background images, gradients, fonts, decorations, effects, images, legacy/old-web compatibility, modern SPA compatibility, and the universal website compatibility gate (`render.any_website`) |
+| Getting online | 10 | Network out of the box, search, error pages, sign-in flows, HTTP auth, proxies, and standardized post-quantum TLS 1.3 (`web.pq_tls`, FIPS 203 ML-KEM / `X25519MLKEM768`) |
 | Resilience | 8 | Graceful degradation, renderer recovery, honest error reporting |
 | Browser features | 22 | Tabs, history, bookmarks, settings, permissions, page tools, Shields, downloads, passwords, autofill, PDF, developer tools, context menus, file dialogs, spell checking, media, windows, notifications, profiles |
 | Accessible browser | 6 | The strip, the browser pages and screen-reader runs |
@@ -93,12 +93,14 @@ gates, so neither number can raise the other:
 | Install and update | 6 | Linux packages, Windows installer, macOS bundle, automatic updates |
 | Stability | 6 | Fuzzing, crash reports, desktop 1.0 debt, soak runs |
 
-Phases: **P1 Runs real websites**, **P2 Complete everyday browser** and
-**P3 Polish and release quality**. The gates are `render.top_sites` (the
-top 100 sites render in the window without failure and match reference
-screenshots), `web.network_default`, `access.pages` and `stability.soak`.
+Phases: **P1 Runs any website (old and new)**, **P2 Complete everyday browser** and
+**P3 Polish and release quality**. The gates are `render.any_website` (real live
+and archived websites spanning 1996–2026 — both old HTML4/table/quirks-mode
+pages and modern JS-heavy SPAs — open and render in the window without renderer
+failure and match a reference browser within tolerance, never synthetic
+template fixtures), `web.network_default`, `access.pages` and `stability.soak`.
 Capabilities the harness and engine work already deliver are marked
-complete with their existing evidence; the first measurement is
+complete with their existing evidence; the first measurement was
 **17.35%** (11/58 complete, 4 in progress). `tools/progress.py` writes
 `docs/progress/polish.svg`, `polish-data.json` and `polish.md` and the
 README block between the `rustic-polish` markers; the polish outputs are

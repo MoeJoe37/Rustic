@@ -388,7 +388,8 @@ fn slots_are_boxless_and_the_block_reference_requires_fonts() {
         let layout = try_layout(html, "", 100.0).unwrap();
         assert_eq!(layout.texts().len(), count);
     }
-    // Without fonts the block reference keeps refusing text.
+    // Without fonts the block reference degrades by skipping unshaped text
+    // instead of failing the whole page.
     let (doc, styles) = common::page("<p>x", "");
     let tree = BoxTree::build(
         &doc,
@@ -398,18 +399,14 @@ fn slots_are_boxless_and_the_block_reference_requires_fonts() {
         &CancellationToken::default(),
     )
     .unwrap();
-    assert!(matches!(
-        BlockLayout::compute(
-            &tree,
-            CssSize::new(100.0, 100.0).unwrap(),
-            LayoutLimits::default(),
-            &CancellationToken::default()
-        ),
-        Err(FlowError::Unsupported {
-            reason: rustic_layout::UnsupportedFlow::TextLayout,
-            ..
-        })
-    ));
+    let degraded = BlockLayout::compute(
+        &tree,
+        CssSize::new(100.0, 100.0).unwrap(),
+        LayoutLimits::default(),
+        &CancellationToken::default(),
+    )
+    .expect("fontless layout degrades unshaped text cleanly");
+    assert_eq!(degraded.fragments().len(), 3);
 }
 
 #[test]

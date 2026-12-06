@@ -4,6 +4,10 @@
 //! On Linux and the BSDs the host asks fontconfig first (the platform's
 //! font service) and uses these paths only when it is absent.
 
+pub use crate::fallback::{
+    FallbackScript, FontPlatform, classify_script, system_fallback_families,
+};
+
 /// Candidate files for one generic family: sets tried in order, each set
 /// regular first, then bold, italic and bold italic where the family has
 /// them. A set is used when its first file exists.

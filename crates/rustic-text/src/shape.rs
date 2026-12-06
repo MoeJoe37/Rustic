@@ -11,8 +11,8 @@ use std::ops::Range;
 use crate::database::{FaceQuery, FamilyRef, FontDatabase, best_face};
 use crate::error::FontError;
 use crate::face::{Face, GlyphId};
+use crate::fallback::{FallbackScript, FontPlatform, system_fallback_families};
 use crate::segment::grapheme_boundaries;
-use crate::unicode::mirrored;
 use crate::variation::{Coords, FeatureSetting, Variations};
 use rustic_base::CancellationToken;
 
@@ -174,6 +174,84 @@ impl FontDatabase {
         }
         chain
     }
+
+    /// Face indexes to try in order for a CSS family list when shaping text in
+    /// `script` on the current OS: requested CSS families first, then the OS's
+    /// script-specific system fallback families, then the configured fallback
+    /// family, then any remaining installed families.
+    pub fn fallback_chain_for_script<'a>(
+        &self,
+        families: impl IntoIterator<Item = FamilyRef<'a>>,
+        script: FallbackScript,
+        query: &FaceQuery,
+    ) -> Vec<usize> {
+        self.fallback_chain_for_script_on(families, script, query, FontPlatform::current())
+    }
+
+    /// Face indexes to try in order for a CSS family list when shaping text in
+    /// `script` on an explicit [`FontPlatform`].
+    pub fn fallback_chain_for_script_on<'a>(
+        &self,
+        families: impl IntoIterator<Item = FamilyRef<'a>>,
+        script: FallbackScript,
+        query: &FaceQuery,
+        platform: FontPlatform,
+    ) -> Vec<usize> {
+        let mut chain: Vec<usize> = Vec::new();
+        let push = |face: Option<&Face>, chain: &mut Vec<usize>| {
+            if let Some(face) = face {
+                if let Some(index) = self.face_index(face) {
+                    if !chain.contains(&index) {
+                        chain.push(index);
+                    }
+                }
+            }
+        };
+        for family in families {
+            let name = match family {
+                FamilyRef::Named(name) => Some(name),
+                FamilyRef::Generic(generic) => self.generic_family(generic),
+            };
+            if let Some(name) = name {
+                for face in self.family_chain(name, query) {
+                    push(Some(face), &mut chain);
+                }
+            }
+        }
+        for &family in system_fallback_families(platform, script) {
+            let installed: Vec<&Face> = self
+                .faces()
+                .iter()
+                .filter(|face| {
+                    !face.is_web()
+                        && face
+                            .families()
+                            .iter()
+                            .any(|name| name.eq_ignore_ascii_case(family))
+                })
+                .collect();
+            push(best_face(installed, query), &mut chain);
+        }
+        if let Some(fallback) = self.fallback_family() {
+            push(best_face(self.family_faces(fallback), query), &mut chain);
+        }
+        for face in self.faces() {
+            if face.is_web() {
+                continue;
+            }
+            if chain
+                .iter()
+                .any(|&i| self.faces()[i].family().eq_ignore_ascii_case(face.family()))
+            {
+                continue;
+            }
+            push(
+                best_face(self.family_faces(face.family()), query),
+                &mut chain,
+            );
+        }
+        chain
+    }
 }
 
 /// Shape `text` with the faces of `chain` (indexes into `database`).
@@ -283,10 +361,15 @@ pub fn shape_with_context_and_language(
     {
         return Err(ShapeError::InvalidOptions);
     }
-    let faces: Vec<_> = chain
+    let fallback_query = chain
         .iter()
-        .filter_map(|&i| database.face(i).map(|f| (i, f)))
-        .collect();
+        .find_map(|&i| database.face(i))
+        .map(|f| FaceQuery {
+            weight: f.weight(),
+            style: f.style(),
+            stretch: f.stretch(),
+        })
+        .unwrap_or_default();
     let boundaries = grapheme_boundaries(text);
     let mut owner = vec![0; text.len()];
     let mut assignments = Vec::new();
@@ -297,25 +380,14 @@ pub fn shape_with_context_and_language(
             continue;
         }
         owner[start..end].fill(start);
-        let visible: Vec<_> = text[start..end]
-            .iter()
-            .copied()
-            .filter(|&c| !is_invisible(c))
-            .collect();
-        let mapped = |f: &Face, c: char| {
-            f.glyph_index(c).is_some()
-                || (options.rtl && mirrored(c).is_some_and(|m| f.glyph_index(m).is_some()))
-        };
-        let face = faces
-            .iter()
-            .find(|(_, f)| visible.iter().all(|&c| mapped(f, c)))
-            .or_else(|| {
-                faces
-                    .iter()
-                    .find(|(_, f)| visible.first().is_some_and(|&c| mapped(f, c)))
-            })
-            .or(faces.first());
-        if face.is_none() && !visible.is_empty() {
+        let has_visible = text[start..end].iter().any(|&c| !is_invisible(c));
+        let face = database.select_face_for_cluster(
+            chain,
+            &text[start..end],
+            options.rtl,
+            &fallback_query,
+        );
+        if face.is_none() && has_visible {
             return Err(ShapeError::NoFont);
         }
         let current = text[start..end]
@@ -325,7 +397,7 @@ pub fn shape_with_context_and_language(
         if let Some(s) = current {
             script = s;
         }
-        assignments.push((start, end, face.map_or(usize::MAX, |(i, _)| *i), script));
+        assignments.push((start, end, face.unwrap_or(usize::MAX), script));
         start = end;
     }
     // Resolve leading common/inherited clusters from the following script.

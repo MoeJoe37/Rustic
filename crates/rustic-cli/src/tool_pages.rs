@@ -7,6 +7,11 @@ use std::path::Path;
 
 use rustic_harness::tokens::{Role, Theme, metrics};
 
+pub use crate::error_pages::{
+    NetworkErrorPageKind, PageError, PageErrorKind, classify_network_error, error_page_hit,
+    error_retry_rect, render_error_page, render_network_error_page,
+};
+
 /// What the Shields page shows (figures from the filtering engine).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ShieldsPage {

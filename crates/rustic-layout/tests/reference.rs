@@ -3,7 +3,7 @@ use rustic_css::{CssParser, Direction, Display, PropertyId};
 use rustic_dom::{Document, NodeKind};
 use rustic_layout::{
     BoxKind, BoxTree, CssPoint, CssPx, CssRect, CssSize, DeviceScale, LayoutError, LayoutLimits,
-    MeasureError, measure_block_width,
+    measure_block_width,
 };
 use rustic_style::{
     ComputeContext, ComputedStyle, ElementStyle, MatchContext, document_cascade, style_tree,
@@ -143,17 +143,16 @@ fn width_equation_holds_across_auto_negative_and_overconstrained_cases() {
 }
 
 #[test]
-fn unsupported_formatting_and_extreme_geometry_fail_without_clamping() {
+fn unsupported_formatting_degrades_while_extreme_geometry_still_fails() {
     for css in [
         "display:inline",
         "display:flex",
         "float:left",
         "position:absolute",
     ] {
-        assert_eq!(
-            measure_block_width(&style(css), CssPx::new(100.0).unwrap(), Direction::Ltr),
-            Err(MeasureError::UnsupportedFormatting)
-        );
+        let m = measure_block_width(&style(css), CssPx::new(100.0).unwrap(), Direction::Ltr)
+            .expect("unsupported formatting degrades to block width measurement");
+        assert_eq!(m.content_width.get(), 100.0, "{css}");
     }
     assert!(
         measure_block_width(

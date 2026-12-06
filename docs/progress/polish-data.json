@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "polish-v1",
-  "percent": "17.35",
-  "verified_percent": "13.99",
-  "partial_percent": "3.36",
-  "completed": 11,
+  "percent": "27.62",
+  "verified_percent": "24.25",
+  "partial_percent": "3.37",
+  "completed": 16,
   "in_progress": 4,
   "total": 58,
   "fully_complete": false,
@@ -14,11 +14,11 @@
       "id": "P1",
       "label": "Runs real websites",
       "share": "35.00",
-      "completed": 2,
+      "completed": 7,
       "total": 15,
-      "percent": "17.86",
-      "verified_percent": "13.40",
-      "partial_percent": "4.46"
+      "percent": "47.18",
+      "verified_percent": "42.73",
+      "partial_percent": "4.45"
     },
     {
       "id": "P2",
@@ -94,9 +94,35 @@
           "label": "System font fallback draws every script on Linux, Windows and macOS (no missing-glyph boxes)",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/fallback.rs",
+              "marker": "pub enum FallbackScript"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/fallback.rs",
+              "marker": "pub const fn system_fallback_families"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/discovery.rs",
+              "marker": "pub fn system_font_roots"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/system_fonts.rs",
+              "marker": "fn mixed_script_single_line_shapes_every_major_script_without_notdef"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/system_fonts.rs",
+              "marker": "fn discover_system_fonts_loads_host_fonts_bounded_and_shapes_scripts"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.69"
         },
         {
@@ -174,13 +200,13 @@
         }
       ],
       "points": 39,
-      "completed": 1,
+      "completed": 2,
       "in_progress": 1,
       "total": 9,
-      "contribution": "2.53",
-      "percent": "11.53",
-      "verified_percent": "7.69",
-      "partial_percent": "3.84"
+      "contribution": "4.23",
+      "percent": "19.23",
+      "verified_percent": "15.38",
+      "partial_percent": "3.85"
     },
     {
       "id": "web",
@@ -193,9 +219,25 @@
           "label": "The browser window reaches the web out of the box, with per-site controls in place of command-line grants",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "pub struct DefaultWebAccessPolicy"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "pub fn for_browser_window"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_errors_and_network.rs",
+              "marker": "fn browser_window_default_policy_allows_public_web_and_blocks_private_ssrf"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.14"
         },
         {
@@ -236,9 +278,25 @@
           "label": "Specific pages for DNS, TLS, offline and timeout failures with retry",
           "size": 2,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub enum NetworkErrorPageKind"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub fn render_network_error_page"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_errors_and_network.rs",
+              "marker": "fn distinct_network_error_pages_for_dns_tls_offline_timeout_and_hostile_urls"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.42"
         },
         {
@@ -273,12 +331,12 @@
         }
       ],
       "points": 14,
-      "completed": 0,
+      "completed": 2,
       "in_progress": 1,
       "total": 6,
-      "contribution": "0.71",
-      "percent": "7.14",
-      "verified_percent": "0.00",
+      "contribution": "4.28",
+      "percent": "42.85",
+      "verified_percent": "35.71",
       "partial_percent": "7.14"
     },
     {
@@ -313,9 +371,25 @@
           "label": "Failures name their real cause (an unsupported feature, not an IPC protocol error) on a page-level error view",
           "size": 2,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub struct PageError"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub fn decode_renderer_error"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_errors_and_network.rs",
+              "marker": "fn live_renderer_failure_names_real_cause_instead_of_ipc_protocol_error"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.00"
         },
         {
@@ -323,19 +397,40 @@
           "label": "Unsupported layout features degrade instead of failing the whole page",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow.rs",
+              "marker": "fn supported_box"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/sizing.rs",
+              "marker": "pub fn measure_block_width"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/layout_fallback.rs",
+              "marker": "fn special_elements_and_unusual_displays_degrade_and_preserve_sibling_geometry"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/layout_fallback.rs",
+              "marker": "fn hard_safety_limits_and_cancellation_still_fail_atomically"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.00"
         }
       ],
       "points": 8,
-      "completed": 1,
+      "completed": 3,
       "in_progress": 0,
       "total": 3,
-      "contribution": "3.00",
-      "percent": "37.50",
-      "verified_percent": "37.50",
+      "contribution": "8.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {

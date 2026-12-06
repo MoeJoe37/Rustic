@@ -7425,7 +7425,7 @@
             {
               "kind": "source",
               "path": "crates/rustic-cli/src/network.rs",
-              "marker": "pub(crate) struct NetworkSession"
+              "marker": "pub struct NetworkSession"
             },
             {
               "kind": "source",

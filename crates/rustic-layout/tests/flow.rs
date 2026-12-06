@@ -1,5 +1,5 @@
 use rustic_base::CancellationToken;
-use rustic_layout::{BlockLayout, BoxTree, CssSize, FlowError, LayoutLimits, UnsupportedFlow};
+use rustic_layout::{BlockLayout, BoxTree, CssSize, FlowError, LayoutLimits};
 use rustic_style::ComputeContext;
 
 mod common;
@@ -32,12 +32,6 @@ fn rect(r: rustic_layout::CssRect) -> (f64, f64, f64, f64) {
         r.size().width().get(),
         r.size().height().get(),
     )
-}
-fn unsupported(html: &str, css: &str, reason: UnsupportedFlow) {
-    assert!(
-        matches!(layout(&tree(html,css),300.0,200.0),Err(FlowError::Unsupported {reason:r,..}) if r == reason),
-        "{html}: {css}"
-    );
 }
 
 #[test]
@@ -185,29 +179,39 @@ fn resize_reflows_percentages_and_viewport_units_with_a_matching_style_snapshot(
 }
 
 #[test]
-fn whitespace_only_runs_vanish_but_preserved_or_non_css_whitespace_needs_inline_layout() {
+fn whitespace_and_unshaped_text_degrade_cleanly_without_fonts() {
     let t = tree("<main> \t\n <div></div>\r\n</main>", "div {height:7px}");
     let result = layout(&t, 300.0, 200.0).unwrap();
     assert_eq!(result.fragments().len(), 4);
     assert_eq!(result.fragments()[2].content().size().height().get(), 7.0);
     for content in ["x", "\u{a0}", "\u{2003}", "\u{b}"] {
-        unsupported(
-            &format!("<main>{content}</main>"),
-            "",
-            UnsupportedFlow::TextLayout,
-        );
+        let degraded = layout(
+            &tree(
+                &format!("<main>{content}<div></div></main>"),
+                "div {height:7px}",
+            ),
+            300.0,
+            200.0,
+        )
+        .expect("fontless layout skips unshaped text instead of failing");
+        assert_eq!(degraded.fragments()[2].content().size().height().get(), 7.0);
     }
     for space in ["pre", "pre-wrap", "break-spaces", "pre-line"] {
-        unsupported(
-            "<main> \n</main>",
-            &format!("main {{white-space:{space}}}"),
-            UnsupportedFlow::TextLayout,
-        );
+        let degraded = layout(
+            &tree(
+                "<main> \n<div></div></main>",
+                &format!("main {{white-space:{space}}} div {{height:7px}}"),
+            ),
+            300.0,
+            200.0,
+        )
+        .expect("fontless layout skips preserved whitespace instead of failing");
+        assert_eq!(degraded.fragments()[2].content().size().height().get(), 7.0);
     }
 }
 
 #[test]
-fn unsupported_contexts_and_controls_return_typed_errors() {
+fn unsupported_contexts_and_special_elements_degrade_to_block_flow() {
     for css in [
         "display:inline",
         "display:inline-flex",
@@ -215,14 +219,26 @@ fn unsupported_contexts_and_controls_return_typed_errors() {
         "display:table-cell",
         "display:inline-table",
     ] {
-        unsupported(
-            "<main></main>",
-            &format!("main {{{css}}}"),
-            UnsupportedFlow::FormattingContext,
-        );
+        let degraded = layout(
+            &tree("<main></main>", &format!("main {{{css};height:10px}}")),
+            300.0,
+            200.0,
+        )
+        .expect("unsupported display degrades to block flow");
+        assert_eq!(degraded.fragments().len(), 3, "{css}");
+        if css != "display:inline-table" {
+            assert_eq!(
+                degraded.fragments()[2].content().size().height().get(),
+                10.0,
+                "{css}"
+            );
+        }
     }
-    // Block-level replaced elements are laid out since REN-02c (tests/sizing.rs).
-    unsupported("<br>", "* {display:block}", UnsupportedFlow::SpecialElement);
+    // Block-level replaced elements are laid out since REN-02c (tests/sizing.rs),
+    // and special elements such as block-level `<br>` degrade to an empty block.
+    let degraded = layout(&tree("<br>", "* {display:block}"), 300.0, 200.0)
+        .expect("block-level br degrades cleanly");
+    assert_eq!(degraded.fragments().len(), 4);
 }
 
 #[test]

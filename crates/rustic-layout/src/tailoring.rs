@@ -11,7 +11,7 @@ use rustic_text::{
     FontDatabase,
     hyphen::hyphenation_points,
     segment::{BreakOpportunity as B, grapheme_boundaries, line_breaks, line_breaks_for_break_all},
-    shape::{ShapeOptions, ShapedGlyph, shape},
+    shape::{ShapeError, ShapeOptions, ShapedGlyph, shape},
     unicode::{
         LineBreakClass as L, is_east_asian_ambiguous, is_east_asian_wide, line_break_class as lb,
     },
@@ -163,12 +163,9 @@ pub(crate) fn apply(
             continue;
         }
         let (line, word, overflow, hyphen) = values(style)?;
-        if word == WordBreak::AutoPhrase {
-            return Err(FlowError::Unsupported {
-                node: ifc.texts[ifc.sources[e - 1].text].node,
-                reason: crate::flow::UnsupportedFlow::TextLayout,
-            });
-        }
+        // CSS Text 4 §5.2: without a phrase dictionary, `word-break: auto-phrase`
+        // falls back to `word-break: normal` (standard UAX #14 line breaking)
+        // instead of aborting page layout (TD-87).
         let (a, b) = (ifc.chars[e - 1], ifc.chars[e]);
         let item = &ifc.texts[ifc.sources[e - 1].text];
         let initial = if word == WordBreak::BreakAll {
@@ -301,8 +298,12 @@ pub(crate) fn apply(
                     word_spacing: 0.0,
                     vertical: false,
                 };
-                let shaped = shape(fonts, &item.chain, &custom_chars, &options)
-                    .map_err(|_| FlowError::InvalidSnapshot)?;
+                let shaped = match shape(fonts, &item.chain, &custom_chars, &options) {
+                    Ok(shaped) => shaped,
+                    Err(ShapeError::Cancelled) => return Err(FlowError::Cancelled),
+                    Err(ShapeError::LimitExceeded) => return Err(FlowError::WorkLimit),
+                    Err(_) => continue,
+                };
                 if let Some(first) = shaped.first() {
                     let face = first.face;
                     let coords = first.coords.clone();

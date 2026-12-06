@@ -20,15 +20,15 @@ use rustic_style::{
 use rustic_text::bidi::{BidiInfo, BidiScope, Level, ScopeStyle};
 use rustic_text::segment::BreakOpportunity;
 use rustic_text::shape::{
-    ShapeContext, ShapeLimits, ShapeOptions, ShapedGlyph, is_word_separator, shape,
-    shape_with_context_and_language,
+    ShapeContext, ShapeError, ShapeLimits, ShapeOptions, ShapedCluster, ShapedGlyph, is_invisible,
+    is_word_separator, shape, shape_with_context_and_language,
 };
 use rustic_text::{
     AxisSetting, Coords, Face, FaceQuery, FaceStyle, FamilyRef, FeatureSetting, FontDatabase,
     Variations,
 };
 
-use crate::flow::{FlowError, UnsupportedFlow, Work};
+use crate::flow::{FlowError, Work};
 use crate::intrinsic::Intrinsic;
 use crate::sizing::{box_edges, lp};
 use crate::tree::HtmlTag;
@@ -970,10 +970,6 @@ pub(crate) fn build<'a>(
             let parent = open.last().map(|&(_, b)| b).or(outer.last().copied());
             let b = &boxes[k];
             let style = b.style().ok_or(FlowError::InvalidSnapshot)?;
-            let fail = |reason| FlowError::Unsupported {
-                node: b.node(),
-                reason,
-            };
             if is_atomic(b) {
                 c.atomic(k, style, parent)?;
                 k = ends[k];
@@ -984,35 +980,34 @@ pub(crate) fn build<'a>(
                     let item = c.add_text_item(k, style, parent)?;
                     c.text(item, b.text(), style, work)?;
                 }
-                BoxKind::Element(Display::Inline) => {
-                    // Sticky inline boxes stay in place (TD-70).
-                    if matches!(
-                        style.get(P::Position),
-                        V::Position(Position::Absolute | Position::Fixed)
-                    ) || !matches!(style.get(P::Float), V::Float(rustic_css::Float::None))
-                    {
-                        return Err(fail(UnsupportedFlow::FormattingContext));
-                    }
-                    match (b.requires_special_layout(), b.html_tag()) {
-                        (true, HtmlTag::Br) => {
-                            c.special('\n', k, style, parent)?;
-                            k = ends[k];
-                            continue;
+                BoxKind::Element(_) => {
+                    if b.requires_special_layout() {
+                        match b.html_tag() {
+                            HtmlTag::Br => {
+                                c.special('\n', k, style, parent)?;
+                                k = ends[k];
+                                continue;
+                            }
+                            HtmlTag::Wbr => {
+                                c.special('\u{200B}', k, style, parent)?;
+                                k = ends[k];
+                                continue;
+                            }
+                            _ => {
+                                // Unsupported inline special elements (e.g.
+                                // `<audio>` or foreign elements) degrade to a
+                                // normal inline box instead of failing layout.
+                            }
                         }
-                        (true, HtmlTag::Wbr) => {
-                            c.special('\u{200B}', k, style, parent)?;
-                            k = ends[k];
-                            continue;
-                        }
-                        (true, _) => return Err(fail(UnsupportedFlow::SpecialElement)),
-                        (false, _) => {}
                     }
+                    // Any non-atomic inline element (including out-of-flow or
+                    // unsupported display modes that reach inline collection)
+                    // degrades to an in-place inline box (TD-70).
                     let index = inline_box(&mut c.ifc, tree, k, style, parent, fonts)?;
                     c.events.push(Event::Open(index));
                     c.after_break = false;
                     open.push((ends[k], index));
                 }
-                BoxKind::Element(_) => return Err(fail(UnsupportedFlow::FormattingContext)),
             }
             k += 1;
         }
@@ -1261,7 +1256,7 @@ fn shape_events(
                         vertical: up,
                     };
                     let chain = &ifc.texts[item].chain;
-                    let clusters = shape_with_context_and_language(
+                    let clusters = match shape_with_context_and_language(
                         fonts,
                         chain,
                         &ifc.chars[start..end],
@@ -1273,11 +1268,18 @@ fn shape_events(
                         },
                         &ShapeLimits::default(),
                         work.cancellation(),
-                    )
-                    .map_err(|_| FlowError::Unsupported {
-                        node: ifc.texts[item].node,
-                        reason: UnsupportedFlow::TextLayout,
-                    })?;
+                    ) {
+                        Ok(clusters) => clusters,
+                        Err(ShapeError::Cancelled) => return Err(FlowError::Cancelled),
+                        Err(ShapeError::LimitExceeded) => return Err(FlowError::WorkLimit),
+                        Err(_) => fallback_clusters(
+                            &ifc.chars[start..end],
+                            &kinds[start..end],
+                            shaped_size,
+                            letter,
+                            word,
+                        ),
+                    };
                     for cluster in clusters {
                         let range = cluster.range.start + start..cluster.range.end + start;
                         let first = ifc.chars[range.start];
@@ -1355,6 +1357,48 @@ fn shape_events(
     Ok(())
 }
 
+/// Fallback per-character clusters when font shaping fails (e.g., no loaded
+/// font or malformed OpenType tables) so page layout degrades gracefully.
+fn fallback_clusters(
+    chars: &[char],
+    kinds: &[Kind],
+    size: f64,
+    letter: f64,
+    word: f64,
+) -> Vec<ShapedCluster> {
+    let em = if size.is_finite() && size > 0.0 {
+        size
+    } else {
+        0.0
+    };
+    chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let advance = match kinds[i] {
+                Kind::Forced | Kind::Tab => 0.0,
+                _ if is_invisible(c) => 0.0,
+                Kind::Collapsible | Kind::Preserved => (0.25 * em + word).max(0.0),
+                Kind::Normal => {
+                    let base = if is_word_separator(c) {
+                        0.25 * em + word
+                    } else {
+                        0.5 * em
+                    };
+                    (base + letter).max(0.0)
+                }
+            };
+            ShapedCluster {
+                range: i..i + 1,
+                face: 0,
+                glyphs: Vec::new(),
+                coords: Coords::DEFAULT,
+                advance,
+            }
+        })
+        .collect()
+}
+
 /// `text-combine-upright: all` on a `vertical-rl` or `vertical-lr` line
 /// (CSS Writing Modes 4 §9.1): the text box's characters are shaped
 /// horizontally and set as one upright cluster one em long, centered on
@@ -1394,13 +1438,12 @@ fn combined(
         word_spacing: 0.0,
         vertical: false,
     };
-    let clusters =
-        shape(fonts, &text.chain, &ifc.chars[chars.clone()], &options).map_err(|_| {
-            FlowError::Unsupported {
-                node: text.node,
-                reason: UnsupportedFlow::TextLayout,
-            }
-        })?;
+    let clusters = match shape(fonts, &text.chain, &ifc.chars[chars.clone()], &options) {
+        Ok(clusters) => clusters,
+        Err(ShapeError::Cancelled) => return Err(FlowError::Cancelled),
+        Err(ShapeError::LimitExceeded) => return Err(FlowError::WorkLimit),
+        Err(_) => return Ok(None),
+    };
     let Some((face, coords)) = clusters.first().map(|c| (c.face, c.coords.clone())) else {
         return Ok(None);
     };

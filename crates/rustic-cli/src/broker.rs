@@ -357,8 +357,8 @@ pub enum Failure {
         /// Where it was saved, or why not.
         saved: Result<String, String>,
     },
-    /// Any other load failure, as the command reports it.
-    Load(String),
+    /// Any other load or render failure, preserving its real cause and kind.
+    Page(crate::error_pages::PageError),
 }
 
 impl Failure {
@@ -379,7 +379,7 @@ impl Failure {
                 name: String::new(),
                 saved: Err(why.clone()),
             },
-            other => Self::Load(other.to_string()),
+            other => Self::Page(crate::error_pages::PageError::from_load_error(other)),
         }
     }
 }
@@ -460,7 +460,19 @@ fn prepare(command: &str, args: &[OsString]) -> Result<Prepared, u8> {
         }
     };
     let (grant, document) = if crate::network::is_network_argument(&path) {
+        if crate::network::is_offline() {
+            return Err(fail(LoadError::Network(
+                crate::network::NetworkLoadError::Offline,
+            )));
+        }
         if !crate::network::has_grants() {
+            FAILURE.with(|failure| {
+                *failure.borrow_mut() = Some(Failure::Page(
+                    crate::error_pages::PageError::from_network_error(
+                        &crate::network::NetworkLoadError::NoGrants,
+                    ),
+                ));
+            });
             eprintln!(
                 "rustic {command}: network URLs need --allow-origin ORIGIN[=ADDRESS] for each \
                  origin, or --allow-remote; nothing was sent"
@@ -621,6 +633,8 @@ pub struct LivePage<'a> {
     restarts: u32,
     /// Notes for the user about replaced renderers, taken by the host.
     notes: Vec<String>,
+    /// Structured error from the last failed exchange (`resilience.errors_named`).
+    last_error: Option<crate::error_pages::PageError>,
 }
 
 struct LiveRenderer<'a> {
@@ -665,6 +679,7 @@ pub fn live<R>(args: &[OsString], f: impl FnOnce(&mut LivePage<'_>) -> R) -> Res
         running: None,
         restarts: 0,
         notes: Vec::new(),
+        last_error: None,
     };
     let result = f(&mut page);
     drop(page);
@@ -685,6 +700,18 @@ enum Answer {
     Hidden(u8),
 }
 
+/// Why one live renderer exchange failed.
+enum ServeError {
+    /// Clean structured renderer/page failure (e.g., unsupported paint or
+    /// flow feature, script or budget error): preserve its real cause instead
+    /// of blaming the IPC protocol or restarting in a loop.
+    Page(crate::error_pages::PageError),
+    /// The renderer process crashed, exited unexpectedly, or timed out.
+    Crashed(String),
+    /// The renderer violated the IPC protocol.
+    Protocol(String),
+}
+
 impl<'a> LivePage<'a> {
     /// How many times the renderer was replaced.
     pub fn restarts(&self) -> u32 {
@@ -694,6 +721,16 @@ impl<'a> LivePage<'a> {
     /// Take the notes about replaced renderers since the last call.
     pub fn take_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.notes)
+    }
+
+    /// Take the structured [`crate::error_pages::PageError`] from the last
+    /// failed exchange, if any.
+    #[cfg_attr(
+        not(feature = "window"),
+        expect(dead_code, reason = "read by the window shell")
+    )]
+    pub fn take_error(&mut self) -> Option<crate::error_pages::PageError> {
+        self.last_error.take()
     }
 
     /// Deliver a primary click at window CSS pixels (100% zoom) from the
@@ -791,7 +828,13 @@ impl<'a> LivePage<'a> {
             .map(|(_, reason)| reason)
             .collect()),
             Ok(_) => Err("the page did not answer the hide request".into()),
-            Err(why) => {
+            Err(ServeError::Page(page_error)) => {
+                self.running = None;
+                let summary = page_error.summary();
+                self.last_error = Some(page_error);
+                Err(summary)
+            }
+            Err(ServeError::Crashed(why) | ServeError::Protocol(why)) => {
                 self.running = None;
                 Err(format!("the page's renderer {why}"))
             }
@@ -868,6 +911,7 @@ impl<'a> LivePage<'a> {
     /// replacing a renderer that fails (the input then goes to the fresh
     /// one). A frame request is answered with its frame.
     fn exchange(&mut self, input: &PageInput) -> Result<Answer, String> {
+        self.last_error = None;
         loop {
             if self.running.is_none() {
                 self.running = Some(self.start()?);
@@ -875,13 +919,39 @@ impl<'a> LivePage<'a> {
             let running = self.running.as_mut().expect("started above");
             match Self::serve_one(running, input, self.prepared.limits) {
                 Ok(answer) => return Ok(answer),
-                Err(why) => {
+                Err(ServeError::Page(page_error)) => {
+                    self.running = None;
+                    let summary = page_error.summary();
+                    self.last_error = Some(page_error);
+                    return Err(summary);
+                }
+                Err(ServeError::Crashed(why)) => {
                     self.running = None;
                     if self.restarts >= MAX_LIVE_RESTARTS {
-                        return Err(format!(
+                        let message = format!(
                             "the page's renderer {why}; it was replaced {MAX_LIVE_RESTARTS} \
                              times and the page was closed"
+                        );
+                        self.last_error = Some(crate::error_pages::PageError::renderer_crashed(
+                            message.clone(),
                         ));
+                        return Err(message);
+                    }
+                    self.restarts += 1;
+                    self.notes.push(format!(
+                        "the page's renderer {why}; the page was reloaded in a new renderer"
+                    ));
+                }
+                Err(ServeError::Protocol(why)) => {
+                    self.running = None;
+                    if self.restarts >= MAX_LIVE_RESTARTS {
+                        let message = format!(
+                            "the page's renderer {why}; it was replaced {MAX_LIVE_RESTARTS} \
+                             times and the page was closed"
+                        );
+                        self.last_error =
+                            Some(crate::error_pages::PageError::ipc_protocol(message.clone()));
+                        return Err(message);
                     }
                     self.restarts += 1;
                     self.notes.push(format!(
@@ -938,7 +1008,7 @@ impl<'a> LivePage<'a> {
         running: &mut LiveRenderer<'_>,
         input: &PageInput,
         limits: LoaderLimits,
-    ) -> Result<Answer, String> {
+    ) -> Result<Answer, ServeError> {
         let limit = if running.loaded {
             renderer_timeout().min(LIVE_ANSWER_LIMIT)
         } else {
@@ -957,6 +1027,7 @@ impl<'a> LivePage<'a> {
         let frame = matches!(input, PageInput::Frame(_));
         let tree = matches!(input, PageInput::Accessibility);
         let hide = matches!(input, PageInput::Hide);
+        let mut page_failure: Option<crate::error_pages::PageError> = None;
         let result = (|| -> Result<Answer, IpcError> {
             running.channel.send(&BrokerMessage::Page(input.clone()))?;
             loop {
@@ -978,6 +1049,17 @@ impl<'a> LivePage<'a> {
                     RendererMessage::Handled if !frame && !tree && !hide => {
                         return Ok(Answer::Handled);
                     }
+                    RendererMessage::Done { status, output } if status != 0 => {
+                        let error = crate::error_pages::decode_renderer_error(&output)
+                            .unwrap_or_else(|| {
+                                crate::error_pages::PageError::new(
+                                    crate::error_pages::PageErrorKind::PageLoad,
+                                    format!("the page could not be rendered (status {status})"),
+                                )
+                            });
+                        page_failure = Some(error);
+                        return Err(IpcError::Closed);
+                    }
                     RendererMessage::Painted(_)
                     | RendererMessage::PageHidden { .. }
                     | RendererMessage::Accessibility(_)
@@ -995,23 +1077,30 @@ impl<'a> LivePage<'a> {
         })();
         let _ = answered.send(());
         let _ = watchdog.join();
+        if let Some(page_error) = page_failure {
+            let _ = running.process.wait();
+            return Err(ServeError::Page(page_error));
+        }
         match result {
             Ok(answer) => {
                 running.loaded = true;
                 Ok(answer)
             }
-            Err(_) if timed_out.load(Ordering::SeqCst) => {
-                Err(format!("did not answer within {} s", limit.as_secs()))
-            }
+            Err(_) if timed_out.load(Ordering::SeqCst) => Err(ServeError::Crashed(format!(
+                "did not answer within {} s",
+                limit.as_secs()
+            ))),
             Err(IpcError::Closed) => {
                 let _ = running.process.kill();
                 let status = running
                     .process
                     .wait()
                     .map_or_else(|error| error.to_string(), |status| status.to_string());
-                Err(format!("ended ({status})"))
+                Err(ServeError::Crashed(format!("ended ({status})")))
             }
-            Err(error) => Err(format!("broke the IPC protocol ({error})")),
+            Err(error) => Err(ServeError::Protocol(format!(
+                "broke the IPC protocol ({error})"
+            ))),
         }
     }
 }
@@ -1713,6 +1802,9 @@ fn serve(
         }
     };
     if finished.status != 0 {
+        if let Some(page_error) = crate::error_pages::decode_renderer_error(&finished.output) {
+            FAILURE.with(|failure| *failure.borrow_mut() = Some(Failure::Page(page_error)));
+        }
         // A failing reftest still prints its verdict lines.
         if command == "reftest" && finished.status == 1 {
             // A broken pipe changes nothing: the status is already a failure.

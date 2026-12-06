@@ -69,8 +69,34 @@
           "label": "System font fallback draws every script on Linux, Windows and macOS (no missing-glyph boxes)",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/fallback.rs",
+              "marker": "pub enum FallbackScript"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/fallback.rs",
+              "marker": "pub const fn system_fallback_families"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-text/src/discovery.rs",
+              "marker": "pub fn system_font_roots"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/system_fonts.rs",
+              "marker": "fn mixed_script_single_line_shapes_every_major_script_without_notdef"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-text/tests/system_fonts.rs",
+              "marker": "fn discover_system_fonts_loads_host_fonts_bounded_and_shapes_scripts"
+            }
+          ]
         },
         {
           "id": "render.web_fonts",
@@ -148,8 +174,24 @@
           "label": "The browser window reaches the web out of the box, with per-site controls in place of command-line grants",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "pub struct DefaultWebAccessPolicy"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "pub fn for_browser_window"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_errors_and_network.rs",
+              "marker": "fn browser_window_default_policy_allows_public_web_and_blocks_private_ssrf"
+            }
+          ]
         },
         {
           "id": "web.search",
@@ -187,8 +229,24 @@
           "label": "Specific pages for DNS, TLS, offline and timeout failures with retry",
           "size": 2,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub enum NetworkErrorPageKind"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub fn render_network_error_page"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_errors_and_network.rs",
+              "marker": "fn distinct_network_error_pages_for_dns_tls_offline_timeout_and_hostile_urls"
+            }
+          ]
         },
         {
           "id": "web.login",
@@ -246,16 +304,53 @@
           "label": "Failures name their real cause (an unsupported feature, not an IPC protocol error) on a page-level error view",
           "size": 2,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub struct PageError"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/error_pages.rs",
+              "marker": "pub fn decode_renderer_error"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_errors_and_network.rs",
+              "marker": "fn live_renderer_failure_names_real_cause_instead_of_ipc_protocol_error"
+            }
+          ]
         },
         {
           "id": "resilience.layout_fallback",
           "label": "Unsupported layout features degrade instead of failing the whole page",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow.rs",
+              "marker": "fn supported_box"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/sizing.rs",
+              "marker": "pub fn measure_block_width"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/layout_fallback.rs",
+              "marker": "fn special_elements_and_unusual_displays_degrade_and_preserve_sibling_geometry"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-layout/tests/layout_fallback.rs",
+              "marker": "fn hard_safety_limits_and_cancellation_still_fail_atomically"
+            }
+          ]
         }
       ]
     },

@@ -46,6 +46,23 @@ thread_local! {
     /// The granted document's session (renderer mode only): the broker
     /// link and the document URL, for further local documents.
     static SESSION: RefCell<Option<Rc<BrokeredSession>>> = const { RefCell::new(None) };
+    /// The structured page error from the last failed load/render step in
+    /// this renderer (`resilience.errors_named`), transmitted to the broker
+    /// in `Done::output` so real causes are never collapsed to an IPC error.
+    static LAST_ERROR: RefCell<Option<crate::error_pages::PageError>> = const { RefCell::new(None) };
+}
+
+/// Record a structured [`crate::loader::LoadError`] produced inside a
+/// renderer so the broker receives its real cause and category.
+pub(crate) fn record_load_error(error: &crate::loader::LoadError) {
+    if active() {
+        let page_error = crate::error_pages::PageError::from_load_error(error);
+        LAST_ERROR.with(|slot| *slot.borrow_mut() = Some(page_error));
+    }
+}
+
+fn take_error() -> Option<crate::error_pages::PageError> {
+    LAST_ERROR.with(|slot| slot.borrow_mut().take())
 }
 
 /// Wait until a WebSocket the broker holds for this renderer has an event,
@@ -455,12 +472,14 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
     });
     OUTPUT.with(|output| *output.borrow_mut() = Some(Vec::new()));
     FRAMES.with(|frames| *frames.borrow_mut() = Some(Rc::clone(&link)));
+    LAST_ERROR.with(|slot| *slot.borrow_mut() = None);
     let mut engine = Engine::new(1);
     let command = std::iter::once(OsString::from(&start.command))
         .chain(args)
         .collect::<Vec<_>>();
     let status = crate::run_command(&mut engine, &command).unwrap_or(2);
-    let output = OUTPUT.with(|output| output.borrow_mut().take().unwrap_or_default());
+    let mut output = OUTPUT.with(|output| output.borrow_mut().take().unwrap_or_default());
+    let recorded_error = take_error();
     FRAMES.with(|frames| frames.borrow_mut().take());
     SESSION.with(|slot| slot.borrow_mut().take());
     for mut surface in SURFACE.with(|slot| std::mem::take(&mut *slot.borrow_mut())) {
@@ -481,6 +500,11 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
         {
             eprintln!("rustic renderer: {error}");
             return 1;
+        }
+    }
+    if status != 0 && output.is_empty() {
+        if let Some(page_error) = recorded_error {
+            output = crate::error_pages::encode_renderer_error(&page_error);
         }
     }
     let done = RendererMessage::Done { status, output };

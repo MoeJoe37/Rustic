@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 17.35%** = 13.99% verified complete + 3.36% partial credit. 11/58 capabilities complete, 4 in progress.
+**Overall completion: 27.62%** = 24.25% verified complete + 3.37% partial credit. 16/58 capabilities complete, 4 in progress.
 
 Catalog: `polish-v1`.
 
@@ -10,7 +10,7 @@ Catalog: `polish-v1`.
 
 | Phase | Capabilities complete | Progress | Verified | Share of tracker |
 | --- | --- | --- | --- | --- |
-| P1 Runs real websites | 2/15 | 17.86% | 13.40% | 35.00% |
+| P1 Runs real websites | 7/15 | 47.18% | 42.73% | 35.00% |
 | P2 Complete everyday browser | 8/25 | 26.97% | 25.58% | 31.65% |
 | P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
 
@@ -18,9 +18,9 @@ Catalog: `polish-v1`.
 
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
-| Real-site rendering | 1/9 | 1 | 11.53% | 7.69% | 22% | 2.53 |
-| Getting online | 0/6 | 1 | 7.14% | 0.00% | 10% | 0.71 |
-| Resilience | 1/3 | 0 | 37.50% | 37.50% | 8% | 3.00 |
+| Real-site rendering | 2/9 | 1 | 19.23% | 15.38% | 22% | 4.23 |
+| Getting online | 2/6 | 1 | 42.85% | 35.71% | 10% | 4.28 |
+| Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Browser features | 7/19 | 1 | 32.00% | 30.00% | 22% | 7.04 |
 | Accessible browser | 1/3 | 0 | 25.00% | 25.00% | 6% | 1.50 |
 | Interface polish | 0/6 | 0 | 0.00% | 0.00% | 10% | 0.00 |
@@ -37,7 +37,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 - **complete** `render.fallback` — Unsupported paint features degrade instead of failing the whole page · size 3 · P1 · 1.69% of tracker ([source](../../crates/rustic-paint/src/display.rs), [test](../../crates/rustic-raster/tests/paint.rs))
 - **planned** `render.background_images` — CSS background images: url() images with size, position, repeat, origin, clip and attachment · size 8 · P1 · 4.51% of tracker
 - **planned** `render.gradients` — Linear, radial and conic gradients in backgrounds, borders and masks · size 5 · P1 · 2.82% of tracker
-- **planned** `render.system_fonts` — System font fallback draws every script on Linux, Windows and macOS (no missing-glyph boxes) · size 3 · P1 · 1.69% of tracker
+- **complete** `render.system_fonts` — System font fallback draws every script on Linux, Windows and macOS (no missing-glyph boxes) · size 3 · P1 · 1.69% of tracker ([source](../../crates/rustic-text/src/fallback.rs), [source](../../crates/rustic-text/src/fallback.rs), [source](../../crates/rustic-text/src/discovery.rs), [test](../../crates/rustic-text/tests/system_fonts.rs), [test](../../crates/rustic-text/tests/system_fonts.rs))
 - **in progress 50.00%** `render.web_fonts` — Web fonts from sites (@font-face, WOFF/WOFF2) load over the network with font-display · size 3 · P1 · 1.69% of tracker
   - [x] @font-face rules load local web fonts by family and unicode-range ([source](../../crates/rustic-cli/src/web_fonts.rs), [test](../../crates/rustic-cli/tests/cli.rs))
   - [ ] Fonts on network pages load across origins with font-display and CORS
@@ -48,11 +48,11 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Getting online
 
-- **planned** `web.network_default` — The browser window reaches the web out of the box, with per-site controls in place of command-line grants · size 3 · P1 · 2.14% of tracker
+- **complete** `web.network_default` — The browser window reaches the web out of the box, with per-site controls in place of command-line grants · size 3 · P1 · 2.14% of tracker ([source](../../crates/rustic-cli/src/network.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
 - **in progress 50.00%** `web.search` — Searching from the address field opens and renders the chosen engine's results · size 2 · P1 · 1.42% of tracker
   - [x] The address field turns text into the chosen engine's search URL ([source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/omnibox.rs))
   - [ ] DuckDuckGo, Google and Bing result pages render in the window
-- **planned** `web.errors` — Specific pages for DNS, TLS, offline and timeout failures with retry · size 2 · P1 · 1.42% of tracker
+- **complete** `web.errors` — Specific pages for DNS, TLS, offline and timeout failures with retry · size 2 · P1 · 1.42% of tracker ([source](../../crates/rustic-cli/src/error_pages.rs), [source](../../crates/rustic-cli/src/error_pages.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
 - **planned** `web.login` — Sign-in flows on major sites: OAuth popups, third-party cookie policy and the Storage Access API · size 3 · P2 · 2.14% of tracker
 - **planned** `web.auth` — HTTP authentication and client certificate prompts · size 2 · P2 · 1.42% of tracker
 - **planned** `web.proxy` — System proxy settings and PAC files · size 2 · P2 · 1.42% of tracker
@@ -60,8 +60,8 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 ### Resilience
 
 - **complete** `resilience.renderer_recovery` — Crashed and hung renderers are replaced and the page recovers · size 3 · P1 · 3.00% of tracker ([source](../../crates/rustic-cli/src/broker.rs), [test](../../crates/rustic-cli/tests/live.rs))
-- **planned** `resilience.errors_named` — Failures name their real cause (an unsupported feature, not an IPC protocol error) on a page-level error view · size 2 · P1 · 2.00% of tracker
-- **planned** `resilience.layout_fallback` — Unsupported layout features degrade instead of failing the whole page · size 3 · P1 · 3.00% of tracker
+- **complete** `resilience.errors_named` — Failures name their real cause (an unsupported feature, not an IPC protocol error) on a page-level error view · size 2 · P1 · 2.00% of tracker ([source](../../crates/rustic-cli/src/error_pages.rs), [source](../../crates/rustic-cli/src/error_pages.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
+- **complete** `resilience.layout_fallback` — Unsupported layout features degrade instead of failing the whole page · size 3 · P1 · 3.00% of tracker ([source](../../crates/rustic-layout/src/flow.rs), [source](../../crates/rustic-layout/src/sizing.rs), [test](../../crates/rustic-layout/tests/layout_fallback.rs), [test](../../crates/rustic-layout/tests/layout_fallback.rs))
 
 ### Browser features
 

@@ -183,6 +183,8 @@ pub struct Tab {
     pub pinned: bool,
     /// The tab's group.
     pub group: Option<String>,
+    /// The structured error for the current failed load, when `load` is `Load::Failed`.
+    pub last_error: Option<crate::error_pages::PageError>,
 }
 
 impl Tab {
@@ -197,6 +199,7 @@ impl Tab {
             generation: 0,
             pinned: false,
             group: None,
+            last_error: None,
         }
     }
 
@@ -272,6 +275,7 @@ impl Tab {
     fn start_load(&mut self) {
         self.generation += 1;
         self.committed = None;
+        self.last_error = None;
         self.load = if self.entry().target == Target::Blank || self.entry().target.is_browser_page()
         {
             Load::Idle
@@ -1601,6 +1605,15 @@ impl Browser {
                     redraw,
                     close: false,
                 })
+            }
+            Input::PageClick(x, y, _) if matches!(self.tab().load, Load::Failed(_)) => {
+                self.focus = Focus::Page;
+                self.entry_error = None;
+                if crate::error_pages::error_page_hit(strip_width, *x, *y) {
+                    handled(self.apply(Command::Reload))
+                } else {
+                    handled(Effect::default())
+                }
             }
             Input::PageClick(..) => {
                 // A click on the page takes focus from the fields.
@@ -2938,5 +2951,38 @@ mod tests {
         );
         assert_eq!(decision, chrome::Decision::Denied);
         assert!(b.permissions.pending().is_none());
+    }
+
+    #[test]
+    fn clicking_retry_on_a_failed_page_reloads_the_tab() {
+        let mut b = Browser::new(
+            Target::Url("https://down.example/".to_owned()),
+            "default".to_owned(),
+            PathBuf::from("."),
+        );
+        let err = crate::error_pages::PageError::new(
+            crate::error_pages::PageErrorKind::Network(
+                crate::error_pages::NetworkErrorPageKind::DnsNotFound,
+            ),
+            "navigation failed: the host name did not resolve",
+        );
+        b.tab_mut().load = Load::Failed(err.summary());
+        b.tab_mut().last_error = Some(err);
+        let gen_before = b.tab().generation;
+
+        // Clicking outside the Retry button leaves the failed error view up.
+        b.input(&Input::PageClick(5.0, 5.0, Modifiers::default()), 800.0);
+        assert_eq!(b.tab().generation, gen_before);
+        assert!(matches!(b.tab().load, Load::Failed(_)));
+
+        // Clicking inside the Retry button reloads the tab and clears last_error.
+        let (l, t, w, h) = crate::error_pages::error_retry_rect(800.0);
+        b.input(
+            &Input::PageClick(l + w / 2.0, t + h / 2.0, Modifiers::default()),
+            800.0,
+        );
+        assert_eq!(b.tab().generation, gen_before + 1);
+        assert_eq!(b.tab().load, Load::Loading);
+        assert!(b.tab().last_error.is_none());
     }
 }

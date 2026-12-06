@@ -1,34 +1,34 @@
 {
   "schema_version": 2,
   "catalog_version": "polish-v1",
-  "percent": "35.38",
-  "verified_percent": "33.58",
-  "partial_percent": "1.80",
+  "percent": "34.50",
+  "verified_percent": "32.69",
+  "partial_percent": "1.81",
   "completed": 20,
   "in_progress": 2,
-  "total": 58,
+  "total": 59,
   "fully_complete": false,
   "meaning": "100% means Rustic runs any website a user opens and offers every everyday browser feature, verified by the tracker's acceptance gates; the engine-v6 catalog keeps measuring the engine plan itself.",
   "milestones": [
     {
       "id": "P1",
       "label": "Runs real websites",
-      "share": "35.00",
+      "share": "34.11",
       "completed": 11,
       "total": 15,
-      "percent": "69.37",
-      "verified_percent": "69.37",
+      "percent": "68.58",
+      "verified_percent": "68.58",
       "partial_percent": "0.00"
     },
     {
       "id": "P2",
       "label": "Complete everyday browser",
-      "share": "31.65",
+      "share": "32.54",
       "completed": 8,
-      "total": 25,
-      "percent": "26.97",
-      "verified_percent": "25.58",
-      "partial_percent": "1.39"
+      "total": 26,
+      "percent": "26.24",
+      "verified_percent": "24.89",
+      "partial_percent": "1.35"
     },
     {
       "id": "P3",
@@ -288,7 +288,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "2.14"
+          "engine_share": "1.76"
         },
         {
           "id": "web.search",
@@ -324,7 +324,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "1.42"
+          "engine_share": "1.17"
         },
         {
           "id": "web.errors",
@@ -350,7 +350,7 @@
             }
           ],
           "credit": "100.00",
-          "engine_share": "1.42"
+          "engine_share": "1.17"
         },
         {
           "id": "web.login",
@@ -360,7 +360,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "2.14"
+          "engine_share": "1.76"
         },
         {
           "id": "web.auth",
@@ -370,7 +370,7 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "1.42"
+          "engine_share": "1.17"
         },
         {
           "id": "web.proxy",
@@ -380,16 +380,26 @@
           "status": "planned",
           "evidence": [],
           "credit": "0.00",
-          "engine_share": "1.42"
+          "engine_share": "1.17"
+        },
+        {
+          "id": "web.pq_tls",
+          "label": "Post-quantum TLS 1.3: standardized FIPS 203 ML-KEM hybrid key exchange (X25519MLKEM768) with classical fallback",
+          "size": 3,
+          "milestone": "P2",
+          "status": "planned",
+          "evidence": [],
+          "credit": "0.00",
+          "engine_share": "1.76"
         }
       ],
-      "points": 14,
+      "points": 17,
       "completed": 3,
       "in_progress": 0,
-      "total": 6,
-      "contribution": "5.00",
-      "percent": "50.00",
-      "verified_percent": "50.00",
+      "total": 7,
+      "contribution": "4.11",
+      "percent": "41.17",
+      "verified_percent": "41.17",
       "partial_percent": "0.00"
     },
     {

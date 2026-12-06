@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="752" viewBox="0 0 1000 752" role="img" aria-labelledby="title desc">
-<title id="title">Rustic finishing and polish: 35.38%</title>
-<desc id="desc">Weighted finishing and polish is 35.38%: 33.58% from capabilities verified complete and 1.80% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic finishing and polish: 34.50%</title>
+<desc id="desc">Weighted finishing and polish is 34.50%: 32.69% from capabilities verified complete and 1.81% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="752" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · finishing and polish</text>
-<text x="24.00" y="60" fill="#8b949e" font-size="12">20/58 capabilities complete · 2 in progress · 9 areas · polish-v1</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">35.38%</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">20/59 capabilities complete · 2 in progress · 9 areas · polish-v1</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">34.50%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted finishing and polish</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
-<rect x="24.00" y="76" width="336.82" height="14" rx="4" fill="#388bfd"/>
-<rect x="24.00" y="76" width="319.68" height="14" rx="4" fill="#2ea043"/>
+<rect x="24.00" y="76" width="328.44" height="14" rx="4" fill="#388bfd"/>
+<rect x="24.00" y="76" width="311.21" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
-<text x="40.00" y="113" fill="#c9d1d9" font-size="12">33.58% verified complete</text>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">32.69% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
-<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+1.80% partial credit (verified steps)</text>
+<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+1.81% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">64.62% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">65.50% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of the tracker · fill = area progress</text>
 <g><title>Real-site rendering: 51.28% of 22% engine weight (11.28 engine points)</title>
@@ -24,9 +24,9 @@
 <rect x="128.22" y="184" width="1" height="4" fill="#30363d"/>
 <text x="128.72" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Render</text>
 </g>
-<g><title>Getting online: 50.00% of 10% engine weight (5.00 engine points)</title>
+<g><title>Getting online: 41.17% of 10% engine weight (4.11 engine points)</title>
 <rect x="234.44" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
-<rect x="234.44" y="150" width="46.60" height="32" rx="3" fill="#2ea043"/>
+<rect x="234.44" y="150" width="38.37" height="32" rx="3" fill="#2ea043"/>
 <rect x="280.54" y="184" width="1" height="16" fill="#30363d"/>
 <text x="281.04" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Online</text>
 </g>
@@ -73,22 +73,22 @@
 </g>
 <text x="24.00" y="246" fill="#f0f6fc" font-size="14" font-weight="600">Phases</text>
 <text x="976.00" y="246" fill="#8b949e" font-size="11" text-anchor="end">share = portion of the whole tracker scheduled in that phase</text>
-<g><title>P1 Runs real websites: 69.37% (11/15 capabilities, 35.00% of engine)</title>
+<g><title>P1 Runs real websites: 68.58% (11/15 capabilities, 34.11% of engine)</title>
 <text x="24.00" y="278" fill="#8b949e" font-size="12" font-weight="600">P1</text>
 <text x="60.00" y="278" fill="#c9d1d9" font-size="12">Runs real websites</text>
 <rect x="224.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
-<rect x="224.00" y="269" width="104.06" height="10" rx="3" fill="#2ea043"/>
-<text x="434.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">69.37%</text>
-<text x="488.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">35.00%</text>
+<rect x="224.00" y="269" width="102.87" height="10" rx="3" fill="#2ea043"/>
+<text x="434.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">68.58%</text>
+<text x="488.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">34.11%</text>
 </g>
-<g><title>P2 Complete everyday browser: 26.97% (8/25 capabilities, 31.65% of engine)</title>
+<g><title>P2 Complete everyday browser: 26.24% (8/26 capabilities, 32.54% of engine)</title>
 <text x="24.00" y="308" fill="#8b949e" font-size="12" font-weight="600">P2</text>
 <text x="60.00" y="308" fill="#c9d1d9" font-size="12">Complete everyday browser</text>
 <rect x="224.00" y="299" width="150.00" height="10" rx="3" fill="#21262d"/>
-<rect x="224.00" y="299" width="40.45" height="10" rx="3" fill="#388bfd"/>
-<rect x="224.00" y="299" width="38.37" height="10" rx="3" fill="#2ea043"/>
-<text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">26.97%</text>
-<text x="488.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">31.65%</text>
+<rect x="224.00" y="299" width="39.36" height="10" rx="3" fill="#388bfd"/>
+<rect x="224.00" y="299" width="37.34" height="10" rx="3" fill="#2ea043"/>
+<text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">26.24%</text>
+<text x="488.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">32.54%</text>
 </g>
 <g><title>P3 Polish and release quality: 7.68% (1/18 capabilities, 33.34% of engine)</title>
 <text x="512.00" y="278" fill="#8b949e" font-size="12" font-weight="600">P3</text>
@@ -142,32 +142,35 @@
 </g>
 <text x="976.00" y="407" fill="#c9d1d9" font-size="12" text-anchor="end">11.28</text>
 </g>
-<g><title>Getting online: 3/6 capabilities complete, 50.00% done, 5.00 of 10 engine points</title>
+<g><title>Getting online: 3/7 capabilities complete, 41.17% done, 4.11 of 10 engine points</title>
 <rect x="24" y="418" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="437" fill="#f0f6fc" font-size="12">Getting online</text>
 <text x="236.00" y="437" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
 <rect x="252.00" y="428" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="428" width="100.00" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="437" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">50.00%</text>
+<rect x="252.00" y="428" width="82.34" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="437" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">41.17%</text>
 <g><title>The browser window reaches the web out of the box, with per-site controls in place of command-line grants: complete, size 3, P1</title>
-<rect x="520.00" y="426" width="79.43" height="14" rx="2" fill="#2ea043"/>
+<rect x="520.00" y="426" width="65.06" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Searching from the address field opens and renders the chosen engine&#x27;s results: complete, size 2, P1</title>
-<rect x="601.43" y="426" width="52.29" height="14" rx="2" fill="#2ea043"/>
+<rect x="587.06" y="426" width="42.71" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Specific pages for DNS, TLS, offline and timeout failures with retry: complete, size 2, P1</title>
-<rect x="655.71" y="426" width="52.29" height="14" rx="2" fill="#2ea043"/>
+<rect x="631.76" y="426" width="42.71" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Sign-in flows on major sites: OAuth popups, third-party cookie policy and the Storage Access API: planned, size 3, P2</title>
-<rect x="710.00" y="426" width="79.43" height="14" rx="2" fill="#30363d"/>
+<rect x="676.47" y="426" width="65.06" height="14" rx="2" fill="#30363d"/>
 </g>
 <g><title>HTTP authentication and client certificate prompts: planned, size 2, P2</title>
-<rect x="791.43" y="426" width="52.29" height="14" rx="2" fill="#30363d"/>
+<rect x="743.53" y="426" width="42.71" height="14" rx="2" fill="#30363d"/>
 </g>
 <g><title>System proxy settings and PAC files: planned, size 2, P2</title>
-<rect x="845.71" y="426" width="52.29" height="14" rx="2" fill="#30363d"/>
+<rect x="788.24" y="426" width="42.71" height="14" rx="2" fill="#30363d"/>
 </g>
-<text x="976.00" y="437" fill="#c9d1d9" font-size="12" text-anchor="end">5.00</text>
+<g><title>Post-quantum TLS 1.3: standardized FIPS 203 ML-KEM hybrid key exchange (X25519MLKEM768) with classical fallback: planned, size 3, P2</title>
+<rect x="832.94" y="426" width="65.06" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="437" fill="#c9d1d9" font-size="12" text-anchor="end">4.11</text>
 </g>
 <g><title>Resilience: 3/3 capabilities complete, 100.00% done, 8.00 of 8 engine points</title>
 <text x="32.00" y="467" fill="#f0f6fc" font-size="12">Resilience</text>

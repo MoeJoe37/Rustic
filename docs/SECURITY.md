@@ -136,6 +136,30 @@ that its runtime sandbox exists. Process mapping must respect same-origin access
 agent relationships and cross-origin frames; “one process per tab” is insufficient
 as a security specification.
 
+## Post-quantum TLS (standardized ML-KEM)
+
+Rustic plans default-on post-quantum hybrid key exchange for TLS 1.3 (`web.pq_tls`
+in `progress/polish.json`, required for M13 Desktop 1.0):
+
+- **Standardized primitive**: NIST **FIPS 203 ML-KEM** (specifically the
+  hybrid named group **`X25519MLKEM768`**, IANA `0x11EC`, `draft-ietf-tls-ecdhe-mlkem`),
+  advertised and sent as the preferred TLS 1.3 ClientHello key share across
+  HTTP/1.1, HTTP/2, HTTP/3 (QUIC), WebSockets, and WebTransport.
+- **Interoperability and fallback**: Servers that do not yet support
+  `X25519MLKEM768` negotiate cleanly to classical `X25519` or `secp256r1`
+  (including TLS 1.3 `HelloRetryRequest`) without failing the connection or
+  downgrading below TLS 1.2 / reviewed cipher suites.
+- **Cryptographic provider boundary**: Because `ring` 0.17 does not yet ship
+  FIPS 203 ML-KEM, implementation begins with a dedicated ADR (`docs/adr/README.md`)
+  reviewing the ML-KEM provider choice (a reviewed pure-Rust FIPS 203 ML-KEM
+  `rustls::crypto::SupportedKxGroup` hybrid paired with `ring`'s X25519, or a
+  reviewed `rustls` crypto provider supporting `X25519MLKEM768` across every CI
+  architecture including 32-bit, RISC-V, big-endian `s390x`, Android, and iOS).
+- **Verification**: Loopback TLS 1.3 and HTTP/3 tests must verify negotiated
+  `X25519MLKEM768` handshakes, classical-only server fallback, HelloRetryRequest
+  handling, and FIPS 203 known-answer vectors without relaxing certificate
+  verification or sandbox confinement.
+
 ## General remote browsing release gates
 
 Brave-level security and privacy is a required product target. Maintain the dated

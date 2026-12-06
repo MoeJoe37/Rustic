@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 35.38%** = 33.58% verified complete + 1.80% partial credit. 20/58 capabilities complete, 2 in progress.
+**Overall completion: 34.50%** = 32.69% verified complete + 1.81% partial credit. 20/59 capabilities complete, 2 in progress.
 
 Catalog: `polish-v1`.
 
@@ -10,8 +10,8 @@ Catalog: `polish-v1`.
 
 | Phase | Capabilities complete | Progress | Verified | Share of tracker |
 | --- | --- | --- | --- | --- |
-| P1 Runs real websites | 11/15 | 69.37% | 69.37% | 35.00% |
-| P2 Complete everyday browser | 8/25 | 26.97% | 25.58% | 31.65% |
+| P1 Runs real websites | 11/15 | 68.58% | 68.58% | 34.11% |
+| P2 Complete everyday browser | 8/26 | 26.24% | 24.89% | 32.54% |
 | P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
 
 ## Areas
@@ -19,7 +19,7 @@ Catalog: `polish-v1`.
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
 | Real-site rendering | 5/9 | 0 | 51.28% | 51.28% | 22% | 11.28 |
-| Getting online | 3/6 | 0 | 50.00% | 50.00% | 10% | 5.00 |
+| Getting online | 3/7 | 0 | 41.17% | 41.17% | 10% | 4.11 |
 | Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Browser features | 7/19 | 1 | 32.00% | 30.00% | 22% | 7.04 |
 | Accessible browser | 1/3 | 0 | 25.00% | 25.00% | 6% | 1.50 |
@@ -46,12 +46,13 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Getting online
 
-- **complete** `web.network_default` — The browser window reaches the web out of the box, with per-site controls in place of command-line grants · size 3 · P1 · 2.14% of tracker ([source](../../crates/rustic-cli/src/network.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
-- **complete** `web.search` — Searching from the address field opens and renders the chosen engine's results · size 2 · P1 · 1.42% of tracker ([source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/omnibox.rs), [source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-cli/tests/search_results.rs), [test](../../crates/rustic-cli/tests/search_results.rs))
-- **complete** `web.errors` — Specific pages for DNS, TLS, offline and timeout failures with retry · size 2 · P1 · 1.42% of tracker ([source](../../crates/rustic-cli/src/error_pages.rs), [source](../../crates/rustic-cli/src/error_pages.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
-- **planned** `web.login` — Sign-in flows on major sites: OAuth popups, third-party cookie policy and the Storage Access API · size 3 · P2 · 2.14% of tracker
-- **planned** `web.auth` — HTTP authentication and client certificate prompts · size 2 · P2 · 1.42% of tracker
-- **planned** `web.proxy` — System proxy settings and PAC files · size 2 · P2 · 1.42% of tracker
+- **complete** `web.network_default` — The browser window reaches the web out of the box, with per-site controls in place of command-line grants · size 3 · P1 · 1.76% of tracker ([source](../../crates/rustic-cli/src/network.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
+- **complete** `web.search` — Searching from the address field opens and renders the chosen engine's results · size 2 · P1 · 1.17% of tracker ([source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/omnibox.rs), [source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-cli/tests/search_results.rs), [test](../../crates/rustic-cli/tests/search_results.rs))
+- **complete** `web.errors` — Specific pages for DNS, TLS, offline and timeout failures with retry · size 2 · P1 · 1.17% of tracker ([source](../../crates/rustic-cli/src/error_pages.rs), [source](../../crates/rustic-cli/src/error_pages.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
+- **planned** `web.login` — Sign-in flows on major sites: OAuth popups, third-party cookie policy and the Storage Access API · size 3 · P2 · 1.76% of tracker
+- **planned** `web.auth` — HTTP authentication and client certificate prompts · size 2 · P2 · 1.17% of tracker
+- **planned** `web.proxy` — System proxy settings and PAC files · size 2 · P2 · 1.17% of tracker
+- **planned** `web.pq_tls` — Post-quantum TLS 1.3: standardized FIPS 203 ML-KEM hybrid key exchange (X25519MLKEM768) with classical fallback · size 3 · P2 · 1.76% of tracker
 
 ### Resilience
 

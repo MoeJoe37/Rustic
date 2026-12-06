@@ -887,12 +887,15 @@ whole way, not discovered at the end.
 ## 16. M13 — Desktop engine 1.0
 
 **Gate:** all [PRODUCT.md](PRODUCT.md) acceptance criteria pass, including the
-dated Brave security/privacy comparison, the M11 parity gate, the M12
-performance-leadership gate, five-platform GPU/Wasm and MV2/uBO operation, and
-signed reproducible artifacts. Each result is re-measured against the then-current
-stable Blink, Gecko and WebKit releases within 30 days of the release; targets
-and measured results are reported separately. Final 100% progress cannot bypass
-these gates.
+dated Brave security/privacy comparison, standardized post-quantum TLS 1.3
+hybrid key exchange (FIPS 203 ML-KEM / `X25519MLKEM768` with classical fallback
+across HTTP/1.1, HTTP/2, HTTP/3 and WebSockets; tracked as `web.pq_tls` in
+`progress/polish.json` and specified in [SECURITY.md](SECURITY.md#post-quantum-tls-standardized-ml-kem)),
+the M11 parity gate, the M12 performance-leadership gate, five-platform
+GPU/Wasm and MV2/uBO operation, and signed reproducible artifacts. Each result
+is re-measured against the then-current stable Blink, Gecko and WebKit releases
+within 30 days of the release; targets and measured results are reported
+separately. Final 100% progress cannot bypass these gates.
 
 **Browser harness (HAR-01–HAR-14).** The complete browser around the
 engine: sessions, settings and policy, history, bookmarks, downloads,

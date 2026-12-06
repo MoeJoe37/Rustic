@@ -175,6 +175,7 @@ authority boundary or `unsafe` code.
 | Android and iOS sandbox acceptance ([0059](0059-mobile-renderer-isolation.md) is Proposed; Android implemented and green on the emulator) | Accepting ISO-08/MOB-07 (M14, ADR 0067) | Platform security boundary verified only on a device, emulator or simulator |
 | Mobile input and accessibility bridges; mobile windowing (desktop: [0065](0065-desktop-window-host.md), [0073](0073-accessibility.md)) | UI-02/03 (mobile in M14) | Platform dependencies on five OS families |
 | Confined `unsafe` code-memory crate for the JIT | PERF-03 (M12) | New `unsafe` outside `rustic-sandbox` |
+| Post-quantum TLS 1.3 key-exchange provider (FIPS 203 ML-KEM / `X25519MLKEM768` hybrid over `rustls` 0.23) | `web.pq_tls` (P2 / M13) | Cryptographic primitive/dependency review across all CI architectures (x64, ARM64, 32-bit, RISC-V, big-endian `s390x`, Android, iOS) |
 
 For a new record, use the next four-digit ID and include date, status, context,
 decision, alternatives considered, consequences, validation and revisit trigger.

@@ -54,7 +54,7 @@ pub mod tool_pages;
 pub mod updates;
 #[cfg(feature = "window")]
 mod view;
-mod web_fonts;
+pub mod web_fonts;
 
 use loader::{LoadError, LoadedDocument, LoaderLimits};
 

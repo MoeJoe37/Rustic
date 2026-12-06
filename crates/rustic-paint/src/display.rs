@@ -2,16 +2,21 @@
 //! paint order with stacking contexts, z-index, floats and positioned boxes;
 //! overflow clips; opacity groups; CSS Backgrounds 3 §2.11 canvas propagation.
 
+use crate::background::layer_tiles;
 use crate::clip::{Resolved, polygon_contains, resolve_shape};
 use crate::color::{Srgba, srgba};
+use crate::decorations::{
+    darker, dashed_edge_contours, dotted_edge_contours, groove_ridge_colors,
+    stroke_closed_polyline, wavy_span_contours,
+};
 use crate::matrix::{BoxTransform, Homography, box_transform, perspective_of};
 use crate::rounded::{RoundedRect, clip_convex, used_corners};
 use rustic_base::CancellationToken;
 use rustic_css::Overflow;
 use rustic_css::{
-    BackfaceVisibility, BorderStyle, BorderWidth, ClipPath, Float, GeometryBox, Image as CssImage,
-    LengthPercentage, LengthUnit, OutlineStyle, Position, PropertyId as P, PropertyValue as V,
-    TextDecorationStyle, Visibility, VisualBox, ZIndex,
+    Attachment, BackfaceVisibility, BorderStyle, BorderWidth, ClipPath, Float, GeometryBox,
+    Image as CssImage, LengthPercentage, LengthUnit, OutlineStyle, Position, PropertyId as P,
+    PropertyValue as V, TextDecorationStyle, Visibility, VisualBox, ZIndex,
 };
 use rustic_css::{BlendMode, FilterFunction, Isolation};
 use rustic_dom::{Document, HTML_NAMESPACE, NodeId, NodeKind};
@@ -106,6 +111,79 @@ pub struct Resources<'a> {
     /// Computed styles of SVG elements inside outermost `svg` elements
     /// (which have no boxes), for author style sheets to reach them.
     pub svg_styles: HashMap<NodeId, Arc<ComputedStyle>>,
+}
+
+/// Extended paint resources including decoded CSS `background-image` URL
+/// assets.
+///
+/// Use [`PaintResources::default`] and builder methods such as
+/// [`PaintResources::with_background_images`] when constructing values.
+#[derive(Clone, Debug, Default)]
+pub struct PaintResources<'a> {
+    /// The fonts the layout was computed with; required when it has text.
+    pub fonts: Fonts<'a>,
+    /// Decoded content of replaced elements, by element.
+    pub images: HashMap<NodeId, Arc<Image>>,
+    /// Computed styles of SVG elements inside outermost `svg` elements.
+    pub svg_styles: HashMap<NodeId, Arc<ComputedStyle>>,
+    /// Decoded `background-image` assets keyed by computed `url(...)` string.
+    pub background_images: HashMap<String, Arc<Image>>,
+}
+
+impl<'a> PaintResources<'a> {
+    /// Create from legacy [`Resources`] with an empty background-image map.
+    pub fn from_resources(resources: Resources<'a>) -> Self {
+        Self {
+            fonts: resources.fonts,
+            images: resources.images,
+            svg_styles: resources.svg_styles,
+            background_images: HashMap::new(),
+        }
+    }
+
+    /// Set the font database used to paint text.
+    pub fn with_fonts(mut self, fonts: Fonts<'a>) -> Self {
+        self.fonts = fonts;
+        self
+    }
+
+    /// Set the replaced-element images map.
+    pub fn with_images(mut self, images: HashMap<NodeId, Arc<Image>>) -> Self {
+        self.images = images;
+        self
+    }
+
+    /// Set the computed SVG styles map.
+    pub fn with_svg_styles(mut self, svg_styles: HashMap<NodeId, Arc<ComputedStyle>>) -> Self {
+        self.svg_styles = svg_styles;
+        self
+    }
+
+    /// Set the decoded `background-image` lookup map.
+    pub fn with_background_images(
+        mut self,
+        background_images: HashMap<String, Arc<Image>>,
+    ) -> Self {
+        self.background_images = background_images;
+        self
+    }
+
+    /// Insert a single decoded `background-image` asset keyed by `url`.
+    pub fn with_background_image(mut self, url: impl Into<String>, image: Arc<Image>) -> Self {
+        self.background_images.insert(url.into(), image);
+        self
+    }
+
+    /// Look up a decoded `background-image` asset by its `url(...)` string.
+    pub fn background_image(&self, url: &str) -> Option<&Arc<Image>> {
+        self.background_images.get(url)
+    }
+}
+
+impl<'a> From<Resources<'a>> for PaintResources<'a> {
+    fn from(resources: Resources<'a>) -> Self {
+        Self::from_resources(resources)
+    }
 }
 
 /// Closed quadratic contours filled with the nonzero rule (or, for SVG
@@ -908,11 +986,14 @@ fn palette_colors(
 }
 
 struct Builder<'a> {
+    viewport: CssSize,
     commands: Vec<DisplayCommand>,
     limits: PaintLimits,
     cancellation: &'a CancellationToken,
     fonts: Fonts<'a>,
     svg_styles: &'a HashMap<NodeId, Arc<ComputedStyle>>,
+    background_images: &'a HashMap<String, Arc<Image>>,
+    bg_image_index: HashMap<String, usize>,
     paths: Vec<Path>,
     path_points: usize,
     /// Outlines by (face, glyph), each read once.
@@ -1136,6 +1217,22 @@ impl Builder<'_> {
         Ok(self.paths.len() - 1)
     }
 
+    /// Store `PathPoint` contours (straight or quadratic) as a nonzero path,
+    /// charging against [`PaintLimits::max_path_points`].
+    fn path_contours(&mut self, contours: Vec<Vec<PathPoint>>) -> Result<usize, PaintError> {
+        let points: usize = contours.iter().map(Vec::len).sum();
+        self.path_points = self
+            .path_points
+            .checked_add(points)
+            .filter(|&n| n <= self.limits.max_path_points)
+            .ok_or(PaintError::ItemLimit)?;
+        self.paths.push(Path {
+            contours,
+            even_odd: false,
+        });
+        Ok(self.paths.len() - 1)
+    }
+
     fn command(&mut self, command: DisplayCommand) -> Result<(), PaintError> {
         self.cancellation
             .check()
@@ -1182,7 +1279,134 @@ impl Builder<'_> {
             color,
             clip: fragment.clip,
             rounded_clip: fragment.rounded_clip,
-        })
+        })?;
+        self.background_images_for(fragment, source, style, None)
+    }
+
+    /// Paint CSS Backgrounds 3 `background-image` layers in reverse order
+    /// (last layer bottom-most, first layer top-most) over `background-color`.
+    /// When `override_clip` is `Some`, it replaces each layer's painting area
+    /// (used for canvas background propagation).
+    fn background_images_for(
+        &mut self,
+        fragment: Geometry,
+        source: usize,
+        style: &ComputedStyle,
+        override_clip: Option<CssRect>,
+    ) -> Result<(), PaintError> {
+        let V::BackgroundImage(layers) = style.get(P::BackgroundImage) else {
+            return Err(PaintError::InvalidInput);
+        };
+        if self.background_images.is_empty() || layers.iter().all(|l| *l == CssImage::None) {
+            return Ok(());
+        }
+        let V::BackgroundPosition(positions) = style.get(P::BackgroundPosition) else {
+            return Err(PaintError::InvalidInput);
+        };
+        let V::BackgroundSize(sizes) = style.get(P::BackgroundSize) else {
+            return Err(PaintError::InvalidInput);
+        };
+        let V::BackgroundRepeat(repeats) = style.get(P::BackgroundRepeat) else {
+            return Err(PaintError::InvalidInput);
+        };
+        let V::BackgroundAttachment(attachments) = style.get(P::BackgroundAttachment) else {
+            return Err(PaintError::InvalidInput);
+        };
+        let V::BackgroundBox(origins) = style.get(P::BackgroundOrigin) else {
+            return Err(PaintError::InvalidInput);
+        };
+        let V::BackgroundBox(clips) = style.get(P::BackgroundClip) else {
+            return Err(PaintError::InvalidInput);
+        };
+        if positions.is_empty()
+            || sizes.is_empty()
+            || repeats.is_empty()
+            || attachments.is_empty()
+            || origins.is_empty()
+            || clips.is_empty()
+        {
+            return Err(PaintError::InvalidInput);
+        }
+        let viewport_rect = CssRect::new(CssPoint::default(), self.viewport)
+            .map_err(|_| PaintError::InvalidInput)?;
+        let select_box = |which: VisualBox| match which {
+            VisualBox::BorderBox => fragment.border,
+            VisualBox::PaddingBox => fragment.padding,
+            VisualBox::ContentBox => fragment.content,
+        };
+
+        for layer_idx in (0..layers.len()).rev() {
+            let CssImage::Url(url) = &layers[layer_idx] else {
+                continue;
+            };
+            let Some(decoded) = self.background_images.get(url) else {
+                // Missing background image asset: skip layer gracefully so
+                // `background-color` and remaining layers still paint.
+                continue;
+            };
+            let position = &positions[layer_idx % positions.len()];
+            let size = &sizes[layer_idx % sizes.len()];
+            let repeat = repeats[layer_idx % repeats.len()];
+            let attachment = attachments[layer_idx % attachments.len()];
+            let origin_box = origins[layer_idx % origins.len()];
+            let clip_box = clips[layer_idx % clips.len()];
+
+            let paint_area = override_clip.unwrap_or_else(|| select_box(clip_box));
+            let pos_area = if attachment == Attachment::Fixed {
+                viewport_rect
+            } else {
+                select_box(origin_box)
+            };
+            let Some(layer_clip) = narrow_axis_clip(fragment.clip, paint_area) else {
+                continue;
+            };
+            let layer_rclip = if override_clip.is_none() {
+                match fragment.curve(paint_area) {
+                    Some(curve) => self.rounded_clip(curve, fragment.rounded_clip),
+                    None => fragment.rounded_clip,
+                }
+            } else {
+                fragment.rounded_clip
+            };
+
+            let tiles = layer_tiles(
+                pos_area,
+                paint_area,
+                f64::from(decoded.width()),
+                f64::from(decoded.height()),
+                size,
+                position,
+                repeat,
+            )
+            .ok_or(PaintError::InvalidInput)?;
+            if tiles.is_empty() {
+                continue;
+            }
+            let image_index = match self.bg_image_index.entry(url.clone()) {
+                Entry::Occupied(entry) => *entry.get(),
+                Entry::Vacant(entry) => {
+                    self.images.push(Arc::clone(decoded));
+                    let idx = self.images.len() - 1;
+                    entry.insert(idx);
+                    idx
+                }
+            };
+            for rect in tiles {
+                self.push(DisplayItem {
+                    source_box: source,
+                    node: fragment.node,
+                    role: ItemRole::Background,
+                    shape: Shape::Image {
+                        rect,
+                        image: image_index,
+                    },
+                    color: Srgba::WHITE,
+                    clip: layer_clip,
+                    rounded_clip: layer_rclip,
+                })?;
+            }
+        }
+        Ok(())
     }
 
     /// Paint the native parts of a form control (`crate::controls`) in
@@ -1336,6 +1560,103 @@ impl Builder<'_> {
         Ok(())
     }
 
+    /// Emit one mitred quadrilateral border/outline piece.
+    fn push_quad(
+        &mut self,
+        fragment: Geometry,
+        source: usize,
+        role: ItemRole,
+        quad: [(f64, f64); 4],
+        color: Srgba,
+    ) -> Result<(), PaintError> {
+        if color.is_transparent() {
+            return Ok(());
+        }
+        let mut points = [CssPoint::default(); 4];
+        for (p, &(x, y)) in points.iter_mut().zip(&quad) {
+            *p = point(x, y)?;
+        }
+        self.push(DisplayItem {
+            source_box: source,
+            node: fragment.node,
+            role,
+            shape: Shape::Quad(points),
+            color,
+            clip: fragment.clip,
+            rounded_clip: fragment.rounded_clip,
+        })
+    }
+
+    /// Emit a four-sided ring (square or rounded) where top/left take
+    /// `tl_color` and bottom/right take `br_color`.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "ring geometry, role, and 3D side colors"
+    )]
+    fn push_shaded_ring(
+        &mut self,
+        fragment: Geometry,
+        source: usize,
+        role: ItemRole,
+        outer: CssRect,
+        inner: CssRect,
+        rounded: Option<(RoundedRect, RoundedRect)>,
+        tl_color: Srgba,
+        br_color: Srgba,
+    ) -> Result<(), PaintError> {
+        let side_colors = [tl_color, br_color, br_color, tl_color];
+        let (ox0, oy0, ox1, oy1) = edges(outer);
+        let (ix0, iy0, ix1, iy1) = edges(inner);
+        if let Some((outer_r, inner_r)) = rounded {
+            let mut hole = inner_r.polygon();
+            hole.reverse();
+            let ring = [outer_r.polygon(), hole];
+            let corners = [(ox0, oy0), (ox1, oy0), (ox1, oy1), (ox0, oy1)];
+            let inner_corners = [(ix0, iy0), (ix1, iy0), (ix1, iy1), (ix0, iy1)];
+            let far = 2.0 * ((ox1 - ox0) + (oy1 - oy0)) + 1.0;
+            for (side, &c) in side_colors.iter().enumerate() {
+                if c.is_transparent() {
+                    continue;
+                }
+                let (a, b) = (side, (side + 1) % 4);
+                let wedge = side_wedge(
+                    (corners[a], inner_corners[a]),
+                    (corners[b], inner_corners[b]),
+                    far,
+                );
+                let pieces: Vec<Vec<(f64, f64)>> = ring
+                    .iter()
+                    .map(|contour| clip_convex(contour, &wedge))
+                    .filter(|contour| contour.len() >= 3)
+                    .collect();
+                if pieces.is_empty() {
+                    continue;
+                }
+                let index = self.polygon_path(pieces)?;
+                self.push(DisplayItem {
+                    source_box: source,
+                    node: fragment.node,
+                    role,
+                    shape: Shape::Path(index),
+                    color: c,
+                    clip: fragment.clip,
+                    rounded_clip: fragment.rounded_clip,
+                })?;
+            }
+            return Ok(());
+        }
+        let quads = [
+            [(ox0, oy0), (ox1, oy0), (ix1, iy0), (ix0, iy0)],
+            [(ox1, oy0), (ox1, oy1), (ix1, iy1), (ix1, iy0)],
+            [(ox1, oy1), (ox0, oy1), (ix0, iy1), (ix1, iy1)],
+            [(ox0, oy1), (ox0, oy0), (ix0, iy0), (ix0, iy1)],
+        ];
+        for (quad, c) in quads.into_iter().zip(side_colors) {
+            self.push_quad(fragment, source, role, quad, c)?;
+        }
+        Ok(())
+    }
+
     /// Paint `style`'s border on `fragment`. For a cell of a table with
     /// collapsing borders, `collapsed` gives per side the style and side
     /// whose border wins that grid line (`None`: no border there).
@@ -1355,164 +1676,374 @@ impl Builder<'_> {
         let (x0, y0, x1, y1) = edges(fragment.border);
         let (ix0, iy0, ix1, iy1) = edges(fragment.padding);
         let widths = [iy0 - y0, x1 - ix1, y1 - iy1, ix0 - x0];
-        let mut colors = [Srgba::WHITE; 4];
+        let mut base_colors = [Srgba::WHITE; 4];
+        let mut shaded_colors = [Srgba::WHITE; 4];
+        let mut styles = [BorderStyle::None; 4];
         for i in 0..4 {
-            let (style, (style_property, color_property)) = match collapsed {
+            let (side_style, (style_property, color_property)) = match collapsed {
                 Some(list) => match list[i] {
                     Some((winner, side)) => (winner, sides[usize::from(side) % 4]),
                     None => {
-                        colors[i] = Srgba {
+                        base_colors[i] = Srgba {
                             r: 0,
                             g: 0,
                             b: 0,
                             a: 0,
                         };
+                        shaded_colors[i] = base_colors[i];
+                        styles[i] = BorderStyle::None;
                         continue;
                     }
                 },
                 None => (style, sides[i]),
             };
-            colors[i] = color(style, color_property)?;
-            // `inset` and `outset` are solid with the top and left sides
-            // darker (inset) or the bottom and right ones (outset); CSS
-            // Backgrounds 3 §4.2 leaves the shades to the implementation.
-            // `groove` and `ridge` paint as `inset` and `outset`, and
-            // `double`, `dashed` and `dotted` as `solid` (TD-219).
+            let c = color(side_style, color_property)?;
+            base_colors[i] = c;
+            let bs = match side_style.get(style_property) {
+                V::BorderStyle(bs) => *bs,
+                _ => return Err(PaintError::InvalidInput),
+            };
+            // Double borders below 3px collapse to a single solid stroke.
+            styles[i] = if bs == BorderStyle::Double && widths[i] < 3.0 {
+                BorderStyle::Solid
+            } else {
+                bs
+            };
             let top_left = i == 0 || i == 3;
-            match style.get(style_property) {
-                V::BorderStyle(
-                    BorderStyle::Solid
-                    | BorderStyle::Double
-                    | BorderStyle::Dashed
-                    | BorderStyle::Dotted,
-                ) => {}
-                V::BorderStyle(BorderStyle::Inset | BorderStyle::Groove) if top_left => {
-                    colors[i] = darker(colors[i]);
-                }
-                V::BorderStyle(BorderStyle::Outset | BorderStyle::Ridge) if !top_left => {
-                    colors[i] = darker(colors[i]);
-                }
-                V::BorderStyle(
-                    BorderStyle::Inset
-                    | BorderStyle::Outset
-                    | BorderStyle::Groove
-                    | BorderStyle::Ridge,
-                ) => {}
-                _ if widths[i] <= 0.0 => {}
-                _ => {
-                    return Err(PaintError::Unsupported {
-                        node: fragment.node,
-                        reason: UnsupportedPaint::BorderStyle,
-                    });
-                }
-            }
+            shaded_colors[i] = match styles[i] {
+                BorderStyle::Inset if top_left => darker(c),
+                BorderStyle::Outset if !top_left => darker(c),
+                _ => c,
+            };
         }
         if widths.iter().all(|&w| w <= 0.0) {
             return Ok(());
         }
-        let item = |role, shape, color| DisplayItem {
+        let is_solid_like = |i: usize| {
+            widths[i] <= 0.0
+                || matches!(
+                    styles[i],
+                    BorderStyle::None
+                        | BorderStyle::Hidden
+                        | BorderStyle::Solid
+                        | BorderStyle::Inset
+                        | BorderStyle::Outset
+                )
+        };
+        let all_solid_like = (0..4).all(is_solid_like);
+        let item = |shape, color| DisplayItem {
             source_box: source,
             node: fragment.node,
-            role,
+            role: ItemRole::Border,
             shape,
             color,
             clip: fragment.clip,
             rounded_clip: fragment.rounded_clip,
         };
-        if let Some(outer) = fragment.rounded {
-            let inner = outer.inset(fragment.padding);
-            if colors.iter().all(|&c| c == colors[0]) {
-                if colors[0].is_transparent() {
-                    return Ok(());
-                }
+        let inset_rect = |frac: f64| -> Result<CssRect, PaintError> {
+            let l = x0 + widths[3] * frac;
+            let t = y0 + widths[0] * frac;
+            let r = (x1 - widths[1] * frac).max(l);
+            let b = (y1 - widths[2] * frac).max(t);
+            CssRect::new(
+                point(l, t)?,
+                CssSize::new(r - l, b - t).map_err(|_| PaintError::InvalidInput)?,
+            )
+            .map_err(|_| PaintError::InvalidInput)
+        };
+
+        // Fast path: uniform solid/inset/outset ring.
+        if all_solid_like && shaded_colors.iter().all(|&c| c == shaded_colors[0]) {
+            if shaded_colors[0].is_transparent() {
+                return Ok(());
+            }
+            if let Some(outer) = fragment.rounded {
+                let inner = outer.inset(fragment.padding);
                 let shape = Shape::RoundedRing {
                     outer: self.rounded(outer),
                     inner: self.rounded(inner),
                 };
-                return self.push(item(ItemRole::Border, shape, colors[0]));
+                return self.push(item(shape, shaded_colors[0]));
             }
-            // Each side is the ring cut by the rays from the outer corners
-            // through the inner ones (CSS Backgrounds 3 §5.5 leaves the
-            // exact color transition to the implementation).
-            let mut hole = inner.polygon();
-            hole.reverse();
-            let ring = [outer.polygon(), hole];
+            if fragment.gap.is_none() {
+                return self.push(item(
+                    Shape::Ring {
+                        outer: fragment.border,
+                        inner: fragment.padding,
+                    },
+                    shaded_colors[0],
+                ));
+            }
+        }
+
+        // Fast path: uniform `double` ring across all four sides.
+        let all_double = styles.iter().all(|&s| s == BorderStyle::Double)
+            && base_colors.iter().all(|&c| c == base_colors[0])
+            && fragment.gap.is_none();
+        if all_double {
+            if base_colors[0].is_transparent() {
+                return Ok(());
+            }
+            let r_outer_in = inset_rect(1.0 / 3.0)?;
+            let r_inner_out = inset_rect(2.0 / 3.0)?;
+            if let Some(outer) = fragment.rounded {
+                let inner = outer.inset(fragment.padding);
+                let outer_ring = Shape::RoundedRing {
+                    outer: self.rounded(outer),
+                    inner: self.rounded(outer.inset(r_outer_in)),
+                };
+                let inner_ring = Shape::RoundedRing {
+                    outer: self.rounded(outer.inset(r_inner_out)),
+                    inner: self.rounded(inner),
+                };
+                self.push(item(outer_ring, base_colors[0]))?;
+                return self.push(item(inner_ring, base_colors[0]));
+            }
+            self.push(item(
+                Shape::Ring {
+                    outer: fragment.border,
+                    inner: r_outer_in,
+                },
+                base_colors[0],
+            ))?;
+            return self.push(item(
+                Shape::Ring {
+                    outer: r_inner_out,
+                    inner: fragment.padding,
+                },
+                base_colors[0],
+            ));
+        }
+
+        // Fast path: uniform rounded `dashed` or `dotted` border.
+        if let Some(outer) = fragment.rounded {
+            let uniform_stroke = matches!(styles[0], BorderStyle::Dashed | BorderStyle::Dotted)
+                && styles.iter().all(|&s| s == styles[0])
+                && base_colors.iter().all(|&c| c == base_colors[0])
+                && widths
+                    .iter()
+                    .all(|&w| w > 0.0 && (w - widths[0]).abs() < 1e-6);
+            if uniform_stroke {
+                if base_colors[0].is_transparent() {
+                    return Ok(());
+                }
+                let mid = outer.inset(inset_rect(0.5)?);
+                let poly = mid.polygon();
+                let contours =
+                    stroke_closed_polyline(&poly, widths[0], styles[0] == BorderStyle::Dotted);
+                if !contours.is_empty() {
+                    let index = self.path_contours(contours)?;
+                    self.push(item(Shape::Path(index), base_colors[0]))?;
+                }
+                return Ok(());
+            }
+
+            // General rounded per-side painting (mixed styles/colors, groove, ridge, double).
+            let inner = outer.inset(fragment.padding);
             let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
             let inner_corners = [(ix0, iy0), (ix1, iy0), (ix1, iy1), (ix0, iy1)];
+            let far = 2.0 * ((x1 - x0) + (y1 - y0)) + 1.0;
+            let emit_rounded_band = |builder: &mut Self,
+                                     band_outer: RoundedRect,
+                                     band_inner: RoundedRect,
+                                     wedge: &[(f64, f64)],
+                                     band_color: Srgba|
+             -> Result<(), PaintError> {
+                if band_color.is_transparent() {
+                    return Ok(());
+                }
+                let mut hole = band_inner.polygon();
+                hole.reverse();
+                let ring = [band_outer.polygon(), hole];
+                let pieces: Vec<Vec<(f64, f64)>> = ring
+                    .iter()
+                    .map(|c| clip_convex(c, wedge))
+                    .filter(|c| c.len() >= 3)
+                    .collect();
+                if pieces.is_empty() {
+                    return Ok(());
+                }
+                let index = builder.polygon_path(pieces)?;
+                builder.push(item(Shape::Path(index), band_color))
+            };
             for side in 0..4 {
-                if widths[side] <= 0.0 || colors[side].is_transparent() {
+                if widths[side] <= 0.0
+                    || base_colors[side].is_transparent()
+                    || matches!(styles[side], BorderStyle::None | BorderStyle::Hidden)
+                {
                     continue;
                 }
                 let (a, b) = (side, (side + 1) % 4);
                 let wedge = side_wedge(
                     (corners[a], inner_corners[a]),
                     (corners[b], inner_corners[b]),
-                    2.0 * ((x1 - x0) + (y1 - y0)) + 1.0,
+                    far,
                 );
-                let pieces: Vec<Vec<(f64, f64)>> = ring
-                    .iter()
-                    .map(|c| clip_convex(c, &wedge))
-                    .filter(|c| c.len() >= 3)
-                    .collect();
-                if pieces.is_empty() {
-                    continue;
+                let top_left = side == 0 || side == 3;
+                match styles[side] {
+                    BorderStyle::Solid | BorderStyle::Inset | BorderStyle::Outset => {
+                        emit_rounded_band(self, outer, inner, &wedge, shaded_colors[side])?;
+                    }
+                    BorderStyle::Double => {
+                        let r1 = outer.inset(inset_rect(1.0 / 3.0)?);
+                        let r2 = outer.inset(inset_rect(2.0 / 3.0)?);
+                        emit_rounded_band(self, outer, r1, &wedge, base_colors[side])?;
+                        emit_rounded_band(self, r2, inner, &wedge, base_colors[side])?;
+                    }
+                    BorderStyle::Groove | BorderStyle::Ridge => {
+                        let mid = outer.inset(inset_rect(0.5)?);
+                        let (outer_c, inner_c) = groove_ridge_colors(
+                            base_colors[side],
+                            styles[side] == BorderStyle::Groove,
+                            top_left,
+                        );
+                        emit_rounded_band(self, outer, mid, &wedge, outer_c)?;
+                        emit_rounded_band(self, mid, inner, &wedge, inner_c)?;
+                    }
+                    BorderStyle::Dashed | BorderStyle::Dotted => {
+                        let mid = outer.inset(inset_rect(0.5)?);
+                        let poly = mid.polygon();
+                        let contours = stroke_closed_polyline(
+                            &poly,
+                            widths[side],
+                            styles[side] == BorderStyle::Dotted,
+                        );
+                        let clipped: Vec<Vec<(f64, f64)>> = contours
+                            .iter()
+                            .map(|c| {
+                                let pts: Vec<(f64, f64)> = c
+                                    .iter()
+                                    .filter(|p| p.on_curve)
+                                    .map(|p| (p.x, p.y))
+                                    .collect();
+                                clip_convex(&pts, &wedge)
+                            })
+                            .filter(|c| c.len() >= 3)
+                            .collect();
+                        if !clipped.is_empty() {
+                            let index = self.polygon_path(clipped)?;
+                            self.push(item(Shape::Path(index), base_colors[side]))?;
+                        }
+                    }
+                    BorderStyle::None | BorderStyle::Hidden => {}
                 }
-                let index = self.polygon_path(pieces)?;
-                self.push(item(ItemRole::Border, Shape::Path(index), colors[side]))?;
             }
             return Ok(());
         }
-        // Matching sides are one ring, so no antialiased seam appears at
-        // the corner diagonals where separately composited quads would meet.
-        if fragment.gap.is_none() && colors.iter().all(|&c| c == colors[0]) {
-            return self.push(item(
-                ItemRole::Border,
-                Shape::Ring {
-                    outer: fragment.border,
-                    inner: fragment.padding,
-                },
-                colors[0],
-            ));
-        }
-        let quads = [
-            [(x0, y0), (x1, y0), (ix1, iy0), (ix0, iy0)],
-            [(x1, y0), (x1, y1), (ix1, iy1), (ix1, iy0)],
-            [(x1, y1), (x0, y1), (ix0, iy1), (ix1, iy1)],
-            [(x0, y1), (x0, y0), (ix0, iy0), (ix0, iy1)],
+
+        // Square-corner per-side painting.
+        let side_corners = [
+            ((x0, y0), (x1, y0), (ix0, iy0), (ix1, iy0)),
+            ((x1, y0), (x1, y1), (ix1, iy0), (ix1, iy1)),
+            ((x1, y1), (x0, y1), (ix1, iy1), (ix0, iy1)),
+            ((x0, y1), (x0, y0), (ix0, iy1), (ix0, iy0)),
         ];
-        for (i, quad) in quads.iter().enumerate() {
-            if widths[i] <= 0.0 {
-                continue;
-            }
-            if let (0, Some((g0, g1))) = (i, fragment.gap) {
-                // The top side in two pieces around the legend.
+        let lerp =
+            |a: (f64, f64), b: (f64, f64), t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        let emit_band = |builder: &mut Self,
+                         side: usize,
+                         t0: f64,
+                         t1: f64,
+                         band_color: Srgba|
+         -> Result<(), PaintError> {
+            let (o0, o1, i0, i1) = side_corners[side];
+            let p0 = lerp(o0, i0, t0);
+            let p1 = lerp(o1, i1, t0);
+            let p2 = lerp(o1, i1, t1);
+            let p3 = lerp(o0, i0, t1);
+            if let (0, Some((g0, g1))) = (side, fragment.gap) {
                 let (g0, g1) = (g0.clamp(ix0, ix1), g1.clamp(ix0, ix1));
-                let pieces = [
-                    [(x0, y0), (g0, y0), (g0, iy0), (ix0, iy0)],
-                    [(g1, y0), (x1, y0), (ix1, iy0), (g1, iy0)],
-                ];
-                for piece in pieces {
-                    let mut points = [CssPoint::default(); 4];
-                    for (p, &(x, y)) in points.iter_mut().zip(&piece) {
-                        *p = point(x, y)?;
-                    }
-                    self.push(item(ItemRole::Border, Shape::Quad(points), colors[i]))?;
-                }
+                let left = [p0, (g0, p0.1), (g0, p3.1), p3];
+                let right = [(g1, p0.1), p1, p2, (g1, p3.1)];
+                builder.push_quad(fragment, source, ItemRole::Border, left, band_color)?;
+                return builder.push_quad(fragment, source, ItemRole::Border, right, band_color);
+            }
+            builder.push_quad(
+                fragment,
+                source,
+                ItemRole::Border,
+                [p0, p1, p2, p3],
+                band_color,
+            )
+        };
+
+        for side in 0..4 {
+            if widths[side] <= 0.0
+                || base_colors[side].is_transparent()
+                || matches!(styles[side], BorderStyle::None | BorderStyle::Hidden)
+            {
                 continue;
             }
-            let mut points = [CssPoint::default(); 4];
-            for (p, &(x, y)) in points.iter_mut().zip(quad) {
-                *p = point(x, y)?;
+            let top_left = side == 0 || side == 3;
+            match styles[side] {
+                BorderStyle::Solid | BorderStyle::Inset | BorderStyle::Outset => {
+                    emit_band(self, side, 0.0, 1.0, shaded_colors[side])?;
+                }
+                BorderStyle::Double => {
+                    emit_band(self, side, 0.0, 1.0 / 3.0, base_colors[side])?;
+                    emit_band(self, side, 2.0 / 3.0, 1.0, base_colors[side])?;
+                }
+                BorderStyle::Groove | BorderStyle::Ridge => {
+                    let (outer_c, inner_c) = groove_ridge_colors(
+                        base_colors[side],
+                        styles[side] == BorderStyle::Groove,
+                        top_left,
+                    );
+                    emit_band(self, side, 0.0, 0.5, outer_c)?;
+                    emit_band(self, side, 0.5, 1.0, inner_c)?;
+                }
+                BorderStyle::Dashed | BorderStyle::Dotted => {
+                    let dotted = styles[side] == BorderStyle::Dotted;
+                    let w = widths[side];
+                    let (horizontal, cross_lo, cross_hi, lead_gap, trail_gap) = match side {
+                        0 => (true, y0, iy0, false, false),
+                        1 => (false, ix1, x1, widths[0] > 0.0, widths[2] > 0.0),
+                        2 => (true, iy1, y1, false, false),
+                        _ => (false, x0, ix0, widths[0] > 0.0, widths[2] > 0.0),
+                    };
+                    let mut spans: Vec<(f64, f64)> = Vec::with_capacity(2);
+                    match (side, fragment.gap) {
+                        (0, Some((g0, g1))) => {
+                            let (g0, g1) = (g0.clamp(x0, x1), g1.clamp(x0, x1));
+                            if g0 > x0 {
+                                spans.push((x0, g0));
+                            }
+                            if x1 > g1 {
+                                spans.push((g1, x1));
+                            }
+                        }
+                        (0 | 2, _) => spans.push((x0, x1)),
+                        _ => spans.push((iy0, iy1)),
+                    }
+                    let mut contours = Vec::new();
+                    for (seg_start, seg_end) in spans {
+                        let part = if dotted {
+                            dotted_edge_contours(
+                                horizontal, seg_start, seg_end, cross_lo, cross_hi, w, lead_gap,
+                                trail_gap,
+                            )
+                        } else {
+                            dashed_edge_contours(
+                                horizontal, seg_start, seg_end, cross_lo, cross_hi, w, lead_gap,
+                            )
+                        };
+                        contours.extend(part);
+                    }
+                    if !contours.is_empty() {
+                        let index = self.path_contours(contours)?;
+                        self.push(item(Shape::Path(index), base_colors[side]))?;
+                    }
+                }
+                BorderStyle::None | BorderStyle::Hidden => {}
             }
-            self.push(item(ItemRole::Border, Shape::Quad(points), colors[i]))?;
         }
         Ok(())
     }
 
     /// The outline of one box fragment (CSS UI 4 §5): a ring of
     /// `outline-width` outside the border box grown by `outline-offset`
-    /// (which may be negative), in `outline-color`. `auto` paints as
-    /// `solid`; `double` paints two rings of a third of the width each.
+    /// (which may be negative), in `outline-color`. Supports `solid`/`auto`,
+    /// `double`, `dashed`, `dotted`, `groove`, `ridge`, `inset`, and `outset`.
     /// A negative offset that collapses the inner edge fills the area.
     fn outline(
         &mut self,
@@ -1539,12 +2070,9 @@ impl Builder<'_> {
         if width <= 0.0 {
             return Ok(());
         }
-        let double = match style.get(P::OutlineStyle) {
+        let outline_style = match style.get(P::OutlineStyle) {
             V::OutlineStyle(OutlineStyle::None) => return Ok(()),
-            V::OutlineStyle(OutlineStyle::Solid | OutlineStyle::Auto) => false,
-            V::OutlineStyle(OutlineStyle::Double) => true,
-            // Other styles paint solid, as borders do (TD-219, TD-307).
-            V::OutlineStyle(_) => false,
+            V::OutlineStyle(s) => *s,
             _ => return Err(PaintError::InvalidInput),
         };
         let color = color(style, P::OutlineColor)?;
@@ -1571,11 +2099,6 @@ impl Builder<'_> {
             .map_err(|_| PaintError::InvalidInput)?;
             Ok((r > l && b > t).then_some(rect))
         };
-        let rings: &[(f64, f64)] = if double {
-            &[(0.0, 1.0 / 3.0), (2.0 / 3.0, 1.0)]
-        } else {
-            &[(0.0, 1.0)]
-        };
         // With `border-radius`, each rounded corner's radii grow by the
         // same distance as the edges (CSS UI 4 §5.1).
         let round = |rect: CssRect, by: f64| {
@@ -1593,29 +2116,199 @@ impl Builder<'_> {
                 }),
             })
         };
-        for &(from, to) in rings {
-            let (out_by, in_by) = (offset + width * (1.0 - from), offset + width * (1.0 - to));
-            let Some(outer) = grow(out_by)? else {
-                continue;
-            };
-            let shape = match (grow(in_by)?, round(outer, out_by)) {
-                (Some(inner), Some(rounded)) => Shape::RoundedRing {
-                    outer: self.rounded(rounded),
-                    inner: self.rounded(round(inner, in_by).unwrap_or(rounded)),
-                },
-                (Some(inner), None) => Shape::Ring { outer, inner },
-                (None, Some(rounded)) => Shape::Rounded(self.rounded(rounded)),
-                (None, None) => Shape::Rect(outer),
-            };
-            self.push(DisplayItem {
-                source_box: source,
-                node: fragment.node,
-                role: ItemRole::Outline,
-                shape,
-                color,
-                clip: fragment.clip,
-                rounded_clip: fragment.rounded_clip,
-            })?;
+
+        match outline_style {
+            OutlineStyle::None => return Ok(()),
+            OutlineStyle::Solid | OutlineStyle::Auto | OutlineStyle::Double => {
+                let rings: &[(f64, f64)] = if outline_style == OutlineStyle::Double && width >= 3.0
+                {
+                    &[(0.0, 1.0 / 3.0), (2.0 / 3.0, 1.0)]
+                } else {
+                    &[(0.0, 1.0)]
+                };
+                for &(from, to) in rings {
+                    let (out_by, in_by) =
+                        (offset + width * (1.0 - from), offset + width * (1.0 - to));
+                    let Some(outer) = grow(out_by)? else {
+                        continue;
+                    };
+                    let shape = match (grow(in_by)?, round(outer, out_by)) {
+                        (Some(inner), Some(rounded)) => Shape::RoundedRing {
+                            outer: self.rounded(rounded),
+                            inner: self.rounded(round(inner, in_by).unwrap_or(rounded)),
+                        },
+                        (Some(inner), None) => Shape::Ring { outer, inner },
+                        (None, Some(rounded)) => Shape::Rounded(self.rounded(rounded)),
+                        (None, None) => Shape::Rect(outer),
+                    };
+                    self.push(DisplayItem {
+                        source_box: source,
+                        node: fragment.node,
+                        role: ItemRole::Outline,
+                        shape,
+                        color,
+                        clip: fragment.clip,
+                        rounded_clip: fragment.rounded_clip,
+                    })?;
+                }
+            }
+            OutlineStyle::Inset | OutlineStyle::Outset => {
+                let (out_by, in_by) = (offset + width, offset);
+                let Some(outer) = grow(out_by)? else {
+                    return Ok(());
+                };
+                let (tl_c, br_c) = if outline_style == OutlineStyle::Inset {
+                    (darker(color), color)
+                } else {
+                    (color, darker(color))
+                };
+                if let Some(inner) = grow(in_by)? {
+                    let rounded_pair =
+                        round(outer, out_by).map(|o| (o, round(inner, in_by).unwrap_or(o)));
+                    self.push_shaded_ring(
+                        fragment,
+                        source,
+                        ItemRole::Outline,
+                        outer,
+                        inner,
+                        rounded_pair,
+                        tl_c,
+                        br_c,
+                    )?;
+                } else {
+                    let shape = match round(outer, out_by) {
+                        Some(r) => Shape::Rounded(self.rounded(r)),
+                        None => Shape::Rect(outer),
+                    };
+                    self.push(DisplayItem {
+                        source_box: source,
+                        node: fragment.node,
+                        role: ItemRole::Outline,
+                        shape,
+                        color: tl_c,
+                        clip: fragment.clip,
+                        rounded_clip: fragment.rounded_clip,
+                    })?;
+                }
+            }
+            OutlineStyle::Groove | OutlineStyle::Ridge => {
+                let groove = outline_style == OutlineStyle::Groove;
+                let (tl_out, tl_in) = groove_ridge_colors(color, groove, true);
+                let (br_out, br_in) = groove_ridge_colors(color, groove, false);
+                let halves = [
+                    (offset + width, offset + width * 0.5, tl_out, br_out),
+                    (offset + width * 0.5, offset, tl_in, br_in),
+                ];
+                for (hi_by, lo_by, tl_c, br_c) in halves {
+                    let Some(outer) = grow(hi_by)? else {
+                        continue;
+                    };
+                    if let Some(inner) = grow(lo_by)? {
+                        let rounded_pair =
+                            round(outer, hi_by).map(|o| (o, round(inner, lo_by).unwrap_or(o)));
+                        self.push_shaded_ring(
+                            fragment,
+                            source,
+                            ItemRole::Outline,
+                            outer,
+                            inner,
+                            rounded_pair,
+                            tl_c,
+                            br_c,
+                        )?;
+                    } else {
+                        let shape = match round(outer, hi_by) {
+                            Some(r) => Shape::Rounded(self.rounded(r)),
+                            None => Shape::Rect(outer),
+                        };
+                        self.push(DisplayItem {
+                            source_box: source,
+                            node: fragment.node,
+                            role: ItemRole::Outline,
+                            shape,
+                            color: tl_c,
+                            clip: fragment.clip,
+                            rounded_clip: fragment.rounded_clip,
+                        })?;
+                    }
+                }
+            }
+            OutlineStyle::Dashed | OutlineStyle::Dotted => {
+                let dotted = outline_style == OutlineStyle::Dotted;
+                let (out_by, in_by) = (offset + width, offset);
+                let Some(outer) = grow(out_by)? else {
+                    return Ok(());
+                };
+                if let Some(inner) = grow(in_by)? {
+                    if let Some(mid_rect) = grow(offset + width * 0.5)? {
+                        if let Some(mid_rounded) = round(mid_rect, offset + width * 0.5) {
+                            let poly = mid_rounded.polygon();
+                            let contours = stroke_closed_polyline(&poly, width, dotted);
+                            if !contours.is_empty() {
+                                let index = self.path_contours(contours)?;
+                                self.push(DisplayItem {
+                                    source_box: source,
+                                    node: fragment.node,
+                                    role: ItemRole::Outline,
+                                    shape: Shape::Path(index),
+                                    color,
+                                    clip: fragment.clip,
+                                    rounded_clip: fragment.rounded_clip,
+                                })?;
+                            }
+                            return Ok(());
+                        }
+                    }
+                    let (ox0, oy0, ox1, oy1) = edges(outer);
+                    let (ix0, iy0, ix1, iy1) = edges(inner);
+                    let edge_specs = [
+                        (true, ox0, ox1, oy0, iy0, false, false),
+                        (false, iy0, iy1, ix1, ox1, true, true),
+                        (true, ox0, ox1, iy1, oy1, false, false),
+                        (false, iy0, iy1, ox0, ix0, true, true),
+                    ];
+                    for (horizontal, start, end, cross_lo, cross_hi, lead_gap, trail_gap) in
+                        edge_specs
+                    {
+                        let contours = if dotted {
+                            dotted_edge_contours(
+                                horizontal, start, end, cross_lo, cross_hi, width, lead_gap,
+                                trail_gap,
+                            )
+                        } else {
+                            dashed_edge_contours(
+                                horizontal, start, end, cross_lo, cross_hi, width, lead_gap,
+                            )
+                        };
+                        if !contours.is_empty() {
+                            let index = self.path_contours(contours)?;
+                            self.push(DisplayItem {
+                                source_box: source,
+                                node: fragment.node,
+                                role: ItemRole::Outline,
+                                shape: Shape::Path(index),
+                                color,
+                                clip: fragment.clip,
+                                rounded_clip: fragment.rounded_clip,
+                            })?;
+                        }
+                    }
+                } else {
+                    let shape = match round(outer, out_by) {
+                        Some(r) => Shape::Rounded(self.rounded(r)),
+                        None => Shape::Rect(outer),
+                    };
+                    self.push(DisplayItem {
+                        source_box: source,
+                        node: fragment.node,
+                        role: ItemRole::Outline,
+                        shape,
+                        color,
+                        clip: fragment.clip,
+                        rounded_clip: fragment.rounded_clip,
+                    })?;
+                }
+            }
         }
         Ok(())
     }
@@ -1623,8 +2316,8 @@ impl Builder<'_> {
     /// One decoration line across `text`'s advance width, placed from the
     /// fragment's face metrics: thickness `font-size / 16`; underline top
     /// `font-size / 10` below the baseline; overline top at the ascent;
-    /// line-through centered half an x-height above the baseline. `double`
-    /// draws a second line one thickness further out (through: below).
+    /// line-through centered half an x-height above the baseline. Supports
+    /// `solid`, `double`, `dotted`, `dashed`, and `wavy`.
     fn decoration(
         &mut self,
         text: &TextFragment,
@@ -1632,6 +2325,9 @@ impl Builder<'_> {
         clip: Clip,
         rounded_clip: Option<usize>,
     ) -> Result<(), PaintError> {
+        if line.color.is_transparent() {
+            return Ok(());
+        }
         let face = self
             .fonts
             .and_then(|fonts| fonts.faces().get(text.face()))
@@ -1651,41 +2347,88 @@ impl Builder<'_> {
             Line::Through => (-x_height / 2.0 - thickness / 2.0, 2.0 * thickness),
         };
         let rect = text.rect();
-        let tops: &[f64] = if line.double {
-            &[top, top + step]
+        // A sideways line's "below" is its left (clockwise) or right
+        // (counterclockwise) side. Upright text keeps its line's (clockwise)
+        // orientation.
+        let along = if text.upright() {
+            GlyphRotation::Clockwise
         } else {
-            &[top]
+            text.rotation()
         };
-        for &offset in tops {
-            let (x, y) = (rect.origin().x.get(), rect.origin().y.get());
-            let (w, h) = (rect.size().width().get(), rect.size().height().get());
-            // A sideways line's "below" is its left (clockwise) or right
-            // (counterclockwise) side.
-            // Upright text keeps its line's (clockwise) orientation.
-            let along = if text.upright() {
-                GlyphRotation::Clockwise
-            } else {
-                text.rotation()
-            };
-            let (x, y, w, h) = match along {
-                GlyphRotation::None => (x, baseline + offset, w, thickness),
-                GlyphRotation::Clockwise => (baseline - offset - thickness, y, thickness, h),
-                GlyphRotation::Counterclockwise => (baseline + offset, y, thickness, h),
-            };
-            let area = CssRect::new(
-                point(x, y)?,
-                CssSize::new(w, h).map_err(|_| PaintError::InvalidInput)?,
-            )
-            .map_err(|_| PaintError::InvalidInput)?;
-            self.push(DisplayItem {
-                source_box: line.source_box,
-                node: line.node,
-                role: ItemRole::Decoration,
-                shape: Shape::Rect(area),
-                color: line.color,
-                clip,
-                rounded_clip,
-            })?;
+        let horizontal = along == GlyphRotation::None;
+        let box_for = |offset: f64| {
+            let (rx, ry) = (rect.origin().x.get(), rect.origin().y.get());
+            let (rw, rh) = (rect.size().width().get(), rect.size().height().get());
+            match along {
+                GlyphRotation::None => (rx, baseline + offset, rw, thickness),
+                GlyphRotation::Clockwise => (baseline - offset - thickness, ry, thickness, rh),
+                GlyphRotation::Counterclockwise => (baseline + offset, ry, thickness, rh),
+            }
+        };
+
+        match line.style {
+            TextDecorationStyle::Solid | TextDecorationStyle::Double => {
+                let tops: &[f64] = if line.style == TextDecorationStyle::Double {
+                    &[top, top + step]
+                } else {
+                    &[top]
+                };
+                for &offset in tops {
+                    let (x, y, w, h) = box_for(offset);
+                    let area = CssRect::new(
+                        point(x, y)?,
+                        CssSize::new(w, h).map_err(|_| PaintError::InvalidInput)?,
+                    )
+                    .map_err(|_| PaintError::InvalidInput)?;
+                    self.push(DisplayItem {
+                        source_box: line.source_box,
+                        node: line.node,
+                        role: ItemRole::Decoration,
+                        shape: Shape::Rect(area),
+                        color: line.color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                }
+            }
+            TextDecorationStyle::Dashed
+            | TextDecorationStyle::Dotted
+            | TextDecorationStyle::Wavy => {
+                let (x, y, w, h) = box_for(top);
+                let (start, end, cross_lo, cross_hi) = if horizontal {
+                    (x, x + w, y, y + h)
+                } else {
+                    (y, y + h, x, x + w)
+                };
+                let contours = match line.style {
+                    TextDecorationStyle::Dashed => dashed_edge_contours(
+                        horizontal, start, end, cross_lo, cross_hi, thickness, false,
+                    ),
+                    TextDecorationStyle::Dotted => dotted_edge_contours(
+                        horizontal, start, end, cross_lo, cross_hi, thickness, false, false,
+                    ),
+                    TextDecorationStyle::Wavy => wavy_span_contours(
+                        horizontal,
+                        start,
+                        end,
+                        (cross_lo + cross_hi) / 2.0,
+                        thickness,
+                    ),
+                    TextDecorationStyle::Solid | TextDecorationStyle::Double => Vec::new(),
+                };
+                if !contours.is_empty() {
+                    let index = self.path_contours(contours)?;
+                    self.push(DisplayItem {
+                        source_box: line.source_box,
+                        node: line.node,
+                        role: ItemRole::Decoration,
+                        shape: Shape::Path(index),
+                        color: line.color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                }
+            }
         }
         Ok(())
     }
@@ -1987,7 +2730,7 @@ enum Line {
 struct Decoration {
     kind: Line,
     color: Srgba,
-    double: bool,
+    style: TextDecorationStyle,
     node: NodeId,
     source_box: usize,
 }
@@ -2013,11 +2756,8 @@ fn decorations(tree: &BoxTree, text: usize) -> Result<Vec<Decoration>, PaintErro
         };
         if let V::TextDecorationLine(line) = style.get(P::TextDecorationLine) {
             if !line.is_none() {
-                let double = match style.get(P::TextDecorationStyle) {
-                    V::TextDecorationStyle(TextDecorationStyle::Solid) => false,
-                    V::TextDecorationStyle(TextDecorationStyle::Double) => true,
-                    // Dotted, dashed and wavy paint solid (TD-307).
-                    V::TextDecorationStyle(_) => false,
+                let decoration_style = match style.get(P::TextDecorationStyle) {
+                    V::TextDecorationStyle(s) => *s,
                     _ => return Err(PaintError::InvalidInput),
                 };
                 let color = color(style, P::TextDecorationColor)?;
@@ -2030,7 +2770,7 @@ fn decorations(tree: &BoxTree, text: usize) -> Result<Vec<Decoration>, PaintErro
                         found.push(Decoration {
                             kind,
                             color,
-                            double,
+                            style: decoration_style,
                             node: b.node(),
                             source_box: index,
                         });
@@ -2184,13 +2924,71 @@ impl DisplayList {
         limits: PaintLimits,
         cancellation: &CancellationToken,
     ) -> Result<Self, PaintError> {
-        let fonts = resources.fonts;
+        let empty = HashMap::new();
+        Self::build_inner(
+            document,
+            tree,
+            layout,
+            viewport,
+            resources.fonts,
+            &resources.images,
+            &resources.svg_styles,
+            &empty,
+            limits,
+            cancellation,
+        )
+    }
+
+    /// Like [`DisplayList::build_with`], also resolving CSS `background-image`
+    /// `url(...)` layers from `resources.background_images`.
+    pub fn build_with_resources(
+        document: &Document,
+        tree: &BoxTree,
+        layout: &BlockLayout,
+        viewport: CssSize,
+        resources: &PaintResources<'_>,
+        limits: PaintLimits,
+        cancellation: &CancellationToken,
+    ) -> Result<Self, PaintError> {
+        Self::build_inner(
+            document,
+            tree,
+            layout,
+            viewport,
+            resources.fonts,
+            &resources.images,
+            &resources.svg_styles,
+            &resources.background_images,
+            limits,
+            cancellation,
+        )
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "internal zero-copy builder shared by build_with and build_with_resources"
+    )]
+    fn build_inner(
+        document: &Document,
+        tree: &BoxTree,
+        layout: &BlockLayout,
+        viewport: CssSize,
+        fonts: Fonts<'_>,
+        replaced_images: &HashMap<NodeId, Arc<Image>>,
+        svg_styles: &HashMap<NodeId, Arc<ComputedStyle>>,
+        background_images: &HashMap<String, Arc<Image>>,
+        limits: PaintLimits,
+        cancellation: &CancellationToken,
+    ) -> Result<Self, PaintError> {
         let mut builder = Builder {
+            viewport,
             commands: Vec::new(),
             limits,
             cancellation,
             fonts,
-            svg_styles: &resources.svg_styles,
+            svg_styles,
+            background_images,
+            bg_image_index: HashMap::new(),
             paths: Vec::new(),
             path_points: 0,
             outlines: HashMap::new(),
@@ -2238,12 +3036,20 @@ impl DisplayList {
                     source = body;
                 }
             }
-            // Background images are not painted yet (TD-307): the box keeps
-            // its background color, as when an image fails to load.
-            let chosen = style_of(&fragments[source])?;
+            let chosen_fragment = &fragments[source];
+            let chosen = style_of(chosen_fragment)?;
             let c = color(chosen, P::BackgroundColor)?;
             canvas = over(c, Srgba::WHITE);
             canvas_source = Some(source);
+            let viewport_rect = CssRect::new(CssPoint::default(), viewport)
+                .map_err(|_| PaintError::InvalidInput)?;
+            let canvas_geometry = Geometry::block(chosen_fragment, Clip::NONE, None, None);
+            builder.background_images_for(
+                canvas_geometry,
+                chosen_fragment.source_box(),
+                chosen,
+                Some(viewport_rect),
+            )?;
         }
 
         // Classify every fragment and file it under its paint-order owner.
@@ -2571,7 +3377,7 @@ impl DisplayList {
                         let resumed = position == from_block && from_line > 0;
                         let first_line = if position == from_block { from_line } else { 0 };
                         if let (false, Some(image)) =
-                            (resumed, resources.images.get(&fragment.node()))
+                            (resumed, replaced_images.get(&fragment.node()))
                         {
                             let style = style_of(fragment)?;
                             if !muted && visible(style) {
@@ -3260,14 +4066,25 @@ pub(crate) fn over(src: Srgba, dst: Srgba) -> Srgba {
         a: 255,
     }
 }
-/// The shaded side of an `inset` or `outset` border: two thirds of each
-/// channel, alpha kept (black stays black).
-fn darker(c: Srgba) -> Srgba {
-    let scale = |v: u8| ((u16::from(v) * 2 + 1) / 3) as u8;
-    Srgba {
-        r: scale(c.r),
-        g: scale(c.g),
-        b: scale(c.b),
-        a: c.a,
-    }
+/// Intersect an optional axis `clip` with `area`, returning `None` if either
+/// axis collapses to empty.
+fn narrow_axis_clip(outer: Clip, area: CssRect) -> Option<Clip> {
+    let (x0, y0, x1, y1) = edges(area);
+    let axis = |existing: Option<AxisRange>, mut lo: f64, mut hi: f64| -> Option<AxisRange> {
+        if let Some(r) = existing {
+            lo = lo.max(r.start.get());
+            hi = hi.min(r.end.get());
+        }
+        if hi <= lo || !lo.is_finite() || !hi.is_finite() {
+            return None;
+        }
+        Some(AxisRange {
+            start: CssPx::new(lo).ok()?,
+            end: CssPx::new(hi).ok()?,
+        })
+    };
+    Some(Clip {
+        x: Some(axis(outer.x, x0, x1)?),
+        y: Some(axis(outer.y, y0, y1)?),
+    })
 }

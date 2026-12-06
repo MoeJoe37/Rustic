@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "catalog_version": "polish-v1",
-  "percent": "27.62",
-  "verified_percent": "24.25",
-  "partial_percent": "3.37",
-  "completed": 16,
-  "in_progress": 4,
+  "percent": "35.38",
+  "verified_percent": "33.58",
+  "partial_percent": "1.80",
+  "completed": 20,
+  "in_progress": 2,
   "total": 58,
   "fully_complete": false,
   "meaning": "100% means Rustic runs any website a user opens and offers every everyday browser feature, verified by the tracker's acceptance gates; the engine-v6 catalog keeps measuring the engine plan itself.",
@@ -14,11 +14,11 @@
       "id": "P1",
       "label": "Runs real websites",
       "share": "35.00",
-      "completed": 7,
+      "completed": 11,
       "total": 15,
-      "percent": "47.18",
-      "verified_percent": "42.73",
-      "partial_percent": "4.45"
+      "percent": "69.37",
+      "verified_percent": "69.37",
+      "partial_percent": "0.00"
     },
     {
       "id": "P2",
@@ -58,7 +58,7 @@
             {
               "kind": "source",
               "path": "crates/rustic-paint/src/display.rs",
-              "marker": "Background images are not painted yet (TD-307)"
+              "marker": "pub enum UnsupportedPaint"
             },
             {
               "kind": "test",
@@ -74,9 +74,30 @@
           "label": "CSS background images: url() images with size, position, repeat, origin, clip and attachment",
           "size": 8,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/background.rs",
+              "marker": "pub(crate) fn layer_tiles"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/display.rs",
+              "marker": "pub struct PaintResources"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs",
+              "marker": "fn background_image_size_cover_contain_and_explicit"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs",
+              "marker": "fn background_image_repeat_modes_no_repeat_repeat_axes_space_and_round"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "4.51"
         },
         {
@@ -130,32 +151,40 @@
           "label": "Web fonts from sites (@font-face, WOFF/WOFF2) load over the network with font-display",
           "size": 3,
           "milestone": "P1",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "@font-face rules load local web fonts by family and unicode-range",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-cli/src/web_fonts.rs",
-                  "marker": "pub(crate) fn database("
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/cli.rs",
-                  "marker": "fn font_face_rules_load_local_fonts_for_their_family_and_unicode_range"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-cli/src/web_fonts.rs",
+              "marker": "pub(crate) fn database("
             },
             {
-              "label": "Fonts on network pages load across origins with font-display and CORS",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/cli.rs",
+              "marker": "fn font_face_rules_load_local_fonts_for_their_family_and_unicode_range"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/web_fonts.rs",
+              "marker": "pub fn load_network_web_fonts("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/web_fonts.rs",
+              "marker": "pub fn resolve_font_display("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_fonts_network.rs",
+              "marker": "fn cross_origin_web_font_with_acao_loads_and_renders()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/web_fonts_network.rs",
+              "marker": "fn font_display_policies_and_network_optional_timeout_behave_per_spec()"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "1.69"
         },
         {
@@ -163,9 +192,30 @@
           "label": "Dashed, dotted, double, groove and ridge borders, outlines and wavy/dotted/dashed text decorations as specified",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/decorations.rs",
+              "marker": "pub(crate) fn dashed_edge_contours"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/decorations.rs",
+              "marker": "pub(crate) fn wavy_span_contours"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs",
+              "marker": "fn dashed_border_paints_alternating_dashes_and_gaps"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs",
+              "marker": "fn text_decoration_styles_solid_double_dashed_dotted_and_wavy_are_distinct"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.69"
         },
         {
@@ -200,13 +250,13 @@
         }
       ],
       "points": 39,
-      "completed": 2,
-      "in_progress": 1,
+      "completed": 5,
+      "in_progress": 0,
       "total": 9,
-      "contribution": "4.23",
-      "percent": "19.23",
-      "verified_percent": "15.38",
-      "partial_percent": "3.85"
+      "contribution": "11.28",
+      "percent": "51.28",
+      "verified_percent": "51.28",
+      "partial_percent": "0.00"
     },
     {
       "id": "web",
@@ -245,32 +295,35 @@
           "label": "Searching from the address field opens and renders the chosen engine's results",
           "size": 2,
           "milestone": "P1",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "The address field turns text into the chosen engine's search URL",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-harness/src/omnibox.rs",
-                  "marker": "pub fn interpret"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-harness/src/omnibox.rs",
-                  "marker": "fn ambiguous_text_is_searched"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-harness/src/omnibox.rs",
+              "marker": "pub fn interpret"
             },
             {
-              "label": "DuckDuckGo, Google and Bing result pages render in the window",
-              "status": "planned",
-              "evidence": []
+              "kind": "test",
+              "path": "crates/rustic-harness/src/omnibox.rs",
+              "marker": "fn ambiguous_text_is_searched"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/omnibox.rs",
+              "marker": "pub fn interpret"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/search_results.rs",
+              "marker": "fn duckduckgo_google_and_bing_serps_render_and_hit_test_cleanly()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/search_results.rs",
+              "marker": "fn duckduckgo_google_and_bing_serps_present_in_live_renderer_and_window()"
             }
           ],
-          "credit": "50.00",
+          "credit": "100.00",
           "engine_share": "1.42"
         },
         {
@@ -331,13 +384,13 @@
         }
       ],
       "points": 14,
-      "completed": 2,
-      "in_progress": 1,
+      "completed": 3,
+      "in_progress": 0,
       "total": 6,
-      "contribution": "4.28",
-      "percent": "42.85",
-      "verified_percent": "35.71",
-      "partial_percent": "7.14"
+      "contribution": "5.00",
+      "percent": "50.00",
+      "verified_percent": "50.00",
+      "partial_percent": "0.00"
     },
     {
       "id": "resilience",

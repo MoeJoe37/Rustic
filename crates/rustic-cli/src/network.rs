@@ -921,6 +921,13 @@ pub struct NetworkDocument {
     pub(crate) policy: PolicyContainer,
 }
 
+impl NetworkDocument {
+    /// Borrow the [`NetworkSession`] governing this document's subresources.
+    pub fn session(&self) -> &NetworkSession {
+        &self.session
+    }
+}
+
 /// A document ready to parse, with the session its loads go through.
 #[derive(Debug)]
 pub(crate) struct SessionDocument {
@@ -976,6 +983,18 @@ pub(crate) fn default_priority(kind: &ResourceKind) -> HttpPriority {
         ResourceKind::Script { .. } => LoadRole::ParserBlockingScript,
     };
     request_priority(role, FetchPriority::Auto)
+}
+
+/// Attach the RFC 9218 `Priority` header when the request is not in CORS mode.
+///
+/// `Priority` is a transport hint, not an author-set header; placing it in
+/// `FetchRequest::headers` for CORS-mode requests (cross-origin `@font-face`
+/// fonts and module scripts) would otherwise trigger a spurious CORS preflight
+/// for `Access-Control-Request-Headers: priority`.
+fn maybe_set_priority_header(request: &mut FetchRequest, priority: HttpPriority) {
+    if request.mode != RequestMode::Cors {
+        set_priority_header(&mut request.headers, priority);
+    }
 }
 
 /// The connection state one network document's subresources share.
@@ -2107,7 +2126,7 @@ impl NetworkSession {
                     // the preload.
                     Err(NetworkError::Transport(rustic_net::TransportError::NetworkProcess)) => {
                         let (mut request, mut allow) = self.resource_request(url, kind, true)?;
-                        set_priority_header(&mut request.headers, started.priority);
+                        maybe_set_priority_header(&mut request, started.priority);
                         let mut fetcher = self
                             .fetcher
                             .try_borrow_mut()
@@ -2120,7 +2139,7 @@ impl NetworkSession {
             None => {
                 let (mut request, mut allow) = self.resource_request(url, kind, true)?;
                 if speculative_loading() {
-                    set_priority_header(&mut request.headers, priority);
+                    maybe_set_priority_header(&mut request, priority);
                 }
                 let mut fetcher = self
                     .fetcher
@@ -2290,7 +2309,7 @@ impl NetworkSession {
                 continue;
             };
             if speculative_loading() {
-                set_priority_header(&mut request.headers, priority);
+                maybe_set_priority_header(&mut request, priority);
             }
             match inflight.controller.start(&mut fetcher, request, allow) {
                 Ok(id) => {

@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 27.62%** = 24.25% verified complete + 3.37% partial credit. 16/58 capabilities complete, 4 in progress.
+**Overall completion: 35.38%** = 33.58% verified complete + 1.80% partial credit. 20/58 capabilities complete, 2 in progress.
 
 Catalog: `polish-v1`.
 
@@ -10,7 +10,7 @@ Catalog: `polish-v1`.
 
 | Phase | Capabilities complete | Progress | Verified | Share of tracker |
 | --- | --- | --- | --- | --- |
-| P1 Runs real websites | 7/15 | 47.18% | 42.73% | 35.00% |
+| P1 Runs real websites | 11/15 | 69.37% | 69.37% | 35.00% |
 | P2 Complete everyday browser | 8/25 | 26.97% | 25.58% | 31.65% |
 | P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
 
@@ -18,8 +18,8 @@ Catalog: `polish-v1`.
 
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
-| Real-site rendering | 2/9 | 1 | 19.23% | 15.38% | 22% | 4.23 |
-| Getting online | 2/6 | 1 | 42.85% | 35.71% | 10% | 4.28 |
+| Real-site rendering | 5/9 | 0 | 51.28% | 51.28% | 22% | 11.28 |
+| Getting online | 3/6 | 0 | 50.00% | 50.00% | 10% | 5.00 |
 | Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Browser features | 7/19 | 1 | 32.00% | 30.00% | 22% | 7.04 |
 | Accessible browser | 1/3 | 0 | 25.00% | 25.00% | 6% | 1.50 |
@@ -35,13 +35,11 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 ### Real-site rendering
 
 - **complete** `render.fallback` — Unsupported paint features degrade instead of failing the whole page · size 3 · P1 · 1.69% of tracker ([source](../../crates/rustic-paint/src/display.rs), [test](../../crates/rustic-raster/tests/paint.rs))
-- **planned** `render.background_images` — CSS background images: url() images with size, position, repeat, origin, clip and attachment · size 8 · P1 · 4.51% of tracker
+- **complete** `render.background_images` — CSS background images: url() images with size, position, repeat, origin, clip and attachment · size 8 · P1 · 4.51% of tracker ([source](../../crates/rustic-paint/src/background.rs), [source](../../crates/rustic-paint/src/display.rs), [test](../../crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs), [test](../../crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs))
 - **planned** `render.gradients` — Linear, radial and conic gradients in backgrounds, borders and masks · size 5 · P1 · 2.82% of tracker
 - **complete** `render.system_fonts` — System font fallback draws every script on Linux, Windows and macOS (no missing-glyph boxes) · size 3 · P1 · 1.69% of tracker ([source](../../crates/rustic-text/src/fallback.rs), [source](../../crates/rustic-text/src/fallback.rs), [source](../../crates/rustic-text/src/discovery.rs), [test](../../crates/rustic-text/tests/system_fonts.rs), [test](../../crates/rustic-text/tests/system_fonts.rs))
-- **in progress 50.00%** `render.web_fonts` — Web fonts from sites (@font-face, WOFF/WOFF2) load over the network with font-display · size 3 · P1 · 1.69% of tracker
-  - [x] @font-face rules load local web fonts by family and unicode-range ([source](../../crates/rustic-cli/src/web_fonts.rs), [test](../../crates/rustic-cli/tests/cli.rs))
-  - [ ] Fonts on network pages load across origins with font-display and CORS
-- **planned** `render.decorations` — Dashed, dotted, double, groove and ridge borders, outlines and wavy/dotted/dashed text decorations as specified · size 3 · P1 · 1.69% of tracker
+- **complete** `render.web_fonts` — Web fonts from sites (@font-face, WOFF/WOFF2) load over the network with font-display · size 3 · P1 · 1.69% of tracker ([source](../../crates/rustic-cli/src/web_fonts.rs), [test](../../crates/rustic-cli/tests/cli.rs), [source](../../crates/rustic-cli/src/web_fonts.rs), [source](../../crates/rustic-cli/src/web_fonts.rs), [test](../../crates/rustic-cli/tests/web_fonts_network.rs), [test](../../crates/rustic-cli/tests/web_fonts_network.rs))
+- **complete** `render.decorations` — Dashed, dotted, double, groove and ridge borders, outlines and wavy/dotted/dashed text decorations as specified · size 3 · P1 · 1.69% of tracker ([source](../../crates/rustic-paint/src/decorations.rs), [source](../../crates/rustic-paint/src/decorations.rs), [test](../../crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs), [test](../../crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs))
 - **planned** `render.effects` — text-shadow, SVG filter and clip-path references, CSS masks and mask images · size 3 · P1 · 1.69% of tracker
 - **planned** `render.images` — object-fit, object-position, image-rendering and animated GIF, WebP and APNG playback · size 3 · P1 · 1.69% of tracker
 - **planned** `render.top_sites` — The top 100 sites load and render in the window without renderer failure and match reference screenshots within tolerance · size 8 · P1 · 4.51% of tracker
@@ -49,9 +47,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 ### Getting online
 
 - **complete** `web.network_default` — The browser window reaches the web out of the box, with per-site controls in place of command-line grants · size 3 · P1 · 2.14% of tracker ([source](../../crates/rustic-cli/src/network.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
-- **in progress 50.00%** `web.search` — Searching from the address field opens and renders the chosen engine's results · size 2 · P1 · 1.42% of tracker
-  - [x] The address field turns text into the chosen engine's search URL ([source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/omnibox.rs))
-  - [ ] DuckDuckGo, Google and Bing result pages render in the window
+- **complete** `web.search` — Searching from the address field opens and renders the chosen engine's results · size 2 · P1 · 1.42% of tracker ([source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-harness/src/omnibox.rs), [source](../../crates/rustic-harness/src/omnibox.rs), [test](../../crates/rustic-cli/tests/search_results.rs), [test](../../crates/rustic-cli/tests/search_results.rs))
 - **complete** `web.errors` — Specific pages for DNS, TLS, offline and timeout failures with retry · size 2 · P1 · 1.42% of tracker ([source](../../crates/rustic-cli/src/error_pages.rs), [source](../../crates/rustic-cli/src/error_pages.rs), [test](../../crates/rustic-cli/tests/web_errors_and_network.rs))
 - **planned** `web.login` — Sign-in flows on major sites: OAuth popups, third-party cookie policy and the Storage Access API · size 3 · P2 · 2.14% of tracker
 - **planned** `web.auth` — HTTP authentication and client certificate prompts · size 2 · P2 · 1.42% of tracker

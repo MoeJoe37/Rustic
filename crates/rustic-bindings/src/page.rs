@@ -53,6 +53,7 @@ mod media;
 mod media_queries;
 mod messaging;
 mod mixins;
+mod modern_web;
 mod mutation_observer;
 mod navigation;
 mod node_tree;
@@ -459,6 +460,8 @@ struct Page {
     media: media::MediaState,
     /// Per-page Device & App APIs state.
     devices: devices::DevicesState,
+    /// Per-page Modern Web / SPA APIs state.
+    modern_web: modern_web::ModernWebState,
 }
 
 impl ExecutionHost for Page {
@@ -908,6 +911,8 @@ fn install_page(
     webgpu::install(agent)?;
     media::install(agent)?;
     devices::install(agent)?;
+    modern_web::install(agent)?;
+    let modern_web = modern_web::ModernWebState::new(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
@@ -978,6 +983,7 @@ fn install_page(
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
         devices: devices::DevicesState::default(),
+        modern_web,
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1079,6 +1085,8 @@ pub(super) fn install_worker_page(
     cache_api::install(agent)?;
     workers::install(agent)?;
     let performance = performance::PerformanceState::new(agent, "about:blank")?;
+    modern_web::install_worker(agent)?;
+    let modern_web = modern_web::ModernWebState::new_worker(agent)?;
     let privacy = privacy::install_worker(agent)?;
 
     // Remove Window-only globals so workers do not expose `Window`, `Document`, `HTMLElement`, `customElements`, `navigation`, or Window `postMessage`.
@@ -1183,6 +1191,7 @@ pub(super) fn install_worker_page(
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
         devices: devices::DevicesState::default(),
+        modern_web,
     }))
 }
 
@@ -1214,6 +1223,7 @@ pub fn set_document_url_with_parent(
     parent_is_secure: Option<bool>,
 ) -> JsResult<()> {
     with_page(agent, |_, page| {
+        page.modern_web.set_document_url(url.clone(), true);
         page.privacy.borrow_mut().document_url = Some((url, parent_is_secure));
         Ok(())
     })
@@ -1285,6 +1295,9 @@ pub fn wrapped_nodes(agent: &Agent) -> Result<Vec<NodeId>, OutOfMemory> {
 /// Give the attached page its network for `fetch()`.
 pub fn attach_fetch(agent: &mut Agent, host: Rc<dyn FetchHost>) -> JsResult<()> {
     with_page(agent, |_, page| {
+        if let Some(base) = host.base_url() {
+            page.modern_web.set_document_url(base, false);
+        }
         *page.fetch.borrow_mut() = Some(host);
         Ok(())
     })

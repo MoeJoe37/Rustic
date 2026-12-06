@@ -16,6 +16,25 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## P1 Runs any website (old and new) (`progress/polish.json`)
+
+- **Resilience, default web reachability & error pages (`resilience.layout_fallback`, `resilience.errors_named`, `web.network_default`, `web.errors`, `web.search`):**
+  - `rustic-layout` treats unknown/unrecognized display modes and legacy elements gracefully without failing layout.
+  - `crates/rustic-cli/src/network.rs` (`DefaultWebAccessPolicy`, `for_browser_window`) enables public web navigation out of the box while blocking private/loopback SSRF and omitting RFC 9218 `Priority` headers on CORS requests to avoid spurious preflights.
+  - `crates/rustic-cli/src/error_pages.rs` (`NetworkErrorPageKind`, `render_network_error_page`) renders actionable, distinct pages for DNS, TLS, offline, timeout, and connection failures with retry (`crates/rustic-cli/tests/web_errors_and_network.rs`, `crates/rustic-cli/tests/search_results.rs`).
+- **Fonts, decorations, backgrounds, gradients, effects & images (`render.system_fonts`, `render.web_fonts`, `render.decorations`, `render.background_images`, `render.gradients`, `render.effects`, `render.images`):**
+  - `crates/rustic-text/src/{discovery,database,fallback,shape}.rs` provides cross-platform system font discovery and per-cluster fallback across scripts; `crates/rustic-cli/src/web_fonts.rs` handles CORS `@font-face` loading and `font-display` (`crates/rustic-cli/tests/web_fonts_network.rs`).
+  - `crates/rustic-paint/src/{decorations,background,gradient,svg_refs}.rs` and `crates/rustic-codecs/src/image.rs` implement wavy/dotted/dashed/double/offset text decorations, `background-image` sizing/repeat/clip/origin/attachment, CSS linear/radial/conic/repeating gradients, `text-shadow`, `evenodd` `clip-path`, SVG `<clipPath>`/`<filter>`, `mask-image`/`mask-mode`, `object-fit`/`object-position`, `image-rendering` nearest/bilinear sampling, and unified animated GIF/WebP/APNG playback (`crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs`, `crates/rustic-raster/tests/p1_gradients_effects_images.rs`).
+- **Legacy & old-web compatibility (`render.legacy_web`):**
+  - `crates/rustic-style/src/hints.rs` (`presentational_hints`) and `crates/rustic-style/src/html.rs` (`HTML_USER_AGENT_STYLESHEET`, `is_quirks_mode`) map HTML 3.2/4.01 presentational attributes (`bgcolor`, `background`, `align`, `valign`, `cellpadding`/`cellspacing`/`border`/`bordercolor`, body margins, `<font>`, `<center>`, `<nobr>`, `<strike>`, `<u>`, `<br clear>`, `<marquee>`, `<frameset>`/`<frame>`).
+  - `crates/rustic-css/src/{properties,background,color}.rs` (`resolve_prefixed_property_name`, `parse_declaration_quirks`) supports legacy `-webkit-`/`-moz-`/`-ms-`/`-o-` property aliases, prefixed `display` values (`-webkit-flex`, `-webkit-box`, `-ms-flexbox`), prefixed gradients (`-webkit-linear-gradient`, `-moz-linear-gradient`, `-webkit-radial-gradient`), and CSS Quirks Mode §3.1/§3.2 hashless hex colors and unitless lengths strictly gated on full quirks mode (`crates/rustic-style/tests/legacy_web.rs`).
+- **Modern web apps & SPAs (`render.modern_web`):**
+  - `crates/rustic-bindings/src/page/modern_web.rs` (`ModernWebState`) adds `IntersectionObserver`/`IntersectionObserverEntry`, `XMLHttpRequest` backed by `FetchHost`, `window.history` (`pushState`/`replaceState`/`back`/`forward`/`PopStateEvent` with same-origin enforcement) & `window.location`, `CSS.supports`/`CSS.escape`, `requestIdleCallback`/`cancelIdleCallback`, and `crypto.randomUUID`/`crypto.getRandomValues` with bounded quotas (`crates/rustic-bindings/tests/modern_web.rs`).
+  - `crates/rustic-engine/src/{scripting,inline_scripts,local_modules,classic_scripts}.rs` (`ImportMap`, `parse_import_map`, `resolve_module_specifier`) adds bounded `<script type="importmap">` resolution (bare, prefix, and scoped specifiers) and non-fatal script/importmap error isolation (`crates/rustic-engine/tests/modern_web_scripts.rs`).
+- **Universal website compatibility gate (`render.any_website`):**
+  - `tests/corpus/eras/manifest.json` (`eras-v1`) and `tools/any_website_gate.py` (`validate_manifest`, `verify_target`, `tools/tests/test_any_website.py`) validate era-spanning 1996–2026 archived websites across quirks/frameset/standards modes, dark/light themes, LTR/RTL directions, and 9 writing scripts.
+  - `crates/rustic-cli/tests/any_website.rs` verifies end-to-end rendering within strict pixel tolerances, interactive hit-testing, HTTP redirects/cookies/gzip/charset sniffing/404 subresource resilience, and live `rustic drive`/`rustic view` presentation (alongside `crates/rustic-cli/tests/top_sites.rs` and `tools/top_sites_gate.py` retained as additional regression coverage).
+
 ## M12 loading pipeline (`perf.loading`, PERF-09, ADR 0118)
 
 - **Preload scanner (real navigation path).** `rustic_html::PreloadScanner`

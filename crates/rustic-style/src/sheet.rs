@@ -10,8 +10,9 @@ use rustic_css::{
     AtRule, BlockItem, ComponentValue, ContainerQueryList, CssError, CssParser, CustomValue,
     Declaration, DeclaredValue, MediaQueryList, NamespaceMap, PropertyDeclaration, PropertyError,
     PropertySyntax, Rule, SelectorErrorKind, SelectorList, Token, UnparsedValue, Value,
-    parse_block_contents, parse_container_query_list, parse_declaration, parse_media_query_list,
-    parse_nested_selector_list, parse_scoped_selector_list, parse_selector_list,
+    parse_block_contents, parse_container_query_list, parse_declaration_quirks,
+    parse_media_query_list, parse_nested_selector_list, parse_scoped_selector_list,
+    parse_selector_list,
 };
 
 use rustic_url::Url;
@@ -246,6 +247,7 @@ fn declaration(
     out: &mut Vec<PropertyDeclaration>,
     out_extras: &mut Vec<crate::text_extras::ExtraDeclaration>,
     diagnostics: &mut Vec<StyleDiagnostic>,
+    quirks: bool,
 ) {
     match crate::text_extras::parse_extra(declaration) {
         crate::text_extras::ExtraParse::Parsed { core, extras } => {
@@ -262,7 +264,7 @@ fn declaration(
         }
         crate::text_extras::ExtraParse::NotExtra => {}
     }
-    match parse_declaration(declaration) {
+    match parse_declaration_quirks(declaration, quirks) {
         Ok(longhands) => out.extend(longhands),
         Err(error) => diagnostics.push(StyleDiagnostic {
             kind: match error {
@@ -278,6 +280,7 @@ fn declaration(
 fn declarations_with_extras(
     block: &[Value],
     diagnostics: &mut Vec<StyleDiagnostic>,
+    quirks: bool,
 ) -> (
     Vec<PropertyDeclaration>,
     Vec<crate::text_extras::ExtraDeclaration>,
@@ -286,7 +289,9 @@ fn declarations_with_extras(
     let mut extras = Vec::new();
     for item in parse_block_contents(block, 0).value {
         match item {
-            BlockItem::Declaration(d) => declaration(&d, &mut out, &mut extras, diagnostics),
+            BlockItem::Declaration(d) => {
+                declaration(&d, &mut out, &mut extras, diagnostics, quirks)
+            }
             BlockItem::Rule(rule) => diagnostics.push(StyleDiagnostic {
                 kind: StyleDiagnosticKind::UnsupportedNestedRule,
                 span: rule_span(&rule),
@@ -602,6 +607,8 @@ struct Builder {
     anonymous_layers: u32,
     /// Index of each layer in `sheet.layers`.
     layer_index: HashMap<LayerName, usize>,
+    /// Whether CSS Quirks Mode §3.1/§3.2 declaration parsing is enabled.
+    quirks: bool,
 }
 
 impl Builder {
@@ -699,6 +706,7 @@ impl Builder {
                         &mut frame.pending,
                         &mut frame.pending_extras,
                         &mut self.diagnostics,
+                        self.quirks,
                     );
                 }
                 BlockItem::Rule(Rule::Qualified(q)) => {
@@ -828,6 +836,7 @@ impl Builder {
                             &mut declarations,
                             &mut Vec::new(),
                             &mut self.diagnostics,
+                            self.quirks,
                         );
                     }
                     BlockItem::Rule(rule) => {
@@ -891,6 +900,7 @@ impl Builder {
                         &mut frame.pending,
                         &mut frame.pending_extras,
                         &mut self.diagnostics,
+                        self.quirks,
                     );
                 }
                 BlockItem::Rule(Rule::Qualified(q)) => {
@@ -933,7 +943,19 @@ impl StyleSheet {
         source: &str,
         origin: Origin,
     ) -> Result<(Self, Vec<StyleDiagnostic>), CssError> {
-        Self::parse_inner(parser, source, origin, false)
+        Self::parse_inner(parser, source, origin, false, false)
+            .map(|(sheet, _, diagnostics)| (sheet, diagnostics))
+    }
+
+    /// Like [`StyleSheet::parse`], optionally enabling CSS Quirks Mode §3.1
+    /// (hashless hex colors) and §3.2 (unitless pixel lengths).
+    pub fn parse_quirks(
+        parser: &CssParser,
+        source: &str,
+        origin: Origin,
+        quirks: bool,
+    ) -> Result<(Self, Vec<StyleDiagnostic>), CssError> {
+        Self::parse_inner(parser, source, origin, false, quirks)
             .map(|(sheet, _, diagnostics)| (sheet, diagnostics))
     }
 
@@ -947,7 +969,18 @@ impl StyleSheet {
         source: &str,
         origin: Origin,
     ) -> Result<(Self, Vec<ImportRule>, Vec<StyleDiagnostic>), CssError> {
-        Self::parse_inner(parser, source, origin, true)
+        Self::parse_inner(parser, source, origin, true, false)
+    }
+
+    /// Like [`StyleSheet::parse_with_imports`], optionally enabling CSS Quirks
+    /// Mode §3.1 and §3.2.
+    pub fn parse_with_imports_quirks(
+        parser: &CssParser,
+        source: &str,
+        origin: Origin,
+        quirks: bool,
+    ) -> Result<(Self, Vec<ImportRule>, Vec<StyleDiagnostic>), CssError> {
+        Self::parse_inner(parser, source, origin, true, quirks)
     }
 
     fn parse_inner(
@@ -955,6 +988,7 @@ impl StyleSheet {
         source: &str,
         origin: Origin,
         collect_imports: bool,
+        quirks: bool,
     ) -> Result<(Self, Vec<ImportRule>, Vec<StyleDiagnostic>), CssError> {
         let sheet = parser.stylesheet(source)?.value;
         let mut builder = Builder {
@@ -969,6 +1003,7 @@ impl StyleSheet {
             imports_allowed: true,
             anonymous_layers: 0,
             layer_index: HashMap::new(),
+            quirks,
         };
         // An explicit stack of grouping rules: block nesting is bounded by
         // the parser, but the walk stays iterative regardless.
@@ -998,6 +1033,7 @@ impl StyleSheet {
                         &mut frame.pending,
                         &mut frame.pending_extras,
                         &mut builder.diagnostics,
+                        builder.quirks,
                     );
                     continue;
                 }
@@ -1067,7 +1103,8 @@ impl StyleSheet {
                 }
                 Rule::At(at)
                     if at.name.eq_ignore_ascii_case("keyframes")
-                        || at.name.eq_ignore_ascii_case("-webkit-keyframes") =>
+                        || at.name.eq_ignore_ascii_case("-webkit-keyframes")
+                        || at.name.eq_ignore_ascii_case("-moz-keyframes") =>
                 {
                     builder.namespaces_allowed = false;
                     let layer = frame.layer;
@@ -1299,7 +1336,18 @@ pub fn parse_style_attribute(
     parser: &CssParser,
     source: &str,
 ) -> Result<(Vec<PropertyDeclaration>, Vec<StyleDiagnostic>), CssError> {
-    let (declarations, _extras, diagnostics) = parse_style_attribute_with_extras(parser, source)?;
+    parse_style_attribute_quirks(parser, source, false)
+}
+
+/// Like [`parse_style_attribute`], optionally enabling CSS Quirks Mode §3.1
+/// (hashless hex colors) and §3.2 (unitless pixel lengths).
+pub fn parse_style_attribute_quirks(
+    parser: &CssParser,
+    source: &str,
+    quirks: bool,
+) -> Result<(Vec<PropertyDeclaration>, Vec<StyleDiagnostic>), CssError> {
+    let (declarations, _extras, diagnostics) =
+        parse_style_attribute_with_extras_quirks(parser, source, quirks)?;
     Ok((declarations, diagnostics))
 }
 
@@ -1309,14 +1357,15 @@ pub(crate) type ParsedStyleAttribute = (
     Vec<StyleDiagnostic>,
 );
 
-/// Like [`parse_style_attribute`], also returning extra text/font declarations.
-pub(crate) fn parse_style_attribute_with_extras(
+/// Like [`parse_style_attribute_quirks`], also returning extra text/font declarations.
+pub(crate) fn parse_style_attribute_with_extras_quirks(
     parser: &CssParser,
     source: &str,
+    quirks: bool,
 ) -> Result<ParsedStyleAttribute, CssError> {
     let values = parser.component_values(source)?.value;
     let mut diagnostics = Vec::new();
-    let (declarations, extras) = declarations_with_extras(&values, &mut diagnostics);
+    let (declarations, extras) = declarations_with_extras(&values, &mut diagnostics, quirks);
     Ok((declarations, extras, diagnostics))
 }
 

@@ -296,6 +296,21 @@ impl ExternalScripts {
         Ok(true)
     }
 
+    pub(crate) fn admit_import_map(
+        &mut self,
+        document: &Document,
+        json: &str,
+        document_encoding: Encoding,
+    ) -> Result<Result<(), crate::scripting::ImportMapError>, ParseError> {
+        let base = document_base(document, &self.document_url, document_encoding)?;
+        let limits = crate::scripting::ImportMapLimits::default();
+        let parsed = match crate::scripting::parse_import_map(json, &base, limits) {
+            Ok(map) => map,
+            Err(err) => return Ok(Err(err)),
+        };
+        Ok(self.modules.merge_import_map(parsed, limits))
+    }
+
     fn new_request(&self, document: DocumentId) -> Result<ClassicRequestId, ScriptStop> {
         let sequence = self.ids.allocate().map_err(|_| ScriptStop::OutOfMemory)?;
         Ok(ClassicRequestId { document, sequence })
@@ -366,7 +381,9 @@ impl ExternalScripts {
             .try_reserve(record.requests().len())
             .map_err(|_| ScriptStop::OutOfMemory)?;
         for request in record.requests() {
-            let Some(url) = resolve_import(&base, request).filter(|url| self.in_grant(url)) else {
+            let Some(url) = resolve_import(&base, request, self.modules.import_map())
+                .filter(|url| self.in_grant(url))
+            else {
                 return Ok(self.modules.set(key, ModuleState::Failed)?);
             };
             dependencies.push(ModuleKey::External(url));

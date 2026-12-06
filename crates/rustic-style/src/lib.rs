@@ -92,6 +92,7 @@ pub use fonts::{FontMetricsSource, FontQuery};
 pub use html::{
     HTML_USER_AGENT_STYLESHEET, StyleElementSheet, StyleElementStatus, document_cascade,
     document_cascade_with, document_style_owners, dump_computed_styles, html_user_agent_sheet,
+    is_quirks_mode,
 };
 pub use interpolate::{
     AnimationType, animation_type, composite, discrete, interpolable, interpolate,
@@ -110,7 +111,8 @@ pub use rustic_text::EmRatios;
 pub use scope::{ScopeRule, ScopeStart};
 pub use sheet::{
     ImportRule, Keyframe, KeyframeSelector, KeyframesRule, Origin, StyleDiagnostic,
-    StyleDiagnosticKind, StyleRule, StyleSheet, parse_style_attribute, resolve_declaration_urls,
+    StyleDiagnosticKind, StyleRule, StyleSheet, parse_style_attribute,
+    parse_style_attribute_quirks, resolve_declaration_urls,
 };
 pub use text_extras::{
     ContentItem, ContentValue, EastAsianVariant, FontKerning, FontSizeAdjust, FontSynthesis,

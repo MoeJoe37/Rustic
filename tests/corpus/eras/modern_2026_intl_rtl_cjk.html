@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>موسوعة الويب العالمية 2026 — International Multi-Script RTL &amp; CJK Portal</title>
+<style>
+@layer base, layout, scripts;
+
+@layer base {
+  :root {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --surface-dark: #161e2e;
+    --ink: #111827;
+    --muted: #4b5563;
+    --accent: #0d9488;
+    --accent-alt: #7c3aed;
+    --border: #d1d9e6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, "Noto Sans", "Noto Sans Arabic", "Noto Sans CJK JP", sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+}
+
+@layer layout {
+  .intl-header {
+    background-image: linear-gradient(120deg, #0f766e, #1d4ed8, #6d28d9);
+    color: #ffffff;
+    padding: 18px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .intl-header h1 {
+    font-size: 22px;
+  }
+  .intl-nav {
+    display: flex;
+    gap: 14px;
+  }
+  .intl-nav a {
+    color: #f8fafc;
+    text-decoration: none;
+    background: rgba(255, 255, 255, 0.16);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-weight: bold;
+  }
+  .script-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    padding: 20px 28px;
+  }
+  .script-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-inline-start: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .script-card.dark {
+    background: var(--surface-dark);
+    color: #f8fafc;
+    border-color: #334155;
+    border-inline-start-color: #38bdf8;
+  }
+  .script-card h2 {
+    font-size: 16px;
+    margin-bottom: 6px;
+  }
+  .script-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #075985;
+    margin-bottom: 8px;
+  }
+  .script-card.dark .script-tag {
+    background: #1e3a8a;
+    color: #bae6fd;
+  }
+  .action-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px 22px 28px;
+  }
+  .cta-btn {
+    border: none;
+    background: var(--accent-alt);
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-weight: bold;
+  }
+}
+</style>
+</head>
+<body>
+<header class="intl-header">
+  <div>
+    <h1>🌐 موسوعة الويب العالمية — توافق المتصفحات 2026</h1>
+    <p>Arabic RTL, Hebrew RTL, CJK, Hangul, Devanagari, Cyrillic, Greek &amp; Emoji ✨</p>
+  </div>
+  <nav class="intl-nav" aria-label="Language switch">
+    <a href="#ar">العربية</a>
+    <a href="#he">עברית</a>
+    <a href="#ja">日本語</a>
+    <a href="#zh">中文</a>
+  </nav>
+</header>
+<main class="script-grid">
+  <article class="script-card" lang="ar" dir="rtl">
+    <span class="script-tag">Arabic · RTL</span>
+    <h2>العربية — تخطيط من اليمين إلى اليسار</h2>
+    <p>يدعم محرك المتصفح عرض النصوص العربية والاتجاه المزدوج مع التشكيل والتخطيط الشبكي الحديث.</p>
+  </article>
+  <article class="script-card" lang="he" dir="rtl">
+    <span class="script-tag">Hebrew · RTL</span>
+    <h2>עברית — תקני רשת בינלאומיים</h2>
+    <p>תצוגה מלאה מימין לשמאל עבור אתרי חדשות, תיעוד וממשקים מודרניים ברחבי העולם.</p>
+  </article>
+  <article class="script-card dark" lang="ja" dir="ltr">
+    <span class="script-tag">Japanese · CJK</span>
+    <h2>日本語 — 国際ウェブ標準とタイポグラフィ</h2>
+    <p>漢字・ひらがな・カタカナ混在レイアウトの安定した描画と改行処理を検証します。</p>
+  </article>
+  <article class="script-card" lang="zh-Hans" dir="ltr">
+    <span class="script-tag">Chinese · CJK</span>
+    <h2>简体中文 — 现代浏览器渲染引擎验证</h2>
+    <p>支持多语言网页布局、矢量图形与现代 CSS 层叠规则的跨时代兼容测试。</p>
+  </article>
+  <article class="script-card dark" lang="ko" dir="ltr">
+    <span class="script-tag">Korean · Hangul</span>
+    <h2>한국어 — 다국어 웹 호환성 테스트</h2>
+    <p>한글 조합 문자와 플렉스박스 및 그리드 배치의 일관된 렌더링을 확인합니다.</p>
+  </article>
+  <article class="script-card" lang="hi" dir="ltr">
+    <span class="script-tag">Hindi · Devanagari</span>
+    <h2>हिन्दी — आधुनिक वेब मानक और देवनागरी</h2>
+    <p>संयुक्ताक्षर और मात्राओं सहित भारतीय भाषाओं का सुरक्षित और स्पष्ट प्रदर्शन।</p>
+  </article>
+  <article class="script-card" lang="ru" dir="ltr">
+    <span class="script-tag">Russian · Cyrillic</span>
+    <h2>Русский — Современные веб-стандарты</h2>
+    <p>Полная поддержка кириллицы, CSS-слоёв и адаптивных сеток без сбоев рендеринга.</p>
+  </article>
+  <article class="script-card dark" lang="el" dir="ltr">
+    <span class="script-tag">Greek · Hellenic</span>
+    <h2>Ελληνικά — Πρότυπα Ιστού 2026</h2>
+    <p>Σύγχρονη τυπογραφία και διαλειτουργικότητα σε διεθνείς ιστοτόπους και εφαρμογές.</p>
+  </article>
+  <article class="script-card" lang="en" dir="ltr">
+    <span class="script-tag">Emoji &amp; Symbols</span>
+    <h2>Global Emoji &amp; Unicode 🚀 🎨 📚</h2>
+    <p>Multi-script international websites render seamlessly across RTL, CJK, Indic, Cyrillic, Greek, and Emoji.</p>
+  </article>
+</main>
+<footer class="action-strip">
+  <span>Multi-Script Compatibility Gate · 9 Writing Systems Verified</span>
+  <button class="cta-btn" type="button">Inspect Locale Report</button>
+</footer>
+</body>
+</html>

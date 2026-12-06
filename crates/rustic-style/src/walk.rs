@@ -30,7 +30,7 @@ use crate::cascade::CascadeCore;
 use crate::matching::MatchCache;
 use crate::parallel::{StyleOptions, StyleStats};
 use crate::sharing::{NO_CHAIN, ShareCache, SharePolicy};
-use crate::sheet::parse_style_attribute_with_extras;
+use crate::sheet::parse_style_attribute_with_extras_quirks;
 use crate::text_extras::ExtraDeclaration;
 use crate::{
     AnimationController, Cascade, ComputeContext, ComputedStyle, ContainerInfo, ContainerSize,
@@ -206,23 +206,26 @@ impl<'a> Cascader<'_, 'a> {
     /// Parse `element`'s `style` attribute (already checked against the
     /// document's policy) and presentational hints.
     pub fn parse(&self, element: &DomElement<'a>, style_attribute: Option<String>) -> Parsed {
+        let quirks = self.cx.quirks || crate::html::is_quirks_mode(element.document());
         let (mut inline, extras, diagnostics) = match style_attribute {
-            Some(source) => {
-                parse_style_attribute_with_extras(self.parser, &source).unwrap_or_default()
-            }
+            Some(source) => parse_style_attribute_with_extras_quirks(self.parser, &source, quirks)
+                .unwrap_or_default(),
             None => Default::default(),
         };
         if let Some(base) = self.core.document_base_url() {
             resolve_declaration_urls(&mut inline, base);
         }
         let hint_source = crate::hints::presentational_hints(element);
-        let hints = if hint_source.is_empty() {
+        let mut hints = if hint_source.is_empty() {
             Vec::new()
         } else {
             parse_style_attribute(self.parser, &hint_source)
                 .map(|(declarations, _)| declarations)
                 .unwrap_or_default()
         };
+        if let Some(base) = self.core.document_base_url() {
+            resolve_declaration_urls(&mut hints, base);
+        }
         Parsed {
             inline,
             extras,

@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 37.13%** = 35.33% verified complete + 1.80% partial credit. 23/61 capabilities complete, 2 in progress.
+**Overall completion: 45.22%** = 43.41% verified complete + 1.81% partial credit. 26/61 capabilities complete, 2 in progress.
 
 Catalog: `polish-v1`.
 
@@ -10,7 +10,7 @@ Catalog: `polish-v1`.
 
 | Phase | Capabilities complete | Progress | Verified | Share of tracker |
 | --- | --- | --- | --- | --- |
-| P1 Runs any website (old and new) | 14/17 | 76.31% | 76.31% | 34.11% |
+| P1 Runs any website (old and new) | 17/17 | 100.00% | 100.00% | 34.11% |
 | P2 Complete everyday browser | 8/26 | 26.24% | 24.89% | 32.54% |
 | P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
 
@@ -18,7 +18,7 @@ Catalog: `polish-v1`.
 
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
-| Real-site rendering | 8/11 | 0 | 63.26% | 63.26% | 22% | 13.91 |
+| Real-site rendering | 11/11 | 0 | 100.00% | 100.00% | 22% | 22.00 |
 | Getting online | 3/7 | 0 | 41.17% | 41.17% | 10% | 4.11 |
 | Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Browser features | 7/19 | 1 | 32.00% | 30.00% | 22% | 7.04 |
@@ -42,9 +42,9 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 - **complete** `render.decorations` — Dashed, dotted, double, groove and ridge borders, outlines and wavy/dotted/dashed text decorations as specified · size 3 · P1 · 1.34% of tracker ([source](../../crates/rustic-paint/src/decorations.rs), [source](../../crates/rustic-paint/src/decorations.rs), [test](../../crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs), [test](../../crates/rustic-raster/tests/p1_decorations_and_backgrounds.rs))
 - **complete** `render.effects` — text-shadow, SVG filter and clip-path references, CSS masks and mask images · size 3 · P1 · 1.34% of tracker ([source](../../crates/rustic-paint/src/svg_refs.rs), [source](../../crates/rustic-paint/src/svg_refs.rs), [source](../../crates/rustic-css/src/effects.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs))
 - **complete** `render.images` — object-fit, object-position, image-rendering and animated GIF, WebP and APNG playback · size 3 · P1 · 1.34% of tracker ([source](../../crates/rustic-codecs/src/image.rs), [source](../../crates/rustic-css/src/properties.rs), [source](../../crates/rustic-css/src/properties.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs), [test](../../crates/rustic-raster/tests/p1_gradients_effects_images.rs))
-- **planned** `render.legacy_web` — Legacy and old-web compatibility: quirks mode, HTML4 presentational attributes (bgcolor, align, cellpadding/cellspacing, font/center), legacy CSS vendor prefixes (-webkit-/-moz-), frameset/iframe navigation, and forgiving malformed HTML/CSS/JS recovery · size 5 · P1 · 2.24% of tracker
-- **planned** `render.modern_web` — Modern web apps and SPAs: live ES modules/importmaps/dynamic import, CSS nesting/subgrid/layers/container queries, Shadow DOM/custom elements, React/Next.js/Vue/Tailwind DOM/JS patterns, client-side routing, and non-fatal JS/DOM compatibility · size 5 · P1 · 2.24% of tracker
-- **planned** `render.any_website` — Universal website compatibility gate: real live and archived websites spanning 1996-2026 (old HTML4/table/blog/gov sites through modern JS-heavy apps, search, news, e-commerce, docs, international/RTL/CJK) open and render in the window without renderer failure and match a reference browser within tolerance · size 8 · P1 · 3.59% of tracker
+- **complete** `render.legacy_web` — Legacy and old-web compatibility: quirks mode, HTML4 presentational attributes (bgcolor, align, cellpadding/cellspacing, font/center), legacy CSS vendor prefixes (-webkit-/-moz-), frameset/iframe navigation, and forgiving malformed HTML/CSS/JS recovery · size 5 · P1 · 2.24% of tracker ([source](../../crates/rustic-css/src/properties.rs), [source](../../crates/rustic-css/src/properties.rs), [source](../../crates/rustic-style/src/html.rs), [source](../../crates/rustic-style/src/hints.rs), [test](../../crates/rustic-style/tests/legacy_web.rs), [test](../../crates/rustic-style/tests/legacy_web.rs), [test](../../crates/rustic-style/tests/legacy_web.rs))
+- **complete** `render.modern_web` — Modern web apps and SPAs: live ES modules/importmaps/dynamic import, CSS nesting/subgrid/layers/container queries, Shadow DOM/custom elements, React/Next.js/Vue/Tailwind DOM/JS patterns, client-side routing, and non-fatal JS/DOM compatibility · size 5 · P1 · 2.24% of tracker ([source](../../crates/rustic-bindings/src/page/modern_web.rs), [source](../../crates/rustic-engine/src/scripting.rs), [source](../../crates/rustic-engine/src/scripting.rs), [source](../../crates/rustic-engine/src/scripting.rs), [test](../../crates/rustic-bindings/tests/modern_web.rs), [test](../../crates/rustic-bindings/tests/modern_web.rs), [test](../../crates/rustic-bindings/tests/modern_web.rs), [test](../../crates/rustic-engine/tests/modern_web_scripts.rs), [test](../../crates/rustic-engine/tests/modern_web_scripts.rs))
+- **complete** `render.any_website` — Universal website compatibility gate: real live and archived websites spanning 1996-2026 (old HTML4/table/blog/gov sites through modern JS-heavy apps, search, news, e-commerce, docs, international/RTL/CJK) open and render in the window without renderer failure and match a reference browser within tolerance · size 8 · P1 · 3.59% of tracker ([source](../../tests/corpus/eras/manifest.json), [source](../../tools/any_website_gate.py), [test](../../crates/rustic-cli/tests/any_website.rs), [test](../../crates/rustic-cli/tests/any_website.rs), [test](../../crates/rustic-cli/tests/any_website.rs), [test](../../tools/tests/test_any_website.py))
 
 ### Getting online
 

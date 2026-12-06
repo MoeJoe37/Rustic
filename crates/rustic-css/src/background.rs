@@ -492,7 +492,7 @@ enum Item {
     Offset(LengthPercentage),
 }
 
-fn item(value: &Value) -> Option<Item> {
+fn item(value: &Value, quirks: bool) -> Option<Item> {
     if let Some(name) = ident(value) {
         return Some(Item::Keyword(Some(
             match name.to_ascii_lowercase().as_str() {
@@ -504,6 +504,13 @@ fn item(value: &Value) -> Option<Item> {
                 _ => return None,
             },
         )));
+    }
+    if quirks {
+        if let Some(Token::Number(n)) = value.token() {
+            return Some(Item::Offset(LengthPercentage::Length(crate::Length::px(
+                n.value,
+            ))));
+        }
     }
     length_percentage(value).map(Item::Offset)
 }
@@ -518,7 +525,16 @@ fn fits(component: &PositionComponent, vertical: bool) -> bool {
 
 /// Parse a `<bg-position>` that spans exactly `parts` (1 to 4 values).
 pub(crate) fn position(parts: &[&Value]) -> Option<PositionValue> {
-    let items: Vec<Item> = parts.iter().map(|v| item(v)).collect::<Option<_>>()?;
+    position_quirks(parts, false)
+}
+
+/// Parse a `<bg-position>`, optionally accepting unitless pixel lengths in
+/// CSS Quirks Mode §3.2.
+pub(crate) fn position_quirks(parts: &[&Value], quirks: bool) -> Option<PositionValue> {
+    let items: Vec<Item> = parts
+        .iter()
+        .map(|v| item(v, quirks))
+        .collect::<Option<_>>()?;
     let component = |item: &Item| match item {
         Item::Keyword(None) => PositionComponent::Center,
         Item::Keyword(Some(side)) => PositionComponent::Side(*side, None),
@@ -826,10 +842,73 @@ fn linear_direction(parts: &[&Value]) -> Option<LinearDirection> {
     })
 }
 
-fn parse_linear_gradient(arguments: &[Value], repeating: bool) -> Option<Image> {
+/// Parse a legacy prefixed linear gradient direction (`<angle>`, `to <side>`,
+/// or pre-standard starting `<side-or-corner>` without `to`).
+fn legacy_linear_direction(parts: &[&Value]) -> Option<LinearDirection> {
+    if let [single] = parts {
+        if let Some(deg) = crate::transform::angle(single) {
+            return Some(LinearDirection::Angle((90.0 - deg).rem_euclid(360.0)));
+        }
+    }
+    if let Some(standard) = linear_direction(parts) {
+        return Some(standard);
+    }
+    if parts.is_empty() || parts.len() > 2 {
+        return None;
+    }
+    // Pre-standard `-webkit-linear-gradient(top, ...)` names the starting
+    // side or corner, which is the opposite of standard `to <side-or-corner>`.
+    let mut horizontal = None;
+    let mut vertical = None;
+    for part in parts {
+        let kw = ident(part)?.to_ascii_lowercase();
+        match kw.as_str() {
+            "left" => {
+                if horizontal.is_some() {
+                    return None;
+                }
+                horizontal = Some(PositionSide::Right);
+            }
+            "right" => {
+                if horizontal.is_some() {
+                    return None;
+                }
+                horizontal = Some(PositionSide::Left);
+            }
+            "top" => {
+                if vertical.is_some() {
+                    return None;
+                }
+                vertical = Some(PositionSide::Bottom);
+            }
+            "bottom" => {
+                if vertical.is_some() {
+                    return None;
+                }
+                vertical = Some(PositionSide::Top);
+            }
+            _ => return None,
+        }
+    }
+    Some(LinearDirection::ToSideOrCorner {
+        horizontal,
+        vertical,
+    })
+}
+
+fn parse_linear_gradient(
+    arguments: &[Value],
+    repeating: bool,
+    legacy_prefixed: bool,
+) -> Option<Image> {
     let args: Vec<&Value> = arguments.iter().filter(|v| !v.is_whitespace()).collect();
     let groups = layers(&args)?;
-    let (direction, stop_groups) = match linear_direction(groups[0]) {
+    let parsed_dir = if legacy_prefixed {
+        legacy_linear_direction(groups[0])
+    } else {
+        linear_direction(groups[0])
+    };
+    let (direction, stop_groups) = match parsed_dir {
         Some(dir) => (dir, &groups[1..]),
         None => (LinearDirection::TO_BOTTOM, &groups[..]),
     };
@@ -847,24 +926,15 @@ fn parse_linear_gradient(arguments: &[Value], repeating: bool) -> Option<Image> 
     })))
 }
 
-/// Parse the optional first comma-group of a `radial-gradient()`:
-/// `[ <ending-shape> || <size> ]? [ at <position> ]?`.
-fn radial_prelude(parts: &[&Value]) -> Option<(RadialShape, RadialSize, PositionValue)> {
-    if parts.is_empty() {
-        return None;
-    }
-    let at_pos = parts
-        .iter()
-        .position(|v| ident(v).is_some_and(|i| i.eq_ignore_ascii_case("at")));
-    let (before_at, center) = match at_pos {
-        Some(i) => (&parts[..i], position(&parts[i + 1..])?),
-        None => (parts, PositionValue::center()),
-    };
-
+/// Parse shape and size keywords/lengths of a radial gradient prelude.
+fn radial_shape_and_size(
+    parts: &[&Value],
+    legacy_keywords: bool,
+) -> Option<(RadialShape, RadialSize)> {
     let mut shape: Option<RadialShape> = None;
     let mut extent: Option<RadialExtent> = None;
     let mut explicit_lengths: Vec<LengthPercentage> = Vec::new();
-    for part in before_at {
+    for part in parts {
         if let Some(name) = ident(part) {
             if name.eq_ignore_ascii_case("circle") {
                 if shape.is_some() {
@@ -880,7 +950,17 @@ fn radial_prelude(parts: &[&Value]) -> Option<(RadialShape, RadialSize, Position
                 shape = Some(RadialShape::Ellipse);
                 continue;
             }
-            if let Some(e) = RadialExtent::from_name(name) {
+            let parsed_extent = RadialExtent::from_name(name).or_else(|| {
+                if !legacy_keywords {
+                    return None;
+                }
+                match name.to_ascii_lowercase().as_str() {
+                    "contain" => Some(RadialExtent::ClosestSide),
+                    "cover" => Some(RadialExtent::FarthestCorner),
+                    _ => None,
+                }
+            });
+            if let Some(e) = parsed_extent {
                 if extent.is_some() || !explicit_lengths.is_empty() {
                     return None;
                 }
@@ -895,33 +975,85 @@ fn radial_prelude(parts: &[&Value]) -> Option<(RadialShape, RadialSize, Position
         explicit_lengths.push(nonnegative(part)?);
     }
 
-    let (resolved_shape, resolved_size) = match (shape, extent, explicit_lengths.as_slice()) {
-        (s, Some(e), []) => (s.unwrap_or(RadialShape::Ellipse), RadialSize::Extent(e)),
-        (s, None, []) => (
+    match (shape, extent, explicit_lengths.as_slice()) {
+        (s, Some(e), []) => Some((s.unwrap_or(RadialShape::Ellipse), RadialSize::Extent(e))),
+        (s, None, []) => Some((
             s.unwrap_or(RadialShape::Ellipse),
             RadialSize::Extent(RadialExtent::FarthestCorner),
-        ),
+        )),
         (None | Some(RadialShape::Circle), None, [r]) => {
             if matches!(r, LengthPercentage::Percentage(_)) {
                 return None;
             }
-            (RadialShape::Circle, RadialSize::CircleLength(r.clone()))
+            Some((RadialShape::Circle, RadialSize::CircleLength(r.clone())))
         }
-        (None | Some(RadialShape::Ellipse), None, [rx, ry]) => (
+        (None | Some(RadialShape::Ellipse), None, [rx, ry]) => Some((
             RadialShape::Ellipse,
             RadialSize::EllipseRadii(rx.clone(), ry.clone()),
-        ),
-        _ => return None,
-    };
+        )),
+        _ => None,
+    }
+}
 
+/// Parse the optional first comma-group of a `radial-gradient()`:
+/// `[ <ending-shape> || <size> ]? [ at <position> ]?`.
+fn radial_prelude(
+    parts: &[&Value],
+    legacy_keywords: bool,
+) -> Option<(RadialShape, RadialSize, PositionValue)> {
+    if parts.is_empty() {
+        return None;
+    }
+    let at_pos = parts
+        .iter()
+        .position(|v| ident(v).is_some_and(|i| i.eq_ignore_ascii_case("at")));
+    let (before_at, center) = match at_pos {
+        Some(i) => (&parts[..i], position(&parts[i + 1..])?),
+        None => (parts, PositionValue::center()),
+    };
+    let (resolved_shape, resolved_size) = radial_shape_and_size(before_at, legacy_keywords)?;
     Some((resolved_shape, resolved_size, center))
 }
 
-fn parse_radial_gradient(arguments: &[Value], repeating: bool) -> Option<Image> {
+fn parse_radial_gradient(
+    arguments: &[Value],
+    repeating: bool,
+    legacy_prefixed: bool,
+) -> Option<Image> {
     let args: Vec<&Value> = arguments.iter().filter(|v| !v.is_whitespace()).collect();
     let groups = layers(&args)?;
-    let (shape, size, center, stop_groups) = match radial_prelude(groups[0]) {
+    let (shape, size, center, stop_groups) = match radial_prelude(groups[0], legacy_prefixed) {
         Some((sh, sz, c)) => (sh, sz, c, &groups[1..]),
+        None if legacy_prefixed => {
+            if let Some(pos) = position(groups[0]) {
+                if groups.len() > 2 {
+                    if let Some((sh, sz)) = radial_shape_and_size(groups[1], true) {
+                        (sh, sz, pos, &groups[2..])
+                    } else {
+                        (
+                            RadialShape::Ellipse,
+                            RadialSize::Extent(RadialExtent::FarthestCorner),
+                            pos,
+                            &groups[1..],
+                        )
+                    }
+                } else {
+                    (
+                        RadialShape::Ellipse,
+                        RadialSize::Extent(RadialExtent::FarthestCorner),
+                        pos,
+                        &groups[1..],
+                    )
+                }
+            } else {
+                (
+                    RadialShape::Ellipse,
+                    RadialSize::Extent(RadialExtent::FarthestCorner),
+                    PositionValue::center(),
+                    &groups[..],
+                )
+            }
+        }
         None => (
             RadialShape::Ellipse,
             RadialSize::Extent(RadialExtent::FarthestCorner),
@@ -1014,10 +1146,22 @@ pub(crate) fn image(value: &Value) -> Option<Image> {
                     _ => None,
                 }
             }
-            "linear-gradient" => parse_linear_gradient(arguments, false),
-            "repeating-linear-gradient" => parse_linear_gradient(arguments, true),
-            "radial-gradient" => parse_radial_gradient(arguments, false),
-            "repeating-radial-gradient" => parse_radial_gradient(arguments, true),
+            "linear-gradient" => parse_linear_gradient(arguments, false, false),
+            "-webkit-linear-gradient" | "-moz-linear-gradient" => {
+                parse_linear_gradient(arguments, false, true)
+            }
+            "repeating-linear-gradient" => parse_linear_gradient(arguments, true, false),
+            "-webkit-repeating-linear-gradient" | "-moz-repeating-linear-gradient" => {
+                parse_linear_gradient(arguments, true, true)
+            }
+            "radial-gradient" => parse_radial_gradient(arguments, false, false),
+            "-webkit-radial-gradient" | "-moz-radial-gradient" => {
+                parse_radial_gradient(arguments, false, true)
+            }
+            "repeating-radial-gradient" => parse_radial_gradient(arguments, true, false),
+            "-webkit-repeating-radial-gradient" | "-moz-repeating-radial-gradient" => {
+                parse_radial_gradient(arguments, true, true)
+            }
             "conic-gradient" => parse_conic_gradient(arguments, false),
             "repeating-conic-gradient" => parse_conic_gradient(arguments, true),
             _ => None,
@@ -1049,7 +1193,7 @@ struct Layer {
     color: Option<Color>,
 }
 
-fn layer(parts: &[&Value], last: bool) -> Option<Layer> {
+fn layer(parts: &[&Value], last: bool, quirks: bool) -> Option<Layer> {
     let mut l = Layer {
         image: None,
         position: None,
@@ -1117,7 +1261,12 @@ fn layer(parts: &[&Value], last: bool) -> Option<Layer> {
             continue;
         }
         if last && l.color.is_none() {
-            if let Some(c) = Color::parse(rest[0]) {
+            let parsed_color = if quirks {
+                Color::parse_quirky(rest[0])
+            } else {
+                Color::parse(rest[0])
+            };
+            if let Some(c) = parsed_color {
                 l.color = Some(c);
                 i += 1;
                 continue;
@@ -1131,7 +1280,7 @@ fn layer(parts: &[&Value], last: bool) -> Option<Layer> {
 /// Expand the `background` shorthand into its eight longhands, in the order
 /// of [`crate::PropertyId`]'s background longhands: color, image, position,
 /// size, repeat, attachment, origin, clip.
-pub(crate) fn shorthand(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
+pub(crate) fn shorthand_quirks(parts: &[&Value], quirks: bool) -> Option<Vec<PropertyValue>> {
     let pieces = layers(parts)?;
     let count = pieces.len();
     let mut images = Vec::with_capacity(count);
@@ -1143,7 +1292,7 @@ pub(crate) fn shorthand(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
     let mut clips = Vec::with_capacity(count);
     let mut color = Color::named("transparent").expect("named color");
     for (index, piece) in pieces.into_iter().enumerate() {
-        let l = layer(piece, index + 1 == count)?;
+        let l = layer(piece, index + 1 == count, quirks)?;
         images.push(l.image.unwrap_or(Image::None));
         positions.push(l.position.unwrap_or_else(PositionValue::top_left));
         sizes.push(l.size.unwrap_or(BackgroundSize::AUTO));

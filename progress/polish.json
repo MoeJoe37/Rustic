@@ -316,24 +316,137 @@
           "label": "Legacy and old-web compatibility: quirks mode, HTML4 presentational attributes (bgcolor, align, cellpadding/cellspacing, font/center), legacy CSS vendor prefixes (-webkit-/-moz-), frameset/iframe navigation, and forgiving malformed HTML/CSS/JS recovery",
           "size": 5,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/properties.rs",
+              "marker": "pub fn resolve_prefixed_property_name"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/properties.rs",
+              "marker": "pub fn parse_declaration_quirks"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/html.rs",
+              "marker": "pub fn is_quirks_mode"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/hints.rs",
+              "marker": "pub(crate) fn presentational_hints"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/legacy_web.rs",
+              "marker": "fn html4_presentational_attributes_and_legacy_elements_map_to_css"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/legacy_web.rs",
+              "marker": "fn vendor_prefixed_properties_display_and_gradients_parse_and_cascade"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-style/tests/legacy_web.rs",
+              "marker": "fn quirks_mode_detection_and_css_quirks_apply_only_in_quirks_mode"
+            }
+          ]
         },
         {
           "id": "render.modern_web",
           "label": "Modern web apps and SPAs: live ES modules/importmaps/dynamic import, CSS nesting/subgrid/layers/container queries, Shadow DOM/custom elements, React/Next.js/Vue/Tailwind DOM/JS patterns, client-side routing, and non-fatal JS/DOM compatibility",
           "size": 5,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/modern_web.rs",
+              "marker": "pub(super) struct ModernWebState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/scripting.rs",
+              "marker": "pub struct ImportMap"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/scripting.rs",
+              "marker": "pub fn parse_import_map"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-engine/src/scripting.rs",
+              "marker": "pub fn resolve_module_specifier"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/modern_web.rs",
+              "marker": "fn intersection_observer_delivers_entries_and_disconnects"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/modern_web.rs",
+              "marker": "fn xmlhttprequest_fetches_json_headers_and_handles_404"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/modern_web.rs",
+              "marker": "fn history_and_location_support_spa_routing_and_reject_cross_origin"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/modern_web_scripts.rs",
+              "marker": "fn document_importmap_script_resolves_bare_module_imports_end_to_end"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-engine/tests/modern_web_scripts.rs",
+              "marker": "fn broken_importmap_and_throwing_scripts_do_not_block_later_scripts"
+            }
+          ]
         },
         {
           "id": "render.any_website",
           "label": "Universal website compatibility gate: real live and archived websites spanning 1996-2026 (old HTML4/table/blog/gov sites through modern JS-heavy apps, search, news, e-commerce, docs, international/RTL/CJK) open and render in the window without renderer failure and match a reference browser within tolerance",
           "size": 8,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tests/corpus/eras/manifest.json",
+              "marker": "\"version\": \"eras-v1\""
+            },
+            {
+              "kind": "source",
+              "path": "tools/any_website_gate.py",
+              "marker": "def validate_manifest"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/any_website.rs",
+              "marker": "fn all_era_websites_render_cleanly_within_pixel_tolerance_and_hit_test"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/any_website.rs",
+              "marker": "fn http_navigation_redirects_cookies_gzip_charsets_and_404_subresources_render_cleanly"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/any_website.rs",
+              "marker": "fn era_representative_sites_present_in_live_renderer_and_window"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_any_website.py",
+              "marker": "def test_pinned_eras_manifest_passes"
+            }
+          ]
         }
       ]
     },

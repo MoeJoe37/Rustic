@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aurora Workspace 2025 — Modern CSS Layers, Nesting, Container &amp; Scope</title>
+<style>
+@layer reset, tokens, layout, components;
+
+@layer reset {
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+}
+
+@layer tokens {
+  :root {
+    --bg: #f4f6fb;
+    --surface: #ffffff;
+    --surface-2: #e9eef7;
+    --ink: #0f172a;
+    --muted: #475569;
+    --accent: #4f46e5;
+    --accent-2: #06b6d4;
+    --border: #d4dce8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1f2937;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+    }
+  }
+}
+
+@layer layout {
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .app-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    & .brand {
+      font-weight: bold;
+      font-size: 18px;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    & nav {
+      display: flex;
+      gap: 14px;
+      & a {
+        color: var(--muted);
+        text-decoration: none;
+        padding: 6px 10px;
+        border-radius: 8px;
+      }
+      & a.active {
+        background: var(--accent);
+        color: #ffffff;
+      }
+    }
+  }
+  .workspace {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 20px;
+    padding: 20px 28px;
+  }
+}
+
+@layer components {
+  .hero-strip {
+    margin: 18px 28px 0 28px;
+    padding: 20px 24px;
+    border-radius: 14px;
+    color: #ffffff;
+    background-image: linear-gradient(120deg, #4f46e5 0%, #0284c7 60%, #0d9488 100%);
+  }
+  .card-host {
+    container-type: inline-size;
+    container-name: panel;
+  }
+  .workspace-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    & h2 {
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+  }
+  @container panel (min-width: 300px) {
+    .workspace-card {
+      padding: 22px;
+    }
+  }
+  @scope (.workspace-card) to (.nested-slot) {
+    p {
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+  }
+  .swatch-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 12px 0;
+  }
+  .swatch {
+    height: 76px;
+    border-radius: 10px;
+    padding: 10px;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 12px;
+  }
+  .swatch-linear {
+    background-image: linear-gradient(135deg, #6366f1, #ec4899);
+  }
+  .swatch-radial {
+    background-image: radial-gradient(circle at 30% 30%, #22d3ee, #1e3a8a);
+  }
+  .swatch-conic {
+    background-image: conic-gradient(from 45deg, #4f46e5, #06b6d4, #10b981, #f59e0b, #4f46e5);
+  }
+  .theme-dark-preview {
+    background: #111827;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 14px;
+  }
+  .btn {
+    border: none;
+    background: var(--accent);
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: bold;
+  }
+  dialog.release-dialog {
+    position: relative;
+    margin-top: 12px;
+    width: 100%;
+    border: 1px solid #818cf8;
+    border-radius: 12px;
+    padding: 14px 16px;
+    background: #eef2ff;
+    color: #1e1b4b;
+  }
+}
+</style>
+</head>
+<body>
+<header class="app-bar">
+  <a class="brand" href="#aurora">Aurora 2025</a>
+  <nav aria-label="Workspace navigation">
+    <a class="active" href="#canvas">Canvas</a>
+    <a href="#tokens">Tokens</a>
+    <a href="#settings">Settings</a>
+  </nav>
+</header>
+<section class="hero-strip">
+  <h1>Modern CSS Cascade Layers, Nesting, Container Queries &amp; Scope</h1>
+  <p>Verifies 2025 platform primitives including linear, radial, and conic gradients, dialog, and popover attributes.</p>
+</section>
+<main class="workspace">
+  <div class="card-host">
+    <article class="workspace-card">
+      <h2>Design Token Gradients</h2>
+      <p>Scoped paragraph inside <code>@scope (.workspace-card)</code> showcasing modern multi-gradient painting.</p>
+      <div class="swatch-row">
+        <div class="swatch swatch-linear">Linear</div>
+        <div class="swatch swatch-radial">Radial</div>
+        <div class="swatch swatch-conic">Conic</div>
+      </div>
+      <div class="nested-slot" style="padding:10px;border-radius:8px;background:#f1f5f9;color:#0f172a;">
+        <p>Nested slot excluded from outer @scope rule.</p>
+      </div>
+      <div style="margin-top:12px;">
+        <button class="btn" type="button" popovertarget="aurora-help">Toggle Help Popover</button>
+        <div id="aurora-help" popover>Keyboard shortcuts: Cmd+K command palette, Cmd+/ help.</div>
+      </div>
+    </article>
+  </div>
+  <div>
+    <article class="workspace-card">
+      <h2>Interactive Dialog &amp; Dark Theme Preview</h2>
+      <p>Native HTML <code>&lt;dialog open&gt;</code> rendered alongside an embedded dark-mode surface panel.</p>
+      <dialog class="release-dialog" open>
+        <strong>Workspace Synced</strong>
+        <p style="margin-top:4px;color:#312e81;">All cascade layers and container rules evaluated cleanly.</p>
+      </dialog>
+      <div class="theme-dark-preview">
+        <strong>Dark Mode Surface</strong>
+        <p style="color:#cbd5e1;margin-top:4px;">High-contrast night palette verified alongside light mode.</p>
+      </div>
+    </article>
+  </div>
+</main>
+</body>
+</html>

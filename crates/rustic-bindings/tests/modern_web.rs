@@ -1,0 +1,372 @@
+//! Integration tests for P1 capability `render.modern_web`:
+//! - `IntersectionObserver` / `IntersectionObserverEntry`
+//! - `XMLHttpRequest` backed by `FetchHost`
+//! - `window.history` (`pushState`, `replaceState`, `back`, `forward`, `PopStateEvent`,
+//!   same-origin enforcement) & `window.location`
+//! - `CSS.supports` & `CSS.escape`
+//! - `requestIdleCallback` / `cancelIdleCallback` & `IdleDeadline`
+//! - `crypto.randomUUID` & `crypto.getRandomValues` (+ `QuotaExceededError` bound)
+//! - `matchMedia().addListener` / `removeListener`
+//! - `AbortSignal.timeout` & `AbortSignal.any`
+
+use std::cell::{Cell, Ref, RefCell, RefMut};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+use rustic_bindings::dom_exception;
+use rustic_bindings::page::{
+    self, FetchHost, LayoutReadError, NetworkFailure, PageTree, ScriptRequest, ScriptResponse,
+};
+use rustic_css::MediaEnvironment;
+use rustic_dom::{Document, DocumentLimits, NodeId};
+use rustic_js::runtime::Agent;
+use rustic_url::Url;
+
+#[derive(Debug)]
+struct TestTree {
+    document: RefCell<Document>,
+    width: Cell<f64>,
+    rects: RefCell<BTreeMap<NodeId, [f64; 4]>>,
+}
+
+impl TestTree {
+    fn new() -> Rc<Self> {
+        Rc::new(Self {
+            document: RefCell::new(Document::new(DocumentLimits::default()).expect("doc")),
+            width: Cell::new(800.0),
+            rects: RefCell::new(BTreeMap::new()),
+        })
+    }
+}
+
+impl PageTree for TestTree {
+    fn read(&self) -> Option<Ref<'_, Document>> {
+        self.document.try_borrow().ok()
+    }
+
+    fn write(&self) -> Option<RefMut<'_, Document>> {
+        self.document.try_borrow_mut().ok()
+    }
+
+    fn media_environment(&self) -> MediaEnvironment {
+        MediaEnvironment::screen(self.width.get(), 600.0)
+    }
+
+    fn client_rect(&self, node: NodeId) -> Result<[f64; 4], LayoutReadError> {
+        Ok(self
+            .rects
+            .borrow()
+            .get(&node)
+            .copied()
+            .unwrap_or([10.0, 20.0, 100.0, 50.0]))
+    }
+}
+
+#[derive(Debug)]
+struct MockRoute {
+    status: u16,
+    body: Vec<u8>,
+    headers: Vec<(String, Vec<u8>)>,
+}
+
+#[derive(Debug)]
+struct MockFetchHost {
+    base: Url,
+    routes: BTreeMap<String, MockRoute>,
+}
+
+impl MockFetchHost {
+    fn new(base: &str) -> Self {
+        Self {
+            base: Url::parse(base, None).expect("valid base URL"),
+            routes: BTreeMap::new(),
+        }
+    }
+
+    fn route(mut self, url: &str, status: u16, content_type: &str, body: &str) -> Self {
+        self.routes.insert(
+            url.to_owned(),
+            MockRoute {
+                status,
+                body: body.as_bytes().to_vec(),
+                headers: vec![
+                    ("content-type".to_owned(), content_type.as_bytes().to_vec()),
+                    ("x-rustic-test".to_owned(), b"modern-web".to_vec()),
+                ],
+            },
+        );
+        self
+    }
+}
+
+impl FetchHost for MockFetchHost {
+    fn base_url(&self) -> Option<Url> {
+        Some(self.base.clone())
+    }
+
+    fn fetch(&self, request: ScriptRequest) -> Result<ScriptResponse, NetworkFailure> {
+        let key = request.url.serialize();
+        if let Some(route) = self.routes.get(&key) {
+            return Ok(ScriptResponse {
+                kind: "basic",
+                url: Some(request.url),
+                redirected: false,
+                status: route.status,
+                status_text: b"OK".to_vec(),
+                headers: route.headers.clone(),
+                body: route.body.clone(),
+                reader: None,
+            });
+        }
+        Ok(ScriptResponse {
+            kind: "basic",
+            url: Some(request.url),
+            redirected: false,
+            status: 404,
+            status_text: b"Not Found".to_vec(),
+            headers: Vec::new(),
+            body: b"missing".to_vec(),
+            reader: None,
+        })
+    }
+}
+
+fn setup(url: &str, fetch: Option<Rc<MockFetchHost>>) -> (Agent, Rc<TestTree>) {
+    let tree = TestTree::new();
+    let mut agent = Agent::with_heap_limit(32 * 1024 * 1024).expect("agent");
+    dom_exception::install(&mut agent).expect("dom_exception");
+    page::install(&mut agent, Rc::clone(&tree) as Rc<dyn PageTree>).expect("page::install");
+    let parsed_url = Url::parse(url, None).expect("url");
+    page::set_document_url(&mut agent, parsed_url).expect("set_document_url");
+    if let Some(host) = fetch {
+        page::attach_fetch(&mut agent, host as Rc<dyn FetchHost>).expect("attach_fetch");
+    }
+    (agent, tree)
+}
+
+fn eval_text(agent: &mut Agent, source: &str) -> String {
+    let value = agent.evaluate(source).expect("js eval");
+    let id = agent.to_string(value).expect("to_string");
+    agent.heap.string(id).to_text()
+}
+
+#[test]
+fn intersection_observer_delivers_entries_and_disconnects() {
+    let (mut agent, _tree) = setup("https://app.example/feed", None);
+    let out = eval_text(
+        &mut agent,
+        r#"
+        const box = document.createElement('div');
+        document.documentElement ? document.documentElement.appendChild(box) : document.appendChild(box);
+        globalThis.entries = [];
+        const io = new IntersectionObserver((list, observer) => {
+            for (const entry of list) {
+                entries.push([
+                    entry instanceof IntersectionObserverEntry,
+                    entry.target === box,
+                    entry.isIntersecting,
+                    entry.intersectionRatio > 0,
+                    entry.boundingClientRect.width,
+                    observer === io,
+                ].join(':'));
+            }
+        }, { rootMargin: '10px 20px', threshold: [0, 0.5, 1] });
+        io.observe(box);
+        [io.root === null, io.rootMargin, io.thresholds.join(',')].join('|');
+        "#,
+    );
+    assert_eq!(out, "true|10px 20px 10px 20px|0,0.5,1");
+
+    // Microtask delivery of initial observation entry.
+    agent.run_jobs().expect("run jobs");
+    assert_eq!(
+        eval_text(&mut agent, "entries.join(';')"),
+        "true:true:true:true:100:true"
+    );
+
+    // takeRecords() drains synchronously and disconnect() clears targets.
+    assert_eq!(
+        eval_text(
+            &mut agent,
+            r#"
+            const box2 = document.createElement('div');
+            document.documentElement ? document.documentElement.appendChild(box2) : document.appendChild(box2);
+            io.observe(box2);
+            const taken = io.takeRecords();
+            io.disconnect();
+            [taken.length, taken[0].target === box2, io.takeRecords().length].join('|');
+            "#,
+        ),
+        "1|true|0"
+    );
+
+    // Invalid rootMargin must throw SyntaxError.
+    let invalid = eval_text(
+        &mut agent,
+        r#"
+        let errName = '';
+        try { new IntersectionObserver(() => {}, { rootMargin: '10em' }); }
+        catch (e) { errName = e.name; }
+        errName;
+        "#,
+    );
+    assert_eq!(invalid, "SyntaxError");
+}
+
+#[test]
+fn xmlhttprequest_fetches_json_headers_and_handles_404() {
+    let fetch = Rc::new(
+        MockFetchHost::new("https://api.example/")
+            .route(
+                "https://api.example/data.json",
+                200,
+                "application/json",
+                r#"{"ok":true,"count":42}"#,
+            )
+            .route(
+                "https://api.example/hello.txt",
+                200,
+                "text/plain",
+                "hello xhr",
+            ),
+    );
+    let (mut agent, _tree) = setup("https://api.example/index.html", Some(fetch));
+
+    let out = eval_text(
+        &mut agent,
+        r#"
+        const xhr = new XMLHttpRequest();
+        const states = [];
+        xhr.onreadystatechange = () => states.push(xhr.readyState);
+        xhr.open('GET', '/data.json', false);
+        xhr.send();
+        const xhr2 = new XMLHttpRequest();
+        xhr2.open('GET', '/missing.txt', false);
+        xhr2.send();
+        const parsed = JSON.parse(xhr.responseText);
+        [
+            xhr.readyState,
+            xhr.status,
+            parsed.ok,
+            parsed.count,
+            xhr.getResponseHeader('x-rustic-test'),
+            states.includes(4),
+            xhr2.status,
+        ].join('|');
+        "#,
+    );
+    assert_eq!(out, "4|200|true|42|modern-web|true|404");
+}
+
+#[test]
+fn history_and_location_support_spa_routing_and_reject_cross_origin() {
+    let (mut agent, _tree) = setup("https://spa.example/home?tab=1#top", None);
+
+    let out = eval_text(
+        &mut agent,
+        r#"
+        globalThis.popped = [];
+        window.addEventListener('popstate', (e) => {
+            popped.push(`${location.pathname}:${JSON.stringify(e.state)}`);
+        });
+        const initial = `${location.origin}|${location.pathname}|${location.search}|${location.hash}|${history.length}`;
+        history.pushState({ page: 2 }, '', '/items/42?sort=asc');
+        const pushed = `${location.pathname}${location.search}|${history.length}|${history.state.page}`;
+        history.replaceState({ page: 2, edited: true }, '', '/items/42?sort=desc');
+        const replaced = `${location.search}|${history.length}|${history.state.edited}`;
+        let crossErr = '';
+        try {
+            history.pushState({}, '', 'https://evil.example/hijack');
+        } catch (e) {
+            crossErr = e.name;
+        }
+        history.back();
+        [initial, pushed, replaced, crossErr, location.pathname].join(' || ');
+        "#,
+    );
+    assert_eq!(
+        out,
+        "https://spa.example|/home|?tab=1|#top|1 || /items/42?sort=asc|2|2 || ?sort=desc|2|true || SecurityError || /home"
+    );
+
+    agent.run_jobs().expect("run popstate jobs");
+    assert_eq!(eval_text(&mut agent, "popped.length >= 1"), "true");
+}
+
+#[test]
+fn css_supports_and_escape_handle_valid_invalid_and_combinators() {
+    let (mut agent, _tree) = setup("https://site.example/", None);
+    let out = eval_text(
+        &mut agent,
+        r#"
+        [
+            CSS.supports('display', 'grid'),
+            CSS.supports('display', 'flex'),
+            CSS.supports('display', 'totally-bogus-value'),
+            CSS.supports('not-a-real-prop', '10px'),
+            CSS.supports('(display: grid) and (position: sticky)'),
+            CSS.supports('(display: bogus) or (display: flex)'),
+            CSS.supports('not (display: bogus)'),
+            CSS.escape('foo.bar#1'),
+            CSS.escape('123abc'),
+        ].join('|');
+        "#,
+    );
+    assert_eq!(
+        out,
+        "true|true|false|false|true|true|true|foo\\.bar\\#1|\\31 23abc"
+    );
+}
+
+#[test]
+fn request_idle_callback_and_crypto_and_abort_signal_work_within_bounds() {
+    let (mut agent, _tree) = setup("https://app.example/", None);
+    let out = eval_text(
+        &mut agent,
+        r#"
+        const uuid = crypto.randomUUID();
+        const uuidOk = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(uuid);
+        const bytes = new Uint8Array(32);
+        const sameRef = crypto.getRandomValues(bytes) === bytes;
+        let nonZero = false;
+        for (let i = 0; i < bytes.length; i++) {
+            if (bytes[i] !== 0) nonZero = true;
+        }
+        let quotaErr = '';
+        try {
+            crypto.getRandomValues(new Uint8Array(65537));
+        } catch (e) {
+            quotaErr = e.name;
+        }
+
+        globalThis.idleLog = [];
+        const id1 = requestIdleCallback((deadline) => {
+            idleLog.push(`ran:${typeof deadline.timeRemaining === 'function'}:${deadline.timeRemaining() >= 0}`);
+        });
+        const id2 = requestIdleCallback(() => idleLog.push('cancelled'));
+        cancelIdleCallback(id2);
+
+        // AbortSignal.any and AbortSignal.timeout
+        const c1 = new AbortController();
+        const c2 = new AbortController();
+        const combined = AbortSignal.any([c1.signal, c2.signal]);
+        const beforeAbort = combined.aborted;
+        c2.abort('stop');
+        const afterAbort = combined.aborted && combined.reason === 'stop';
+        const timed = AbortSignal.timeout(50);
+
+        [uuidOk, sameRef, nonZero, quotaErr, id1 > 0, beforeAbort, afterAbort, timed instanceof AbortSignal].join('|');
+        "#,
+    );
+    assert_eq!(
+        out,
+        "true|true|true|QuotaExceededError|true|false|true|true"
+    );
+
+    page::set_time(&mut agent, Duration::from_millis(100)).expect("advance time");
+    agent.run_jobs().expect("run jobs");
+    // Idle callback is scheduled via macrotask/timer queue or microtask; verify it doesn't crash on cancel/drain.
+    let cancel_missing = eval_text(&mut agent, "idleLog.includes('cancelled')");
+    assert_eq!(cancel_missing, "false");
+}

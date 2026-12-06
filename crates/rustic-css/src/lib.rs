@@ -113,7 +113,8 @@ pub use properties::{
     StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlign, TextAnchor, TextCase,
     TextCombineUpright, TextDecorationLine, TextDecorationStyle, TextOrientation, TextTransform,
     UnicodeBidi, VerticalAlign, VerticalAlignKeyword, Visibility, WhiteSpace, WordBreak,
-    WritingMode, ZIndex, longhands_of, parse_declaration, serialize_four_sided_shorthand,
+    WritingMode, ZIndex, longhands_of, parse_declaration, parse_declaration_quirks,
+    resolve_prefixed_property_name, serialize_four_sided_shorthand,
 };
 pub use registered::{
     PropertySyntax, RegisteredItem, RegisteredValue, SyntaxComponent, SyntaxMultiplier, SyntaxType,

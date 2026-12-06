@@ -8,6 +8,7 @@ use rustic_js::module::{GraphError, GraphLimits, ModuleGraph, ModuleRecord, Modu
 use rustic_url::Url;
 
 use crate::ScriptStop;
+use crate::scripting::{ImportMap, ImportMapError, ImportMapLimits, resolve_module_specifier};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum ModuleKey {
@@ -29,9 +30,22 @@ pub(crate) enum ModuleState {
 #[derive(Default)]
 pub(crate) struct LocalModules {
     records: HashMap<ModuleKey, ModuleState>,
+    import_map: ImportMap,
 }
 
 impl LocalModules {
+    pub(crate) fn merge_import_map(
+        &mut self,
+        map: ImportMap,
+        limits: ImportMapLimits,
+    ) -> Result<(), ImportMapError> {
+        self.import_map.merge(map, limits)
+    }
+
+    pub(crate) fn import_map(&self) -> &ImportMap {
+        &self.import_map
+    }
+
     pub(crate) fn contains(&self, key: &ModuleKey) -> bool {
         self.records.contains_key(key)
     }
@@ -79,7 +93,7 @@ impl LocalModules {
             limits,
             |referrer, request| {
                 let base = self.base(referrer).ok_or(())?;
-                resolve_import(base, request)
+                resolve_import(base, request, &self.import_map)
                     .map(ModuleKey::External)
                     .ok_or(())
             },
@@ -101,14 +115,14 @@ impl LocalModules {
     }
 }
 
-pub(crate) fn resolve_import(base: &Url, request: &ModuleRequest) -> Option<Url> {
+pub(crate) fn resolve_import(
+    base: &Url,
+    request: &ModuleRequest,
+    import_map: &ImportMap,
+) -> Option<Url> {
     if !request.attributes().is_empty() {
         return None;
     }
     let specifier = String::from_utf16_lossy(request.specifier());
-    if specifier.starts_with('/') || specifier.starts_with("./") || specifier.starts_with("../") {
-        Url::parse(&specifier, Some(base)).ok()
-    } else {
-        Url::parse(&specifier, None).ok()
-    }
+    resolve_module_specifier(&specifier, base, import_map)
 }

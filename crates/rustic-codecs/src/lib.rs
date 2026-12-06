@@ -27,7 +27,8 @@ mod webp;
 pub use gif::decode_gif;
 pub use gzip::gzip_decompress;
 pub use image::{
-    Animation, DecodeLimits, Frame, ImageError, ImageFormat, decode_animation, decode_image, sniff,
+    Animation, AnimationFrame, DecodeLimits, Frame, ImageError, ImageFormat, decode_animated_image,
+    decode_animation, decode_image, sniff,
 };
 pub use inflate::{InflateError, inflate, zlib_decompress};
 pub use jpeg::decode_jpeg;

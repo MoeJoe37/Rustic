@@ -30,7 +30,7 @@ enum Resolved<'a> {
     Rounded(&'a RoundedRect),
     RoundedRing(&'a RoundedRect, &'a RoundedRect),
     Shadow(&'a BoxShadow),
-    Image(CssRect, &'a Arc<Image>),
+    Image(CssRect, &'a Arc<Image>, bool),
 }
 
 /// A layer a fill paints inside.
@@ -40,6 +40,7 @@ enum Scope<'a> {
         opacity: f64,
         blend: BlendMode,
         filter: Option<&'a [FilterOp]>,
+        mask_images: Vec<&'a Arc<Image>>,
     },
     Clip(Resolved<'a>),
     Transform {
@@ -125,6 +126,7 @@ fn resolve<'a>(shape: &Shape, list: &'a DisplayList) -> Result<Resolved<'a>, Ras
         Shape::Image { rect, image } => Resolved::Image(
             rect,
             list.images().get(image).ok_or(RasterError::InvalidList)?,
+            list.image_nearest(image),
         ),
     })
 }
@@ -164,7 +166,7 @@ fn corners((x0, y0, x1, y1): Bounds) -> [PathPoint; 4] {
 /// shadow's blur.
 fn fill_bounds(shape: &Resolved<'_>, clip: Clip, map: &Homography) -> Option<Bounds> {
     let (local, sigma) = match *shape {
-        Resolved::Plain(Shape::Rect(r)) | Resolved::Image(r, _) => (rect_bounds(r), 0.0),
+        Resolved::Plain(Shape::Rect(r)) | Resolved::Image(r, _, _) => (rect_bounds(r), 0.0),
         Resolved::Plain(Shape::Ring { outer, .. }) => (rect_bounds(outer), 0.0),
         Resolved::Plain(Shape::Quad(points)) => {
             let mut b = (
@@ -282,11 +284,21 @@ fn flatten(list: &DisplayList, factor: f64) -> Result<Flat<'_>, RasterError> {
                         .map(|op| filter_reach(op, scale))
                         .fold(0usize, usize::saturating_add)
                 });
+                let mut mask_images = Vec::new();
+                if let Some(ops) = ops {
+                    for op in ops {
+                        if let FilterOp::Mask { image, .. } = *op {
+                            mask_images
+                                .push(list.images().get(image).ok_or(RasterError::InvalidList)?);
+                        }
+                    }
+                }
                 flat.scopes.push((
                     Scope::Group {
                         opacity: *opacity,
                         blend: *blend,
                         filter: ops,
+                        mask_images,
                     },
                     scope,
                 ));

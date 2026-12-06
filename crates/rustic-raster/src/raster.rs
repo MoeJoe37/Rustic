@@ -725,7 +725,11 @@ fn fill_mapped(
     let Some((bx, by, bw, bh)) = window(&shape, frame.bounds()) else {
         return Ok(());
     };
-    let cover = coverage(&shape, (bx, by), (bw, bh), work)?;
+    let even_odd = match item.shape {
+        Shape::Path(index) => list.paths().get(index).is_some_and(Path::even_odd),
+        _ => false,
+    };
+    let cover = coverage_with(&shape, (bx, by), (bw, bh), work, even_odd)?;
     let nodes = chain(list.clips(), item.rounded_clip)?;
     let mask = clip_mask_mapped(&nodes, map, (bx, by), (bw, bh), work)?;
     blend_color(
@@ -781,9 +785,9 @@ fn blend_color(
 }
 
 /// Draw an image item whose coordinates `map` takes to device pixels: each
-/// device pixel samples the image bilinearly at the local point its center
-/// comes from, weighted by how much of the pixel the mapped destination
-/// (within the clips) covers.
+/// device pixel samples the image (nearest-neighbor or bilinear) at the local
+/// point its center comes from, weighted by how much of the pixel the mapped
+/// destination (within the clips) covers.
 fn draw_image_mapped(
     pixels: &mut [u8],
     frame: Frame,
@@ -792,10 +796,18 @@ fn draw_image_mapped(
     map: &Homography,
     work: &mut Work<'_>,
 ) -> Result<(), RasterError> {
-    let Shape::Image { rect, image } = item.shape else {
+    let Shape::Image {
+        rect,
+        image: image_idx,
+    } = item.shape
+    else {
         return Ok(());
     };
-    let image = list.images().get(image).ok_or(RasterError::InvalidList)?;
+    let image = list
+        .images()
+        .get(image_idx)
+        .ok_or(RasterError::InvalidList)?;
+    let nearest = list.image_nearest(image_idx);
     let Some(inverse) = map.inverse() else {
         return Ok(());
     };
@@ -839,7 +851,12 @@ fn draw_image_mapped(
             let h = &inverse.0;
             let lx = (h[0] * center.0 + h[1] * center.1 + h[2]) / w;
             let ly = (h[3] * center.0 + h[4] * center.1 + h[5]) / w;
-            let src = sample(image, (lx - x0) * sx, (ly - y0) * sy);
+            let (u, v) = ((lx - x0) * sx, (ly - y0) * sy);
+            let src = if nearest {
+                sample_nearest(image, u, v)
+            } else {
+                sample(image, u, v)
+            };
             let keep = 1.0 - src[3] / 255.0 * coverage;
             let i = frame.offset(px, py);
             for (dst, s) in pixels[i..i + 4].iter_mut().zip(src) {
@@ -1299,6 +1316,23 @@ fn clip_mask(
     Ok(mask)
 }
 
+/// Nearest-neighbor sample of `image` at image-space `(u, v)`, clamped to the
+/// edges, as premultiplied RGBA in 0–255 (`image-rendering: pixelated | crisp-edges`).
+fn sample_nearest(image: &Image, u: f64, v: f64) -> [f64; 4] {
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    let x = (u.floor() as isize).clamp(0, (w - 1) as isize) as usize;
+    let y = (v.floor() as isize).clamp(0, (h - 1) as isize) as usize;
+    let pixels = image.pixels();
+    let i = (y * w + x) * 4;
+    let a = f64::from(pixels[i + 3]);
+    [
+        f64::from(pixels[i]) * a / 255.0,
+        f64::from(pixels[i + 1]) * a / 255.0,
+        f64::from(pixels[i + 2]) * a / 255.0,
+        a,
+    ]
+}
+
 /// Bilinear sample of `image` at image-space `(u, v)` (pixel centers at
 /// half-integers), clamped to the edges, as premultiplied RGBA in 0–255.
 fn sample(image: &Image, u: f64, v: f64) -> [f64; 4] {
@@ -1329,11 +1363,11 @@ fn sample(image: &Image, u: f64, v: f64) -> [f64; 4] {
     out
 }
 
-/// Draw an image item: each device pixel samples the image bilinearly at
-/// its center and composites source-over, weighted by how much of the pixel
-/// the destination rectangle (within the clip) covers. When the
-/// destination maps image pixels one-to-one onto device pixels, this copies
-/// them exactly.
+/// Draw an image item: each device pixel samples the image (nearest-neighbor
+/// for `pixelated`/`crisp-edges`, else bilinear) at its center and composites
+/// source-over, weighted by how much of the pixel the destination rectangle
+/// (within the clip) covers. When the destination maps image pixels one-to-one
+/// onto device pixels, this copies them exactly.
 fn draw_image(
     pixels: &mut [u8],
     frame: Frame,
@@ -1342,10 +1376,18 @@ fn draw_image(
     scale: f64,
     work: &mut Work<'_>,
 ) -> Result<(), RasterError> {
-    let Shape::Image { rect, image } = item.shape else {
+    let Shape::Image {
+        rect,
+        image: image_idx,
+    } = item.shape
+    else {
         return Ok(());
     };
-    let image = list.images().get(image).ok_or(RasterError::InvalidList)?;
+    let image = list
+        .images()
+        .get(image_idx)
+        .ok_or(RasterError::InvalidList)?;
+    let nearest = list.image_nearest(image_idx);
     let Some(mut limit) = item_bounds(item.clip, frame.bounds(), scale) else {
         return Ok(());
     };
@@ -1398,7 +1440,12 @@ fn draw_image(
             if coverage <= 0.0 {
                 continue;
             }
-            let src = sample(image, (px as f64 + 0.5 - x0) * sx, v);
+            let u = (px as f64 + 0.5 - x0) * sx;
+            let src = if nearest {
+                sample_nearest(image, u, v)
+            } else {
+                sample(image, u, v)
+            };
             let keep = 1.0 - src[3] / 255.0 * coverage;
             let i = frame.offset(px, py);
             for (dst, s) in pixels[i..i + 4].iter_mut().zip(src) {
@@ -1624,15 +1671,23 @@ fn composite_blend(dst: &mut [u8], group: &[u8], opacity: f64, mode: BlendMode) 
     }
 }
 
-/// Apply filter operations in order to a premultiplied `w`×`h` layer,
+/// Apply filter operations in order to a premultiplied `frame` layer,
 /// `scale` device pixels per CSS pixel.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "filter application needs frame coordinates, display list images, transform map, and work budget"
+)]
 fn apply_filter(
     pixels: &mut [u8],
-    (w, h): (usize, usize),
+    frame: Frame,
+    list: &DisplayList,
     ops: &[FilterOp],
     scale: f64,
+    factor: f64,
+    map: Option<&Homography>,
     work: &mut Work<'_>,
 ) -> Result<(), RasterError> {
+    let (w, h) = (frame.w, frame.h);
     for op in ops {
         work.charge((w * h) as u64)?;
         match *op {
@@ -1660,6 +1715,38 @@ fn apply_filter(
                 for p in pixels.chunks_exact_mut(4) {
                     for c in 0..3 {
                         p[c] = p[c].min(p[3]);
+                    }
+                }
+            }
+            FilterOp::Offset { dx, dy } => {
+                let src = pixels.to_vec();
+                let (dx, dy) = (dx * scale, dy * scale);
+                let (fx, fy) = (dx.floor(), dy.floor());
+                let (tx, ty) = (dx - fx, dy - fy);
+                let at = |x: isize, y: isize, c: usize| -> f64 {
+                    if x < 0 || y < 0 || x >= w as isize || y >= h as isize {
+                        0.0
+                    } else {
+                        f64::from(src[(y as usize * w + x as usize) * 4 + c])
+                    }
+                };
+                for y in 0..h {
+                    work.cancellation
+                        .check()
+                        .map_err(|_| RasterError::Cancelled)?;
+                    for x in 0..w {
+                        let (sx, sy) = (x as isize - fx as isize, y as isize - fy as isize);
+                        let dst = &mut pixels[(y * w + x) * 4..(y * w + x) * 4 + 4];
+                        for (c, out) in dst.iter_mut().enumerate() {
+                            let v = at(sx, sy, c) * (1.0 - tx) * (1.0 - ty)
+                                + at(sx - 1, sy, c) * tx * (1.0 - ty)
+                                + at(sx, sy - 1, c) * (1.0 - tx) * ty
+                                + at(sx - 1, sy - 1, c) * tx * ty;
+                            *out = v.round().clamp(0.0, 255.0) as u8;
+                        }
+                        for c in 0..3 {
+                            dst[c] = dst[c].min(dst[3]);
+                        }
                     }
                 }
             }
@@ -1736,6 +1823,87 @@ fn apply_filter(
                     }
                 }
             }
+            FilterOp::Mask {
+                image,
+                rect,
+                luminance,
+            } => {
+                let mask_img = list.images().get(image).ok_or(RasterError::InvalidList)?;
+                let inverse = map.and_then(|m| m.inverse());
+                let (rx0, ry0) = (rect.origin().x.get(), rect.origin().y.get());
+                let (rw, rh) = (rect.size().width().get(), rect.size().height().get());
+                let valid_rect = rw > 0.0 && rh > 0.0;
+                let (sx, sy) = if valid_rect {
+                    (
+                        f64::from(mask_img.width()) / rw,
+                        f64::from(mask_img.height()) / rh,
+                    )
+                } else {
+                    (0.0, 0.0)
+                };
+                for row in 0..h {
+                    work.cancellation
+                        .check()
+                        .map_err(|_| RasterError::Cancelled)?;
+                    let py = (frame.y + row) as f64 + 0.5;
+                    for col in 0..w {
+                        let p = &mut pixels[(row * w + col) * 4..(row * w + col) * 4 + 4];
+                        if p[3] == 0 {
+                            continue;
+                        }
+                        let px = (frame.x + col) as f64 + 0.5;
+                        let local = match (map, inverse) {
+                            (None, _) => Some((px / factor, py / factor)),
+                            (Some(_), Some(inv)) => {
+                                let hw = inv.w(px, py);
+                                if hw == 0.0 {
+                                    None
+                                } else {
+                                    let ih = &inv.0;
+                                    Some((
+                                        (ih[0] * px + ih[1] * py + ih[2]) / hw,
+                                        (ih[3] * px + ih[4] * py + ih[5]) / hw,
+                                    ))
+                                }
+                            }
+                            (Some(_), None) => None,
+                        };
+                        let m = match local {
+                            Some((lx, ly))
+                                if valid_rect
+                                    && lx >= rx0
+                                    && lx < rx0 + rw
+                                    && ly >= ry0
+                                    && ly < ry0 + rh =>
+                            {
+                                let sampled = sample(mask_img, (lx - rx0) * sx, (ly - ry0) * sy);
+                                if luminance {
+                                    // Premultiplied RGB already includes mask alpha:
+                                    // (0.2126*R + 0.7152*G + 0.0722*B) * A.
+                                    ((0.2126 * sampled[0]
+                                        + 0.7152 * sampled[1]
+                                        + 0.0722 * sampled[2])
+                                        / 255.0)
+                                        .clamp(0.0, 1.0)
+                                } else {
+                                    (sampled[3] / 255.0).clamp(0.0, 1.0)
+                                }
+                            }
+                            _ => 0.0,
+                        };
+                        if m <= 0.0 {
+                            p.copy_from_slice(&[0, 0, 0, 0]);
+                        } else if m < 1.0 {
+                            for ch in p.iter_mut() {
+                                *ch = (f64::from(*ch) * m).round().clamp(0.0, 255.0) as u8;
+                            }
+                            for c in 0..3 {
+                                p[c] = p[c].min(p[3]);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -1751,6 +1919,8 @@ enum Layer {
         filter: Option<usize>,
         /// Device pixels per CSS pixel where the group opened.
         scale: f64,
+        /// Active transform map when the group opened, if any.
+        map: Option<Homography>,
     },
     Clip(Shape, Option<Homography>),
     Transform {
@@ -1946,10 +2116,11 @@ pub(crate) fn filter_reach(op: &FilterOp, scale: f64) -> usize {
     };
     match *op {
         FilterOp::Blur(sigma) => blur_reach(sigma * scale),
+        FilterOp::Offset { dx, dy } => px(dx).saturating_add(px(dy)),
         FilterOp::DropShadow { dx, dy, sigma, .. } => blur_reach(sigma * scale)
             .saturating_add(px(dx))
             .saturating_add(px(dy)),
-        FilterOp::Color(_) => 0,
+        FilterOp::Color(_) | FilterOp::Mask { .. } => 0,
     }
 }
 
@@ -2183,6 +2354,7 @@ fn render(
                         blend: *blend,
                         filter: *filter,
                         scale: group_scale(maps.last(), factor),
+                        map: maps.last().copied(),
                     },
                     DisplayCommand::BeginClip { shape, .. } => {
                         Layer::Clip(*shape, maps.last().copied())
@@ -2234,13 +2406,23 @@ fn render(
                             blend,
                             filter,
                             scale,
+                            map,
                         },
                     ) => {
                         let mut group = group.ok_or(RasterError::InvalidList)?;
                         work.charge(u64::from(size.0) * u64::from(size.1))?;
                         if let Some(f) = filter {
                             let ops = list.filters().get(f).ok_or(RasterError::InvalidList)?;
-                            apply_filter(&mut group, window_size, ops, scale, work)?;
+                            apply_filter(
+                                &mut group,
+                                frame,
+                                list,
+                                ops,
+                                scale,
+                                factor,
+                                map.as_ref(),
+                                work,
+                            )?;
                         }
                         composite_blend(
                             target(&mut groups, &mut surface.pixels),
@@ -2253,14 +2435,26 @@ fn render(
                     (DisplayCommand::EndClip, Layer::Clip(shape, None)) => {
                         let contours = contours(&shape, list.paths(), list.rounded(), factor);
                         work.charge(contours.iter().map(|c| c.len() as u64).sum())?;
-                        coverage(&contours, origin, window_size, work)?
+                        let even_odd = match shape {
+                            Shape::Path(index) => {
+                                list.paths().get(index).is_some_and(Path::even_odd)
+                            }
+                            _ => false,
+                        };
+                        coverage_with(&contours, origin, window_size, work, even_odd)?
                     }
                     (DisplayCommand::EndClip, Layer::Clip(shape, Some(map))) => {
                         let local = local_contours(&shape, list);
                         let contours: Vec<Vec<Point>> =
                             local.iter().map(|c| project(c, &map, None)).collect();
                         work.charge(contours.iter().map(|c| c.len() as u64).sum())?;
-                        coverage(&contours, origin, window_size, work)?
+                        let even_odd = match shape {
+                            Shape::Path(index) => {
+                                list.paths().get(index).is_some_and(Path::even_odd)
+                            }
+                            _ => false,
+                        };
+                        coverage_with(&contours, origin, window_size, work, even_odd)?
                     }
                     (
                         DisplayCommand::EndTransform,

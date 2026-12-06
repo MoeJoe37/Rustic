@@ -118,6 +118,9 @@ fn shadow(parts: &[&Value], max_lengths: usize, allow_inset: bool) -> Option<Sha
     })
 }
 
+/// Maximum shadows in one `box-shadow` or `text-shadow` list.
+const MAX_SHADOWS: usize = 64;
+
 /// Parse `box-shadow`: `none` (an empty list) or comma-separated shadows.
 pub(crate) fn box_shadow(parts: &[&Value]) -> Option<Vec<Shadow>> {
     if let [only] = parts {
@@ -125,9 +128,31 @@ pub(crate) fn box_shadow(parts: &[&Value]) -> Option<Vec<Shadow>> {
             return Some(Vec::new());
         }
     }
-    parts
-        .split(|v| v.token() == Some(&Token::Comma))
+    let groups: Vec<&[&Value]> = parts.split(|v| v.token() == Some(&Token::Comma)).collect();
+    if groups.len() > MAX_SHADOWS {
+        return None;
+    }
+    groups
+        .into_iter()
         .map(|group| shadow(group, 4, true))
+        .collect()
+}
+
+/// Parse `text-shadow`: `none` (an empty list) or comma-separated shadows
+/// (`<offset-x> <offset-y> <blur-radius>? <color>?`, CSS Text Decoration 3 §4).
+pub(crate) fn text_shadow(parts: &[&Value]) -> Option<Vec<Shadow>> {
+    if let [only] = parts {
+        if ident(only).is_some_and(|i| i.eq_ignore_ascii_case("none")) {
+            return Some(Vec::new());
+        }
+    }
+    let groups: Vec<&[&Value]> = parts.split(|v| v.token() == Some(&Token::Comma)).collect();
+    if groups.len() > MAX_SHADOWS {
+        return None;
+    }
+    groups
+        .into_iter()
+        .map(|group| shadow(group, 3, false))
         .collect()
 }
 
@@ -296,5 +321,14 @@ keywords! {
     Isolation {
         Auto => "auto",
         Isolate => "isolate",
+    }
+}
+
+keywords! {
+    /// `mask-mode` values (CSS Masking 1 §7.8).
+    MaskMode {
+        MatchSource => "match-source",
+        Alpha => "alpha",
+        Luminance => "luminance",
     }
 }

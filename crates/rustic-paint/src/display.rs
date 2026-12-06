@@ -3,20 +3,23 @@
 //! overflow clips; opacity groups; CSS Backgrounds 3 §2.11 canvas propagation.
 
 use crate::background::layer_tiles;
-use crate::clip::{Resolved, polygon_contains, resolve_shape};
+use crate::clip::{Resolved, contours_contain, resolve_shape};
 use crate::color::{Srgba, srgba};
 use crate::decorations::{
     darker, dashed_edge_contours, dotted_edge_contours, groove_ridge_colors,
     stroke_closed_polyline, wavy_span_contours,
 };
+use crate::gradient::rasterize_gradient;
 use crate::matrix::{BoxTransform, Homography, box_transform, perspective_of};
 use crate::rounded::{RoundedRect, clip_convex, used_corners};
+use crate::svg_refs::{resolve_svg_clip_path, resolve_svg_filter};
 use rustic_base::CancellationToken;
 use rustic_css::Overflow;
 use rustic_css::{
     Attachment, BackfaceVisibility, BorderStyle, BorderWidth, ClipPath, Float, GeometryBox,
-    Image as CssImage, LengthPercentage, LengthUnit, OutlineStyle, Position, PropertyId as P,
-    PropertyValue as V, TextDecorationStyle, Visibility, VisualBox, ZIndex,
+    Image as CssImage, ImageRendering, LengthPercentage, LengthUnit, MaskMode, ObjectFit,
+    OutlineStyle, Position, PropertyId as P, PropertyValue as V, TextDecorationStyle, Visibility,
+    VisualBox, ZIndex,
 };
 use rustic_css::{BlendMode, FilterFunction, Isolation};
 use rustic_dom::{Document, HTML_NAMESPACE, NodeId, NodeKind};
@@ -318,6 +321,13 @@ pub struct BoxShadow {
 pub enum FilterOp {
     /// A Gaussian blur of every channel with this standard deviation.
     Blur(f64),
+    /// Translate the group surface by `(dx, dy)` CSS pixels (SVG `<feOffset>`).
+    Offset {
+        /// Horizontal offset in CSS pixels.
+        dx: f64,
+        /// Vertical offset in CSS pixels.
+        dy: f64,
+    },
     /// A 4×5 color matrix, row-major: each output channel of r, g, b, a is
     /// the dot product of its row with (r, g, b, a, 1).
     Color([f64; 20]),
@@ -331,6 +341,17 @@ pub enum FilterOp {
         sigma: f64,
         /// Shadow color.
         color: Srgba,
+    },
+    /// Multiply the group's premultiplied channels by the alpha or ITU-R
+    /// luminance of `image` stretched over `rect` (CSS Masking 1 §7).
+    Mask {
+        /// Index into [`DisplayList::images`].
+        image: usize,
+        /// Target mask positioning rectangle in local CSS pixels.
+        rect: CssRect,
+        /// When true, modulate by ITU-R luminance (`0.2126*R + 0.7152*G + 0.0722*B`)
+        /// times mask alpha; when false, modulate by mask alpha.
+        luminance: bool,
     },
 }
 
@@ -575,6 +596,8 @@ pub struct DisplayList {
     paths: Vec<Path>,
     /// Images referenced by [`Shape::Image`].
     images: Vec<Arc<Image>>,
+    /// Parallel to `images`: whether each image uses nearest-neighbor sampling.
+    image_nearest: Vec<bool>,
     /// Rounded clips referenced by [`DisplayItem::rounded_clip`].
     clips: Vec<ClipNode>,
     /// Rounded rectangles referenced by [`Shape::Rounded`] and
@@ -985,7 +1008,74 @@ fn palette_colors(
     }
 }
 
+/// Whether `style` requests nearest-neighbor image sampling (`pixelated` or
+/// `crisp-edges`).
+fn image_nearest_of(style: &ComputedStyle) -> bool {
+    matches!(
+        style.get(P::ImageRendering),
+        V::ImageRendering(ImageRendering::Pixelated | ImageRendering::CrispEdges)
+    )
+}
+
+/// Resolve the destination rectangle of a replaced element's image inside
+/// `content` according to CSS Images 3 §4.5 (`object-fit` and
+/// `object-position`).
+fn object_fit_rect(
+    content: CssRect,
+    img_w: f64,
+    img_h: f64,
+    style: &ComputedStyle,
+) -> Result<Option<CssRect>, PaintError> {
+    let fit = match style.get(P::ObjectFit) {
+        V::ObjectFit(f) => *f,
+        _ => return Err(PaintError::InvalidInput),
+    };
+    let pos = match style.get(P::ObjectPosition) {
+        V::ObjectPosition(p) => p,
+        _ => return Err(PaintError::InvalidInput),
+    };
+    let cx = content.origin().x.get();
+    let cy = content.origin().y.get();
+    let cw = content.size().width().get();
+    let ch = content.size().height().get();
+    if !(cw > 0.0 && ch > 0.0 && img_w > 0.0 && img_h > 0.0) {
+        return Ok(None);
+    }
+    let (dw, dh) = match fit {
+        ObjectFit::Fill => return Ok(Some(content)),
+        ObjectFit::Contain => {
+            let scale = (cw / img_w).min(ch / img_h);
+            (img_w * scale, img_h * scale)
+        }
+        ObjectFit::Cover => {
+            let scale = (cw / img_w).max(ch / img_h);
+            (img_w * scale, img_h * scale)
+        }
+        ObjectFit::None => (img_w, img_h),
+        ObjectFit::ScaleDown => {
+            if img_w <= cw && img_h <= ch {
+                (img_w, img_h)
+            } else {
+                let scale = (cw / img_w).min(ch / img_h);
+                (img_w * scale, img_h * scale)
+            }
+        }
+    };
+    if !(dw > 0.0 && dh > 0.0 && dw.is_finite() && dh.is_finite()) {
+        return Ok(None);
+    }
+    let ox = crate::clip::length(&pos.x.to_offset(), cw - dw).ok_or(PaintError::InvalidInput)?;
+    let oy = crate::clip::length(&pos.y.to_offset(), ch - dh).ok_or(PaintError::InvalidInput)?;
+    let rect = CssRect::new(
+        point(cx + ox, cy + oy)?,
+        CssSize::new(dw, dh).map_err(|_| PaintError::InvalidInput)?,
+    )
+    .map_err(|_| PaintError::InvalidInput)?;
+    Ok(Some(rect))
+}
+
 struct Builder<'a> {
+    document: &'a Document,
     viewport: CssSize,
     commands: Vec<DisplayCommand>,
     limits: PaintLimits,
@@ -993,7 +1083,7 @@ struct Builder<'a> {
     fonts: Fonts<'a>,
     svg_styles: &'a HashMap<NodeId, Arc<ComputedStyle>>,
     background_images: &'a HashMap<String, Arc<Image>>,
-    bg_image_index: HashMap<String, usize>,
+    bg_image_index: HashMap<(String, bool), usize>,
     paths: Vec<Path>,
     path_points: usize,
     /// Outlines by (face, glyph), each read once.
@@ -1005,6 +1095,7 @@ struct Builder<'a> {
     /// for one that does not decode or parse.
     svg_documents: HashMap<(usize, usize), Option<Arc<Document>>>,
     images: Vec<Arc<Image>>,
+    image_nearest: Vec<bool>,
     clips: Vec<ClipNode>,
     rounded: Vec<RoundedRect>,
     shadows: Vec<BoxShadow>,
@@ -1012,6 +1103,13 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
+    fn push_image(&mut self, image: Arc<Image>, nearest: bool) -> usize {
+        let idx = self.images.len();
+        self.images.push(image);
+        self.image_nearest.push(nearest);
+        idx
+    }
+
     /// Store a box's `filter` as operations, or `None` for `none`.
     fn filter(&mut self, style: &ComputedStyle) -> Result<Option<usize>, PaintError> {
         let V::Filter(functions) = style.get(P::Filter) else {
@@ -1024,26 +1122,87 @@ impl Builder<'_> {
             None => Ok(0.0),
             Some(lp) => crate::clip::length(lp, 0.0).ok_or(PaintError::InvalidInput),
         };
+        let current = color(style, P::Color)?;
         let mut ops = Vec::with_capacity(functions.len());
         for function in functions {
-            ops.push(match function {
-                // SVG filter references are not applied yet (TD-307).
-                FilterFunction::Url(_) => continue,
-                FilterFunction::Blur(r) => FilterOp::Blur(px(Some(r))?.max(0.0)),
-                FilterFunction::DropShadow(s) => FilterOp::DropShadow {
+            match function {
+                FilterFunction::Url(url) => {
+                    ops.extend(resolve_svg_filter(self.document, url, current));
+                }
+                FilterFunction::Blur(r) => ops.push(FilterOp::Blur(px(Some(r))?.max(0.0))),
+                FilterFunction::DropShadow(s) => ops.push(FilterOp::DropShadow {
                     dx: px(Some(&s.x))?,
                     dy: px(Some(&s.y))?,
                     sigma: px(s.blur.as_ref())?.max(0.0) / 2.0,
                     color: match s.color {
                         Some(c) => srgba(&c).ok_or(PaintError::InvalidInput)?,
-                        None => color(style, P::Color)?,
+                        None => current,
                     },
-                },
-                other => FilterOp::Color(color_matrix(other).ok_or(PaintError::InvalidInput)?),
+                }),
+                other => {
+                    ops.push(FilterOp::Color(
+                        color_matrix(other).ok_or(PaintError::InvalidInput)?,
+                    ));
+                }
+            }
+        }
+        if ops.is_empty() {
+            // Only unresolved references: no filter group.
+            return Ok(None);
+        }
+        self.filters.push(ops);
+        Ok(Some(self.filters.len() - 1))
+    }
+
+    /// Store a box's CSS `mask-image` / `mask-mode` layers as [`FilterOp::Mask`]
+    /// operations over its border box, or `None` when all layers are `none`.
+    fn mask_filter(
+        &mut self,
+        fragment: &BlockFragment,
+        style: &ComputedStyle,
+    ) -> Result<Option<usize>, PaintError> {
+        let V::MaskImage(layers) = style.get(P::MaskImage) else {
+            return Err(PaintError::InvalidInput);
+        };
+        if layers.iter().all(|l| *l == CssImage::None) {
+            return Ok(None);
+        }
+        let V::MaskMode(modes) = style.get(P::MaskMode) else {
+            return Err(PaintError::InvalidInput);
+        };
+        if modes.is_empty() {
+            return Err(PaintError::InvalidInput);
+        }
+        let rect = fragment.border();
+        let w = rect.size().width().get();
+        let h = rect.size().height().get();
+        if !(w > 0.0 && h > 0.0) {
+            return Ok(None);
+        }
+        let current = color(style, P::Color)?;
+        let mut ops = Vec::new();
+        for (idx, layer_img) in layers.iter().enumerate() {
+            let resolved = match layer_img {
+                CssImage::None => continue,
+                CssImage::Url(url) => self.background_images.get(url).cloned(),
+                _ => rasterize_gradient(layer_img, w, h, current),
+            };
+            let Some(mask_img) = resolved else {
+                continue;
+            };
+            let mode = modes[idx % modes.len()];
+            let luminance = match mode {
+                MaskMode::Luminance => true,
+                MaskMode::Alpha | MaskMode::MatchSource => false,
+            };
+            let img_idx = self.push_image(mask_img, false);
+            ops.push(FilterOp::Mask {
+                image: img_idx,
+                rect,
+                luminance,
             });
         }
         if ops.is_empty() {
-            // Only skipped references: no filter group.
             return Ok(None);
         }
         self.filters.push(ops);
@@ -1120,8 +1279,19 @@ impl Builder<'_> {
     ) -> Result<Option<(Shape, Resolved)>, PaintError> {
         let (shape, reference) = match path {
             ClipPath::None => return Ok(None),
-            // SVG clip-path references are not applied yet (TD-307).
-            ClipPath::Url(_) => return Ok(None),
+            ClipPath::Url(url) => {
+                let Some((contours, even_odd)) =
+                    resolve_svg_clip_path(self.document, url, fragment.border())
+                else {
+                    return Ok(None);
+                };
+                let resolved = Resolved::Contours {
+                    contours: contours.clone(),
+                    even_odd,
+                };
+                let path_idx = self.polygon_path_with(contours, even_odd)?;
+                return Ok(Some((Shape::Path(path_idx), resolved)));
+            }
             ClipPath::Shape(shape, reference) => (Some(shape), *reference),
             ClipPath::Box(reference) => (None, Some(*reference)),
         };
@@ -1144,7 +1314,6 @@ impl Builder<'_> {
             GeometryBox::ContentBox | GeometryBox::FillBox => fragment.content(),
         };
         let resolved = match shape {
-            // `evenodd` polygons clip as `nonzero` (TD-307).
             Some(shape) => {
                 let (x0, y0, x1, y1) = edges(area);
                 resolve_shape(shape, (x0, y0, x1 - x0, y1 - y0)).ok_or(PaintError::InvalidInput)?
@@ -1160,7 +1329,9 @@ impl Builder<'_> {
         let shape = match &resolved {
             Resolved::Rounded(r) if r.is_rect() => Shape::Rect(r.rect),
             Resolved::Rounded(r) => Shape::Rounded(self.rounded(*r)),
-            Resolved::Polygon(points) => Shape::Path(self.polygon_path(vec![points.clone()])?),
+            Resolved::Contours { contours, even_odd } => {
+                Shape::Path(self.polygon_path_with(contours.clone(), *even_odd)?)
+            }
         };
         Ok(Some((shape, resolved)))
     }
@@ -1297,7 +1468,7 @@ impl Builder<'_> {
         let V::BackgroundImage(layers) = style.get(P::BackgroundImage) else {
             return Err(PaintError::InvalidInput);
         };
-        if self.background_images.is_empty() || layers.iter().all(|l| *l == CssImage::None) {
+        if layers.iter().all(|l| *l == CssImage::None) {
             return Ok(());
         }
         let V::BackgroundPosition(positions) = style.get(P::BackgroundPosition) else {
@@ -1334,16 +1505,14 @@ impl Builder<'_> {
             VisualBox::PaddingBox => fragment.padding,
             VisualBox::ContentBox => fragment.content,
         };
+        let nearest = image_nearest_of(style);
+        let current = color(style, P::Color)?;
 
         for layer_idx in (0..layers.len()).rev() {
-            let CssImage::Url(url) = &layers[layer_idx] else {
+            let layer_img = &layers[layer_idx];
+            if *layer_img == CssImage::None {
                 continue;
-            };
-            let Some(decoded) = self.background_images.get(url) else {
-                // Missing background image asset: skip layer gracefully so
-                // `background-color` and remaining layers still paint.
-                continue;
-            };
+            }
             let position = &positions[layer_idx % positions.len()];
             let size = &sizes[layer_idx % sizes.len()];
             let repeat = repeats[layer_idx % repeats.len()];
@@ -1369,26 +1538,63 @@ impl Builder<'_> {
                 fragment.rounded_clip
             };
 
-            let tiles = layer_tiles(
-                pos_area,
-                paint_area,
-                f64::from(decoded.width()),
-                f64::from(decoded.height()),
-                size,
-                position,
-                repeat,
-            )
-            .ok_or(PaintError::InvalidInput)?;
-            if tiles.is_empty() {
-                continue;
-            }
-            let image_index = match self.bg_image_index.entry(url.clone()) {
-                Entry::Occupied(entry) => *entry.get(),
-                Entry::Vacant(entry) => {
-                    self.images.push(Arc::clone(decoded));
-                    let idx = self.images.len() - 1;
-                    entry.insert(idx);
-                    idx
+            let (tiles, image_index) = match layer_img {
+                CssImage::None => continue,
+                CssImage::Url(url) => {
+                    let Some(decoded) = self.background_images.get(url) else {
+                        // Missing background image asset: skip layer gracefully so
+                        // `background-color` and remaining layers still paint.
+                        continue;
+                    };
+                    let tiles = layer_tiles(
+                        pos_area,
+                        paint_area,
+                        f64::from(decoded.width()),
+                        f64::from(decoded.height()),
+                        size,
+                        position,
+                        repeat,
+                    )
+                    .ok_or(PaintError::InvalidInput)?;
+                    if tiles.is_empty() {
+                        continue;
+                    }
+                    let idx = match self.bg_image_index.entry((url.clone(), nearest)) {
+                        Entry::Occupied(entry) => *entry.get(),
+                        Entry::Vacant(entry) => {
+                            let i = self.images.len();
+                            self.images.push(Arc::clone(decoded));
+                            self.image_nearest.push(nearest);
+                            entry.insert(i);
+                            i
+                        }
+                    };
+                    (tiles, idx)
+                }
+                CssImage::LinearGradient(_)
+                | CssImage::RadialGradient(_)
+                | CssImage::ConicGradient(_) => {
+                    // CSS Images 3 §4.3: gradients have no intrinsic dimensions,
+                    // so their concrete object size defaults to the positioning area.
+                    let pos_w = pos_area.size().width().get();
+                    let pos_h = pos_area.size().height().get();
+                    if !(pos_w > 0.0 && pos_h > 0.0) {
+                        continue;
+                    }
+                    let tiles =
+                        layer_tiles(pos_area, paint_area, pos_w, pos_h, size, position, repeat)
+                            .ok_or(PaintError::InvalidInput)?;
+                    if tiles.is_empty() {
+                        continue;
+                    }
+                    let tile_w = tiles[0].size().width().get();
+                    let tile_h = tiles[0].size().height().get();
+                    let Some(grad_img) = rasterize_gradient(layer_img, tile_w, tile_h, current)
+                    else {
+                        continue;
+                    };
+                    let idx = self.push_image(grad_img, nearest);
+                    (tiles, idx)
                 }
             };
             for rect in tiles {
@@ -1718,6 +1924,56 @@ impl Builder<'_> {
         }
         if widths.iter().all(|&w| w <= 0.0) {
             return Ok(());
+        }
+        // CSS Backgrounds 3 §6.1: `border-image-source` paints gradients or
+        // images inside the border region in place of standard border styles.
+        if collapsed.is_none() {
+            if let V::Image(src) = style.get(P::BorderImageSource) {
+                if *src != CssImage::None {
+                    let current = color(style, P::Color)?;
+                    let resolved_img = match src {
+                        CssImage::None => None,
+                        CssImage::Url(url) => self.background_images.get(url).cloned(),
+                        _ => rasterize_gradient(src, x1 - x0, y1 - y0, current),
+                    };
+                    if let Some(img) = resolved_img {
+                        let nearest = image_nearest_of(style);
+                        let img_idx = self.push_image(img, nearest);
+                        let clip_shape = match fragment.rounded {
+                            Some(outer) => {
+                                let inner = outer.inset(fragment.padding);
+                                Shape::RoundedRing {
+                                    outer: self.rounded(outer),
+                                    inner: self.rounded(inner),
+                                }
+                            }
+                            None => Shape::Ring {
+                                outer: fragment.border,
+                                inner: fragment.padding,
+                            },
+                        };
+                        self.command(DisplayCommand::BeginClip {
+                            source_box: source,
+                            node: fragment.node,
+                            shape: clip_shape,
+                        })?;
+                        self.push(DisplayItem {
+                            source_box: source,
+                            node: fragment.node,
+                            role: ItemRole::Border,
+                            shape: Shape::Image {
+                                rect: fragment.border,
+                                image: img_idx,
+                            },
+                            color: Srgba::WHITE,
+                            clip: fragment.clip,
+                            rounded_clip: fragment.rounded_clip,
+                        })?;
+                        self.command(DisplayCommand::EndClip)?;
+                        return Ok(());
+                    }
+                }
+            }
         }
         let is_solid_like = |i: usize| {
             widths[i] <= 0.0
@@ -2443,7 +2699,11 @@ impl Builder<'_> {
         rounded_clip: Option<usize>,
     ) -> Result<(), PaintError> {
         let fill = color(style, P::Color)?;
-        if fill.is_transparent() || text.glyphs().is_empty() {
+        let text_shadows = match style.get(P::TextShadow) {
+            V::TextShadow(s) => s.as_slice(),
+            _ => &[],
+        };
+        if (fill.is_transparent() && text_shadows.is_empty()) || text.glyphs().is_empty() {
             return Ok(());
         }
         let face = self
@@ -2535,17 +2795,81 @@ impl Builder<'_> {
             {
                 return Err(PaintError::InvalidInput);
             }
-            let index = self.paths.len();
-            self.push(DisplayItem {
-                source_box: text.source_box(),
-                node: text.node(),
-                role: ItemRole::Text,
-                shape: Shape::Path(index),
-                color: fill,
-                clip,
-                rounded_clip,
-            })?;
-            self.paths.push(path);
+            // Paint text-shadows behind the glyphs in reverse list order
+            // (first shadow on top, CSS Text Decoration 3 §4).
+            let px = |lp: Option<&LengthPercentage>| match lp {
+                None => Ok(0.0),
+                Some(lp) => crate::clip::length(lp, 0.0).ok_or(PaintError::InvalidInput),
+            };
+            for shadow in text_shadows.iter().rev() {
+                let shadow_color = match shadow.color {
+                    None | Some(rustic_css::Color::CurrentColor) => fill,
+                    Some(c) => srgba(&c).ok_or(PaintError::InvalidInput)?,
+                };
+                if shadow_color.is_transparent() {
+                    continue;
+                }
+                let (dx, dy) = (px(Some(&shadow.x))?, px(Some(&shadow.y))?);
+                let sigma = px(shadow.blur.as_ref())?.max(0.0) / 2.0;
+                let shifted_contours: Vec<Vec<PathPoint>> = path
+                    .contours
+                    .iter()
+                    .map(|c| {
+                        c.iter()
+                            .map(|p| PathPoint {
+                                x: p.x + dx,
+                                y: p.y + dy,
+                                on_curve: p.on_curve,
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let shadow_path_idx = self.path_contours(shifted_contours)?;
+                if sigma > 0.001 {
+                    self.filters.push(vec![FilterOp::Blur(sigma)]);
+                    let filter_idx = self.filters.len() - 1;
+                    self.command(DisplayCommand::BeginGroup {
+                        source_box: text.source_box(),
+                        node: text.node(),
+                        opacity: 1.0,
+                        blend: BlendMode::Normal,
+                        filter: Some(filter_idx),
+                    })?;
+                    self.push(DisplayItem {
+                        source_box: text.source_box(),
+                        node: text.node(),
+                        role: ItemRole::Shadow,
+                        shape: Shape::Path(shadow_path_idx),
+                        color: shadow_color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                    self.command(DisplayCommand::EndGroup)?;
+                } else {
+                    self.push(DisplayItem {
+                        source_box: text.source_box(),
+                        node: text.node(),
+                        role: ItemRole::Shadow,
+                        shape: Shape::Path(shadow_path_idx),
+                        color: shadow_color,
+                        clip,
+                        rounded_clip,
+                    })?;
+                }
+            }
+            if !fill.is_transparent() {
+                let index = self.paths.len();
+                self.push(DisplayItem {
+                    source_box: text.source_box(),
+                    node: text.node(),
+                    role: ItemRole::Text,
+                    shape: Shape::Path(index),
+                    color: fill,
+                    clip,
+                    rounded_clip,
+                })?;
+                self.paths.push(path);
+            }
         }
         for (x, y, ops) in colored {
             // Font units to CSS pixels, as `place` maps outline points.
@@ -2981,6 +3305,7 @@ impl DisplayList {
         cancellation: &CancellationToken,
     ) -> Result<Self, PaintError> {
         let mut builder = Builder {
+            document,
             viewport,
             commands: Vec::new(),
             limits,
@@ -2995,12 +3320,13 @@ impl DisplayList {
             color_glyphs: HashMap::new(),
             svg_documents: HashMap::new(),
             images: Vec::new(),
+            image_nearest: Vec::new(),
             clips: Vec::new(),
             rounded: Vec::new(),
             shadows: Vec::new(),
             filters: Vec::new(),
         };
-        let mut image_index: HashMap<NodeId, usize> = HashMap::new();
+        let mut image_index: HashMap<(NodeId, bool), usize> = HashMap::new();
         let fragments = layout.fragments();
         // Rendered legends, by node, for their fieldsets' borders.
         let legend_boxes: HashMap<NodeId, usize> = fragments
@@ -3134,6 +3460,10 @@ impl DisplayList {
                 )
                 || alpha < 1.0
                 || !matches!(style.get(P::ClipPath), V::ClipPath(ClipPath::None))
+                || matches!(
+                    style.get(P::MaskImage),
+                    V::MaskImage(layers) if layers.iter().any(|l| *l != CssImage::None)
+                )
                 || transformed
                 || matches!(style.get(P::Perspective), V::Perspective(Some(_)))
                 || !matches!(style.get(P::Filter), V::Filter(f) if f.is_empty())
@@ -3381,30 +3711,47 @@ impl DisplayList {
                         {
                             let style = style_of(fragment)?;
                             if !muted && visible(style) {
-                                let index =
-                                    *image_index.entry(fragment.node()).or_insert_with(|| {
-                                        builder.images.push(Arc::clone(image));
-                                        builder.images.len() - 1
-                                    });
-                                // Replaced content is clipped to the content
-                                // edge curve.
-                                let rounded_clip = match rounded[b] {
-                                    Some(r) => builder
-                                        .rounded_clip(r.inset(fragment.content()), outer_clip[b]),
-                                    None => outer_clip[b],
-                                };
-                                builder.push(DisplayItem {
-                                    source_box: fragment.source_box(),
-                                    node: fragment.node(),
-                                    role: ItemRole::Image,
-                                    shape: Shape::Image {
-                                        rect: fragment.content(),
-                                        image: index,
-                                    },
-                                    color: Srgba::WHITE,
-                                    clip: local_clip[b],
-                                    rounded_clip,
-                                })?;
+                                let nearest = image_nearest_of(style);
+                                let content = fragment.content();
+                                let dest_rect = object_fit_rect(
+                                    content,
+                                    f64::from(image.width()),
+                                    f64::from(image.height()),
+                                    style,
+                                )?;
+                                if let Some(dest_rect) = dest_rect {
+                                    let img_clip = if dest_rect == content {
+                                        Some(local_clip[b])
+                                    } else {
+                                        narrow_axis_clip(local_clip[b], content)
+                                    };
+                                    if let Some(img_clip) = img_clip {
+                                        let index = *image_index
+                                            .entry((fragment.node(), nearest))
+                                            .or_insert_with(|| {
+                                                builder.push_image(Arc::clone(image), nearest)
+                                            });
+                                        // Replaced content is clipped to the content
+                                        // edge curve.
+                                        let rounded_clip = match rounded[b] {
+                                            Some(r) => builder
+                                                .rounded_clip(r.inset(content), outer_clip[b]),
+                                            None => outer_clip[b],
+                                        };
+                                        builder.push(DisplayItem {
+                                            source_box: fragment.source_box(),
+                                            node: fragment.node(),
+                                            role: ItemRole::Image,
+                                            shape: Shape::Image {
+                                                rect: dest_rect,
+                                                image: index,
+                                            },
+                                            color: Srgba::WHITE,
+                                            clip: img_clip,
+                                            rounded_clip,
+                                        })?;
+                                    }
+                                }
                             }
                         }
                         let clip = inner_axis[b];
@@ -3579,6 +3926,18 @@ impl DisplayList {
                         })?;
                         stack.push(Task::End);
                     }
+                    // Masks apply outside clip-path; filters apply before clipping.
+                    let mask = builder.mask_filter(&fragments[i], style)?;
+                    if let (Some(mask), false) = (mask, muted) {
+                        builder.command(DisplayCommand::BeginGroup {
+                            source_box: fragments[i].source_box(),
+                            node: fragments[i].node(),
+                            opacity: 1.0,
+                            blend: BlendMode::Normal,
+                            filter: Some(mask),
+                        })?;
+                        stack.push(Task::End);
+                    }
                     // Filters apply before clipping (Filter Effects 1 §4).
                     let filter = builder.filter(style)?;
                     if let V::ClipPath(path) = style.get(P::ClipPath) {
@@ -3643,6 +4002,7 @@ impl DisplayList {
             commands: builder.commands,
             paths: builder.paths,
             images: builder.images,
+            image_nearest: builder.image_nearest,
             clips: builder.clips,
             rounded: builder.rounded,
             shadows: builder.shadows,
@@ -3756,7 +4116,9 @@ impl DisplayList {
             };
             let inside = match &node.shape {
                 Resolved::Rounded(r) => r.contains(px, py),
-                Resolved::Polygon(points) => polygon_contains(points, px, py),
+                Resolved::Contours { contours, even_odd } => {
+                    contours_contain(contours, px, py, *even_odd)
+                }
             };
             if !inside {
                 return false;
@@ -3801,6 +4163,12 @@ impl DisplayList {
     /// Images, indexed by [`Shape::Image`].
     pub fn images(&self) -> &[Arc<Image>] {
         &self.images
+    }
+
+    /// Whether [`DisplayList::images`]`[index]` uses nearest-neighbor sampling
+    /// (`image-rendering: pixelated | crisp-edges`).
+    pub fn image_nearest(&self, index: usize) -> bool {
+        self.image_nearest.get(index).copied().unwrap_or(false)
     }
 
     /// Copies of the fills alone, in paint order (group markers skipped).
@@ -3927,6 +4295,7 @@ impl DisplayList {
                             // Writing to a String cannot fail.
                             let _ = match op {
                                 FilterOp::Blur(s) => write!(text, "blur:{s}"),
+                                FilterOp::Offset { dx, dy } => write!(text, "offset:{dx},{dy}"),
                                 FilterOp::Color(m) => write!(text, "color:{m:?}"),
                                 FilterOp::DropShadow {
                                     dx,
@@ -3934,6 +4303,14 @@ impl DisplayList {
                                     sigma,
                                     color,
                                 } => write!(text, "shadow:{dx},{dy},{sigma},{}", hex(*color)),
+                                FilterOp::Mask {
+                                    image,
+                                    rect,
+                                    luminance,
+                                } => {
+                                    let mode = if *luminance { "luminance" } else { "alpha" };
+                                    write!(text, "mask:{image},{},{}", r(*rect), mode)
+                                }
                             };
                         }
                         text.push(')');

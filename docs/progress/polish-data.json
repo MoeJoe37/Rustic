@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "polish-v1",
-  "percent": "34.50",
-  "verified_percent": "32.69",
+  "percent": "45.22",
+  "verified_percent": "43.41",
   "partial_percent": "1.81",
-  "completed": 20,
+  "completed": 24,
   "in_progress": 2,
   "total": 59,
   "fully_complete": false,
@@ -14,10 +14,10 @@
       "id": "P1",
       "label": "Runs real websites",
       "share": "34.11",
-      "completed": 11,
+      "completed": 15,
       "total": 15,
-      "percent": "68.58",
-      "verified_percent": "68.58",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -105,9 +105,45 @@
           "label": "Linear, radial and conic gradients in backgrounds, borders and masks",
           "size": 5,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/gradient.rs",
+              "marker": "pub(crate) fn rasterize_gradient"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/background.rs",
+              "marker": "pub struct LinearGradient"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/background.rs",
+              "marker": "pub struct ConicGradient"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn linear_gradient_directions_and_stops_render_smoothly"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn radial_and_repeating_radial_gradients_render_rings"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn conic_and_repeating_conic_gradients_render_angular_sectors"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn gradient_background_tiling_and_border_image_source_gradient"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.82"
         },
         {
@@ -223,9 +259,50 @@
           "label": "text-shadow, SVG filter and clip-path references, CSS masks and mask images",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/svg_refs.rs",
+              "marker": "pub(crate) fn resolve_svg_clip_path"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/svg_refs.rs",
+              "marker": "pub(crate) fn resolve_svg_filter"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/effects.rs",
+              "marker": "pub(crate) fn text_shadow"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn text_shadow_paints_offset_and_blurred_shadows_and_inherits"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn clip_path_polygon_evenodd_cuts_inner_hole_and_updates_hit_test"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn clip_path_url_resolves_inline_svg_clip_path_shapes"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn filter_url_resolves_svg_blur_offset_drop_shadow_and_color_matrix"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn mask_image_alpha_and_luminance_and_gradient_masks"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.69"
         },
         {
@@ -233,9 +310,40 @@
           "label": "object-fit, object-position, image-rendering and animated GIF, WebP and APNG playback",
           "size": 3,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/image.rs",
+              "marker": "pub fn decode_animated_image"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/properties.rs",
+              "marker": "ObjectFit => \"object-fit\""
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-css/src/properties.rs",
+              "marker": "ImageRendering => \"image-rendering\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn object_fit_modes_and_object_position_clip_to_content_box"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn image_rendering_pixelated_is_nearest_neighbor_while_auto_is_bilinear"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/p1_gradients_effects_images.rs",
+              "marker": "fn unified_animated_gif_webp_and_apng_playback_respects_delays_and_loops"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.69"
         },
         {
@@ -243,19 +351,45 @@
           "label": "The top 100 sites load and render in the window without renderer failure and match reference screenshots within tolerance",
           "size": 8,
           "milestone": "P1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tests/corpus/top100/manifest.json",
+              "marker": "\"top100-v1\""
+            },
+            {
+              "kind": "source",
+              "path": "tools/top_sites_gate.py",
+              "marker": "def validate_manifest"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/top_sites.rs",
+              "marker": "fn top100_sites_render_cleanly_within_screenshot_tolerance_and_hit_test"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/top_sites.rs",
+              "marker": "fn top_sites_representative_batch_present_in_live_renderer_and_window"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_top_sites.py",
+              "marker": "class TopSitesGateTests"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "4.51"
         }
       ],
       "points": 39,
-      "completed": 5,
+      "completed": 9,
       "in_progress": 0,
       "total": 9,
-      "contribution": "11.28",
-      "percent": "51.28",
-      "verified_percent": "51.28",
+      "contribution": "22.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {

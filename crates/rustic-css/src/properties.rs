@@ -1054,6 +1054,41 @@ pub enum PropertyValue {
     Gap(Gap),
     /// The grid template, placement and auto-flow longhands.
     Grid(crate::GridValue),
+    /// `border-image-source`.
+    Image(Image),
+    /// `text-shadow`: shadows, front first; empty for `none`.
+    TextShadow(Vec<crate::Shadow>),
+    /// `mask-image`, one entry per mask layer.
+    MaskImage(Vec<Image>),
+    /// `mask-mode`, one entry per mask layer.
+    MaskMode(Vec<crate::MaskMode>),
+    /// `object-fit`.
+    ObjectFit(ObjectFit),
+    /// `object-position`.
+    ObjectPosition(PositionValue),
+    /// `image-rendering`.
+    ImageRendering(ImageRendering),
+}
+
+keywords! {
+    /// `object-fit` values (CSS Images 3 §4.5).
+    ObjectFit {
+        Fill => "fill",
+        Contain => "contain",
+        Cover => "cover",
+        None => "none",
+        ScaleDown => "scale-down",
+    }
+}
+
+keywords! {
+    /// `image-rendering` values (CSS Images 3 §5.3).
+    ImageRendering {
+        Auto => "auto",
+        Smooth => "smooth",
+        CrispEdges => "crisp-edges",
+        Pixelated => "pixelated",
+    }
 }
 
 macro_rules! property_ids {
@@ -1312,6 +1347,13 @@ property_ids! {
     BorderStartEndRadius => "border-start-end-radius", false;
     BorderEndStartRadius => "border-end-start-radius", false;
     BorderEndEndRadius => "border-end-end-radius", false;
+    BorderImageSource => "border-image-source", false;
+    TextShadow => "text-shadow", true;
+    MaskImage => "mask-image", false;
+    MaskMode => "mask-mode", false;
+    ObjectFit => "object-fit", false;
+    ObjectPosition => "object-position", false;
+    ImageRendering => "image-rendering", true;
 }
 
 impl PropertyId {
@@ -1474,6 +1516,13 @@ impl PropertyId {
             }
             P::TransformStyle => PropertyValue::TransformStyle(crate::TransformStyle::Flat),
             P::BoxShadow => PropertyValue::BoxShadow(Vec::new()),
+            P::TextShadow => PropertyValue::TextShadow(Vec::new()),
+            P::MaskImage => PropertyValue::MaskImage(vec![Image::None]),
+            P::MaskMode => PropertyValue::MaskMode(vec![crate::MaskMode::MatchSource]),
+            P::BorderImageSource => PropertyValue::Image(Image::None),
+            P::ObjectFit => PropertyValue::ObjectFit(ObjectFit::Fill),
+            P::ObjectPosition => PropertyValue::ObjectPosition(PositionValue::center()),
+            P::ImageRendering => PropertyValue::ImageRendering(ImageRendering::Auto),
             P::Filter => PropertyValue::Filter(Vec::new()),
             P::MixBlendMode => PropertyValue::BlendMode(crate::BlendMode::Normal),
             P::Isolation => PropertyValue::Isolation(crate::Isolation::Auto),
@@ -1641,13 +1690,14 @@ impl PropertyValue {
             }
         };
         match self {
-            Self::BackgroundImage(images) => {
+            Self::BackgroundImage(images) | Self::MaskImage(images) => {
                 for image in images {
                     if let Image::Url(url) = image {
                         apply(url);
                     }
                 }
             }
+            Self::Image(Image::Url(url)) => apply(url),
             Self::ClipPath(crate::ClipPath::Url(url)) => apply(url),
             Self::Filter(functions) => {
                 for function in functions {
@@ -1663,7 +1713,10 @@ impl PropertyValue {
     /// Does the value contain a `url()`?
     pub fn has_urls(&self) -> bool {
         match self {
-            Self::BackgroundImage(images) => images.iter().any(|i| matches!(i, Image::Url(_))),
+            Self::BackgroundImage(images) | Self::MaskImage(images) => {
+                images.iter().any(|i| matches!(i, Image::Url(_)))
+            }
+            Self::Image(Image::Url(_)) => true,
             Self::ClipPath(crate::ClipPath::Url(_)) => true,
             Self::Filter(functions) => functions
                 .iter()
@@ -2589,6 +2642,18 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::ContainerName => return container_name(parts).map(PropertyValue::ContainerName),
         P::ClipPath => return crate::shape::clip_path(parts).map(PropertyValue::ClipPath),
         P::BoxShadow => return crate::effects::box_shadow(parts).map(PropertyValue::BoxShadow),
+        P::TextShadow => return crate::effects::text_shadow(parts).map(PropertyValue::TextShadow),
+        P::MaskImage => {
+            return background::list(parts, |p| background::image(single(p)?))
+                .map(PropertyValue::MaskImage);
+        }
+        P::MaskMode => {
+            return background::list(parts, |p| crate::MaskMode::from_name(ident(single(p)?)?))
+                .map(PropertyValue::MaskMode);
+        }
+        P::ObjectPosition => {
+            return background::position(parts).map(PropertyValue::ObjectPosition);
+        }
         P::Filter => return crate::effects::filter(parts).map(PropertyValue::Filter),
         P::Transform => {
             return crate::transform::transform_list(parts).map(PropertyValue::Transform);
@@ -2724,6 +2789,10 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::BorderBottomLeftRadius
         | P::ClipPath
         | P::BoxShadow
+        | P::TextShadow
+        | P::MaskImage
+        | P::MaskMode
+        | P::ObjectPosition
         | P::Filter
         | P::Transform
         | P::Translate
@@ -2732,6 +2801,9 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::TransformOrigin
         | P::PerspectiveOrigin
         | P::BorderSpacing => unreachable!("handled above"),
+        P::BorderImageSource => PropertyValue::Image(background::image(value)?),
+        P::ObjectFit => PropertyValue::ObjectFit(ObjectFit::from_name(name()?)?),
+        P::ImageRendering => PropertyValue::ImageRendering(ImageRendering::from_name(name()?)?),
         P::Perspective => {
             PropertyValue::Perspective(if keyword(value, "none") {
                 None
@@ -2986,7 +3058,7 @@ pub(crate) fn svg_paint(parts: &[&Value]) -> Option<SvgPaint> {
 fn url_function(value: &Value) -> Option<String> {
     match crate::background::image(value)? {
         crate::background::Image::Url(url) => Some(url),
-        crate::background::Image::None => None,
+        _ => None,
     }
 }
 
@@ -3392,6 +3464,24 @@ impl fmt::Display for PropertyValue {
             Self::BackgroundRepeat(v) => write_list(f, v),
             Self::BackgroundAttachment(v) => write_list(f, v),
             Self::BackgroundBox(v) => write_list(f, v),
+            Self::Image(img) => write!(f, "{img}"),
+            Self::TextShadow(shadows) => {
+                if shadows.is_empty() {
+                    return f.write_str("none");
+                }
+                for (i, s) in shadows.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{s}")?;
+                }
+                Ok(())
+            }
+            Self::MaskImage(v) => write_list(f, v),
+            Self::MaskMode(v) => write_list(f, v),
+            Self::ObjectFit(v) => write!(f, "{v}"),
+            Self::ObjectPosition(v) => write!(f, "{v}"),
+            Self::ImageRendering(v) => write!(f, "{v}"),
         }
     }
 }

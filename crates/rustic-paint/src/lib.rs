@@ -20,9 +20,11 @@ mod colr;
 mod controls;
 mod decorations;
 mod display;
+mod gradient;
 mod matrix;
 mod rounded;
 mod svg;
+mod svg_refs;
 
 pub use client_rects::{ClientRects, client_rects};
 pub use color::{Srgba, srgba};

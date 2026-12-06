@@ -918,6 +918,53 @@ fn compute_values(
                                 })
                                 .collect(),
                         ),
+                        PropertyValue::BackgroundImage(images) => PropertyValue::BackgroundImage(
+                            images
+                                .iter()
+                                .map(|img| {
+                                    img.map_lengths_and_colors(
+                                        &|lp| basis.lp(lp, false),
+                                        &|lp| basis.lp(lp, true),
+                                        &|c| if c == Color::CurrentColor { color } else { c },
+                                    )
+                                })
+                                .collect(),
+                        ),
+                        PropertyValue::Image(img) => {
+                            PropertyValue::Image(img.map_lengths_and_colors(
+                                &|lp| basis.lp(lp, false),
+                                &|lp| basis.lp(lp, true),
+                                &|c| if c == Color::CurrentColor { color } else { c },
+                            ))
+                        }
+                        PropertyValue::MaskImage(images) => PropertyValue::MaskImage(
+                            images
+                                .iter()
+                                .map(|img| {
+                                    img.map_lengths_and_colors(
+                                        &|lp| basis.lp(lp, false),
+                                        &|lp| basis.lp(lp, true),
+                                        &|c| if c == Color::CurrentColor { color } else { c },
+                                    )
+                                })
+                                .collect(),
+                        ),
+                        PropertyValue::TextShadow(shadows) => PropertyValue::TextShadow(
+                            shadows
+                                .iter()
+                                .map(|shadow| {
+                                    shadow.map_lengths(&|lp| basis.lp(lp, false), &|lp| {
+                                        basis.lp(lp, true)
+                                    })
+                                })
+                                .collect(),
+                        ),
+                        PropertyValue::ObjectPosition(p) => {
+                            PropertyValue::ObjectPosition(PositionValue {
+                                x: PositionComponent::Offset(basis.lp(&p.x.to_offset(), false)),
+                                y: PositionComponent::Offset(basis.lp(&p.y.to_offset(), false)),
+                            })
+                        }
                         PropertyValue::BorderRadius(r) => {
                             PropertyValue::BorderRadius(rustic_css::CornerRadius {
                                 horizontal: basis.lp(&r.horizontal, true),

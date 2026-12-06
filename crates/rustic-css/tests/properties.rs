@@ -228,6 +228,8 @@ fn every_longhand_has_an_initial_value_that_reparses() {
             "writing-mode",
             "text-orientation",
             "text-combine-upright",
+            "text-shadow",
+            "image-rendering",
         ]
     );
 }

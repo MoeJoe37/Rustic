@@ -20,6 +20,8 @@ mod browser;
 #[doc(hidden)]
 pub mod chrome;
 mod devtools;
+#[doc(hidden)]
+pub mod devtools_panel;
 #[cfg(feature = "window")]
 #[doc(hidden)]
 pub mod downloads_page;
@@ -37,6 +39,8 @@ pub mod loader;
 mod netproc;
 #[doc(hidden)]
 pub mod network;
+#[doc(hidden)]
+pub mod pdf_viewer;
 mod print;
 #[cfg(feature = "window")]
 mod quarantine;

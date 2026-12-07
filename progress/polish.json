@@ -972,16 +972,53 @@
           "label": "Built-in PDF viewer",
           "size": 5,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/pdf.rs",
+              "marker": "pub struct PdfDocument"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/pdf_viewer.rs",
+              "marker": "pub fn render_pdf_viewer_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-codecs/tests/pdf.rs",
+              "marker": "fn parses_multipage_flate_pdf_with_metadata_outlines_vectors_and_search"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p2_pdf_and_devtools.rs",
+              "marker": "fn builtin_pdf_viewer_renders_multipage_pdf_with_controls_search_outlines_and_a11y"
+            }
+          ]
         },
         {
           "id": "features.devtools",
           "label": "Developer tools in the window: inspect element, console, network and sources",
           "size": 5,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-devtools/src/panel.rs",
+              "marker": "pub struct DevToolsPanelState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/devtools_panel.rs",
+              "marker": "pub fn render_devtools_panel_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p2_pdf_and_devtools.rs",
+              "marker": "fn in_window_devtools_inspects_live_dom_evaluates_console_redacts_network_and_manages_sources"
+            }
+          ]
         },
         {
           "id": "features.context_menus",

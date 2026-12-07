@@ -21,6 +21,7 @@
 pub mod authority;
 pub mod base64;
 pub mod json;
+pub mod panel;
 pub mod protocol;
 pub mod redact;
 

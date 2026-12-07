@@ -17,6 +17,7 @@ mod image;
 mod inflate;
 mod jpeg;
 pub mod media;
+pub mod pdf;
 mod png;
 mod store;
 mod vp8;

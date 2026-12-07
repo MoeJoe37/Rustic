@@ -275,7 +275,12 @@ class ProgressTests(unittest.TestCase):
 
         (self.root / "progress").mkdir()
         (self.root / "progress/catalog.json").write_text(json.dumps(self.catalog))
-        (self.root / progress.UI_CATALOG).write_text(json.dumps(catalog))
+        planned_ui = copy.deepcopy(catalog)
+        for group in planned_ui["groups"]:
+            for feature in group["features"]:
+                feature["status"] = "planned"
+                feature["evidence"] = []
+        (self.root / progress.UI_CATALOG).write_text(json.dumps(planned_ui))
         (self.root / "README.md").write_text("# Test engine\n\n" + progress.START + "\n" + progress.END + "\n\n"
                                              + progress.UI_START + "\nold\n" + progress.UI_END + "\n")
         _, outputs = progress.generate(self.root)

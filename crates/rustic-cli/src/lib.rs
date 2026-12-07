@@ -67,6 +67,8 @@ pub mod updates;
 #[cfg(feature = "window")]
 mod view;
 pub mod web_fonts;
+#[doc(hidden)]
+pub mod zen_shell;
 
 use loader::{LoadError, LoadedDocument, LoaderLimits};
 

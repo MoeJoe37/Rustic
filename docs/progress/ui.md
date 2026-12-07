@@ -1,6 +1,6 @@
 # Browser UI/UX (harness) snapshot
 
-**Overall completion: 0.00%** = 0.00% verified complete + 0.00% partial credit. 0/25 capabilities complete, 0 in progress.
+**Overall completion: 37.68%** = 37.68% verified complete + 0.00% partial credit. 10/25 capabilities complete, 0 in progress.
 
 Catalog: `ui-v1`.
 
@@ -10,7 +10,7 @@ Catalog: `ui-v1`.
 
 | Phase | Capabilities complete | Progress | Verified | Share of UI/UX tracker |
 | --- | --- | --- | --- | --- |
-| U1 Core shell, OLED theme and proportions | 0/10 | 0.00% | 0.00% | 37.68% |
+| U1 Core shell, OLED theme and proportions | 10/10 | 100.00% | 100.00% | 37.68% |
 | U2 Vertical tabs, omnibox, compact mode and new tab | 0/7 | 0.00% | 0.00% | 26.31% |
 | U3 Split view, context menus, previews, settings and responsive | 0/6 | 0.00% | 0.00% | 28.00% |
 | U4 Motion, reduced motion and design validation gate | 0/2 | 0.00% | 0.00% | 8.00% |
@@ -19,10 +19,10 @@ Catalog: `ui-v1`.
 
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
-| Theme, OLED and design system | 0/5 | 0 | 0.00% | 0.00% | 16% | 0.00 |
-| Vertical sidebar and workspaces | 0/5 | 0 | 0.00% | 0.00% | 20% | 0.00 |
-| Navigation toolbar and address bar | 0/3 | 0 | 0.00% | 0.00% | 14% | 0.00 |
-| Compact mode, split view and responsive layout | 0/4 | 0 | 0.00% | 0.00% | 14% | 0.00 |
+| Theme, OLED and design system | 5/5 | 0 | 100.00% | 100.00% | 16% | 16.00 |
+| Vertical sidebar and workspaces | 2/5 | 0 | 44.44% | 44.44% | 20% | 8.88 |
+| Navigation toolbar and address bar | 2/3 | 0 | 70.00% | 70.00% | 14% | 9.80 |
+| Compact mode, split view and responsive layout | 1/4 | 0 | 21.42% | 21.42% | 14% | 3.00 |
 | Minimalist new tab page | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
 | Context menus and tab previews | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
 | Settings and customization | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
@@ -34,29 +34,29 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Theme, OLED and design system
 
-- **planned** `tokens.system_theme` — Default Follow System Theme with live OS light/dark/high-contrast switching without restart, layout shift or flash, plus 4-mode selector (Follow System, OLED Black, Dark, Light) · size 3 · U1 · 3.42% of UI/UX tracker
-- **planned** `tokens.oled_palette` — True OLED Black palette (#000000 primary/viewport/new-tab, #050505 sidebar, #0B0B0B/#111111/#191919/#202020 charcoal hierarchy, #F2F2F2/#A1A1AA/#71717A text, #242424 subtle borders) · size 3 · U1 · 3.42% of UI/UX tracker
-- **planned** `tokens.light_palette` — Purpose-designed Light appearance (clean off-white canvas, restrained neutral-gray surfaces, dark readable typography, subtle separators — never an inverted dark theme) · size 3 · U1 · 3.42% of UI/UX tracker
-- **planned** `tokens.accent_and_consistency` — OS accent color preference and optional customization used sparingly (focus, selected workspace, small active indicators) with strict cross-surface theme consistency · size 2 · U1 · 2.28% of UI/UX tracker
-- **planned** `tokens.typography_icons_spacing` — System typeface hierarchy (Inter/Geist/SF Pro/Segoe UI Variable), single consistent line-icon set (16–20 px), strict 4/8/12/16/24/32 px spacing scale and selective radii · size 3 · U1 · 3.42% of UI/UX tracker
+- **complete** `tokens.system_theme` — Default Follow System Theme with live OS light/dark/high-contrast switching without restart, layout shift or flash, plus 4-mode selector (Follow System, OLED Black, Dark, Light) · size 3 · U1 · 3.42% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_theme.rs), [source](../../crates/rustic-harness/src/ui_theme.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
+- **complete** `tokens.oled_palette` — True OLED Black palette (#000000 primary/viewport/new-tab, #050505 sidebar, #0B0B0B/#111111/#191919/#202020 charcoal hierarchy, #F2F2F2/#A1A1AA/#71717A text, #242424 subtle borders) · size 3 · U1 · 3.42% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_theme.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs), [test](../../crates/rustic-cli/tests/u1_zen_shell_render.rs))
+- **complete** `tokens.light_palette` — Purpose-designed Light appearance (clean off-white canvas, restrained neutral-gray surfaces, dark readable typography, subtle separators — never an inverted dark theme) · size 3 · U1 · 3.42% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_theme.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
+- **complete** `tokens.accent_and_consistency` — OS accent color preference and optional customization used sparingly (focus, selected workspace, small active indicators) with strict cross-surface theme consistency · size 2 · U1 · 2.28% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_theme.rs), [source](../../crates/rustic-harness/src/ui_theme.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
+- **complete** `tokens.typography_icons_spacing` — System typeface hierarchy (Inter/Geist/SF Pro/Segoe UI Variable), single consistent line-icon set (16–20 px), strict 4/8/12/16/24/32 px spacing scale and selective radii · size 3 · U1 · 3.42% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_theme.rs), [source](../../crates/rustic-harness/src/ui_theme.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
 
 ### Vertical sidebar and workspaces
 
-- **planned** `sidebar.layout_and_collapse` — Left vertical sidebar (240–260 px expanded, 58–68 px icon-only collapsed with hover tooltips), smooth 180–240 ms transition and independent tab scrolling · size 3 · U1 · 3.33% of UI/UX tracker
-- **planned** `sidebar.workspaces` — Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu · size 5 · U1 · 5.55% of UI/UX tracker
+- **complete** `sidebar.layout_and_collapse` — Left vertical sidebar (240–260 px expanded, 58–68 px icon-only collapsed with hover tooltips), smooth 180–240 ms transition and independent tab scrolling · size 3 · U1 · 3.33% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
+- **complete** `sidebar.workspaces` — Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu · size 5 · U1 · 5.55% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [source](../../crates/rustic-cli/src/zen_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
 - **planned** `sidebar.essential_tabs` — Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style · size 3 · U2 · 3.33% of UI/UX tracker
 - **planned** `sidebar.open_tabs` — Vertical open tab list (38–42 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter) · size 5 · U2 · 5.55% of UI/UX tracker
 - **planned** `sidebar.bottom_controls` — Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings · size 2 · U2 · 2.22% of UI/UX tracker
 
 ### Navigation toolbar and address bar
 
-- **planned** `toolbar.nav_controls` — Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu) · size 2 · U1 · 2.80% of UI/UX tracker
-- **planned** `toolbar.address_bar` — Centered address field (38–42 px height, 10–14 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state) · size 5 · U1 · 7.00% of UI/UX tracker
+- **complete** `toolbar.nav_controls` — Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu) · size 2 · U1 · 2.80% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
+- **complete** `toolbar.address_bar` — Centered address field (38–42 px height, 10–14 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state) · size 5 · U1 · 7.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs), [test](../../crates/rustic-cli/tests/u1_zen_shell_render.rs))
 - **planned** `toolbar.suggestions` — Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts · size 3 · U2 · 4.20% of UI/UX tracker
 
 ### Compact mode, split view and responsive layout
 
-- **planned** `modes.desktop_proportions` — Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter · size 3 · U1 · 3.00% of UI/UX tracker
+- **complete** `modes.desktop_proportions` — Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter · size 3 · U1 · 3.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
 - **planned** `modes.compact_mode` — Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays · size 3 · U2 · 3.00% of UI/UX tracker
 - **planned** `modes.split_view` — Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls · size 5 · U3 · 5.00% of UI/UX tracker
 - **planned** `modes.responsive` — Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu) · size 3 · U3 · 3.00% of UI/UX tracker

@@ -66,6 +66,8 @@ pub mod settings;
 pub mod spellcheck;
 pub mod tab_strip;
 pub mod tokens;
+pub mod ui_shell;
+pub mod ui_theme;
 pub mod windows;
 
 /// The operating-system family whose conventions the harness follows.

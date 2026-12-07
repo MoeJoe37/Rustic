@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "ui-v1",
-  "percent": "0.00",
-  "verified_percent": "0.00",
+  "percent": "37.68",
+  "verified_percent": "37.68",
   "partial_percent": "0.00",
-  "completed": 0,
+  "completed": 10,
   "in_progress": 0,
   "total": 25,
   "fully_complete": false,
@@ -14,10 +14,10 @@
       "id": "U1",
       "label": "Core shell, OLED theme and proportions",
       "share": "37.68",
-      "completed": 0,
+      "completed": 10,
       "total": 10,
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -63,9 +63,25 @@
           "label": "Default Follow System Theme with live OS light/dark/high-contrast switching without restart, layout shift or flash, plus 4-mode selector (Follow System, OLED Black, Dark, Light)",
           "size": 3,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub struct ThemeController"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub enum AppearanceMode"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn system_theme_defaults_to_follow_system_and_switches_live_without_restart"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.42"
         },
         {
@@ -73,9 +89,25 @@
           "label": "True OLED Black palette (#000000 primary/viewport/new-tab, #050505 sidebar, #0B0B0B/#111111/#191919/#202020 charcoal hierarchy, #F2F2F2/#A1A1AA/#71717A text, #242424 subtle borders)",
           "size": 3,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub const OLED_BLACK_PALETTE: UiPalette"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u1_zen_shell_render.rs",
+              "marker": "fn zen_shell_renders_true_oled_black_and_light_with_restraint_and_landmarks"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.42"
         },
         {
@@ -83,9 +115,20 @@
           "label": "Purpose-designed Light appearance (clean off-white canvas, restrained neutral-gray surfaces, dark readable typography, subtle separators \u2014 never an inverted dark theme)",
           "size": 3,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub const LIGHT_PALETTE: UiPalette"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.42"
         },
         {
@@ -93,9 +136,25 @@
           "label": "OS accent color preference and optional customization used sparingly (focus, selected workspace, small active indicators) with strict cross-surface theme consistency",
           "size": 2,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub enum BrowserSurface"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub fn consistency_violations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.28"
         },
         {
@@ -103,19 +162,35 @@
           "label": "System typeface hierarchy (Inter/Geist/SF Pro/Segoe UI Variable), single consistent line-icon set (16\u201320 px), strict 4/8/12/16/24/32 px spacing scale and selective radii",
           "size": 3,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub struct UiTypography"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub struct UiIconSpec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.42"
         }
       ],
       "points": 14,
-      "completed": 0,
+      "completed": 5,
       "in_progress": 0,
       "total": 5,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "16.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -129,9 +204,20 @@
           "label": "Left vertical sidebar (240\u2013260 px expanded, 58\u201368 px icon-only collapsed with hover tooltips), smooth 180\u2013240 ms transition and independent tab scrolling",
           "size": 3,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct SidebarState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.33"
         },
         {
@@ -139,9 +225,25 @@
           "label": "Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu",
           "size": 5,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct WorkspaceManager"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/zen_shell.rs",
+              "marker": "pub fn render_zen_shell_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "5.55"
         },
         {
@@ -176,12 +278,12 @@
         }
       ],
       "points": 18,
-      "completed": 0,
+      "completed": 2,
       "in_progress": 0,
       "total": 5,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "8.88",
+      "percent": "44.44",
+      "verified_percent": "44.44",
       "partial_percent": "0.00"
     },
     {
@@ -195,9 +297,20 @@
           "label": "Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu)",
           "size": 2,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct ToolbarState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.80"
         },
         {
@@ -205,9 +318,25 @@
           "label": "Centered address field (38\u201342 px height, 10\u201314 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state)",
           "size": 5,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct AddressBarState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u1_zen_shell_render.rs",
+              "marker": "fn zen_shell_renders_true_oled_black_and_light_with_restraint_and_landmarks"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "7.00"
         },
         {
@@ -222,12 +351,12 @@
         }
       ],
       "points": 10,
-      "completed": 0,
+      "completed": 2,
       "in_progress": 0,
       "total": 3,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "9.80",
+      "percent": "70.00",
+      "verified_percent": "70.00",
       "partial_percent": "0.00"
     },
     {
@@ -241,9 +370,20 @@
           "label": "Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter",
           "size": 3,
           "milestone": "U1",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct DesktopLayoutMetrics"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.00"
         },
         {
@@ -278,12 +418,12 @@
         }
       ],
       "points": 14,
-      "completed": 0,
+      "completed": 1,
       "in_progress": 0,
       "total": 4,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "3.00",
+      "percent": "21.42",
+      "verified_percent": "21.42",
       "partial_percent": "0.00"
     },
     {

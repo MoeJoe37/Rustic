@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Rustic Browser">
+  <defs>
+    <linearGradient id="rustic-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f07a32"/>
+      <stop offset="55%" stop-color="#c94a1c"/>
+      <stop offset="100%" stop-color="#7c2812"/>
+    </linearGradient>
+    <linearGradient id="rustic-ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff4e6"/>
+      <stop offset="100%" stop-color="#ffd2a6"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#rustic-bg)"/>
+  <circle cx="128" cy="128" r="76" fill="none" stroke="url(#rustic-ring)" stroke-width="18"/>
+  <polygon points="128,62 152,128 128,194 104,128" fill="#fff8f0"/>
+  <polygon points="128,62 152,128 128,128" fill="#ffbe76"/>
+  <circle cx="128" cy="128" r="14" fill="#7c2812"/>
+</svg>

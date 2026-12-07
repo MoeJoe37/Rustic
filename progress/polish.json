@@ -895,29 +895,27 @@
           "label": "Downloads with progress, pause and resume, the download folder setting and dangerous-file confirmation",
           "size": 2,
           "milestone": "P2",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Downloads panel and page, dangerous types and quarantine marks",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-harness/src/downloads.rs",
-                  "marker": "pub fn classify"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-cli/tests/view.rs",
-                  "marker": "fn downloads_are_listed_marked_and_kept"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-harness/src/downloads.rs",
+              "marker": "pub fn classify"
             },
             {
-              "label": "Progress, pause and resume, the download folder setting and holding dangerous files (TD-301)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-harness/src/downloads.rs",
+              "marker": "pub struct DownloadManager"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/view.rs",
+              "marker": "fn downloads_are_listed_marked_and_kept"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_everyday_data.rs",
+              "marker": "fn downloads_support_progress_pause_resume_folder_and_danger_hold"
             }
           ]
         },
@@ -926,16 +924,48 @@
           "label": "Password manager: save, fill, generate and protect sign-ins",
           "size": 5,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/passwords.rs",
+              "marker": "pub struct PasswordVault"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/passwords.rs",
+              "marker": "pub fn generate_password"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_everyday_data.rs",
+              "marker": "fn password_vault_encrypts_enforces_exact_origin_generates_and_imports_csv"
+            }
+          ]
         },
         {
           "id": "features.autofill",
           "label": "Form autofill for addresses and payment cards",
           "size": 3,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/autofill.rs",
+              "marker": "pub struct AutofillStore"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/autofill.rs",
+              "marker": "pub fn luhn_valid"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_everyday_data.rs",
+              "marker": "fn autofill_fills_addresses_validates_luhn_and_blocks_http_cards"
+            }
+          ]
         },
         {
           "id": "features.pdf",
@@ -974,8 +1004,24 @@
           "label": "Spell checking in text fields",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/spellcheck.rs",
+              "marker": "pub struct SpellChecker"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/spellcheck.rs",
+              "marker": "pub fn check_text"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_everyday_data.rs",
+              "marker": "fn spellchecker_detects_misspellings_suggests_fixes_and_supports_custom_words"
+            }
+          ]
         },
         {
           "id": "features.media",
@@ -1006,8 +1052,19 @@
           "label": "Several user profiles with their own data",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/profiles.rs",
+              "marker": "pub struct ProfileRegistry"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_everyday_data.rs",
+              "marker": "fn multi_profile_registry_isolates_directories_and_persists"
+            }
+          ]
         }
       ]
     },
@@ -1066,8 +1123,29 @@
           "label": "The Rustic icon on the window, taskbar, desktop entry and installers",
           "size": 1,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/app_icon.rs",
+              "marker": "pub fn render_app_icon_rgba"
+            },
+            {
+              "kind": "source",
+              "path": "assets/icons/rustic.svg",
+              "marker": "aria-label=\"Rustic Browser\""
+            },
+            {
+              "kind": "source",
+              "path": "assets/desktop/rustic.desktop",
+              "marker": "Icon=rustic"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_everyday_data.rs",
+              "marker": "fn app_icon_assets_rasterize_and_encode_for_x11_windows_and_linux_desktop"
+            }
+          ]
         },
         {
           "id": "ui.os_theme",

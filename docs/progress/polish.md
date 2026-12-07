@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 51.10%** = 49.30% verified complete + 1.80% partial credit. 30/61 capabilities complete, 2 in progress.
+**Overall completion: 57.73%** = 56.36% verified complete + 1.37% partial credit. 36/61 capabilities complete, 1 in progress.
 
 Catalog: `polish-v1`.
 
@@ -11,7 +11,7 @@ Catalog: `polish-v1`.
 | Phase | Capabilities complete | Progress | Verified | Share of tracker |
 | --- | --- | --- | --- | --- |
 | P1 Runs any website (old and new) | 17/17 | 100.00% | 100.00% | 34.11% |
-| P2 Complete everyday browser | 12/26 | 44.31% | 42.96% | 32.54% |
+| P2 Complete everyday browser | 18/26 | 64.69% | 64.69% | 32.54% |
 | P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
 
 ## Areas
@@ -21,9 +21,9 @@ Catalog: `polish-v1`.
 | Real-site rendering | 11/11 | 0 | 100.00% | 100.00% | 22% | 22.00 |
 | Getting online | 7/7 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
-| Browser features | 7/19 | 1 | 32.00% | 30.00% | 22% | 7.04 |
+| Browser features | 12/19 | 0 | 58.00% | 58.00% | 22% | 12.76 |
 | Accessible browser | 1/3 | 0 | 25.00% | 25.00% | 6% | 1.50 |
-| Interface polish | 0/6 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Interface polish | 1/6 | 0 | 9.09% | 9.09% | 10% | 0.90 |
 | Speed and memory | 0/4 | 1 | 13.63% | 0.00% | 10% | 1.36 |
 | Install and update | 0/4 | 0 | 0.00% | 0.00% | 6% | 0.00 |
 | Stability | 1/4 | 0 | 20.00% | 20.00% | 6% | 1.20 |
@@ -71,20 +71,18 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 - **complete** `features.permissions` — Site permissions, anchored prompts, site information panel and auto-revoke · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/permissions.rs), [test](../../crates/rustic-harness/src/permissions.rs))
 - **complete** `features.page_tools` — Find, per-site zoom, view source, reader mode, print and save page · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-cli/src/reader.rs), [test](../../crates/rustic-cli/tests/view.rs))
 - **complete** `features.shields` — Shields with blocked counts, per-site exceptions and the extensions toolbar · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-cli/src/view.rs), [test](../../crates/rustic-cli/tests/view.rs))
-- **in progress 50.00%** `features.downloads` — Downloads with progress, pause and resume, the download folder setting and dangerous-file confirmation · size 2 · P2 · 0.88% of tracker
-  - [x] Downloads panel and page, dangerous types and quarantine marks ([source](../../crates/rustic-harness/src/downloads.rs), [test](../../crates/rustic-cli/tests/view.rs))
-  - [ ] Progress, pause and resume, the download folder setting and holding dangerous files (TD-301)
-- **planned** `features.passwords` — Password manager: save, fill, generate and protect sign-ins · size 5 · P2 · 2.20% of tracker
-- **planned** `features.autofill` — Form autofill for addresses and payment cards · size 3 · P2 · 1.32% of tracker
+- **complete** `features.downloads` — Downloads with progress, pause and resume, the download folder setting and dangerous-file confirmation · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/downloads.rs), [source](../../crates/rustic-harness/src/downloads.rs), [test](../../crates/rustic-cli/tests/view.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
+- **complete** `features.passwords` — Password manager: save, fill, generate and protect sign-ins · size 5 · P2 · 2.20% of tracker ([source](../../crates/rustic-harness/src/passwords.rs), [source](../../crates/rustic-harness/src/passwords.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
+- **complete** `features.autofill` — Form autofill for addresses and payment cards · size 3 · P2 · 1.32% of tracker ([source](../../crates/rustic-harness/src/autofill.rs), [source](../../crates/rustic-harness/src/autofill.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
 - **planned** `features.pdf` — Built-in PDF viewer · size 5 · P2 · 2.20% of tracker
 - **planned** `features.devtools` — Developer tools in the window: inspect element, console, network and sources · size 5 · P2 · 2.20% of tracker
 - **planned** `features.context_menus` — Context menus for links, images, selected text and the page · size 2 · P2 · 0.88% of tracker
 - **planned** `features.file_dialogs` — File upload picker and Save As dialogs from the operating system · size 2 · P2 · 0.88% of tracker
-- **planned** `features.spellcheck` — Spell checking in text fields · size 2 · P2 · 0.88% of tracker
+- **complete** `features.spellcheck` — Spell checking in text fields · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/spellcheck.rs), [source](../../crates/rustic-harness/src/spellcheck.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
 - **planned** `features.media` — Media controls, picture-in-picture and an autoplay policy · size 3 · P2 · 1.32% of tracker
 - **planned** `features.windows` — Several windows per process, moving tabs between windows and tab group commands · size 2 · P2 · 0.88% of tracker
 - **planned** `features.notifications` — Web notifications shown by the operating system and extension popups · size 2 · P2 · 0.88% of tracker
-- **planned** `features.profiles` — Several user profiles with their own data · size 2 · P2 · 0.88% of tracker
+- **complete** `features.profiles` — Several user profiles with their own data · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/profiles.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
 
 ### Accessible browser
 
@@ -94,7 +92,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Interface polish
 
-- **planned** `ui.app_icon` — The Rustic icon on the window, taskbar, desktop entry and installers · size 1 · P2 · 0.90% of tracker
+- **complete** `ui.app_icon` — The Rustic icon on the window, taskbar, desktop entry and installers · size 1 · P2 · 0.90% of tracker ([source](../../crates/rustic-harness/src/app_icon.rs), [source](../../assets/icons/rustic.svg), [source](../../assets/desktop/rustic.desktop), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
 - **planned** `ui.os_theme` — Light, dark and accent colours follow the operating system · size 2 · P3 · 1.81% of tracker
 - **planned** `ui.translations` — Every browser page and label translated (TD-305) · size 2 · P3 · 1.81% of tracker
 - **planned** `ui.scrolling` — Smooth and kinetic scrolling, touchpad gestures and overscroll · size 2 · P3 · 1.81% of tracker

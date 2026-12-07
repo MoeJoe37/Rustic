@@ -40,6 +40,8 @@
 //! - [`session`]: each tab's history, load state, zoom and find query,
 //!   and the one-line fields the strip edits.
 
+pub mod app_icon;
+pub mod autofill;
 pub mod bookmarks;
 pub mod downloads;
 pub mod history;
@@ -47,9 +49,12 @@ pub mod i18n;
 pub mod icons;
 pub mod keymap;
 pub mod omnibox;
+pub mod passwords;
 pub mod permissions;
+pub mod profiles;
 pub mod session;
 pub mod settings;
+pub mod spellcheck;
 pub mod tokens;
 
 /// The operating-system family whose conventions the harness follows.

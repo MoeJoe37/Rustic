@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="752" viewBox="0 0 1000 752" role="img" aria-labelledby="title desc">
-<title id="title">Rustic finishing and polish: 51.10%</title>
-<desc id="desc">Weighted finishing and polish is 51.10%: 49.30% from capabilities verified complete and 1.80% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic finishing and polish: 57.73%</title>
+<desc id="desc">Weighted finishing and polish is 57.73%: 56.36% from capabilities verified complete and 1.37% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="752" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · finishing and polish</text>
-<text x="24.00" y="60" fill="#8b949e" font-size="12">30/61 capabilities complete · 2 in progress · 9 areas · polish-v1</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">51.10%</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">36/61 capabilities complete · 1 in progress · 9 areas · polish-v1</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">57.73%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted finishing and polish</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
-<rect x="24.00" y="76" width="486.47" height="14" rx="4" fill="#388bfd"/>
-<rect x="24.00" y="76" width="469.34" height="14" rx="4" fill="#2ea043"/>
+<rect x="24.00" y="76" width="549.59" height="14" rx="4" fill="#388bfd"/>
+<rect x="24.00" y="76" width="536.55" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
-<text x="40.00" y="113" fill="#c9d1d9" font-size="12">49.30% verified complete</text>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">56.36% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
-<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+1.80% partial credit (verified steps)</text>
+<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+1.37% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">48.90% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">42.27% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of the tracker · fill = area progress</text>
 <g><title>Real-site rendering: 100.00% of 22% engine weight (22.00 engine points)</title>
@@ -36,10 +36,9 @@
 <rect x="366.22" y="184" width="1" height="4" fill="#30363d"/>
 <text x="366.72" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Resil</text>
 </g>
-<g><title>Browser features: 32.00% of 22% engine weight (7.04 engine points)</title>
+<g><title>Browser features: 58.00% of 22% engine weight (12.76 engine points)</title>
 <rect x="405.80" y="150" width="207.44" height="32" rx="3" fill="#21262d"/>
-<rect x="405.80" y="150" width="66.38" height="32" rx="3" fill="#388bfd"/>
-<rect x="405.80" y="150" width="62.23" height="32" rx="3" fill="#2ea043"/>
+<rect x="405.80" y="150" width="120.32" height="32" rx="3" fill="#2ea043"/>
 <rect x="509.02" y="184" width="1" height="16" fill="#30363d"/>
 <text x="509.52" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Features</text>
 </g>
@@ -49,8 +48,9 @@
 <rect x="642.30" y="184" width="1" height="4" fill="#30363d"/>
 <text x="642.80" y="198" fill="#8b949e" font-size="10" text-anchor="middle">A11y</text>
 </g>
-<g><title>Interface polish: 0.00% of 10% engine weight (0.00 engine points)</title>
+<g><title>Interface polish: 9.09% of 10% engine weight (0.90 engine points)</title>
 <rect x="672.36" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="672.36" y="150" width="8.47" height="32" rx="3" fill="#2ea043"/>
 <rect x="718.46" y="184" width="1" height="16" fill="#30363d"/>
 <text x="718.96" y="210" fill="#8b949e" font-size="10" text-anchor="middle">UI</text>
 </g>
@@ -81,13 +81,12 @@
 <text x="434.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="488.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">34.11%</text>
 </g>
-<g><title>P2 Complete everyday browser: 44.31% (12/26 capabilities, 32.54% of engine)</title>
+<g><title>P2 Complete everyday browser: 64.69% (18/26 capabilities, 32.54% of engine)</title>
 <text x="24.00" y="308" fill="#8b949e" font-size="12" font-weight="600">P2</text>
 <text x="60.00" y="308" fill="#c9d1d9" font-size="12">Complete everyday browser</text>
 <rect x="224.00" y="299" width="150.00" height="10" rx="3" fill="#21262d"/>
-<rect x="224.00" y="299" width="66.47" height="10" rx="3" fill="#388bfd"/>
-<rect x="224.00" y="299" width="64.44" height="10" rx="3" fill="#2ea043"/>
-<text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">44.31%</text>
+<rect x="224.00" y="299" width="97.03" height="10" rx="3" fill="#2ea043"/>
+<text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">64.69%</text>
 <text x="488.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">32.54%</text>
 </g>
 <g><title>P3 Polish and release quality: 7.68% (1/18 capabilities, 33.34% of engine)</title>
@@ -195,14 +194,13 @@
 </g>
 <text x="976.00" y="467" fill="#c9d1d9" font-size="12" text-anchor="end">8.00</text>
 </g>
-<g><title>Browser features: 7/19 capabilities complete, 32.00% done, 7.04 of 22 engine points</title>
+<g><title>Browser features: 12/19 capabilities complete, 58.00% done, 12.76 of 22 engine points</title>
 <rect x="24" y="478" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="497" fill="#f0f6fc" font-size="12">Browser features</text>
 <text x="236.00" y="497" fill="#8b949e" font-size="12" text-anchor="end">22%</text>
 <rect x="252.00" y="488" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="488" width="64.00" height="10" rx="3" fill="#388bfd"/>
-<rect x="252.00" y="488" width="60.00" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">32.00%</text>
+<rect x="252.00" y="488" width="116.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">58.00%</text>
 <g><title>Tabs, pinned tabs, closed-tab stack, tab search, session restore and private windows: complete, size 3, P2</title>
 <rect x="520.00" y="486" width="20.80" height="14" rx="2" fill="#2ea043"/>
 </g>
@@ -224,16 +222,14 @@
 <g><title>Shields with blocked counts, per-site exceptions and the extensions toolbar: complete, size 2, P2</title>
 <rect x="618.80" y="486" width="13.20" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Downloads with progress, pause and resume, the download folder setting and dangerous-file confirmation: in progress, size 2, P2, 50.00% verified</title>
-<rect x="634.00" y="486" width="13.20" height="14" rx="2" fill="#30363d"/>
-<rect x="634.00" y="486" width="6.60" height="14" rx="2" fill="#388bfd"/>
-<rect x="634.50" y="486.5" width="12.20" height="13" rx="2" fill="none" stroke="#388bfd"/>
+<g><title>Downloads with progress, pause and resume, the download folder setting and dangerous-file confirmation: complete, size 2, P2</title>
+<rect x="634.00" y="486" width="13.20" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Password manager: save, fill, generate and protect sign-ins: planned, size 5, P2</title>
-<rect x="649.20" y="486" width="36.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Password manager: save, fill, generate and protect sign-ins: complete, size 5, P2</title>
+<rect x="649.20" y="486" width="36.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Form autofill for addresses and payment cards: planned, size 3, P2</title>
-<rect x="687.20" y="486" width="20.80" height="14" rx="2" fill="#30363d"/>
+<g><title>Form autofill for addresses and payment cards: complete, size 3, P2</title>
+<rect x="687.20" y="486" width="20.80" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Built-in PDF viewer: planned, size 5, P2</title>
 <rect x="710.00" y="486" width="36.00" height="14" rx="2" fill="#30363d"/>
@@ -247,8 +243,8 @@
 <g><title>File upload picker and Save As dialogs from the operating system: planned, size 2, P2</title>
 <rect x="801.20" y="486" width="13.20" height="14" rx="2" fill="#30363d"/>
 </g>
-<g><title>Spell checking in text fields: planned, size 2, P2</title>
-<rect x="816.40" y="486" width="13.20" height="14" rx="2" fill="#30363d"/>
+<g><title>Spell checking in text fields: complete, size 2, P2</title>
+<rect x="816.40" y="486" width="13.20" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Media controls, picture-in-picture and an autoplay policy: planned, size 3, P2</title>
 <rect x="831.60" y="486" width="20.80" height="14" rx="2" fill="#30363d"/>
@@ -259,10 +255,10 @@
 <g><title>Web notifications shown by the operating system and extension popups: planned, size 2, P2</title>
 <rect x="869.60" y="486" width="13.20" height="14" rx="2" fill="#30363d"/>
 </g>
-<g><title>Several user profiles with their own data: planned, size 2, P2</title>
-<rect x="884.80" y="486" width="13.20" height="14" rx="2" fill="#30363d"/>
+<g><title>Several user profiles with their own data: complete, size 2, P2</title>
+<rect x="884.80" y="486" width="13.20" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">7.04</text>
+<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">12.76</text>
 </g>
 <g><title>Accessible browser: 1/3 capabilities complete, 25.00% done, 1.50 of 6 engine points</title>
 <text x="32.00" y="527" fill="#f0f6fc" font-size="12">Accessible browser</text>
@@ -281,14 +277,15 @@
 </g>
 <text x="976.00" y="527" fill="#c9d1d9" font-size="12" text-anchor="end">1.50</text>
 </g>
-<g><title>Interface polish: 0/6 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<g><title>Interface polish: 1/6 capabilities complete, 9.09% done, 0.90 of 10 engine points</title>
 <rect x="24" y="538" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="557" fill="#f0f6fc" font-size="12">Interface polish</text>
 <text x="236.00" y="557" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
 <rect x="252.00" y="548" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="557" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>The Rustic icon on the window, taskbar, desktop entry and installers: planned, size 1, P2</title>
-<rect x="520.00" y="546" width="32.55" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="548" width="18.18" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="557" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">9.09%</text>
+<g><title>The Rustic icon on the window, taskbar, desktop entry and installers: complete, size 1, P2</title>
+<rect x="520.00" y="546" width="32.55" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Light, dark and accent colours follow the operating system: planned, size 2, P3</title>
 <rect x="554.55" y="546" width="67.09" height="14" rx="2" fill="#30363d"/>
@@ -305,7 +302,7 @@
 <g><title>First run: import from other browsers and choose the search engine: planned, size 2, P3</title>
 <rect x="830.91" y="546" width="67.09" height="14" rx="2" fill="#30363d"/>
 </g>
-<text x="976.00" y="557" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="557" fill="#c9d1d9" font-size="12" text-anchor="end">0.90</text>
 </g>
 <g><title>Speed and memory: 0/4 capabilities complete, 13.63% done, 1.36 of 10 engine points</title>
 <text x="32.00" y="587" fill="#f0f6fc" font-size="12">Speed and memory</text>

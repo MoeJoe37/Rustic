@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Rustic
+GenericName=Web Browser
+Comment=Original Rust web browser engine
+Exec=rustic view %U
+Icon=rustic
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;application/pdf;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=rustic

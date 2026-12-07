@@ -1290,40 +1290,120 @@
           "label": "Light, dark and accent colours follow the operating system",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/os_theme.rs",
+              "marker": "pub fn resolve_theme"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "pub fn with_accent"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn os_theme_follows_linux_macos_windows_and_preserves_wcag_contrast"
+            }
+          ]
         },
         {
           "id": "ui.translations",
           "label": "Every browser page and label translated (TD-305)",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "pub fn setting_label"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "pub const fn page_label"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn translations_cover_every_page_tooltip_and_settings_schema_key"
+            }
+          ]
         },
         {
           "id": "ui.scrolling",
           "label": "Smooth and kinetic scrolling, touchpad gestures and overscroll",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/scrolling.rs",
+              "marker": "pub struct SmoothScrollAnimator"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/scrolling.rs",
+              "marker": "pub struct TouchpadGestureRecognizer"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn smooth_kinetic_touchpad_and_overscroll_physics_behave_deterministically"
+            }
+          ]
         },
         {
           "id": "ui.tabs",
           "label": "Tab drag reordering, overflow scrolling and hover cards",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tab_strip.rs",
+              "marker": "pub struct TabDragState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tab_strip.rs",
+              "marker": "pub struct TabHoverCard"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn tab_drag_reorders_respecting_pinned_boundary_overflow_scrolls_and_hover_cards_clamp"
+            }
+          ]
         },
         {
           "id": "ui.first_run",
           "label": "First run: import from other browsers and choose the search engine",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/first_run.rs",
+              "marker": "pub struct FirstRunWizard"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/first_run_page.rs",
+              "marker": "pub fn render_first_run_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn first_run_imports_chrome_json_firefox_html_passwords_and_configures_search_engine"
+            }
+          ]
         }
       ]
     },

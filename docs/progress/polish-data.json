@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "polish-v1",
-  "percent": "69.22",
-  "verified_percent": "67.85",
-  "partial_percent": "1.37",
-  "completed": 44,
+  "percent": "78.31",
+  "verified_percent": "76.95",
+  "partial_percent": "1.36",
+  "completed": 49,
   "in_progress": 1,
   "total": 61,
   "fully_complete": false,
@@ -34,10 +34,10 @@
       "id": "P3",
       "label": "Polish and release quality",
       "share": "33.34",
-      "completed": 1,
+      "completed": 6,
       "total": 18,
-      "percent": "7.68",
-      "verified_percent": "3.59",
+      "percent": "34.95",
+      "verified_percent": "30.86",
       "partial_percent": "4.09"
     }
   ],
@@ -1437,9 +1437,25 @@
           "label": "Light, dark and accent colours follow the operating system",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/os_theme.rs",
+              "marker": "pub fn resolve_theme"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tokens.rs",
+              "marker": "pub fn with_accent"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn os_theme_follows_linux_macos_windows_and_preserves_wcag_contrast"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.81"
         },
         {
@@ -1447,9 +1463,25 @@
           "label": "Every browser page and label translated (TD-305)",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "pub fn setting_label"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/i18n.rs",
+              "marker": "pub const fn page_label"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn translations_cover_every_page_tooltip_and_settings_schema_key"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.81"
         },
         {
@@ -1457,9 +1489,25 @@
           "label": "Smooth and kinetic scrolling, touchpad gestures and overscroll",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/scrolling.rs",
+              "marker": "pub struct SmoothScrollAnimator"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/scrolling.rs",
+              "marker": "pub struct TouchpadGestureRecognizer"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn smooth_kinetic_touchpad_and_overscroll_physics_behave_deterministically"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.81"
         },
         {
@@ -1467,9 +1515,25 @@
           "label": "Tab drag reordering, overflow scrolling and hover cards",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tab_strip.rs",
+              "marker": "pub struct TabDragState"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/tab_strip.rs",
+              "marker": "pub struct TabHoverCard"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn tab_drag_reorders_respecting_pinned_boundary_overflow_scrolls_and_hover_cards_clamp"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.81"
         },
         {
@@ -1477,19 +1541,35 @@
           "label": "First run: import from other browsers and choose the search engine",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/first_run.rs",
+              "marker": "pub struct FirstRunWizard"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/first_run_page.rs",
+              "marker": "pub fn render_first_run_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p3_interface_polish.rs",
+              "marker": "fn first_run_imports_chrome_json_firefox_html_passwords_and_configures_search_engine"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.81"
         }
       ],
       "points": 11,
-      "completed": 1,
+      "completed": 6,
       "in_progress": 0,
       "total": 6,
-      "contribution": "0.90",
-      "percent": "9.09",
-      "verified_percent": "9.09",
+      "contribution": "10.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {

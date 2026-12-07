@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 69.22%** = 67.85% verified complete + 1.37% partial credit. 44/61 capabilities complete, 1 in progress.
+**Overall completion: 78.31%** = 76.95% verified complete + 1.36% partial credit. 49/61 capabilities complete, 1 in progress.
 
 Catalog: `polish-v1`.
 
@@ -12,7 +12,7 @@ Catalog: `polish-v1`.
 | --- | --- | --- | --- | --- |
 | P1 Runs any website (old and new) | 17/17 | 100.00% | 100.00% | 34.11% |
 | P2 Complete everyday browser | 26/26 | 100.00% | 100.00% | 32.54% |
-| P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
+| P3 Polish and release quality | 6/18 | 34.95% | 30.86% | 33.34% |
 
 ## Areas
 
@@ -23,7 +23,7 @@ Catalog: `polish-v1`.
 | Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Browser features | 19/19 | 0 | 100.00% | 100.00% | 22% | 22.00 |
 | Accessible browser | 2/3 | 0 | 62.50% | 62.50% | 6% | 3.75 |
-| Interface polish | 1/6 | 0 | 9.09% | 9.09% | 10% | 0.90 |
+| Interface polish | 6/6 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Speed and memory | 0/4 | 1 | 13.63% | 0.00% | 10% | 1.36 |
 | Install and update | 0/4 | 0 | 0.00% | 0.00% | 6% | 0.00 |
 | Stability | 1/4 | 0 | 20.00% | 20.00% | 6% | 1.20 |
@@ -93,11 +93,11 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 ### Interface polish
 
 - **complete** `ui.app_icon` — The Rustic icon on the window, taskbar, desktop entry and installers · size 1 · P2 · 0.90% of tracker ([source](../../crates/rustic-harness/src/app_icon.rs), [source](../../assets/icons/rustic.svg), [source](../../assets/desktop/rustic.desktop), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
-- **planned** `ui.os_theme` — Light, dark and accent colours follow the operating system · size 2 · P3 · 1.81% of tracker
-- **planned** `ui.translations` — Every browser page and label translated (TD-305) · size 2 · P3 · 1.81% of tracker
-- **planned** `ui.scrolling` — Smooth and kinetic scrolling, touchpad gestures and overscroll · size 2 · P3 · 1.81% of tracker
-- **planned** `ui.tabs` — Tab drag reordering, overflow scrolling and hover cards · size 2 · P3 · 1.81% of tracker
-- **planned** `ui.first_run` — First run: import from other browsers and choose the search engine · size 2 · P3 · 1.81% of tracker
+- **complete** `ui.os_theme` — Light, dark and accent colours follow the operating system · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/os_theme.rs), [source](../../crates/rustic-harness/src/tokens.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))
+- **complete** `ui.translations` — Every browser page and label translated (TD-305) · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/i18n.rs), [source](../../crates/rustic-harness/src/i18n.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))
+- **complete** `ui.scrolling` — Smooth and kinetic scrolling, touchpad gestures and overscroll · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/scrolling.rs), [source](../../crates/rustic-harness/src/scrolling.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))
+- **complete** `ui.tabs` — Tab drag reordering, overflow scrolling and hover cards · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/tab_strip.rs), [source](../../crates/rustic-harness/src/tab_strip.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))
+- **complete** `ui.first_run` — First run: import from other browsers and choose the search engine · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/first_run.rs), [source](../../crates/rustic-cli/src/first_run_page.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))
 
 ### Speed and memory
 

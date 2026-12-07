@@ -27,6 +27,8 @@ pub mod devtools_panel;
 pub mod downloads_page;
 pub mod error_pages;
 mod find;
+#[doc(hidden)]
+pub mod first_run_page;
 mod fonts;
 mod gpuproc;
 #[cfg(feature = "window")]

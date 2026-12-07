@@ -250,7 +250,7 @@ pub fn reader_document(article: &Article, width: f64, scroll: f64, theme: &Theme
          p{{margin:0 0 18px;}} li{{margin:0 0 8px;}}\
          blockquote{{margin:0 0 18px;padding-left:18px;border-left:3px solid {accent};color:{muted};}}\
          pre{{font:14px/1.5 monospace;background:{sunken};padding:12px;white-space:pre-wrap;margin:0 0 18px;}}\
-         </style></head><body><main>",
+         </style></head><body><main aria-label=\"Reader view\" tabindex=\"0\">",
         48.0 - scroll.max(0.0)
     );
     let _ = write!(html, "<h1>{}</h1>", escape(&article.title));

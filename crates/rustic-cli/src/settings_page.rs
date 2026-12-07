@@ -372,7 +372,7 @@ pub fn document(
          h2{{font:500 15px/20px system-ui,sans-serif;color:{accent};}}\
          span{{box-sizing:border-box;text-align:center;border-radius:{radius}px;}}\
          </style></head><body style=\"height:{height}px;overflow:hidden\">\
-         <div style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">",
+         <main aria-label=\"Settings\" style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">",
         -scroll
     );
     let _ = write!(
@@ -382,7 +382,7 @@ pub fn document(
     if let Some(&(_, (l, t, w, h))) = hits.iter().find(|(hit, _)| *hit == Hit::MakeDefault) {
         let _ = write!(
             html,
-            "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;\
+            "<span role=\"button\" tabindex=\"0\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;\
              background:{raised};border:1px solid {sunken};color:{accent}\">Make default browser</span>"
         );
     }
@@ -407,7 +407,7 @@ pub fn document(
         };
         let _ = write!(
             html,
-            "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{}px;\
+            "<span role=\"searchbox\" tabindex=\"0\" aria-label=\"Search settings\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{}px;\
              text-align:left;padding-left:12px;background:{raised};border:{border}\">{shown}</span>",
             h - 4.0
         );
@@ -554,7 +554,7 @@ pub fn document(
             }
         }
     }
-    html.push_str("</div></body></html>");
+    html.push_str("</main></body></html>");
     html
 }
 

@@ -11,7 +11,8 @@ use rustic_engine::{Engine, Viewport};
 use std::path::Path;
 
 #[cfg(feature = "window")]
-mod bookmarks_page;
+#[doc(hidden)]
+pub mod bookmarks_page;
 mod broker;
 #[cfg(feature = "window")]
 mod browser;
@@ -20,13 +21,15 @@ mod browser;
 pub mod chrome;
 mod devtools;
 #[cfg(feature = "window")]
-mod downloads_page;
+#[doc(hidden)]
+pub mod downloads_page;
 pub mod error_pages;
 mod find;
 mod fonts;
 mod gpuproc;
 #[cfg(feature = "window")]
-mod history_page;
+#[doc(hidden)]
+pub mod history_page;
 mod images;
 mod live;
 #[doc(hidden)]
@@ -37,7 +40,8 @@ pub mod network;
 mod print;
 #[cfg(feature = "window")]
 mod quarantine;
-mod reader;
+#[doc(hidden)]
+pub mod reader;
 mod reftest;
 mod renderer;
 #[cfg(feature = "window")]

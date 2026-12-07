@@ -16,6 +16,15 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## P2 Complete everyday browser — Wave 3: Window UX, OS integration & accessible pages (`features.context_menus`, `features.file_dialogs`, `features.media`, `features.windows`, `features.notifications`, `access.pages`)
+
+- **Context menus (`features.context_menus`):** `crates/rustic-harness/src/context_menu.rs` (`build_context_menu`) adapts menu items across links, images, selections, editable fields (with inline spellcheck suggestions & dictionary add), media elements, and page navigation.
+- **OS file dialogs (`features.file_dialogs`):** `crates/rustic-harness/src/file_dialogs.rs` parses HTML `<input accept>` filters, validates upload selections against filters and limits, sanitizes Save As names, and builds native OS commands for Linux (`zenity`), macOS (`osascript`), and Windows (`System.Windows.Forms`).
+- **Media controls, PiP & autoplay (`features.media`):** `crates/rustic-harness/src/media.rs` implements `AutoplayEvaluator` (per-origin `Allow`/`AllowMuted`/`BlockAll`), `MediaControlsState` with clamped commands, and single-session `PipController`.
+- **Multi-window & tab groups (`features.windows`):** `crates/rustic-harness/src/windows.rs` (`WindowManager`) manages multiple normal/private windows per process, cross-window tab moves & detaches with privacy isolation, and tab group commands (`create_tab_group`, `update_tab_group`, `toggle_group_collapsed`, `ungroup`, `close_tab_group`).
+- **OS web notifications & extension popups (`features.notifications`):** `crates/rustic-harness/src/notifications.rs` implements `NotificationManager` (permission checks, Do Not Disturb, `(origin, tag)` replacement, click-to-focus, native OS command builders) and `ExtensionPopupController` (scheme validation, size clamping, toolbar toggle; `crates/rustic-harness/tests/p2_window_ux.rs`).
+- **Accessible browser pages (`access.pages`):** `crates/rustic-cli/src/{settings_page,history_page,bookmarks_page,downloads_page,tool_pages,reader}.rs` expose named `<main>` landmarks, headings, and keyboard-focusable ARIA controls (`role="button"`, `role="searchbox"`, `role="textbox"`, `role="link"`, `tabindex="0"`) verified against `rustic_a11y::build` in `crates/rustic-cli/tests/accessible_pages.rs`.
+
 ## P2 Complete everyday browser — Wave 2: Everyday data & tools (`features.downloads`, `features.passwords`, `features.autofill`, `features.profiles`, `features.spellcheck`, `ui.app_icon`, TD-301 paid)
 
 - **Downloads (`features.downloads`, TD-301 paid):** `crates/rustic-harness/src/downloads.rs` adds `DownloadManager`, `DownloadFolderConfig`, `ActiveDownload`, `DownloadState`, and `DownloadResumeHeaders` (`Range` / `If-Range`), supporting live progress, pause/resume, configurable download folder, filename sanitization, and quarantine holding of dangerous files until explicit `confirm_keep` or `discard`.

@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 57.73%** = 56.36% verified complete + 1.37% partial credit. 36/61 capabilities complete, 1 in progress.
+**Overall completion: 64.82%** = 63.45% verified complete + 1.37% partial credit. 42/61 capabilities complete, 1 in progress.
 
 Catalog: `polish-v1`.
 
@@ -11,7 +11,7 @@ Catalog: `polish-v1`.
 | Phase | Capabilities complete | Progress | Verified | Share of tracker |
 | --- | --- | --- | --- | --- |
 | P1 Runs any website (old and new) | 17/17 | 100.00% | 100.00% | 34.11% |
-| P2 Complete everyday browser | 18/26 | 64.69% | 64.69% | 32.54% |
+| P2 Complete everyday browser | 24/26 | 86.47% | 86.47% | 32.54% |
 | P3 Polish and release quality | 1/18 | 7.68% | 3.59% | 33.34% |
 
 ## Areas
@@ -21,8 +21,8 @@ Catalog: `polish-v1`.
 | Real-site rendering | 11/11 | 0 | 100.00% | 100.00% | 22% | 22.00 |
 | Getting online | 7/7 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
-| Browser features | 12/19 | 0 | 58.00% | 58.00% | 22% | 12.76 |
-| Accessible browser | 1/3 | 0 | 25.00% | 25.00% | 6% | 1.50 |
+| Browser features | 17/19 | 0 | 80.00% | 80.00% | 22% | 17.60 |
+| Accessible browser | 2/3 | 0 | 62.50% | 62.50% | 6% | 3.75 |
 | Interface polish | 1/6 | 0 | 9.09% | 9.09% | 10% | 0.90 |
 | Speed and memory | 0/4 | 1 | 13.63% | 0.00% | 10% | 1.36 |
 | Install and update | 0/4 | 0 | 0.00% | 0.00% | 6% | 0.00 |
@@ -76,18 +76,18 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 - **complete** `features.autofill` — Form autofill for addresses and payment cards · size 3 · P2 · 1.32% of tracker ([source](../../crates/rustic-harness/src/autofill.rs), [source](../../crates/rustic-harness/src/autofill.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
 - **planned** `features.pdf` — Built-in PDF viewer · size 5 · P2 · 2.20% of tracker
 - **planned** `features.devtools` — Developer tools in the window: inspect element, console, network and sources · size 5 · P2 · 2.20% of tracker
-- **planned** `features.context_menus` — Context menus for links, images, selected text and the page · size 2 · P2 · 0.88% of tracker
-- **planned** `features.file_dialogs` — File upload picker and Save As dialogs from the operating system · size 2 · P2 · 0.88% of tracker
+- **complete** `features.context_menus` — Context menus for links, images, selected text and the page · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/context_menu.rs), [test](../../crates/rustic-harness/tests/p2_window_ux.rs))
+- **complete** `features.file_dialogs` — File upload picker and Save As dialogs from the operating system · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/file_dialogs.rs), [source](../../crates/rustic-harness/src/file_dialogs.rs), [test](../../crates/rustic-harness/tests/p2_window_ux.rs))
 - **complete** `features.spellcheck` — Spell checking in text fields · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/spellcheck.rs), [source](../../crates/rustic-harness/src/spellcheck.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
-- **planned** `features.media` — Media controls, picture-in-picture and an autoplay policy · size 3 · P2 · 1.32% of tracker
-- **planned** `features.windows` — Several windows per process, moving tabs between windows and tab group commands · size 2 · P2 · 0.88% of tracker
-- **planned** `features.notifications` — Web notifications shown by the operating system and extension popups · size 2 · P2 · 0.88% of tracker
+- **complete** `features.media` — Media controls, picture-in-picture and an autoplay policy · size 3 · P2 · 1.32% of tracker ([source](../../crates/rustic-harness/src/media.rs), [source](../../crates/rustic-harness/src/media.rs), [test](../../crates/rustic-harness/tests/p2_window_ux.rs))
+- **complete** `features.windows` — Several windows per process, moving tabs between windows and tab group commands · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/windows.rs), [source](../../crates/rustic-harness/src/windows.rs), [test](../../crates/rustic-harness/tests/p2_window_ux.rs))
+- **complete** `features.notifications` — Web notifications shown by the operating system and extension popups · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/notifications.rs), [source](../../crates/rustic-harness/src/notifications.rs), [test](../../crates/rustic-harness/tests/p2_window_ux.rs))
 - **complete** `features.profiles` — Several user profiles with their own data · size 2 · P2 · 0.88% of tracker ([source](../../crates/rustic-harness/src/profiles.rs), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
 
 ### Accessible browser
 
 - **complete** `access.strip` — The browser strip is a named toolbar in the accessibility tree, read before the page · size 2 · P2 · 1.50% of tracker ([source](../../crates/rustic-shell/src/accessibility.rs), [test](../../crates/rustic-shell/src/accessibility.rs))
-- **planned** `access.pages` — Browser pages (settings, history, bookmarks, downloads, Shields, reader) in the accessibility tree and keyboard reachable · size 3 · P2 · 2.25% of tracker
+- **complete** `access.pages` — Browser pages (settings, history, bookmarks, downloads, Shields, reader) in the accessibility tree and keyboard reachable · size 3 · P2 · 2.25% of tracker ([source](../../crates/rustic-cli/src/settings_page.rs), [source](../../crates/rustic-cli/src/downloads_page.rs), [source](../../crates/rustic-cli/src/tool_pages.rs), [source](../../crates/rustic-cli/src/reader.rs), [test](../../crates/rustic-cli/tests/accessible_pages.rs))
 - **planned** `access.screen_readers` — Screen-reader runs with NVDA, Narrator, VoiceOver and Orca · size 3 · P3 · 2.25% of tracker · **external dependency:** People running each screen reader on Windows, macOS and Linux
 
 ### Interface polish

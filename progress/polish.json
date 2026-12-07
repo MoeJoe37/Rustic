@@ -988,16 +988,43 @@
           "label": "Context menus for links, images, selected text and the page",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/context_menu.rs",
+              "marker": "pub fn build_context_menu"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_window_ux.rs",
+              "marker": "fn context_menus_adapt_to_links_images_selections_editable_spellcheck_and_page"
+            }
+          ]
         },
         {
           "id": "features.file_dialogs",
           "label": "File upload picker and Save As dialogs from the operating system",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/file_dialogs.rs",
+              "marker": "pub fn os_open_dialog_command"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/file_dialogs.rs",
+              "marker": "pub fn os_save_dialog_command"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_window_ux.rs",
+              "marker": "fn file_dialogs_parse_accept_validate_uploads_and_build_platform_commands"
+            }
+          ]
         },
         {
           "id": "features.spellcheck",
@@ -1028,24 +1055,72 @@
           "label": "Media controls, picture-in-picture and an autoplay policy",
           "size": 3,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/media.rs",
+              "marker": "pub struct AutoplayEvaluator"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/media.rs",
+              "marker": "pub struct PipController"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_window_ux.rs",
+              "marker": "fn media_controls_pip_and_autoplay_policy_enforce_bounds_and_permissions"
+            }
+          ]
         },
         {
           "id": "features.windows",
           "label": "Several windows per process, moving tabs between windows and tab group commands",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/windows.rs",
+              "marker": "pub struct WindowManager"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/windows.rs",
+              "marker": "pub fn create_tab_group"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_window_ux.rs",
+              "marker": "fn multi_window_manager_moves_tabs_enforces_privacy_and_runs_tab_group_commands"
+            }
+          ]
         },
         {
           "id": "features.notifications",
           "label": "Web notifications shown by the operating system and extension popups",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/notifications.rs",
+              "marker": "pub struct NotificationManager"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/notifications.rs",
+              "marker": "pub struct ExtensionPopupController"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/p2_window_ux.rs",
+              "marker": "fn os_notifications_and_extension_popups_enforce_permissions_tags_and_bounds"
+            }
+          ]
         },
         {
           "id": "features.profiles",
@@ -1098,8 +1173,34 @@
           "label": "Browser pages (settings, history, bookmarks, downloads, Shields, reader) in the accessibility tree and keyboard reachable",
           "size": 3,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/settings_page.rs",
+              "marker": "<main aria-label=\\\"Settings\\\""
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/downloads_page.rs",
+              "marker": "<main aria-label=\\\"Downloads\\\""
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/tool_pages.rs",
+              "marker": "<main aria-label=\\\"Shields\\\""
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/reader.rs",
+              "marker": "<main aria-label=\\\"Reader view\\\""
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/accessible_pages.rs",
+              "marker": "fn all_builtin_browser_pages_expose_accessibility_landmarks_and_keyboard_controls"
+            }
+          ]
         },
         {
           "id": "access.screen_readers",

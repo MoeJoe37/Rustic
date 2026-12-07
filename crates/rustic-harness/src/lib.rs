@@ -43,11 +43,15 @@
 pub mod app_icon;
 pub mod autofill;
 pub mod bookmarks;
+pub mod context_menu;
 pub mod downloads;
+pub mod file_dialogs;
 pub mod history;
 pub mod i18n;
 pub mod icons;
 pub mod keymap;
+pub mod media;
+pub mod notifications;
 pub mod omnibox;
 pub mod passwords;
 pub mod permissions;
@@ -56,6 +60,7 @@ pub mod session;
 pub mod settings;
 pub mod spellcheck;
 pub mod tokens;
+pub mod windows;
 
 /// The operating-system family whose conventions the harness follows.
 ///

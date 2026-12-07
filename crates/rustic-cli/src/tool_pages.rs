@@ -94,7 +94,7 @@ pub fn shields_document(
          h2{{font:500 15px/20px system-ui,sans-serif;color:{accent};}}\
          span{{box-sizing:border-box;text-align:center;border-radius:{radius}px;}}\
          </style></head><body style=\"height:{height}px;overflow:hidden\">\
-         <div style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
+         <main aria-label=\"Shields\" style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
          <h1 style=\"left:{left}px;top:36px;width:300px;height:28px\">Shields</h1>",
         -scroll
     );
@@ -126,14 +126,14 @@ pub fn shields_document(
             html,
             "<p style=\"left:{left}px;top:{top}px;width:{content}px;height:{ROW}px;border-top:1px solid {sunken}\"></p>\
              <p dir=\"ltr\" style=\"left:{left}px;top:{}px;width:{}px;height:20px\">{}</p>\
-             <span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;background:{raised};\
+             <span role=\"button\" tabindex=\"0\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;background:{raised};\
              border:1px solid {sunken};color:{accent}\">Put up</span>",
             top + 14.0,
             content - BUTTON - 16.0,
             escape(host)
         );
     }
-    html.push_str("</div></body></html>");
+    html.push_str("</main></body></html>");
     html
 }
 

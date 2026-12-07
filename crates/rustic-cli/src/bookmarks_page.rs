@@ -207,7 +207,7 @@ pub fn document(
          h2{{font:500 15px/20px system-ui,sans-serif;color:{accent};}}\
          span{{box-sizing:border-box;text-align:center;border-radius:{radius}px;}}\
          </style></head><body style=\"height:{height}px;overflow:hidden\">\
-         <div style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
+         <main aria-label=\"Bookmarks\" style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
          <h1 style=\"left:{left}px;top:36px;width:300px;height:28px\">Bookmarks</h1>",
         -scroll
     );
@@ -230,7 +230,7 @@ pub fn document(
         };
         let _ = write!(
             html,
-            "<span dir=\"ltr\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{}px;\
+            "<span role=\"textbox\" tabindex=\"0\" aria-label=\"Bookmark file (HTML)\" dir=\"ltr\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{}px;\
              text-align:left;padding-left:12px;background:{raised};border:{border}\">{shown}</span>",
             h - 4.0
         );
@@ -250,7 +250,7 @@ pub fn document(
         if let Some((l, t, w, h)) = at(hit) {
             let _ = write!(
                 html,
-                "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;{style}\">{label}</span>"
+                "<span role=\"button\" tabindex=\"0\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;{style}\">{label}</span>"
             );
         }
     }
@@ -325,7 +325,7 @@ pub fn document(
         }
         y += ROW;
     }
-    html.push_str("</div></body></html>");
+    html.push_str("</main></body></html>");
     html
 }
 

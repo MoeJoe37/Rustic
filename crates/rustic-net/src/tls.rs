@@ -15,11 +15,41 @@ use std::fmt;
 use std::sync::Arc;
 
 use rustic_url::Url;
-use rustls::client::WantsClientCert;
+use rustls::client::{ResolvesClientCert, WantsClientCert};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
-use rustls::{ClientConfig, ClientConnection, ConfigBuilder, RootCertStore};
+use rustls::{
+    ClientConfig, ClientConnection, ConfigBuilder, NamedGroup, ProtocolVersion, RootCertStore,
+};
 use rustls_platform_verifier::BuilderVerifierExt;
+
+use crate::pq_tls;
+
+/// Negotiated TLS parameters inspected after a handshake completes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TlsHandshakeInfo {
+    /// Negotiated protocol version (e.g. TLS 1.3 or TLS 1.2).
+    pub protocol_version: Option<ProtocolVersion>,
+    /// Negotiated key-exchange group (e.g. `NamedGroup::X25519MLKEM768` or
+    /// `NamedGroup::X25519`).
+    pub key_exchange_group: Option<NamedGroup>,
+    /// Whether the negotiated key exchange is standardized post-quantum
+    /// hybrid (e.g. `X25519MLKEM768`, FIPS 203 ML-KEM).
+    pub is_post_quantum: bool,
+}
+
+impl TlsHandshakeInfo {
+    /// Inspect a completed [`ClientConnection`].
+    pub fn from_connection(conn: &ClientConnection) -> Self {
+        let key_exchange_group = conn.negotiated_key_exchange_group().map(|kx| kx.name());
+        let is_post_quantum = key_exchange_group.is_some_and(pq_tls::is_post_quantum_group);
+        Self {
+            protocol_version: conn.protocol_version(),
+            key_exchange_group,
+            is_post_quantum,
+        }
+    }
+}
 
 /// How `https` certificates are verified. Cheap to clone.
 #[derive(Clone)]
@@ -30,6 +60,7 @@ pub struct TlsConfig {
     /// The same verification for QUIC, offering `h3` (ADR 0106).
     quic: Option<Arc<quinn_proto::crypto::rustls::QuicClientConfig>>,
     kind: &'static str,
+    post_quantum: bool,
 }
 
 impl fmt::Debug for TlsConfig {
@@ -37,6 +68,7 @@ impl fmt::Debug for TlsConfig {
         formatter
             .debug_struct("TlsConfig")
             .field("roots", &self.kind)
+            .field("post_quantum", &self.post_quantum)
             .finish()
     }
 }
@@ -65,14 +97,22 @@ impl fmt::Display for TlsSetupError {
 
 impl std::error::Error for TlsSetupError {}
 
-fn builder() -> rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier> {
-    ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+fn builder(post_quantum: bool) -> rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier> {
+    ClientConfig::builder_with_provider(Arc::new(pq_tls::crypto_provider(post_quantum)))
         .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
-        .expect("ring supports TLS 1.2 and 1.3")
+        .expect("provider supports TLS 1.2 and 1.3")
 }
 
-fn finish(builder: ConfigBuilder<ClientConfig, WantsClientCert>, kind: &'static str) -> TlsConfig {
-    let mut client = builder.with_no_client_auth();
+fn finish(
+    builder: ConfigBuilder<ClientConfig, WantsClientCert>,
+    kind: &'static str,
+    post_quantum: bool,
+    client_cert: Option<Arc<dyn ResolvesClientCert>>,
+) -> TlsConfig {
+    let mut client = match client_cert {
+        Some(resolver) => builder.with_client_cert_resolver(resolver),
+        None => builder.with_no_client_auth(),
+    };
     // HTTP/2 is preferred where the server offers it (ADR 0098).
     let mut http1 = client.clone();
     http1.alpn_protocols = vec![b"http/1.1".to_vec()];
@@ -86,36 +126,93 @@ fn finish(builder: ConfigBuilder<ClientConfig, WantsClientCert>, kind: &'static 
             .ok()
             .map(Arc::new),
         kind,
+        post_quantum,
     }
+}
+
+fn parse_roots_pem(pem: &[u8]) -> Result<RootCertStore, TlsSetupError> {
+    let mut roots = RootCertStore::empty();
+    let mut count = 0;
+    for certificate in CertificateDer::pem_slice_iter(pem) {
+        let certificate = certificate.map_err(|_| TlsSetupError::NoCertificates)?;
+        roots
+            .add(certificate)
+            .map_err(|_| TlsSetupError::InvalidRoot)?;
+        count += 1;
+    }
+    if count == 0 {
+        return Err(TlsSetupError::NoCertificates);
+    }
+    Ok(roots)
 }
 
 impl TlsConfig {
     /// Verify with the operating system's trust store and policy:
     /// Schannel on Windows, Security.framework on Apple platforms, the
     /// Android system verifier, and system roots with webpki elsewhere.
+    ///
+    /// Offers standardized post-quantum hybrid `X25519MLKEM768` by default
+    /// (ADR 0123) with automatic zero-HRR fallback to classical `X25519`.
     pub fn platform() -> Result<Self, TlsSetupError> {
-        let builder = builder()
+        Self::platform_with_post_quantum(true)
+    }
+
+    /// Like [`Self::platform`], with an explicit post-quantum toggle.
+    pub fn platform_with_post_quantum(post_quantum: bool) -> Result<Self, TlsSetupError> {
+        let builder = builder(post_quantum)
             .with_platform_verifier()
             .map_err(|_| TlsSetupError::Platform)?;
-        Ok(finish(builder, "platform"))
+        Ok(finish(builder, "platform", post_quantum, None))
     }
 
     /// Verify against exactly the PEM certificates given (enterprise
     /// roots, or a test CA). The platform store is not consulted.
+    ///
+    /// Offers standardized post-quantum hybrid `X25519MLKEM768` by default
+    /// (ADR 0123) with automatic fallback to classical groups.
     pub fn with_roots_pem(pem: &[u8]) -> Result<Self, TlsSetupError> {
-        let mut roots = RootCertStore::empty();
-        let mut count = 0;
-        for certificate in CertificateDer::pem_slice_iter(pem) {
-            let certificate = certificate.map_err(|_| TlsSetupError::NoCertificates)?;
-            roots
-                .add(certificate)
-                .map_err(|_| TlsSetupError::InvalidRoot)?;
-            count += 1;
-        }
-        if count == 0 {
-            return Err(TlsSetupError::NoCertificates);
-        }
-        Ok(finish(builder().with_root_certificates(roots), "custom"))
+        Self::with_roots_pem_post_quantum(pem, true)
+    }
+
+    /// Like [`Self::with_roots_pem`], with an explicit post-quantum toggle.
+    pub fn with_roots_pem_post_quantum(
+        pem: &[u8],
+        post_quantum: bool,
+    ) -> Result<Self, TlsSetupError> {
+        let roots = parse_roots_pem(pem)?;
+        Ok(finish(
+            builder(post_quantum).with_root_certificates(roots),
+            "custom",
+            post_quantum,
+            None,
+        ))
+    }
+
+    /// Like [`Self::with_roots_pem`], attaching a TLS client certificate
+    /// resolver (e.g. [`crate::auth::PromptingClientCertResolver`]) for mutual
+    /// TLS `CertificateRequest` prompts (`web.auth`).
+    pub fn with_roots_pem_and_client_cert(
+        pem: &[u8],
+        resolver: Arc<dyn ResolvesClientCert>,
+    ) -> Result<Self, TlsSetupError> {
+        let roots = parse_roots_pem(pem)?;
+        Ok(finish(
+            builder(true).with_root_certificates(roots),
+            "custom+mtls",
+            true,
+            Some(resolver),
+        ))
+    }
+
+    /// Whether this configuration offers post-quantum `X25519MLKEM768`.
+    pub fn post_quantum_enabled(&self) -> bool {
+        self.post_quantum
+    }
+
+    /// Return the underlying `rustls::ClientConfig` for direct handshake
+    /// inspection and tests.
+    pub fn client_config(&self) -> Arc<ClientConfig> {
+        Arc::clone(&self.client)
     }
 
     /// Identifies this configuration (clones share it) in connection pool

@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "polish-v1",
-  "percent": "45.22",
-  "verified_percent": "43.41",
-  "partial_percent": "1.81",
-  "completed": 26,
+  "percent": "51.10",
+  "verified_percent": "49.30",
+  "partial_percent": "1.80",
+  "completed": 30,
   "in_progress": 2,
   "total": 61,
   "fully_complete": false,
@@ -24,10 +24,10 @@
       "id": "P2",
       "label": "Complete everyday browser",
       "share": "32.54",
-      "completed": 8,
+      "completed": 12,
       "total": 26,
-      "percent": "26.24",
-      "verified_percent": "24.89",
+      "percent": "44.31",
+      "verified_percent": "42.96",
       "partial_percent": "1.35"
     },
     {
@@ -598,9 +598,35 @@
           "label": "Sign-in flows on major sites: OAuth popups, third-party cookie policy and the Storage Access API",
           "size": 3,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/login.rs",
+              "marker": "pub struct StorageAccessGrantStore"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/login.rs",
+              "marker": "pub struct OAuthPopupTracker"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/modern_web.rs",
+              "marker": "fn document_request_storage_access"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/auth_proxy_login.rs",
+              "marker": "fn third_party_cookie_policy_storage_access_and_oauth_popup_sign_in_flow"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-bindings/tests/modern_web.rs",
+              "marker": "fn storage_access_api_enforces_activation_and_secure_context"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.76"
         },
         {
@@ -608,9 +634,35 @@
           "label": "HTTP authentication and client certificate prompts",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/auth.rs",
+              "marker": "pub fn parse_auth_challenges"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/auth.rs",
+              "marker": "pub struct PromptingClientCertResolver"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/tls.rs",
+              "marker": "pub fn with_roots_pem_and_client_cert"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/auth_proxy_login.rs",
+              "marker": "fn http_auth_parses_basic_and_digest_challenges_and_caches_per_realm"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/auth_proxy_login.rs",
+              "marker": "fn mtls_client_certificate_prompt_selects_or_declines_identity"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.17"
         },
         {
@@ -618,9 +670,30 @@
           "label": "System proxy settings and PAC files",
           "size": 2,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/proxy.rs",
+              "marker": "pub struct ProxyConfig"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/proxy.rs",
+              "marker": "pub fn parse_pac_result"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/proxy.rs",
+              "marker": "pub fn format_http_connect"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/auth_proxy_login.rs",
+              "marker": "fn system_proxy_bypass_pac_and_tunnel_codecs_work_end_to_end"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.17"
         },
         {
@@ -628,19 +701,45 @@
           "label": "Post-quantum TLS 1.3: standardized FIPS 203 ML-KEM hybrid key exchange (X25519MLKEM768) with classical fallback",
           "size": 3,
           "milestone": "P2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/pq_tls.rs",
+              "marker": "pub static X25519MLKEM768"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/pq_tls.rs",
+              "marker": "pub fn crypto_provider"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/tls.rs",
+              "marker": "pub struct TlsHandshakeInfo"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/pq_tls.rs",
+              "marker": "fn tls13_negotiates_x25519mlkem768_hybrid_by_default"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-net/tests/pq_tls.rs",
+              "marker": "fn pq_client_falls_back_cleanly_to_classical_x25519_and_secp256r1_hrr"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.76"
         }
       ],
       "points": 17,
-      "completed": 3,
+      "completed": 7,
       "in_progress": 0,
       "total": 7,
-      "contribution": "4.11",
-      "percent": "41.17",
-      "verified_percent": "41.17",
+      "contribution": "10.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {

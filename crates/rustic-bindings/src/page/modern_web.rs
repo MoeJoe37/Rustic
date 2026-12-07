@@ -103,6 +103,8 @@ pub(super) struct ModernWebState {
     next_idle_id: Cell<u32>,
     idle_pending_count: Cell<usize>,
     idle_cancelled: RefCell<HashSet<u32>>,
+    storage_access_granted: Cell<bool>,
+    storage_access_origins: RefCell<HashSet<String>>,
 }
 
 impl ModernWebState {
@@ -145,6 +147,8 @@ impl ModernWebState {
             next_idle_id: Cell::new(1),
             idle_pending_count: Cell::new(0),
             idle_cancelled: RefCell::new(HashSet::new()),
+            storage_access_granted: Cell::new(false),
+            storage_access_origins: RefCell::new(HashSet::new()),
         })
     }
 
@@ -178,6 +182,8 @@ impl ModernWebState {
             next_idle_id: Cell::new(1),
             idle_pending_count: Cell::new(0),
             idle_cancelled: RefCell::new(HashSet::new()),
+            storage_access_granted: Cell::new(false),
+            storage_access_origins: RefCell::new(HashSet::new()),
         })
     }
 
@@ -214,6 +220,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
     install_css_namespace(agent)?;
     install_idle_callback(agent)?;
     install_crypto(agent)?;
+    install_storage_access_api(agent)?;
     Ok(())
 }
 
@@ -3062,4 +3069,133 @@ fn crypto_get_random_values(agent: &mut Agent, this: Value, args: &[Value]) -> J
         agent.write_web_uint8_array(u8_view, &bytes)?;
     }
     Ok(array)
+}
+
+// ============================================================================
+// 7. W3C Storage Access API (`web.login`)
+// ============================================================================
+
+fn resolved_promise(agent: &mut Agent, value: Value) -> JsResult<Value> {
+    let promise = agent.new_host_promise()?;
+    agent.resolve_host_promise(promise, value)?;
+    Ok(Value::object(promise))
+}
+
+fn rejected_promise(agent: &mut Agent, reason: Value) -> JsResult<Value> {
+    let promise = agent.new_host_promise()?;
+    agent.reject_host_promise(promise, reason);
+    Ok(Value::object(promise))
+}
+
+fn install_storage_access_api(agent: &mut Agent) -> JsResult<()> {
+    let doc_proto = prototype(agent, "Document")?;
+    define_method(
+        agent,
+        doc_proto,
+        "hasStorageAccess",
+        document_has_storage_access,
+        0,
+    )?;
+    define_method(
+        agent,
+        doc_proto,
+        "requestStorageAccess",
+        document_request_storage_access,
+        0,
+    )?;
+    define_method(
+        agent,
+        doc_proto,
+        "requestStorageAccessFor",
+        document_request_storage_access_for,
+        1,
+    )?;
+    Ok(())
+}
+
+/// `Document.prototype.hasStorageAccess()` (W3C Storage Access API §3.2).
+fn document_has_storage_access(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    let has_access = with_page(agent, |_, page| {
+        let url = page.modern_web.current_url();
+        let trustworthy = matches!(url.scheme(), "https" | "http");
+        Ok(trustworthy
+            && (page.modern_web.storage_access_granted.get() || !url.origin().is_opaque()))
+    })?;
+    resolved_promise(agent, Value::boolean(has_access))
+}
+
+/// `Document.prototype.requestStorageAccess()` (W3C Storage Access API §3.3).
+fn document_request_storage_access(agent: &mut Agent, _: Value, _: &[Value]) -> JsResult<Value> {
+    let (already_granted, is_secure) = with_page(agent, |_, page| {
+        let url = page.modern_web.current_url();
+        let secure = url.scheme() == "https"
+            || url
+                .host()
+                .is_some_and(|h| matches!(h.serialize().as_str(), "localhost" | "127.0.0.1"));
+        Ok((page.modern_web.storage_access_granted.get(), secure))
+    })?;
+    if !is_secure {
+        let err = dom_exception::new(
+            agent,
+            "NotAllowedError",
+            "requestStorageAccess requires a secure context",
+        )?;
+        return rejected_promise(agent, err);
+    }
+    if !already_granted && !super::activation::has_transient(agent) {
+        let err = dom_exception::new(
+            agent,
+            "NotAllowedError",
+            "requestStorageAccess requires transient user activation",
+        )?;
+        return rejected_promise(agent, err);
+    }
+    with_page(agent, |_, page| {
+        page.modern_web.storage_access_granted.set(true);
+        Ok(())
+    })?;
+    resolved_promise(agent, Value::UNDEFINED)
+}
+
+/// `Document.prototype.requestStorageAccessFor(requestedOrigin)` (rSAFor).
+fn document_request_storage_access_for(
+    agent: &mut Agent,
+    _: Value,
+    args: &[Value],
+) -> JsResult<Value> {
+    let raw_arg = required_arg(agent, args, 0)?;
+    let sid = coerce_string(agent, raw_arg)?;
+    let requested = agent.heap.string(sid).to_text();
+    let Ok(parsed) = Url::parse(&requested, None) else {
+        let err = agent.throw(ErrorKind::TypeError, "invalid requestedOrigin URL");
+        let reason = match err {
+            Abrupt::Throw(v) => v,
+            other => return Err(other),
+        };
+        return rejected_promise(agent, reason);
+    };
+    if parsed.scheme() != "https" {
+        let err = dom_exception::new(
+            agent,
+            "NotAllowedError",
+            "requestStorageAccessFor requires an https origin",
+        )?;
+        return rejected_promise(agent, err);
+    }
+    if !super::activation::has_transient(agent) {
+        let err = dom_exception::new(
+            agent,
+            "NotAllowedError",
+            "requestStorageAccessFor requires transient user activation",
+        )?;
+        return rejected_promise(agent, err);
+    }
+    with_page(agent, |_, page| {
+        let mut origins = page.modern_web.storage_access_origins.borrow_mut();
+        if origins.len() < 128 {
+            origins.insert(parsed.origin().serialize());
+        }
+        Ok(())
+    })?;
+    resolved_promise(agent, Value::UNDEFINED)
 }

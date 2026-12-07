@@ -16,6 +16,13 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## P2 Complete everyday browser — Wave 1: Getting online (`web.pq_tls`, `web.auth`, `web.proxy`, `web.login`, ADR 0123)
+
+- **Post-quantum TLS 1.3 (`web.pq_tls`, ADR 0123):** `crates/rustic-net/src/pq_tls.rs` implements NIST FIPS 202 (SHA3-256/512, SHAKE-128/256) and FIPS 203 ML-KEM-768 (`KeyGen`, `Encaps`, `Decaps` with modulus checks and constant-time implicit rejection) in safe Rust, exposed as `rustls::crypto::SupportedKxGroup` for `NamedGroup::X25519MLKEM768` (`0x11EC`, `draft-ietf-tls-ecdhe-mlkem`) with `hybrid_component()` zero-HRR `X25519` fallback. `crates/rustic-net/src/tls.rs` enables PQ hybrid negotiation by default in `TlsConfig` with `TlsHandshakeInfo` telemetry and classical fallback toggle (`crates/rustic-net/tests/pq_tls.rs`).
+- **HTTP auth & mTLS prompts (`web.auth`):** `crates/rustic-net/src/auth.rs` implements RFC 7617 Basic and RFC 7616 Digest (SHA-256 / SHA-256-sess / MD5 / MD5-sess / stale nonce) challenge parsing and formatting, bounded per-realm `AuthCredentialCache`, `AuthPromptHost`, and `PromptingClientCertResolver` (`rustls::client::ResolvesClientCert` wired into `TlsConfig::with_roots_pem_and_client_cert`).
+- **System proxy & PAC (`web.proxy`):** `crates/rustic-net/src/proxy.rs` implements `ProxyConfig` (environment `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`, Windows `ProxyServer`/`ProxyOverride`, CIDR/wildcard/`<local>` bypass rules, `PacScriptRunner`, `PacHelpers`, `parse_pac_result`), HTTP `CONNECT` tunnel codec, and RFC 1928/1929 SOCKS5 client codecs (`crates/rustic-net/tests/auth_proxy_login.rs`).
+- **Sign-in flows & Storage Access API (`web.login`):** `crates/rustic-net/src/login.rs` implements `ThirdPartyCookiePolicy`, bounded `StorageAccessGrantStore`, and `OAuthPopupTracker` (requiring user activation and origin-checked `postMessage` completion). `crates/rustic-bindings/src/page/modern_web.rs` exposes `document.hasStorageAccess()`, `document.requestStorageAccess()`, and `document.requestStorageAccessFor()` (`crates/rustic-bindings/tests/modern_web.rs`).
+
 ## P1 Runs any website (old and new) (`progress/polish.json`)
 
 - **Resilience, default web reachability & error pages (`resilience.layout_fallback`, `resilience.errors_named`, `web.network_default`, `web.errors`, `web.search`):**

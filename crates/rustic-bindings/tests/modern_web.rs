@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use rustic_bindings::dom_exception;
 use rustic_bindings::page::{
-    self, FetchHost, LayoutReadError, NetworkFailure, PageTree, ScriptRequest, ScriptResponse,
+    self, FetchHost, InputEvent, LayoutReadError, Modifiers, NetworkFailure, PageTree,
+    ScriptRequest, ScriptResponse,
 };
 use rustic_css::MediaEnvironment;
 use rustic_dom::{Document, DocumentLimits, NodeId};
@@ -369,4 +370,59 @@ fn request_idle_callback_and_crypto_and_abort_signal_work_within_bounds() {
     // Idle callback is scheduled via macrotask/timer queue or microtask; verify it doesn't crash on cancel/drain.
     let cancel_missing = eval_text(&mut agent, "idleLog.includes('cancelled')");
     assert_eq!(cancel_missing, "false");
+}
+
+#[test]
+fn storage_access_api_enforces_activation_and_secure_context() {
+    let (mut agent, _tree) = setup("https://accounts.idp.example/embed", None);
+    let _ = eval_text(
+        &mut agent,
+        r#"
+        globalThis.saaLog = [];
+        document.hasStorageAccess().then((has) => saaLog.push('has:' + has));
+        document.requestStorageAccess()
+            .then(() => saaLog.push('unactivated:ok'))
+            .catch((e) => saaLog.push('unactivated:' + e.name));
+        document.requestStorageAccessFor('http://insecure.example')
+            .then(() => saaLog.push('insecure:ok'))
+            .catch((e) => saaLog.push('insecure:' + e.name));
+        'queued';
+        "#,
+    );
+    agent.run_jobs().expect("drain saa jobs");
+    assert_eq!(
+        eval_text(&mut agent, "saaLog.join('|')"),
+        "has:true|unactivated:NotAllowedError|insecure:NotAllowedError"
+    );
+
+    // With transient user activation, both requestStorageAccess and requestStorageAccessFor resolve.
+    let target = _tree.read().expect("doc").root();
+    page::deliver_input(
+        &mut agent,
+        target,
+        &InputEvent::Click {
+            client_x: 10,
+            client_y: 10,
+            modifiers: Modifiers::default(),
+        },
+    )
+    .expect("deliver click");
+    let _ = eval_text(
+        &mut agent,
+        r#"
+        globalThis.saaActivated = [];
+        document.requestStorageAccess()
+            .then(() => saaActivated.push('rsa:ok'))
+            .catch((e) => saaActivated.push('rsa:' + e.name));
+        document.requestStorageAccessFor('https://sso.partner.example')
+            .then(() => saaActivated.push('rsafor:ok'))
+            .catch((e) => saaActivated.push('rsafor:' + e.name));
+        'queued';
+        "#,
+    );
+    agent.run_jobs().expect("drain activated saa jobs");
+    assert_eq!(
+        eval_text(&mut agent, "saaActivated.join('|')"),
+        "rsa:ok|rsafor:ok"
+    );
 }

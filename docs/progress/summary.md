@@ -2,7 +2,7 @@
 
 **Overall completion: 95.67%** = 94.44% verified complete + 1.23% partial credit. 229/246 capabilities complete, 6 in progress.
 
-Catalog: `engine-v6`. Source fingerprint: `387f91851295ff067726aac02143c028244da3e582eab12a45c30b1cc8b01a71`.
+Catalog: `engine-v6`. Source fingerprint: `0bca2043c5968e7261c77f023eaf1c6f3e2fd3bebd1c6dad2583982ad687deb9`.
 
 100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).
 

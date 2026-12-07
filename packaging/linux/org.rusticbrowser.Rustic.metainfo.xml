@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.rusticbrowser.Rustic</id>
+  <name>Rustic</name>
+  <summary>Original, safe-Rust web browser</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <description>
+    <p>
+      Rustic is an original web browser built from scratch in safe Rust with
+      multi-process sandboxing, post-quantum TLS 1.3 (X25519MLKEM768), built-in
+      content blocking, PDF viewing and developer tools.
+    </p>
+  </description>
+  <launchable type="desktop-id">rustic.desktop</launchable>
+  <icon type="stock">rustic</icon>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+  <url type="homepage">https://github.com/MoeJoe37/Rustic</url>
+</component>

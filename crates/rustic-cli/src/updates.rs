@@ -921,3 +921,172 @@ fn validate_semver(version: &str) -> Result<(), UpdateError> {
     }
     Ok(())
 }
+
+/// Configuration for automatic background update checks (`ship.auto_update`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AutoUpdateConfig {
+    /// Strict `https://` URL serving the canonical signed [`UpdateManifest`].
+    pub manifest_url: String,
+    /// Minimum seconds between scheduled background checks.
+    pub check_interval_secs: u64,
+    /// Installation directory containing the Rustic binary.
+    pub install_dir: PathBuf,
+    /// Staging directory for downloading and backing up updates.
+    pub staging_dir: PathBuf,
+}
+
+/// Result of an automatic update check/apply cycle.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AutoUpdateOutcome {
+    /// Check skipped because the scheduled interval has not elapsed yet.
+    NotDue {
+        /// Seconds remaining until the next scheduled check.
+        next_check_in_secs: u64,
+    },
+    /// The installed build already matches the latest signed release sequence.
+    UpToDate {
+        /// Currently installed version.
+        version: String,
+        /// Currently installed sequence number.
+        sequence: u64,
+    },
+    /// A signed update was downloaded, verified, staged, smoke-checked and
+    /// applied atomically.
+    Applied(ApplyReport),
+}
+
+/// Network transport abstraction used by [`AutoUpdater`] to fetch signed
+/// manifests and update artifacts over HTTPS.
+pub trait UpdateTransport {
+    /// Fetch the canonical manifest text from `url` (bounded to
+    /// [`MAX_UPDATE_MANIFEST_BYTES`]).
+    fn fetch_manifest(&mut self, url: &str) -> Result<String, UpdateError>;
+
+    /// Fetch the binary artifact payload from `url` (bounded to
+    /// `expected_bytes`).
+    fn fetch_artifact(&mut self, url: &str, expected_bytes: u64) -> Result<Vec<u8>, UpdateError>;
+}
+
+/// Self-updating browser coordinator: checks for signed updates on schedule,
+/// downloads verified artifacts, and atomically applies them with rollback on
+/// smoke-check failure.
+#[derive(Clone, Debug)]
+pub struct AutoUpdater {
+    config: AutoUpdateConfig,
+    trust_store: TrustStore,
+    state: UpdateState,
+    last_checked_unix: Option<u64>,
+}
+
+impl AutoUpdater {
+    /// Construct a new [`AutoUpdater`].
+    #[must_use]
+    pub const fn new(
+        config: AutoUpdateConfig,
+        trust_store: TrustStore,
+        state: UpdateState,
+    ) -> Self {
+        Self {
+            config,
+            trust_store,
+            state,
+            last_checked_unix: None,
+        }
+    }
+
+    /// Current installed version and sequence state.
+    #[must_use]
+    pub fn state(&self) -> &UpdateState {
+        &self.state
+    }
+
+    /// Whether a scheduled check is due at `now_unix`.
+    #[must_use]
+    pub fn is_due(&self, now_unix: u64) -> bool {
+        match self.last_checked_unix {
+            None => true,
+            Some(prev) => now_unix.saturating_sub(prev) >= self.config.check_interval_secs,
+        }
+    }
+
+    /// Run a check-download-verify-apply cycle. When `force` is false and the
+    /// check interval has not elapsed, returns [`AutoUpdateOutcome::NotDue`].
+    pub fn check_and_apply<T, F>(
+        &mut self,
+        transport: &mut T,
+        now_unix: u64,
+        force: bool,
+        smoke_check: F,
+    ) -> Result<AutoUpdateOutcome, UpdateError>
+    where
+        T: UpdateTransport,
+        F: FnOnce(&Path) -> Result<(), String>,
+    {
+        if !force {
+            if let Some(prev) = self.last_checked_unix {
+                let elapsed = now_unix.saturating_sub(prev);
+                if elapsed < self.config.check_interval_secs {
+                    return Ok(AutoUpdateOutcome::NotDue {
+                        next_check_in_secs: self.config.check_interval_secs - elapsed,
+                    });
+                }
+            }
+        }
+
+        validate_https_url(&self.config.manifest_url, "manifest_url")?;
+        let manifest_text = transport.fetch_manifest(&self.config.manifest_url)?;
+        let manifest = UpdateManifest::parse(&manifest_text)?;
+
+        // Check if already up to date before downloading the full binary.
+        if manifest.sequence == self.state.installed_sequence
+            && manifest.channel == self.state.channel
+            && manifest.target == self.state.target
+        {
+            // Still verify the manifest signature and expiry so a forged
+            // "up-to-date" response cannot freeze the updater.
+            let key = self.trust_store.lookup_key(&manifest.key_id)?;
+            if now_unix > manifest.expires_unix {
+                return Err(UpdateError::Expired {
+                    expires_unix: manifest.expires_unix,
+                    now_unix,
+                });
+            }
+            if !ed25519_verify(&key, &manifest.unsigned_payload(), &manifest.signature) {
+                return Err(UpdateError::InvalidSignature);
+            }
+            self.last_checked_unix = Some(now_unix);
+            return Ok(AutoUpdateOutcome::UpToDate {
+                version: self.state.installed_version.clone(),
+                sequence: self.state.installed_sequence,
+            });
+        }
+
+        if manifest.sequence < self.state.installed_sequence {
+            return Err(UpdateError::RollbackDetected {
+                manifest_sequence: manifest.sequence,
+                installed_sequence: self.state.installed_sequence,
+            });
+        }
+
+        validate_https_url(&manifest.artifact_url, "artifact_url")?;
+        validate_artifact_size(manifest.artifact_bytes)?;
+        let artifact = transport.fetch_artifact(&manifest.artifact_url, manifest.artifact_bytes)?;
+        let verified = verify_update(
+            &manifest,
+            &artifact,
+            &self.trust_store,
+            &self.state,
+            now_unix,
+        )?;
+        let report = stage_and_apply_update(
+            &self.config.staging_dir,
+            &self.config.install_dir,
+            &verified,
+            smoke_check,
+        )?;
+        self.state.installed_version = report.version.clone();
+        self.state.installed_sequence = report.sequence;
+        self.last_checked_unix = Some(now_unix);
+        Ok(AutoUpdateOutcome::Applied(report))
+    }
+}

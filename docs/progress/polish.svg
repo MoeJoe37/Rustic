@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="752" viewBox="0 0 1000 752" role="img" aria-labelledby="title desc">
-<title id="title">Rustic finishing and polish: 86.95%</title>
-<desc id="desc">Weighted finishing and polish is 86.95%: 86.95% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic finishing and polish: 92.95%</title>
+<desc id="desc">Weighted finishing and polish is 92.95%: 92.95% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="752" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · finishing and polish</text>
-<text x="24.00" y="60" fill="#8b949e" font-size="12">53/61 capabilities complete · 0 in progress · 9 areas · polish-v1</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">86.95%</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">57/61 capabilities complete · 0 in progress · 9 areas · polish-v1</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">92.95%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted finishing and polish</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
-<rect x="24.00" y="76" width="827.76" height="14" rx="4" fill="#2ea043"/>
+<rect x="24.00" y="76" width="884.88" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
-<text x="40.00" y="113" fill="#c9d1d9" font-size="12">86.95% verified complete</text>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">92.95% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
 <text x="240.00" y="113" fill="#c9d1d9" font-size="12">+0.00% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">13.05% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">7.05% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of the tracker · fill = area progress</text>
 <g><title>Real-site rendering: 100.00% of 22% engine weight (22.00 engine points)</title>
@@ -59,8 +59,9 @@
 <rect x="813.66" y="184" width="1" height="4" fill="#30363d"/>
 <text x="814.16" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Speed</text>
 </g>
-<g><title>Install and update: 0.00% of 6% engine weight (0.00 engine points)</title>
+<g><title>Install and update: 100.00% of 6% engine weight (6.00 engine points)</title>
 <rect x="862.76" y="150" width="55.12" height="32" rx="3" fill="#21262d"/>
+<rect x="862.76" y="150" width="55.12" height="32" rx="3" fill="#2ea043"/>
 <rect x="889.82" y="184" width="1" height="16" fill="#30363d"/>
 <text x="890.32" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Ship</text>
 </g>
@@ -88,12 +89,12 @@
 <text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="488.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">32.54%</text>
 </g>
-<g><title>P3 Polish and release quality: 60.85% (10/18 capabilities, 33.34% of engine)</title>
+<g><title>P3 Polish and release quality: 78.85% (14/18 capabilities, 33.34% of engine)</title>
 <text x="512.00" y="278" fill="#8b949e" font-size="12" font-weight="600">P3</text>
 <text x="548.00" y="278" fill="#c9d1d9" font-size="12">Polish and release quality</text>
 <rect x="712.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
-<rect x="712.00" y="269" width="91.28" height="10" rx="3" fill="#2ea043"/>
-<text x="922.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">60.85%</text>
+<rect x="712.00" y="269" width="118.28" height="10" rx="3" fill="#2ea043"/>
+<text x="922.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">78.85%</text>
 <text x="976.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">33.34%</text>
 </g>
 <text x="24.00" y="354" fill="#f0f6fc" font-size="14" font-weight="600">Areas</text>
@@ -322,25 +323,26 @@
 </g>
 <text x="976.00" y="587" fill="#c9d1d9" font-size="12" text-anchor="end">10.00</text>
 </g>
-<g><title>Install and update: 0/4 capabilities complete, 0.00% done, 0.00 of 6 engine points</title>
+<g><title>Install and update: 4/4 capabilities complete, 100.00% done, 6.00 of 6 engine points</title>
 <rect x="24" y="598" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="617" fill="#f0f6fc" font-size="12">Install and update</text>
 <text x="236.00" y="617" fill="#8b949e" font-size="12" text-anchor="end">6%</text>
 <rect x="252.00" y="608" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="617" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>Linux packages (Flatpak, deb and rpm) with a desktop entry and icon: planned, size 3, P3</title>
-<rect x="520.00" y="606" width="101.64" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="608" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="617" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
+<g><title>Linux packages (Flatpak, deb and rpm) with a desktop entry and icon: complete, size 3, P3</title>
+<rect x="520.00" y="606" width="101.64" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Windows installer with Start menu entry and uninstall: planned, size 3, P3</title>
-<rect x="623.64" y="606" width="101.64" height="14" rx="2" fill="#30363d"/>
+<g><title>Windows installer with Start menu entry and uninstall: complete, size 3, P3</title>
+<rect x="623.64" y="606" width="101.64" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Signed and notarized macOS app bundle: planned, size 3, P3</title>
-<rect x="727.27" y="606" width="101.64" height="14" rx="2" fill="#30363d"/>
+<g><title>Signed and notarized macOS app bundle: complete, size 3, P3</title>
+<rect x="727.27" y="606" width="101.64" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>The browser checks for, downloads and applies signed updates itself: planned, size 2, P3</title>
-<rect x="830.91" y="606" width="67.09" height="14" rx="2" fill="#30363d"/>
+<g><title>The browser checks for, downloads and applies signed updates itself: complete, size 2, P3</title>
+<rect x="830.91" y="606" width="67.09" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="617" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="617" fill="#c9d1d9" font-size="12" text-anchor="end">6.00</text>
 </g>
 <g><title>Stability: 1/4 capabilities complete, 20.00% done, 1.20 of 6 engine points</title>
 <text x="32.00" y="647" fill="#f0f6fc" font-size="12">Stability</text>

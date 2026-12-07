@@ -1512,32 +1512,96 @@
           "label": "Linux packages (Flatpak, deb and rpm) with a desktop entry and icon",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "packaging/linux/org.rusticbrowser.Rustic.yml",
+              "marker": "app-id: org.rusticbrowser.Rustic"
+            },
+            {
+              "kind": "source",
+              "path": "packaging/linux/build-deb.sh",
+              "marker": "dpkg-deb --build"
+            },
+            {
+              "kind": "source",
+              "path": "packaging/linux/rustic.spec",
+              "marker": "Name:           rustic-browser"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_packaging.py",
+              "marker": "def test_linux_packages_flatpak_deb_rpm_and_appstream"
+            }
+          ]
         },
         {
           "id": "ship.windows",
           "label": "Windows installer with Start menu entry and uninstall",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "packaging/windows/rustic.wxs",
+              "marker": "RusticStartMenuShortcut"
+            },
+            {
+              "kind": "source",
+              "path": "packaging/windows/rustic.nsi",
+              "marker": "WriteUninstaller"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_packaging.py",
+              "marker": "def test_windows_installer_wix_and_nsis_include_start_menu_and_uninstall"
+            }
+          ]
         },
         {
           "id": "ship.macos",
           "label": "Signed and notarized macOS app bundle",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "packaging/macos/Info.plist",
+              "marker": "org.rusticbrowser.Rustic"
+            },
+            {
+              "kind": "source",
+              "path": "packaging/macos/bundle.sh",
+              "marker": "xcrun notarytool submit"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_packaging.py",
+              "marker": "def test_macos_app_bundle_plist_entitlements_signing_and_notarization"
+            }
+          ]
         },
         {
           "id": "ship.auto_update",
           "label": "The browser checks for, downloads and applies signed updates itself",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/updates.rs",
+              "marker": "pub struct AutoUpdater"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_auto_update.rs",
+              "marker": "fn auto_updater_checks_downloads_verifies_applies_and_rolls_back_safely"
+            }
+          ]
         }
       ]
     },

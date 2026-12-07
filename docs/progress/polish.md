@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 86.95%** = 86.95% verified complete + 0.00% partial credit. 53/61 capabilities complete, 0 in progress.
+**Overall completion: 92.95%** = 92.95% verified complete + 0.00% partial credit. 57/61 capabilities complete, 0 in progress.
 
 Catalog: `polish-v1`.
 
@@ -12,7 +12,7 @@ Catalog: `polish-v1`.
 | --- | --- | --- | --- | --- |
 | P1 Runs any website (old and new) | 17/17 | 100.00% | 100.00% | 34.11% |
 | P2 Complete everyday browser | 26/26 | 100.00% | 100.00% | 32.54% |
-| P3 Polish and release quality | 10/18 | 60.85% | 60.85% | 33.34% |
+| P3 Polish and release quality | 14/18 | 78.85% | 78.85% | 33.34% |
 
 ## Areas
 
@@ -25,7 +25,7 @@ Catalog: `polish-v1`.
 | Accessible browser | 2/3 | 0 | 62.50% | 62.50% | 6% | 3.75 |
 | Interface polish | 6/6 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Speed and memory | 4/4 | 0 | 100.00% | 100.00% | 10% | 10.00 |
-| Install and update | 0/4 | 0 | 0.00% | 0.00% | 6% | 0.00 |
+| Install and update | 4/4 | 0 | 100.00% | 100.00% | 6% | 6.00 |
 | Stability | 1/4 | 0 | 20.00% | 20.00% | 6% | 1.20 |
 
 ## Capability evidence
@@ -108,10 +108,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Install and update
 
-- **planned** `ship.linux` — Linux packages (Flatpak, deb and rpm) with a desktop entry and icon · size 3 · P3 · 1.63% of tracker
-- **planned** `ship.windows` — Windows installer with Start menu entry and uninstall · size 3 · P3 · 1.63% of tracker
-- **planned** `ship.macos` — Signed and notarized macOS app bundle · size 3 · P3 · 1.63% of tracker
-- **planned** `ship.auto_update` — The browser checks for, downloads and applies signed updates itself · size 2 · P3 · 1.09% of tracker
+- **complete** `ship.linux` — Linux packages (Flatpak, deb and rpm) with a desktop entry and icon · size 3 · P3 · 1.63% of tracker ([source](../../packaging/linux/org.rusticbrowser.Rustic.yml), [source](../../packaging/linux/build-deb.sh), [source](../../packaging/linux/rustic.spec), [test](../../tools/tests/test_packaging.py))
+- **complete** `ship.windows` — Windows installer with Start menu entry and uninstall · size 3 · P3 · 1.63% of tracker ([source](../../packaging/windows/rustic.wxs), [source](../../packaging/windows/rustic.nsi), [test](../../tools/tests/test_packaging.py))
+- **complete** `ship.macos` — Signed and notarized macOS app bundle · size 3 · P3 · 1.63% of tracker ([source](../../packaging/macos/Info.plist), [source](../../packaging/macos/bundle.sh), [test](../../tools/tests/test_packaging.py))
+- **complete** `ship.auto_update` — The browser checks for, downloads and applies signed updates itself · size 2 · P3 · 1.09% of tracker ([source](../../crates/rustic-cli/src/updates.rs), [test](../../crates/rustic-cli/tests/p3_auto_update.rs))
 
 ### Stability
 

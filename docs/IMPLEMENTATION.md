@@ -16,6 +16,13 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## P3 Polish and release quality — Wave 3: Install & signed auto-update (`ship.linux`, `ship.windows`, `ship.macos`, `ship.auto_update`)
+
+- **Linux packages (`ship.linux`):** `packaging/linux/org.rusticbrowser.Rustic.yml` (Flatpak), `org.rusticbrowser.Rustic.metainfo.xml` (AppStream 1.0), `build-deb.sh` (`.deb`), and `rustic.spec` (`.rpm`) bundle `rustic` with `assets/desktop/rustic.desktop` and `assets/icons/rustic.svg`.
+- **Windows installer (`ship.windows`):** `packaging/windows/rustic.wxs` (WiX v4 MSI) and `packaging/windows/rustic.nsi` (NSIS) install `rustic.exe`, create Start Menu shortcuts, register `http`/`https` capabilities, and provide clean uninstall.
+- **macOS signed & notarized app bundle (`ship.macos`):** `packaging/macos/Info.plist`, `entitlements.plist` (Hardened Runtime), and `bundle.sh` assemble `Rustic.app`, sign with `codesign --options runtime --timestamp`, notarize via `xcrun notarytool submit`, and staple (`tools/tests/test_packaging.py`).
+- **Signed self-updater (`ship.auto_update`):** `crates/rustic-cli/src/updates.rs` adds `AutoUpdater`, `AutoUpdateConfig`, `AutoUpdateOutcome`, and `UpdateTransport` orchestrating scheduled HTTPS manifest checks, Ed25519 signature + expiry + anti-rollback verification, artifact download + SHA-256 verification, atomic binary replacement, and automatic rollback on smoke-check failure (`crates/rustic-cli/tests/p3_auto_update.rs`).
+
 ## P3 Polish and release quality — Wave 2: Speed & memory (`speed.strip`, `speed.page_load`, `speed.scroll`, `speed.memory`, TD-306 paid)
 
 - **Strip 4 ms redraw budget (`speed.strip`, TD-306 paid):** `crates/rustic-cli/src/svg_image.rs` adds a bounded thread-local `SVG_ICON_CACHE` for small SVG icons and `crates/rustic-cli/src/chrome.rs` enhances `StripCache` with bounded 4-slot recent-frame reuse alongside damaged-tile repainting; release `harness_bench --runs 11 --check` meets every HAR-13 budget (`strip` 0.227 ms vs 4 ms, `address` 10.3 us vs 50 us, `suggest` 1.36 ms vs 2 ms, `start` 37.1 ms vs 150 ms, `memory` 2.80 MiB vs 8 MiB).

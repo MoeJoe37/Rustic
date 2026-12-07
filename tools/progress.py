@@ -15,13 +15,13 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- rustic-progress:start -->"
 END = "<!-- rustic-progress:end -->"
-POLISH_START = "<!-- rustic-polish:start -->"
-POLISH_END = "<!-- rustic-polish:end -->"
+DEBT_START = "<!-- rustic-debt:start -->"
+DEBT_END = "<!-- rustic-debt:end -->"
 OUTPUTS = ("docs/progress/engine.svg", "docs/progress/data.json", "docs/progress/summary.md")
-# The finishing-and-polish tracker (PROGRESS.md "polish-v1"): optional, so a
+# The technical-debt payoff tracker ("debt-v1"): optional, so a
 # tree with only the engine catalog still generates.
-POLISH_CATALOG = "progress/polish.json"
-POLISH_OUTPUTS = ("docs/progress/polish.svg", "docs/progress/polish-data.json", "docs/progress/polish.md")
+DEBT_CATALOG = "progress/debt.json"
+DEBT_OUTPUTS = ("docs/progress/debt.svg", "docs/progress/debt-data.json", "docs/progress/debt.md")
 IGNORED = {".git", "target", "artifacts", "__pycache__", "checkouts", ".idea", ".vscode"}
 GROUPS = {"base", "url", "dom", "html", "css", "text", "layout", "paint", "js", "wasm", "web", "media", "graphics", "devices", "network", "storage", "security", "compositor", "platform", "a11y", "devtools", "extensions", "filtering", "perf", "harness", "release"}
 SIZES = {1, 2, 3, 5, 8}
@@ -42,18 +42,18 @@ ENGINE = {
     "legend": "Points: a subsystem's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and final acceptance on all five platforms.",
     "meaning": "100% requires all capabilities and final five-platform engine acceptance. Weights and sizes measure planned engine scope; they are not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md).",
 }
-POLISH = {
-    "version": r"polish-v[1-9][0-9]*", "milestone": "P", "groups": None, "required": None,
-    "title": "Rustic finishing and polish", "heading": "Rustic · finishing and polish", "caption": "weighted finishing and polish",
-    "summary": "Finishing and polish snapshot", "groups_title": "Areas", "whole": "tracker",
-    "desc": "Weighted finishing and polish",
-    "scope_note": "block width = share of the tracker · fill = area progress",
-    "phases_title": "Phases", "phases_heading": "Phases", "phase_word": "Phase",
-    "phase_note": "share = portion of the whole tracker scheduled in that phase",
+DEBT = {
+    "version": r"debt-v[1-9][0-9]*", "milestone": "D", "groups": None, "required": None,
+    "title": "Rustic technical debt payoff", "heading": "Rustic · technical debt payoff", "caption": "weighted technical debt payoff",
+    "summary": "Technical debt payoff snapshot", "groups_title": "Areas", "whole": "debt tracker",
+    "desc": "Weighted technical debt payoff",
+    "scope_note": "block width = share of the debt tracker · fill = area progress",
+    "phases_title": "Payoff waves", "phases_heading": "Waves", "phase_word": "Wave",
+    "phase_note": "share = portion of the debt tracker scheduled in that wave",
     "group_word": "Area", "weight_word": "Weight", "points_word": "Points",
-    "evidence": "Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), phase and share of the whole tracker.",
-    "legend": "Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires every capability and the tracker's acceptance gates.",
-    "meaning": "100% means Rustic runs any website and offers every everyday browser feature, verified by the tracker's gates. Weights and sizes are scope allocations, not compatibility results or time estimates. See [PROGRESS.md](../PROGRESS.md#polish-v1-finishing-and-polish-2026-12-05).",
+    "evidence": "Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wave and share of the debt tracker.",
+    "legend": "Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires paying every open TD-NN row in docs/TECH_DEBT.md with regression tests.",
+    "meaning": "100% means every open technical-debt row in [TECH_DEBT.md](../TECH_DEBT.md) is paid and verified by regression tests. Weights and sizes are scope allocations, not time estimates.",
 }
 
 
@@ -73,8 +73,8 @@ def strip_block(text: str, start: str, end: str) -> str:
 
 def normalize_readme(text: str) -> str:
     text = strip_block(text, START, END)
-    if POLISH_START in text or POLISH_END in text:
-        text = strip_block(text, POLISH_START, POLISH_END)
+    if DEBT_START in text or DEBT_END in text:
+        text = strip_block(text, DEBT_START, DEBT_END)
     return text
 
 
@@ -176,7 +176,7 @@ def source_fingerprint(root: Path) -> str:
         files.extend(Path(directory) / name for name in names if name not in {".DS_Store", ".git"})
     for path in sorted(files):
         relative = path.relative_to(root).as_posix()
-        if relative in OUTPUTS or relative in POLISH_OUTPUTS:
+        if relative in OUTPUTS or relative in DEBT_OUTPUTS:
             continue
         if path.is_symlink():
             raise ValueError(f"source snapshot does not follow symlinks: {relative}")
@@ -410,15 +410,15 @@ def readme_block(data: dict) -> str:
         "100% requires the full capability catalog and final engine acceptance on Windows, macOS, Linux, Android and iOS. This is weighted delivery progress; see [measurement and automatic updates](docs/PROGRESS.md).", "", END])
 
 
-def polish_block(data: dict) -> str:
+def debt_block(data: dict) -> str:
     current = next((milestone for milestone in data["milestones"] if milestone["completed"] < milestone["total"]), None)
-    focus = f" Current phase: **{current['id']} {current['label']}**, {current['percent']}% done." if current else ""
-    return "\n".join([POLISH_START, "", "## Finishing and polish", "",
-        "[![Rustic finishing and polish map](docs/progress/polish.svg)](docs/progress/polish.md)", "",
-        f"**Finishing and polish: {data['percent']}%** ({data['verified_percent']}% verified complete + {data['partial_percent']}% partial credit) — "
-        f"{data['completed']}/{data['total']} capabilities complete and {data['in_progress']} in progress across {len(data['groups'])} areas.{focus}", "",
-        "This tracker measures what is left for Rustic to run any website and offer every everyday browser feature; see [the polish tracker](docs/PROGRESS.md#polish-v1-finishing-and-polish-2026-12-05).", "",
-        POLISH_END])
+    focus = f" Current wave: **{current['id']} {current['label']}**, {current['percent']}% done." if current else ""
+    return "\n".join([DEBT_START, "", "## Technical debt payoff", "",
+        "[![Rustic technical debt payoff map](docs/progress/debt.svg)](docs/progress/debt.md)", "",
+        f"**Technical debt payoff: {data['percent']}%** ({data['verified_percent']}% verified paid + {data['partial_percent']}% partial credit) — "
+        f"{data['completed']}/{data['total']} technical-debt items paid and {data['in_progress']} in progress across {len(data['groups'])} areas.{focus}", "",
+        "This tracker measures paying down every open `TD-NN` row in [docs/TECH_DEBT.md](docs/TECH_DEBT.md) with regression tests.", "",
+        DEBT_END])
 
 
 def replace_block(text: str, start: str, end: str, block: str) -> str:
@@ -435,17 +435,17 @@ def generate(root: Path) -> tuple[dict, dict[Path, str]]:
     readme = replace_block(readme, START, END, readme_block(data))
     outputs = {root / OUTPUTS[0]: render_svg(data), root / OUTPUTS[1]: json.dumps(data, indent=2) + "\n",
                root / OUTPUTS[2]: summary(data)}
-    polish_path = root / POLISH_CATALOG
-    if polish_path.is_file():
-        polish = json.loads(polish_path.read_text(encoding="utf-8"))
-        validate(polish, root, POLISH)
-        measured = measure(polish, None)
-        outputs.update({root / POLISH_OUTPUTS[0]: render_svg(measured, POLISH),
-                        root / POLISH_OUTPUTS[1]: json.dumps(measured, indent=2) + "\n",
-                        root / POLISH_OUTPUTS[2]: summary(measured, POLISH)})
-        if POLISH_START not in readme:
-            raise ValueError("README needs the rustic-polish marker pair for the polish tracker")
-        readme = replace_block(readme, POLISH_START, POLISH_END, polish_block(measured))
+    debt_path = root / DEBT_CATALOG
+    if debt_path.is_file():
+        debt = json.loads(debt_path.read_text(encoding="utf-8"))
+        validate(debt, root, DEBT)
+        measured = measure(debt, None)
+        outputs.update({root / DEBT_OUTPUTS[0]: render_svg(measured, DEBT),
+                        root / DEBT_OUTPUTS[1]: json.dumps(measured, indent=2) + "\n",
+                        root / DEBT_OUTPUTS[2]: summary(measured, DEBT)})
+        if DEBT_START not in readme:
+            raise ValueError("README needs the rustic-debt marker pair for the technical debt tracker")
+        readme = replace_block(readme, DEBT_START, DEBT_END, debt_block(measured))
     outputs[root / "README.md"] = readme
     return data, outputs
 

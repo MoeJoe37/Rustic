@@ -1,0 +1,82 @@
+# Browser UI/UX (harness) snapshot
+
+**Overall completion: 0.00%** = 0.00% verified complete + 0.00% partial credit. 0/25 capabilities complete, 0 in progress.
+
+Catalog: `ui-v1`.
+
+100% means the browser harness implements the Zen-inspired, system-aware OLED Black, minimalist desktop UI/UX specification ([UI_UX_SPEC.md](../UI_UX_SPEC.md)), verified by interaction, accessibility and restraint-audit tests.
+
+## Phases
+
+| Phase | Capabilities complete | Progress | Verified | Share of UI/UX tracker |
+| --- | --- | --- | --- | --- |
+| U1 Core shell, OLED theme and proportions | 0/10 | 0.00% | 0.00% | 37.68% |
+| U2 Vertical tabs, omnibox, compact mode and new tab | 0/7 | 0.00% | 0.00% | 26.31% |
+| U3 Split view, context menus, previews, settings and responsive | 0/6 | 0.00% | 0.00% | 28.00% |
+| U4 Motion, reduced motion and design validation gate | 0/2 | 0.00% | 0.00% | 8.00% |
+
+## Areas
+
+| Area | Completed | In progress | Progress | Verified | Weight | Points |
+| --- | --- | --- | --- | --- | --- | --- |
+| Theme, OLED and design system | 0/5 | 0 | 0.00% | 0.00% | 16% | 0.00 |
+| Vertical sidebar and workspaces | 0/5 | 0 | 0.00% | 0.00% | 20% | 0.00 |
+| Navigation toolbar and address bar | 0/3 | 0 | 0.00% | 0.00% | 14% | 0.00 |
+| Compact mode, split view and responsive layout | 0/4 | 0 | 0.00% | 0.00% | 14% | 0.00 |
+| Minimalist new tab page | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
+| Context menus and tab previews | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Settings and customization | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Motion, restraint and design validation | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
+
+## Capability evidence
+
+Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), phase and share of the UI/UX tracker.
+
+### Theme, OLED and design system
+
+- **planned** `tokens.system_theme` — Default Follow System Theme with live OS light/dark/high-contrast switching without restart, layout shift or flash, plus 4-mode selector (Follow System, OLED Black, Dark, Light) · size 3 · U1 · 3.42% of UI/UX tracker
+- **planned** `tokens.oled_palette` — True OLED Black palette (#000000 primary/viewport/new-tab, #050505 sidebar, #0B0B0B/#111111/#191919/#202020 charcoal hierarchy, #F2F2F2/#A1A1AA/#71717A text, #242424 subtle borders) · size 3 · U1 · 3.42% of UI/UX tracker
+- **planned** `tokens.light_palette` — Purpose-designed Light appearance (clean off-white canvas, restrained neutral-gray surfaces, dark readable typography, subtle separators — never an inverted dark theme) · size 3 · U1 · 3.42% of UI/UX tracker
+- **planned** `tokens.accent_and_consistency` — OS accent color preference and optional customization used sparingly (focus, selected workspace, small active indicators) with strict cross-surface theme consistency · size 2 · U1 · 2.28% of UI/UX tracker
+- **planned** `tokens.typography_icons_spacing` — System typeface hierarchy (Inter/Geist/SF Pro/Segoe UI Variable), single consistent line-icon set (16–20 px), strict 4/8/12/16/24/32 px spacing scale and selective radii · size 3 · U1 · 3.42% of UI/UX tracker
+
+### Vertical sidebar and workspaces
+
+- **planned** `sidebar.layout_and_collapse` — Left vertical sidebar (240–260 px expanded, 58–68 px icon-only collapsed with hover tooltips), smooth 180–240 ms transition and independent tab scrolling · size 3 · U1 · 3.33% of UI/UX tracker
+- **planned** `sidebar.workspaces` — Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu · size 5 · U1 · 5.55% of UI/UX tracker
+- **planned** `sidebar.essential_tabs` — Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style · size 3 · U2 · 3.33% of UI/UX tracker
+- **planned** `sidebar.open_tabs` — Vertical open tab list (38–42 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter) · size 5 · U2 · 5.55% of UI/UX tracker
+- **planned** `sidebar.bottom_controls` — Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings · size 2 · U2 · 2.22% of UI/UX tracker
+
+### Navigation toolbar and address bar
+
+- **planned** `toolbar.nav_controls` — Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu) · size 2 · U1 · 2.80% of UI/UX tracker
+- **planned** `toolbar.address_bar` — Centered address field (38–42 px height, 10–14 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state) · size 5 · U1 · 7.00% of UI/UX tracker
+- **planned** `toolbar.suggestions` — Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts · size 3 · U2 · 4.20% of UI/UX tracker
+
+### Compact mode, split view and responsive layout
+
+- **planned** `modes.desktop_proportions` — Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter · size 3 · U1 · 3.00% of UI/UX tracker
+- **planned** `modes.compact_mode` — Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays · size 3 · U2 · 3.00% of UI/UX tracker
+- **planned** `modes.split_view` — Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls · size 5 · U3 · 5.00% of UI/UX tracker
+- **planned** `modes.responsive` — Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu) · size 3 · U3 · 3.00% of UI/UX tracker
+
+### Minimalist new tab page
+
+- **planned** `newtab.composition` — Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500–600 px search field · size 3 · U2 · 4.80% of UI/UX tracker
+- **planned** `newtab.shortcuts_and_widgets` — 6–8 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default · size 2 · U2 · 3.20% of UI/UX tracker
+
+### Context menus and tab previews
+
+- **planned** `overlays.context_menus` — Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close) · size 5 · U3 · 6.25% of UI/UX tracker
+- **planned** `overlays.tab_preview` — Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter · size 3 · U3 · 3.75% of UI/UX tracker
+
+### Settings and customization
+
+- **planned** `settings.two_column_layout` — In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced · size 3 · U3 · 3.75% of UI/UX tracker
+- **planned** `settings.appearance_controls` — Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview · size 5 · U3 · 6.25% of UI/UX tracker
+
+### Motion, restraint and design validation
+
+- **planned** `polish.animations_and_states` — Restrained transitions (hover 100–150 ms, menus 120–180 ms, sidebar 180–240 ms, workspaces 150–220 ms), consistent interactive states and full prefers-reduced-motion compliance · size 3 · U4 · 3.00% of UI/UX tracker
+- **planned** `polish.restraint_audit` — Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency · size 5 · U4 · 5.00% of UI/UX tracker

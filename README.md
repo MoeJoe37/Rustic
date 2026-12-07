@@ -117,6 +117,18 @@ This tracker measures paying down every open `TD-NN` row in [docs/TECH_DEBT.md](
 
 <!-- rustic-debt:end -->
 
+<!-- rustic-ui:start -->
+
+## Browser UI/UX (harness)
+
+[![Rustic browser UI/UX map](docs/progress/ui.svg)](docs/progress/ui.md)
+
+**Browser UI/UX: 0.00%** (0.00% verified complete + 0.00% partial credit) — 0/25 capabilities complete and 0 in progress across 8 areas. Current phase: **U1 Core shell, OLED theme and proportions**, 0.00% done.
+
+This tracker measures implementing the Zen-inspired, system-aware OLED Black, minimalist desktop browser interface specified in [docs/UI_UX_SPEC.md](docs/UI_UX_SPEC.md).
+
+<!-- rustic-ui:end -->
+
 ## Start here
 
 | Document | Purpose |

@@ -74,13 +74,20 @@ paying down all 155 open `TD-NN` rows in [TECH_DEBT.md](TECH_DEBT.md) across
 Standards, JS, layout & Web APIs; **D3** Performance, GPU, filtering &
 extensions; **D4** Hosted CI & device-external debt) using the same evidence
 and verification rules as `engine-v6`.
-template fixtures), `web.network_default`, `access.pages` and `stability.soak`.
-Capabilities the harness and engine work already deliver are marked
-complete with their existing evidence; the first measurement was
-**17.35%** (11/58 complete, 4 in progress). `tools/progress.py` writes
-`docs/progress/polish.svg`, `polish-data.json` and `polish.md` and the
-README block between the `rustic-polish` markers; the polish outputs are
-not part of the source fingerprint.
+
+## ui-v1 browser UI/UX (harness) (2026-12-07)
+
+[progress/ui.json](../progress/ui.json) defines `ui-v1`, tracking the
+Zen-inspired, system-aware OLED Black, minimalist desktop browser UI/UX
+specification in [UI_UX_SPEC.md](UI_UX_SPEC.md) across 8 weighted areas
+(`tokens`, `sidebar`, `toolbar`, `modes`, `newtab`, `overlays`, `settings`,
+`polish`) and 4 phases (**U1** Core shell, OLED theme & proportions; **U2**
+Vertical tabs, omnibox, compact mode & new tab; **U3** Split view, context
+menus, previews, settings & responsive; **U4** Motion, reduced motion & design
+validation gate). `tools/progress.py` writes `docs/progress/ui.svg`,
+`ui-data.json` and `ui.md` and the README block between the `rustic-ui`
+markers; the debt and UI outputs are not part of the engine source
+fingerprint.
 
 ## engine-v6 M9 usability and site compatibility (2026-11-29)
 

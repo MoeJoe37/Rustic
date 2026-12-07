@@ -1,0 +1,295 @@
+{
+  "schema_version": 2,
+  "catalog_version": "ui-v1",
+  "meaning": "100% means the Rustic browser harness implements the full Zen-inspired, system-aware OLED Black, minimalist desktop browser UI/UX specification (docs/UI_UX_SPEC.md) verified by source, interaction, accessibility, and restraint-audit tests.",
+  "gates": [
+    "tokens.system_theme",
+    "tokens.oled_palette",
+    "sidebar.workspaces",
+    "polish.restraint_audit"
+  ],
+  "milestones": [
+    {
+      "id": "U1",
+      "label": "Core shell, OLED theme and proportions"
+    },
+    {
+      "id": "U2",
+      "label": "Vertical tabs, omnibox, compact mode and new tab"
+    },
+    {
+      "id": "U3",
+      "label": "Split view, context menus, previews, settings and responsive"
+    },
+    {
+      "id": "U4",
+      "label": "Motion, reduced motion and design validation gate"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tokens",
+      "label": "Theme, OLED and design system",
+      "short": "Theme",
+      "weight": 16,
+      "features": [
+        {
+          "id": "tokens.system_theme",
+          "label": "Default Follow System Theme with live OS light/dark/high-contrast switching without restart, layout shift or flash, plus 4-mode selector (Follow System, OLED Black, Dark, Light)",
+          "size": 3,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "tokens.oled_palette",
+          "label": "True OLED Black palette (#000000 primary/viewport/new-tab, #050505 sidebar, #0B0B0B/#111111/#191919/#202020 charcoal hierarchy, #F2F2F2/#A1A1AA/#71717A text, #242424 subtle borders)",
+          "size": 3,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "tokens.light_palette",
+          "label": "Purpose-designed Light appearance (clean off-white canvas, restrained neutral-gray surfaces, dark readable typography, subtle separators — never an inverted dark theme)",
+          "size": 3,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "tokens.accent_and_consistency",
+          "label": "OS accent color preference and optional customization used sparingly (focus, selected workspace, small active indicators) with strict cross-surface theme consistency",
+          "size": 2,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "tokens.typography_icons_spacing",
+          "label": "System typeface hierarchy (Inter/Geist/SF Pro/Segoe UI Variable), single consistent line-icon set (16–20 px), strict 4/8/12/16/24/32 px spacing scale and selective radii",
+          "size": 3,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "label": "Vertical sidebar and workspaces",
+      "short": "Sidebar",
+      "weight": 20,
+      "features": [
+        {
+          "id": "sidebar.layout_and_collapse",
+          "label": "Left vertical sidebar (240–260 px expanded, 58–68 px icon-only collapsed with hover tooltips), smooth 180–240 ms transition and independent tab scrolling",
+          "size": 3,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "sidebar.workspaces",
+          "label": "Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu",
+          "size": 5,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "sidebar.essential_tabs",
+          "label": "Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style",
+          "size": 3,
+          "milestone": "U2",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "sidebar.open_tabs",
+          "label": "Vertical open tab list (38–42 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter)",
+          "size": 5,
+          "milestone": "U2",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "sidebar.bottom_controls",
+          "label": "Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings",
+          "size": 2,
+          "milestone": "U2",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "toolbar",
+      "label": "Navigation toolbar and address bar",
+      "short": "Toolbar",
+      "weight": 14,
+      "features": [
+        {
+          "id": "toolbar.nav_controls",
+          "label": "Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu)",
+          "size": 2,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "toolbar.address_bar",
+          "label": "Centered address field (38–42 px height, 10–14 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state)",
+          "size": 5,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "toolbar.suggestions",
+          "label": "Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts",
+          "size": 3,
+          "milestone": "U2",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "modes",
+      "label": "Compact mode, split view and responsive layout",
+      "short": "Layout",
+      "weight": 14,
+      "features": [
+        {
+          "id": "modes.desktop_proportions",
+          "label": "Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter",
+          "size": 3,
+          "milestone": "U1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "modes.compact_mode",
+          "label": "Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays",
+          "size": 3,
+          "milestone": "U2",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "modes.split_view",
+          "label": "Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls",
+          "size": 5,
+          "milestone": "U3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "modes.responsive",
+          "label": "Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu)",
+          "size": 3,
+          "milestone": "U3",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "newtab",
+      "label": "Minimalist new tab page",
+      "short": "New Tab",
+      "weight": 8,
+      "features": [
+        {
+          "id": "newtab.composition",
+          "label": "Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500–600 px search field",
+          "size": 3,
+          "milestone": "U2",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "newtab.shortcuts_and_widgets",
+          "label": "6–8 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default",
+          "size": 2,
+          "milestone": "U2",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "overlays",
+      "label": "Context menus and tab previews",
+      "short": "Menus",
+      "weight": 10,
+      "features": [
+        {
+          "id": "overlays.context_menus",
+          "label": "Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close)",
+          "size": 5,
+          "milestone": "U3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "overlays.tab_preview",
+          "label": "Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter",
+          "size": 3,
+          "milestone": "U3",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "label": "Settings and customization",
+      "short": "Settings",
+      "weight": 10,
+      "features": [
+        {
+          "id": "settings.two_column_layout",
+          "label": "In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced",
+          "size": 3,
+          "milestone": "U3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "settings.appearance_controls",
+          "label": "Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview",
+          "size": 5,
+          "milestone": "U3",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "polish",
+      "label": "Motion, restraint and design validation",
+      "short": "Quality",
+      "weight": 8,
+      "features": [
+        {
+          "id": "polish.animations_and_states",
+          "label": "Restrained transitions (hover 100–150 ms, menus 120–180 ms, sidebar 180–240 ms, workspaces 150–220 ms), consistent interactive states and full prefers-reduced-motion compliance",
+          "size": 3,
+          "milestone": "U4",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "polish.restraint_audit",
+          "label": "Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency",
+          "size": 5,
+          "milestone": "U4",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}

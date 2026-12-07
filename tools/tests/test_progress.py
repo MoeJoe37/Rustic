@@ -266,6 +266,25 @@ class ProgressTests(unittest.TestCase):
                                              + progress.DEBT_START + "\nnew\n" + progress.DEBT_END + "\n")
         self.assertEqual(progress.source_fingerprint(self.root), before)
 
+    def test_the_repository_ui_tracker_is_valid_and_generates(self):
+        catalog = json.loads((ROOT / "progress/ui.json").read_text())
+        progress.validate(catalog, ROOT, progress.UI)
+        data = progress.measure(catalog, None)
+        self.assertNotIn("source_fingerprint", data)
+        self.assertTrue(set(catalog["gates"]) <= {f["id"] for g in catalog["groups"] for f in g["features"]})
+
+        (self.root / "progress").mkdir()
+        (self.root / "progress/catalog.json").write_text(json.dumps(self.catalog))
+        (self.root / progress.UI_CATALOG).write_text(json.dumps(catalog))
+        (self.root / "README.md").write_text("# Test engine\n\n" + progress.START + "\n" + progress.END + "\n\n"
+                                             + progress.UI_START + "\nold\n" + progress.UI_END + "\n")
+        _, outputs = progress.generate(self.root)
+        readme = outputs[self.root / "README.md"]
+        self.assertIn("**Browser UI/UX: 0.00%**", readme)
+        self.assertIn("Rustic · browser UI/UX (harness)", outputs[self.root / progress.UI_OUTPUTS[0]])
+        ET.fromstring(outputs[self.root / progress.UI_OUTPUTS[0]])
+        self.assertIn("| Area |", outputs[self.root / progress.UI_OUTPUTS[2]])
+
 
 if __name__ == "__main__":
     unittest.main()

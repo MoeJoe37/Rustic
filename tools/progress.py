@@ -17,11 +17,16 @@ START = "<!-- rustic-progress:start -->"
 END = "<!-- rustic-progress:end -->"
 DEBT_START = "<!-- rustic-debt:start -->"
 DEBT_END = "<!-- rustic-debt:end -->"
+UI_START = "<!-- rustic-ui:start -->"
+UI_END = "<!-- rustic-ui:end -->"
 OUTPUTS = ("docs/progress/engine.svg", "docs/progress/data.json", "docs/progress/summary.md")
 # The technical-debt payoff tracker ("debt-v1"): optional, so a
 # tree with only the engine catalog still generates.
 DEBT_CATALOG = "progress/debt.json"
 DEBT_OUTPUTS = ("docs/progress/debt.svg", "docs/progress/debt-data.json", "docs/progress/debt.md")
+# The Zen-inspired OLED desktop browser UI/UX tracker ("ui-v1"): optional.
+UI_CATALOG = "progress/ui.json"
+UI_OUTPUTS = ("docs/progress/ui.svg", "docs/progress/ui-data.json", "docs/progress/ui.md")
 IGNORED = {".git", "target", "artifacts", "__pycache__", "checkouts", ".idea", ".vscode"}
 GROUPS = {"base", "url", "dom", "html", "css", "text", "layout", "paint", "js", "wasm", "web", "media", "graphics", "devices", "network", "storage", "security", "compositor", "platform", "a11y", "devtools", "extensions", "filtering", "perf", "harness", "release"}
 SIZES = {1, 2, 3, 5, 8}
@@ -55,6 +60,19 @@ DEBT = {
     "legend": "Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires paying every open TD-NN row in docs/TECH_DEBT.md with regression tests.",
     "meaning": "100% means every open technical-debt row in [TECH_DEBT.md](../TECH_DEBT.md) is paid and verified by regression tests. Weights and sizes are scope allocations, not time estimates.",
 }
+UI = {
+    "version": r"ui-v[1-9][0-9]*", "milestone": "U", "groups": None, "required": None,
+    "title": "Rustic browser UI/UX (harness)", "heading": "Rustic · browser UI/UX (harness)", "caption": "weighted browser UI/UX completion",
+    "summary": "Browser UI/UX (harness) snapshot", "groups_title": "Areas", "whole": "UI/UX tracker",
+    "desc": "Weighted browser UI/UX completion",
+    "scope_note": "block width = share of the UI/UX tracker · fill = area progress",
+    "phases_title": "Phases", "phases_heading": "Phases", "phase_word": "Phase",
+    "phase_note": "share = portion of the UI/UX tracker scheduled in that phase",
+    "group_word": "Area", "weight_word": "Weight", "points_word": "Points",
+    "evidence": "Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), phase and share of the UI/UX tracker.",
+    "legend": "Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires every UI/UX capability and the design validation gate in docs/UI_UX_SPEC.md.",
+    "meaning": "100% means the browser harness implements the Zen-inspired, system-aware OLED Black, minimalist desktop UI/UX specification ([UI_UX_SPEC.md](../UI_UX_SPEC.md)), verified by interaction, accessibility and restraint-audit tests.",
+}
 
 
 def percent(value: Fraction) -> str:
@@ -75,6 +93,8 @@ def normalize_readme(text: str) -> str:
     text = strip_block(text, START, END)
     if DEBT_START in text or DEBT_END in text:
         text = strip_block(text, DEBT_START, DEBT_END)
+    if UI_START in text or UI_END in text:
+        text = strip_block(text, UI_START, UI_END)
     return text
 
 
@@ -176,7 +196,7 @@ def source_fingerprint(root: Path) -> str:
         files.extend(Path(directory) / name for name in names if name not in {".DS_Store", ".git"})
     for path in sorted(files):
         relative = path.relative_to(root).as_posix()
-        if relative in OUTPUTS or relative in DEBT_OUTPUTS:
+        if relative in OUTPUTS or relative in DEBT_OUTPUTS or relative in UI_OUTPUTS:
             continue
         if path.is_symlink():
             raise ValueError(f"source snapshot does not follow symlinks: {relative}")
@@ -421,6 +441,17 @@ def debt_block(data: dict) -> str:
         DEBT_END])
 
 
+def ui_block(data: dict) -> str:
+    current = next((milestone for milestone in data["milestones"] if milestone["completed"] < milestone["total"]), None)
+    focus = f" Current phase: **{current['id']} {current['label']}**, {current['percent']}% done." if current else ""
+    return "\n".join([UI_START, "", "## Browser UI/UX (harness)", "",
+        "[![Rustic browser UI/UX map](docs/progress/ui.svg)](docs/progress/ui.md)", "",
+        f"**Browser UI/UX: {data['percent']}%** ({data['verified_percent']}% verified complete + {data['partial_percent']}% partial credit) — "
+        f"{data['completed']}/{data['total']} capabilities complete and {data['in_progress']} in progress across {len(data['groups'])} areas.{focus}", "",
+        "This tracker measures implementing the Zen-inspired, system-aware OLED Black, minimalist desktop browser interface specified in [docs/UI_UX_SPEC.md](docs/UI_UX_SPEC.md).", "",
+        UI_END])
+
+
 def replace_block(text: str, start: str, end: str, block: str) -> str:
     before, rest = text.split(start)
     _, after = rest.split(end)
@@ -446,6 +477,17 @@ def generate(root: Path) -> tuple[dict, dict[Path, str]]:
         if DEBT_START not in readme:
             raise ValueError("README needs the rustic-debt marker pair for the technical debt tracker")
         readme = replace_block(readme, DEBT_START, DEBT_END, debt_block(measured))
+    ui_path = root / UI_CATALOG
+    if ui_path.is_file():
+        ui = json.loads(ui_path.read_text(encoding="utf-8"))
+        validate(ui, root, UI)
+        measured_ui = measure(ui, None)
+        outputs.update({root / UI_OUTPUTS[0]: render_svg(measured_ui, UI),
+                        root / UI_OUTPUTS[1]: json.dumps(measured_ui, indent=2) + "\n",
+                        root / UI_OUTPUTS[2]: summary(measured_ui, UI)})
+        if UI_START not in readme:
+            raise ValueError("README needs the rustic-ui marker pair for the browser UI/UX tracker")
+        readme = replace_block(readme, UI_START, UI_END, ui_block(measured_ui))
     outputs[root / "README.md"] = readme
     return data, outputs
 

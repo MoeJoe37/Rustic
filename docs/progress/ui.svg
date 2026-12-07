@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="722" viewBox="0 0 1000 722" role="img" aria-labelledby="title desc">
+<title id="title">Rustic browser UI/UX (harness): 0.00%</title>
+<desc id="desc">Weighted browser UI/UX completion is 0.00%: 0.00% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<rect width="1000" height="722" rx="12" fill="#0d1117"/>
+<g font-family="DejaVu Sans,Arial,sans-serif">
+<text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · browser UI/UX (harness)</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">0/25 capabilities complete · 0 in progress · 8 areas · ui-v1</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">0.00%</text>
+<text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted browser UI/UX completion</text>
+<rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
+<rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">0.00% verified complete</text>
+<rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
+<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+0.00% partial credit (verified steps)</text>
+<rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">100.00% remaining</text>
+<text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
+<text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of the UI/UX tracker · fill = area progress</text>
+<g><title>Theme, OLED and design system: 0.00% of 16% engine weight (0.00 engine points)</title>
+<rect x="25.00" y="150" width="150.32" height="32" rx="3" fill="#21262d"/>
+<rect x="99.66" y="184" width="1" height="4" fill="#30363d"/>
+<text x="100.16" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Theme</text>
+</g>
+<g><title>Vertical sidebar and workspaces: 0.00% of 20% engine weight (0.00 engine points)</title>
+<rect x="177.32" y="150" width="188.40" height="32" rx="3" fill="#21262d"/>
+<rect x="271.02" y="184" width="1" height="16" fill="#30363d"/>
+<text x="271.52" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Sidebar</text>
+</g>
+<g><title>Navigation toolbar and address bar: 0.00% of 14% engine weight (0.00 engine points)</title>
+<rect x="367.72" y="150" width="131.28" height="32" rx="3" fill="#21262d"/>
+<rect x="432.86" y="184" width="1" height="4" fill="#30363d"/>
+<text x="433.36" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Toolbar</text>
+</g>
+<g><title>Compact mode, split view and responsive layout: 0.00% of 14% engine weight (0.00 engine points)</title>
+<rect x="501.00" y="150" width="131.28" height="32" rx="3" fill="#21262d"/>
+<rect x="566.14" y="184" width="1" height="16" fill="#30363d"/>
+<text x="566.64" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Layout</text>
+</g>
+<g><title>Minimalist new tab page: 0.00% of 8% engine weight (0.00 engine points)</title>
+<rect x="634.28" y="150" width="74.16" height="32" rx="3" fill="#21262d"/>
+<rect x="670.86" y="184" width="1" height="4" fill="#30363d"/>
+<text x="671.36" y="198" fill="#8b949e" font-size="10" text-anchor="middle">New Tab</text>
+</g>
+<g><title>Context menus and tab previews: 0.00% of 10% engine weight (0.00 engine points)</title>
+<rect x="710.44" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="756.54" y="184" width="1" height="16" fill="#30363d"/>
+<text x="757.04" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Menus</text>
+</g>
+<g><title>Settings and customization: 0.00% of 10% engine weight (0.00 engine points)</title>
+<rect x="805.64" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="851.74" y="184" width="1" height="4" fill="#30363d"/>
+<text x="852.24" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Settings</text>
+</g>
+<g><title>Motion, restraint and design validation: 0.00% of 8% engine weight (0.00 engine points)</title>
+<rect x="900.84" y="150" width="74.16" height="32" rx="3" fill="#21262d"/>
+<rect x="937.42" y="184" width="1" height="16" fill="#30363d"/>
+<text x="937.92" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Quality</text>
+</g>
+<text x="24.00" y="246" fill="#f0f6fc" font-size="14" font-weight="600">Phases</text>
+<text x="976.00" y="246" fill="#8b949e" font-size="11" text-anchor="end">share = portion of the UI/UX tracker scheduled in that phase</text>
+<g><title>U1 Core shell, OLED theme and proportions: 0.00% (0/10 capabilities, 37.68% of engine)</title>
+<text x="24.00" y="278" fill="#8b949e" font-size="12" font-weight="600">U1</text>
+<text x="60.00" y="278" fill="#c9d1d9" font-size="12">Core shell, OLED theme and proportions</text>
+<rect x="224.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="434.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="488.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">37.68%</text>
+</g>
+<g><title>U2 Vertical tabs, omnibox, compact mode and new tab: 0.00% (0/7 capabilities, 26.31% of engine)</title>
+<text x="24.00" y="308" fill="#8b949e" font-size="12" font-weight="600">U2</text>
+<text x="60.00" y="308" fill="#c9d1d9" font-size="12">Vertical tabs, omnibox, compact mode and new tab</text>
+<rect x="224.00" y="299" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="488.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">26.31%</text>
+</g>
+<g><title>U3 Split view, context menus, previews, settings and responsive: 0.00% (0/6 capabilities, 28.00% of engine)</title>
+<text x="512.00" y="278" fill="#8b949e" font-size="12" font-weight="600">U3</text>
+<text x="548.00" y="278" fill="#c9d1d9" font-size="12">Split view, context menus, previews, settings and responsive</text>
+<rect x="712.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="922.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="976.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">28.00%</text>
+</g>
+<g><title>U4 Motion, reduced motion and design validation gate: 0.00% (0/2 capabilities, 8.00% of engine)</title>
+<text x="512.00" y="308" fill="#8b949e" font-size="12" font-weight="600">U4</text>
+<text x="548.00" y="308" fill="#c9d1d9" font-size="12">Motion, reduced motion and design validation gate</text>
+<rect x="712.00" y="299" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="922.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="976.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">8.00%</text>
+</g>
+<text x="24.00" y="354" fill="#f0f6fc" font-size="14" font-weight="600">Areas</text>
+<text x="24.00" y="376" fill="#8b949e" font-size="11">Area</text>
+<text x="236.00" y="376" fill="#8b949e" font-size="11" text-anchor="end">Weight</text>
+<text x="252.00" y="376" fill="#8b949e" font-size="11">Progress</text>
+<text x="504.00" y="376" fill="#8b949e" font-size="11" text-anchor="end">Done</text>
+<text x="520.00" y="376" fill="#8b949e" font-size="11">Capabilities (width = relative scope)</text>
+<text x="976.00" y="376" fill="#8b949e" font-size="11" text-anchor="end">Points</text>
+<rect x="24" y="383" width="952" height="1" fill="#30363d"/>
+<g><title>Theme, OLED and design system: 0/5 capabilities complete, 0.00% done, 0.00 of 16 engine points</title>
+<text x="32.00" y="407" fill="#f0f6fc" font-size="12">Theme, OLED and design system</text>
+<text x="236.00" y="407" fill="#8b949e" font-size="12" text-anchor="end">16%</text>
+<rect x="252.00" y="398" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="407" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>Default Follow System Theme with live OS light/dark/high-contrast switching without restart, layout shift or flash, plus 4-mode selector (Follow System, OLED Black, Dark, Light): planned, size 3, U1</title>
+<rect x="520.00" y="396" width="79.43" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>True OLED Black palette (#000000 primary/viewport/new-tab, #050505 sidebar, #0B0B0B/#111111/#191919/#202020 charcoal hierarchy, #F2F2F2/#A1A1AA/#71717A text, #242424 subtle borders): planned, size 3, U1</title>
+<rect x="601.43" y="396" width="79.43" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Purpose-designed Light appearance (clean off-white canvas, restrained neutral-gray surfaces, dark readable typography, subtle separators — never an inverted dark theme): planned, size 3, U1</title>
+<rect x="682.86" y="396" width="79.43" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>OS accent color preference and optional customization used sparingly (focus, selected workspace, small active indicators) with strict cross-surface theme consistency: planned, size 2, U1</title>
+<rect x="764.29" y="396" width="52.29" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>System typeface hierarchy (Inter/Geist/SF Pro/Segoe UI Variable), single consistent line-icon set (16–20 px), strict 4/8/12/16/24/32 px spacing scale and selective radii: planned, size 3, U1</title>
+<rect x="818.57" y="396" width="79.43" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="407" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Vertical sidebar and workspaces: 0/5 capabilities complete, 0.00% done, 0.00 of 20 engine points</title>
+<rect x="24" y="418" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="437" fill="#f0f6fc" font-size="12">Vertical sidebar and workspaces</text>
+<text x="236.00" y="437" fill="#8b949e" font-size="12" text-anchor="end">20%</text>
+<rect x="252.00" y="428" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="437" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>Left vertical sidebar (240–260 px expanded, 58–68 px icon-only collapsed with hover tooltips), smooth 180–240 ms transition and independent tab scrolling: planned, size 3, U1</title>
+<rect x="520.00" y="426" width="61.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu: planned, size 5, U1</title>
+<rect x="583.33" y="426" width="103.56" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style: planned, size 3, U2</title>
+<rect x="688.89" y="426" width="61.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Vertical open tab list (38–42 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter): planned, size 5, U2</title>
+<rect x="752.22" y="426" width="103.56" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings: planned, size 2, U2</title>
+<rect x="857.78" y="426" width="40.22" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="437" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Navigation toolbar and address bar: 0/3 capabilities complete, 0.00% done, 0.00 of 14 engine points</title>
+<text x="32.00" y="467" fill="#f0f6fc" font-size="12">Navigation toolbar and address bar</text>
+<text x="236.00" y="467" fill="#8b949e" font-size="12" text-anchor="end">14%</text>
+<rect x="252.00" y="458" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="467" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu): planned, size 2, U1</title>
+<rect x="520.00" y="456" width="74.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Centered address field (38–42 px height, 10–14 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state): planned, size 5, U1</title>
+<rect x="596.00" y="456" width="188.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts: planned, size 3, U2</title>
+<rect x="786.00" y="456" width="112.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="467" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Compact mode, split view and responsive layout: 0/4 capabilities complete, 0.00% done, 0.00 of 14 engine points</title>
+<rect x="24" y="478" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="497" fill="#f0f6fc" font-size="12">Compact mode, split view and responsive layout</text>
+<text x="236.00" y="497" fill="#8b949e" font-size="12" text-anchor="end">14%</text>
+<rect x="252.00" y="488" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter: planned, size 3, U1</title>
+<rect x="520.00" y="486" width="79.43" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays: planned, size 3, U2</title>
+<rect x="601.43" y="486" width="79.43" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls: planned, size 5, U3</title>
+<rect x="682.86" y="486" width="133.71" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu): planned, size 3, U3</title>
+<rect x="818.57" y="486" width="79.43" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Minimalist new tab page: 0/2 capabilities complete, 0.00% done, 0.00 of 8 engine points</title>
+<text x="32.00" y="527" fill="#f0f6fc" font-size="12">Minimalist new tab page</text>
+<text x="236.00" y="527" fill="#8b949e" font-size="12" text-anchor="end">8%</text>
+<rect x="252.00" y="518" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="527" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500–600 px search field: planned, size 3, U2</title>
+<rect x="520.00" y="516" width="226.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>6–8 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default: planned, size 2, U2</title>
+<rect x="748.00" y="516" width="150.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="527" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Context menus and tab previews: 0/2 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<rect x="24" y="538" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="557" fill="#f0f6fc" font-size="12">Context menus and tab previews</text>
+<text x="236.00" y="557" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
+<rect x="252.00" y="548" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="557" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close): planned, size 5, U3</title>
+<rect x="520.00" y="546" width="235.50" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter: planned, size 3, U3</title>
+<rect x="757.50" y="546" width="140.50" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="557" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Settings and customization: 0/2 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<text x="32.00" y="587" fill="#f0f6fc" font-size="12">Settings and customization</text>
+<text x="236.00" y="587" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
+<rect x="252.00" y="578" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="587" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced: planned, size 3, U3</title>
+<rect x="520.00" y="576" width="140.50" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview: planned, size 5, U3</title>
+<rect x="662.50" y="576" width="235.50" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="587" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Motion, restraint and design validation: 0/2 capabilities complete, 0.00% done, 0.00 of 8 engine points</title>
+<rect x="24" y="598" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="617" fill="#f0f6fc" font-size="12">Motion, restraint and design validation</text>
+<text x="236.00" y="617" fill="#8b949e" font-size="12" text-anchor="end">8%</text>
+<rect x="252.00" y="608" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="617" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>Restrained transitions (hover 100–150 ms, menus 120–180 ms, sidebar 180–240 ms, workspaces 150–220 ms), consistent interactive states and full prefers-reduced-motion compliance: planned, size 3, U4</title>
+<rect x="520.00" y="606" width="140.50" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency: planned, size 5, U4</title>
+<rect x="662.50" y="606" width="235.50" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="617" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<rect x="24" y="646" width="12" height="12" rx="2" fill="#2ea043"/>
+<text x="44.00" y="657" fill="#c9d1d9" font-size="12">Verified complete</text>
+<rect x="190" y="646" width="12" height="12" rx="2" fill="#388bfd"/>
+<text x="210.00" y="657" fill="#c9d1d9" font-size="12">Partial credit from verified steps</text>
+<rect x="450" y="646" width="12" height="12" rx="2" fill="#30363d" stroke="#388bfd"/>
+<text x="470.00" y="657" fill="#c9d1d9" font-size="12">In progress (outlined)</text>
+<rect x="640" y="646" width="12" height="12" rx="2" fill="#30363d"/>
+<text x="660.00" y="657" fill="#c9d1d9" font-size="12">Planned / remaining</text>
+<text x="24.00" y="684" fill="#c9d1d9" font-size="11">Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires every UI/UX capability and the design validation gate in docs/UI_UX_SPEC.md.</text>
+<text x="24.00" y="704" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage</text>
+</g>
+</svg>

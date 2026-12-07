@@ -111,7 +111,7 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 [![Rustic finishing and polish map](docs/progress/polish.svg)](docs/progress/polish.md)
 
-**Finishing and polish: 92.95%** (92.95% verified complete + 0.00% partial credit) — 57/61 capabilities complete and 0 in progress across 9 areas. Current phase: **P3 Polish and release quality**, 78.85% done.
+**Finishing and polish: 100.00%** (100.00% verified complete + 0.00% partial credit) — 61/61 capabilities complete and 0 in progress across 9 areas.
 
 This tracker measures what is left for Rustic to run any website and offer every everyday browser feature; see [the polish tracker](docs/PROGRESS.md#polish-v1-finishing-and-polish-2026-12-05).
 

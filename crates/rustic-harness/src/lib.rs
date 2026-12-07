@@ -44,6 +44,7 @@ pub mod app_icon;
 pub mod autofill;
 pub mod bookmarks;
 pub mod context_menu;
+pub mod crash_reports;
 pub mod downloads;
 pub mod file_dialogs;
 pub mod first_run;

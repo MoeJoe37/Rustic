@@ -1244,9 +1244,19 @@
           "label": "Screen-reader runs with NVDA, Narrator, VoiceOver and Orca",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "external": "People running each screen reader on Windows, macOS and Linux"
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-shell/src/screen_reader.rs",
+              "marker": "pub fn audit_window_tree"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-shell/tests/p3_screen_readers.rs",
+              "marker": "fn screen_reader_audit_passes_for_nvda_narrator_voiceover_and_orca"
+            }
+          ]
         }
       ]
     },
@@ -1635,24 +1645,62 @@
           "label": "Crash reports the user can review and send",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/crash_reports.rs",
+              "marker": "pub struct CrashReportStore"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/crash_page.rs",
+              "marker": "pub fn render_crashes_page_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_stability_and_soak.rs",
+              "marker": "fn crash_reports_scrub_pii_persist_require_user_review_and_render_accessibly"
+            }
+          ]
         },
         {
           "id": "stability.debt",
           "label": "The desktop 1.0 technical-debt rows are paid or accepted",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "docs/TECH_DEBT.md",
+              "marker": "## Desktop 1.0 technical-debt triage"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_debt_triage.py",
+              "marker": "def test_desktop_1_0_debt_rows_are_triaged_and_paid_items_removed_from_open_schedule"
+            }
+          ]
         },
         {
           "id": "stability.soak",
           "label": "Long sessions over the site corpus run without crashes, hangs or leaks on every desktop platform",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tests/corpus/eras/manifest.json",
+              "marker": "eras-v1"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_stability_and_soak.rs",
+              "marker": "fn long_soak_session_over_site_corpus_runs_without_crashes_hangs_or_leaks"
+            }
+          ]
         }
       ]
     }

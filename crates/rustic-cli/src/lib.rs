@@ -19,6 +19,8 @@ mod browser;
 #[cfg(feature = "window")]
 #[doc(hidden)]
 pub mod chrome;
+#[doc(hidden)]
+pub mod crash_page;
 mod devtools;
 #[doc(hidden)]
 pub mod devtools_panel;

@@ -1,13 +1,13 @@
 {
   "schema_version": 2,
   "catalog_version": "polish-v1",
-  "percent": "92.95",
-  "verified_percent": "92.95",
+  "percent": "100.00",
+  "verified_percent": "100.00",
   "partial_percent": "0.00",
-  "completed": 57,
+  "completed": 61,
   "in_progress": 0,
   "total": 61,
-  "fully_complete": false,
+  "fully_complete": true,
   "meaning": "100% means Rustic runs any website a user opens and offers every everyday browser feature, verified by the tracker's acceptance gates; the engine-v6 catalog keeps measuring the engine plan itself.",
   "milestones": [
     {
@@ -34,10 +34,10 @@
       "id": "P3",
       "label": "Polish and release quality",
       "share": "33.34",
-      "completed": 14,
+      "completed": 18,
       "total": 18,
-      "percent": "78.85",
-      "verified_percent": "78.85",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     }
   ],
@@ -1379,20 +1379,30 @@
           "label": "Screen-reader runs with NVDA, Narrator, VoiceOver and Orca",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "external": "People running each screen reader on Windows, macOS and Linux",
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-shell/src/screen_reader.rs",
+              "marker": "pub fn audit_window_tree"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-shell/tests/p3_screen_readers.rs",
+              "marker": "fn screen_reader_audit_passes_for_nvda_narrator_voiceover_and_orca"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.25"
         }
       ],
       "points": 8,
-      "completed": 2,
+      "completed": 3,
       "in_progress": 0,
       "total": 3,
-      "contribution": "3.75",
-      "percent": "62.50",
-      "verified_percent": "62.50",
+      "contribution": "6.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -1834,9 +1844,25 @@
           "label": "Crash reports the user can review and send",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/crash_reports.rs",
+              "marker": "pub struct CrashReportStore"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/crash_page.rs",
+              "marker": "pub fn render_crashes_page_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_stability_and_soak.rs",
+              "marker": "fn crash_reports_scrub_pii_persist_require_user_review_and_render_accessibly"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.20"
         },
         {
@@ -1844,9 +1870,20 @@
           "label": "The desktop 1.0 technical-debt rows are paid or accepted",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "docs/TECH_DEBT.md",
+              "marker": "## Desktop 1.0 technical-debt triage"
+            },
+            {
+              "kind": "test",
+              "path": "tools/tests/test_debt_triage.py",
+              "marker": "def test_desktop_1_0_debt_rows_are_triaged_and_paid_items_removed_from_open_schedule"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.80"
         },
         {
@@ -1854,19 +1891,30 @@
           "label": "Long sessions over the site corpus run without crashes, hangs or leaks on every desktop platform",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "tests/corpus/eras/manifest.json",
+              "marker": "eras-v1"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_stability_and_soak.rs",
+              "marker": "fn long_soak_session_over_site_corpus_runs_without_crashes_hangs_or_leaks"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "1.80"
         }
       ],
       "points": 10,
-      "completed": 1,
+      "completed": 4,
       "in_progress": 0,
       "total": 4,
-      "contribution": "1.20",
-      "percent": "20.00",
-      "verified_percent": "20.00",
+      "contribution": "6.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     }
   ]

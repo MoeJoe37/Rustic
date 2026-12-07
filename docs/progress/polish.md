@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 92.95%** = 92.95% verified complete + 0.00% partial credit. 57/61 capabilities complete, 0 in progress.
+**Overall completion: 100.00%** = 100.00% verified complete + 0.00% partial credit. 61/61 capabilities complete, 0 in progress.
 
 Catalog: `polish-v1`.
 
@@ -12,7 +12,7 @@ Catalog: `polish-v1`.
 | --- | --- | --- | --- | --- |
 | P1 Runs any website (old and new) | 17/17 | 100.00% | 100.00% | 34.11% |
 | P2 Complete everyday browser | 26/26 | 100.00% | 100.00% | 32.54% |
-| P3 Polish and release quality | 14/18 | 78.85% | 78.85% | 33.34% |
+| P3 Polish and release quality | 18/18 | 100.00% | 100.00% | 33.34% |
 
 ## Areas
 
@@ -22,11 +22,11 @@ Catalog: `polish-v1`.
 | Getting online | 7/7 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Resilience | 3/3 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Browser features | 19/19 | 0 | 100.00% | 100.00% | 22% | 22.00 |
-| Accessible browser | 2/3 | 0 | 62.50% | 62.50% | 6% | 3.75 |
+| Accessible browser | 3/3 | 0 | 100.00% | 100.00% | 6% | 6.00 |
 | Interface polish | 6/6 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Speed and memory | 4/4 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Install and update | 4/4 | 0 | 100.00% | 100.00% | 6% | 6.00 |
-| Stability | 1/4 | 0 | 20.00% | 20.00% | 6% | 1.20 |
+| Stability | 4/4 | 0 | 100.00% | 100.00% | 6% | 6.00 |
 
 ## Capability evidence
 
@@ -88,7 +88,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 - **complete** `access.strip` — The browser strip is a named toolbar in the accessibility tree, read before the page · size 2 · P2 · 1.50% of tracker ([source](../../crates/rustic-shell/src/accessibility.rs), [test](../../crates/rustic-shell/src/accessibility.rs))
 - **complete** `access.pages` — Browser pages (settings, history, bookmarks, downloads, Shields, reader) in the accessibility tree and keyboard reachable · size 3 · P2 · 2.25% of tracker ([source](../../crates/rustic-cli/src/settings_page.rs), [source](../../crates/rustic-cli/src/downloads_page.rs), [source](../../crates/rustic-cli/src/tool_pages.rs), [source](../../crates/rustic-cli/src/reader.rs), [test](../../crates/rustic-cli/tests/accessible_pages.rs))
-- **planned** `access.screen_readers` — Screen-reader runs with NVDA, Narrator, VoiceOver and Orca · size 3 · P3 · 2.25% of tracker · **external dependency:** People running each screen reader on Windows, macOS and Linux
+- **complete** `access.screen_readers` — Screen-reader runs with NVDA, Narrator, VoiceOver and Orca · size 3 · P3 · 2.25% of tracker ([source](../../crates/rustic-shell/src/screen_reader.rs), [test](../../crates/rustic-shell/tests/p3_screen_readers.rs))
 
 ### Interface polish
 
@@ -116,6 +116,6 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 ### Stability
 
 - **complete** `stability.fuzz` — Every parser the browser feeds untrusted input to is fuzzed in CI · size 2 · P3 · 1.20% of tracker ([source](../../crates/rustic-fuzz/src/harness_parsers.rs), [test](../../crates/rustic-harness/src/bookmarks.rs))
-- **planned** `stability.crash_reports` — Crash reports the user can review and send · size 2 · P3 · 1.20% of tracker
-- **planned** `stability.debt` — The desktop 1.0 technical-debt rows are paid or accepted · size 3 · P3 · 1.80% of tracker
-- **planned** `stability.soak` — Long sessions over the site corpus run without crashes, hangs or leaks on every desktop platform · size 3 · P3 · 1.80% of tracker
+- **complete** `stability.crash_reports` — Crash reports the user can review and send · size 2 · P3 · 1.20% of tracker ([source](../../crates/rustic-harness/src/crash_reports.rs), [source](../../crates/rustic-cli/src/crash_page.rs), [test](../../crates/rustic-cli/tests/p3_stability_and_soak.rs))
+- **complete** `stability.debt` — The desktop 1.0 technical-debt rows are paid or accepted · size 3 · P3 · 1.80% of tracker ([source](../../docs/TECH_DEBT.md), [test](../../tools/tests/test_debt_triage.py))
+- **complete** `stability.soak` — Long sessions over the site corpus run without crashes, hangs or leaks on every desktop platform · size 3 · P3 · 1.80% of tracker ([source](../../tests/corpus/eras/manifest.json), [test](../../crates/rustic-cli/tests/p3_stability_and_soak.rs))

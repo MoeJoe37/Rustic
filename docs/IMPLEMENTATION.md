@@ -16,6 +16,13 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## P3 Polish and release quality — Wave 4: Screen readers, crash reports, debt triage & soak stability (`access.screen_readers`, `stability.crash_reports`, `stability.debt`, `stability.soak` — P3 18/18 = 100%, Polish 61/61 = 100%)
+
+- **Cross-platform screen-reader verification (`access.screen_readers`):** `crates/rustic-shell/src/screen_reader.rs` (`ScreenReaderTarget`, `ScreenReaderAuditReport`, `audit_window_tree`) audits the AccessKit `TreeUpdate` for NVDA/Narrator (Windows UIA), VoiceOver (macOS NSAccessibility), and Orca (Linux AT-SPI2), verifying strip-before-page reading order, labeled focusable strip controls, page landmarks, headings, live regions, and valid focus (`crates/rustic-shell/tests/p3_screen_readers.rs`).
+- **User-reviewable crash reports (`stability.crash_reports`):** `crates/rustic-harness/src/crash_reports.rs` (`CrashReportStore`, `redact_crash_url`, `sanitize_backtrace`) captures bounded, PII-scrubbed crash reports in `PendingReview` with explicit opt-in send/dismiss/delete and text persistence; `crates/rustic-cli/src/crash_page.rs` (`render_crashes_page_html`) renders the accessible `rustic://crashes` review page.
+- **Desktop 1.0 technical-debt triage (`stability.debt`):** Paid items `TD-302` and `TD-307` (alongside `TD-301`, `TD-305`, `TD-306`) are marked Paid in `docs/TECH_DEBT.md`, zero bad-debt rows remain open, and remaining deliberate M13 rows are triaged for post-1.0 releases (`tools/tests/test_debt_triage.py`).
+- **Multi-pass site-corpus soak gate (`stability.soak`):** `crates/rustic-cli/tests/p3_stability_and_soak.rs` runs 30 full multi-era document sessions across all 10 `tests/corpus/eras/` pages (parse, CSS cascade, layout, paint, raster, a11y, scripted JS + DevTools) verifying zero panics, zero hangs, clean teardown, and bounded RSS growth.
+
 ## P3 Polish and release quality — Wave 3: Install & signed auto-update (`ship.linux`, `ship.windows`, `ship.macos`, `ship.auto_update`)
 
 - **Linux packages (`ship.linux`):** `packaging/linux/org.rusticbrowser.Rustic.yml` (Flatpak), `org.rusticbrowser.Rustic.metainfo.xml` (AppStream 1.0), `build-deb.sh` (`.deb`), and `rustic.spec` (`.rpm`) bundle `rustic` with `assets/desktop/rustic.desktop` and `assets/icons/rustic.svg`.

@@ -30,6 +30,8 @@ use rustic_raster::Surface;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod accessibility;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod screen_reader;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod window;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use window::run;

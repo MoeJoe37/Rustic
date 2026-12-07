@@ -204,24 +204,62 @@
           "label": "Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct EssentialTabsBar"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            }
+          ]
         },
         {
           "id": "sidebar.open_tabs",
           "label": "Vertical open tab list (38–42 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter)",
           "size": 5,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct VerticalTabList"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u2_zen_views.rs",
+              "marker": "fn u2_zen_shell_and_minimalist_new_tab_render_cleanly_in_oled_and_light"
+            }
+          ]
         },
         {
           "id": "sidebar.bottom_controls",
           "label": "Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings",
           "size": 2,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub enum SidebarBottomControl"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            }
+          ]
         }
       ]
     },
@@ -279,8 +317,19 @@
           "label": "Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct AddressSuggestionDropdown"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ]
         }
       ]
     },
@@ -314,8 +363,19 @@
           "label": "Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct CompactModeState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ]
         },
         {
           "id": "modes.split_view",
@@ -346,16 +406,38 @@
           "label": "Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500–600 px search field",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/zen_shell.rs",
+              "marker": "pub fn render_new_tab_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u2_zen_views.rs",
+              "marker": "fn u2_zen_shell_and_minimalist_new_tab_render_cleanly_in_oled_and_light"
+            }
+          ]
         },
         {
           "id": "newtab.shortcuts_and_widgets",
           "label": "6–8 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default",
           "size": 2,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct NewTabConfig"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ]
         }
       ]
     },

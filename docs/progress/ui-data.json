@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "ui-v1",
-  "percent": "37.68",
-  "verified_percent": "37.68",
+  "percent": "64.00",
+  "verified_percent": "64.00",
   "partial_percent": "0.00",
-  "completed": 10,
+  "completed": 17,
   "in_progress": 0,
   "total": 25,
   "fully_complete": false,
@@ -24,10 +24,10 @@
       "id": "U2",
       "label": "Vertical tabs, omnibox, compact mode and new tab",
       "share": "26.31",
-      "completed": 0,
+      "completed": 7,
       "total": 7,
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -251,9 +251,20 @@
           "label": "Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct EssentialTabsBar"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.33"
         },
         {
@@ -261,9 +272,25 @@
           "label": "Vertical open tab list (38\u201342 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter)",
           "size": 5,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct VerticalTabList"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u2_zen_views.rs",
+              "marker": "fn u2_zen_shell_and_minimalist_new_tab_render_cleanly_in_oled_and_light"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "5.55"
         },
         {
@@ -271,19 +298,30 @@
           "label": "Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings",
           "size": 2,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub enum SidebarBottomControl"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.22"
         }
       ],
       "points": 18,
-      "completed": 2,
+      "completed": 5,
       "in_progress": 0,
       "total": 5,
-      "contribution": "8.88",
-      "percent": "44.44",
-      "verified_percent": "44.44",
+      "contribution": "20.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -344,19 +382,30 @@
           "label": "Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct AddressSuggestionDropdown"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "4.20"
         }
       ],
       "points": 10,
-      "completed": 2,
+      "completed": 3,
       "in_progress": 0,
       "total": 3,
-      "contribution": "9.80",
-      "percent": "70.00",
-      "verified_percent": "70.00",
+      "contribution": "14.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -391,9 +440,20 @@
           "label": "Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct CompactModeState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.00"
         },
         {
@@ -418,12 +478,12 @@
         }
       ],
       "points": 14,
-      "completed": 1,
+      "completed": 2,
       "in_progress": 0,
       "total": 4,
-      "contribution": "3.00",
-      "percent": "21.42",
-      "verified_percent": "21.42",
+      "contribution": "6.00",
+      "percent": "42.85",
+      "verified_percent": "42.85",
       "partial_percent": "0.00"
     },
     {
@@ -437,9 +497,20 @@
           "label": "Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500\u2013600 px search field",
           "size": 3,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/zen_shell.rs",
+              "marker": "pub fn render_new_tab_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u2_zen_views.rs",
+              "marker": "fn u2_zen_shell_and_minimalist_new_tab_render_cleanly_in_oled_and_light"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "4.80"
         },
         {
@@ -447,19 +518,30 @@
           "label": "6\u20138 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default",
           "size": 2,
           "milestone": "U2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct NewTabConfig"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.20"
         }
       ],
       "points": 5,
-      "completed": 0,
+      "completed": 2,
       "in_progress": 0,
       "total": 2,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "8.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {

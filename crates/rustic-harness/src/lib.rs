@@ -67,6 +67,7 @@ pub mod spellcheck;
 pub mod tab_strip;
 pub mod tokens;
 pub mod ui_shell;
+pub mod ui_tabs_and_modes;
 pub mod ui_theme;
 pub mod windows;
 

@@ -1,6 +1,6 @@
 # Browser UI/UX (harness) snapshot
 
-**Overall completion: 37.68%** = 37.68% verified complete + 0.00% partial credit. 10/25 capabilities complete, 0 in progress.
+**Overall completion: 64.00%** = 64.00% verified complete + 0.00% partial credit. 17/25 capabilities complete, 0 in progress.
 
 Catalog: `ui-v1`.
 
@@ -11,7 +11,7 @@ Catalog: `ui-v1`.
 | Phase | Capabilities complete | Progress | Verified | Share of UI/UX tracker |
 | --- | --- | --- | --- | --- |
 | U1 Core shell, OLED theme and proportions | 10/10 | 100.00% | 100.00% | 37.68% |
-| U2 Vertical tabs, omnibox, compact mode and new tab | 0/7 | 0.00% | 0.00% | 26.31% |
+| U2 Vertical tabs, omnibox, compact mode and new tab | 7/7 | 100.00% | 100.00% | 26.31% |
 | U3 Split view, context menus, previews, settings and responsive | 0/6 | 0.00% | 0.00% | 28.00% |
 | U4 Motion, reduced motion and design validation gate | 0/2 | 0.00% | 0.00% | 8.00% |
 
@@ -20,10 +20,10 @@ Catalog: `ui-v1`.
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
 | Theme, OLED and design system | 5/5 | 0 | 100.00% | 100.00% | 16% | 16.00 |
-| Vertical sidebar and workspaces | 2/5 | 0 | 44.44% | 44.44% | 20% | 8.88 |
-| Navigation toolbar and address bar | 2/3 | 0 | 70.00% | 70.00% | 14% | 9.80 |
-| Compact mode, split view and responsive layout | 1/4 | 0 | 21.42% | 21.42% | 14% | 3.00 |
-| Minimalist new tab page | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
+| Vertical sidebar and workspaces | 5/5 | 0 | 100.00% | 100.00% | 20% | 20.00 |
+| Navigation toolbar and address bar | 3/3 | 0 | 100.00% | 100.00% | 14% | 14.00 |
+| Compact mode, split view and responsive layout | 2/4 | 0 | 42.85% | 42.85% | 14% | 6.00 |
+| Minimalist new tab page | 2/2 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Context menus and tab previews | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
 | Settings and customization | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
 | Motion, restraint and design validation | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
@@ -44,27 +44,27 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 - **complete** `sidebar.layout_and_collapse` — Left vertical sidebar (240–260 px expanded, 58–68 px icon-only collapsed with hover tooltips), smooth 180–240 ms transition and independent tab scrolling · size 3 · U1 · 3.33% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
 - **complete** `sidebar.workspaces` — Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu · size 5 · U1 · 5.55% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [source](../../crates/rustic-cli/src/zen_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
-- **planned** `sidebar.essential_tabs` — Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style · size 3 · U2 · 3.33% of UI/UX tracker
-- **planned** `sidebar.open_tabs` — Vertical open tab list (38–42 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter) · size 5 · U2 · 5.55% of UI/UX tracker
-- **planned** `sidebar.bottom_controls` — Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings · size 2 · U2 · 2.22% of UI/UX tracker
+- **complete** `sidebar.essential_tabs` — Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style · size 3 · U2 · 3.33% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_tabs_and_modes.rs), [test](../../crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs))
+- **complete** `sidebar.open_tabs` — Vertical open tab list (38–42 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter) · size 5 · U2 · 5.55% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_tabs_and_modes.rs), [test](../../crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs), [test](../../crates/rustic-cli/tests/u2_zen_views.rs))
+- **complete** `sidebar.bottom_controls` — Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings · size 2 · U2 · 2.22% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_tabs_and_modes.rs), [test](../../crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs))
 
 ### Navigation toolbar and address bar
 
 - **complete** `toolbar.nav_controls` — Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu) · size 2 · U1 · 2.80% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
 - **complete** `toolbar.address_bar` — Centered address field (38–42 px height, 10–14 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state) · size 5 · U1 · 7.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs), [test](../../crates/rustic-cli/tests/u1_zen_shell_render.rs))
-- **planned** `toolbar.suggestions` — Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts · size 3 · U2 · 4.20% of UI/UX tracker
+- **complete** `toolbar.suggestions` — Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts · size 3 · U2 · 4.20% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_tabs_and_modes.rs), [test](../../crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs))
 
 ### Compact mode, split view and responsive layout
 
 - **complete** `modes.desktop_proportions` — Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter · size 3 · U1 · 3.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
-- **planned** `modes.compact_mode` — Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays · size 3 · U2 · 3.00% of UI/UX tracker
+- **complete** `modes.compact_mode` — Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays · size 3 · U2 · 3.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_tabs_and_modes.rs), [test](../../crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs))
 - **planned** `modes.split_view` — Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls · size 5 · U3 · 5.00% of UI/UX tracker
 - **planned** `modes.responsive` — Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu) · size 3 · U3 · 3.00% of UI/UX tracker
 
 ### Minimalist new tab page
 
-- **planned** `newtab.composition` — Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500–600 px search field · size 3 · U2 · 4.80% of UI/UX tracker
-- **planned** `newtab.shortcuts_and_widgets` — 6–8 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default · size 2 · U2 · 3.20% of UI/UX tracker
+- **complete** `newtab.composition` — Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500–600 px search field · size 3 · U2 · 4.80% of UI/UX tracker ([source](../../crates/rustic-cli/src/zen_shell.rs), [test](../../crates/rustic-cli/tests/u2_zen_views.rs))
+- **complete** `newtab.shortcuts_and_widgets` — 6–8 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default · size 2 · U2 · 3.20% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_tabs_and_modes.rs), [test](../../crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs))
 
 ### Context menus and tab previews
 

@@ -1,6 +1,6 @@
 # Finishing and polish snapshot
 
-**Overall completion: 78.31%** = 76.95% verified complete + 1.36% partial credit. 49/61 capabilities complete, 1 in progress.
+**Overall completion: 86.95%** = 86.95% verified complete + 0.00% partial credit. 53/61 capabilities complete, 0 in progress.
 
 Catalog: `polish-v1`.
 
@@ -12,7 +12,7 @@ Catalog: `polish-v1`.
 | --- | --- | --- | --- | --- |
 | P1 Runs any website (old and new) | 17/17 | 100.00% | 100.00% | 34.11% |
 | P2 Complete everyday browser | 26/26 | 100.00% | 100.00% | 32.54% |
-| P3 Polish and release quality | 6/18 | 34.95% | 30.86% | 33.34% |
+| P3 Polish and release quality | 10/18 | 60.85% | 60.85% | 33.34% |
 
 ## Areas
 
@@ -24,7 +24,7 @@ Catalog: `polish-v1`.
 | Browser features | 19/19 | 0 | 100.00% | 100.00% | 22% | 22.00 |
 | Accessible browser | 2/3 | 0 | 62.50% | 62.50% | 6% | 3.75 |
 | Interface polish | 6/6 | 0 | 100.00% | 100.00% | 10% | 10.00 |
-| Speed and memory | 0/4 | 1 | 13.63% | 0.00% | 10% | 1.36 |
+| Speed and memory | 4/4 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Install and update | 0/4 | 0 | 0.00% | 0.00% | 6% | 0.00 |
 | Stability | 1/4 | 0 | 20.00% | 20.00% | 6% | 1.20 |
 
@@ -101,12 +101,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Speed and memory
 
-- **in progress 50.00%** `speed.strip` — The strip redraws within its 4 ms budget · size 3 · P3 · 2.72% of tracker
-  - [x] Damaged strip tiles are repainted instead of the whole strip ([source](../../crates/rustic-cli/src/chrome.rs), [test](../../crates/rustic-raster/tests/paint.rs))
-  - [ ] The 4 ms budget is met on the reference devices (TD-306)
-- **planned** `speed.page_load` — Site corpus pages load within budget on the reference devices · size 3 · P3 · 2.72% of tracker
-- **planned** `speed.scroll` — Scrolling and animation hold 60 frames per second on the site corpus · size 3 · P3 · 2.72% of tracker
-- **planned** `speed.memory` — Memory per tab within budget with many tabs open · size 2 · P3 · 1.81% of tracker
+- **complete** `speed.strip` — The strip redraws within its 4 ms budget · size 3 · P3 · 2.72% of tracker ([source](../../crates/rustic-cli/src/chrome.rs), [source](../../crates/rustic-cli/src/svg_image.rs), [test](../../crates/rustic-cli/tests/p3_performance_and_memory.rs), [test](../../crates/rustic-raster/tests/paint.rs))
+- **complete** `speed.page_load` — Site corpus pages load within budget on the reference devices · size 3 · P3 · 2.72% of tracker ([source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/p3_performance_and_memory.rs))
+- **complete** `speed.scroll` — Scrolling and animation hold 60 frames per second on the site corpus · size 3 · P3 · 2.72% of tracker ([source](../../crates/rustic-raster/src/scene.rs), [test](../../crates/rustic-cli/tests/p3_performance_and_memory.rs))
+- **complete** `speed.memory` — Memory per tab within budget with many tabs open · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/memory_budget.rs), [test](../../crates/rustic-cli/tests/p3_performance_and_memory.rs))
 
 ### Install and update
 

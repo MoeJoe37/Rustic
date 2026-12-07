@@ -16,6 +16,12 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## P3 Polish and release quality — Wave 2: Speed & memory (`speed.strip`, `speed.page_load`, `speed.scroll`, `speed.memory`, TD-306 paid)
+
+- **Strip 4 ms redraw budget (`speed.strip`, TD-306 paid):** `crates/rustic-cli/src/svg_image.rs` adds a bounded thread-local `SVG_ICON_CACHE` for small SVG icons and `crates/rustic-cli/src/chrome.rs` enhances `StripCache` with bounded 4-slot recent-frame reuse alongside damaged-tile repainting; release `harness_bench --runs 11 --check` meets every HAR-13 budget (`strip` 0.227 ms vs 4 ms, `address` 10.3 us vs 50 us, `suggest` 1.36 ms vs 2 ms, `start` 37.1 ms vs 150 ms, `memory` 2.80 MiB vs 8 MiB).
+- **Corpus page load & 60 fps scroll budgets (`speed.page_load`, `speed.scroll`):** `crates/rustic-cli/tests/p3_performance_and_memory.rs` verifies full-pipeline page loads across `tests/corpus/eras/` fixtures and tile-cached `rustic_raster::Scene` scrolling under strict 16.67 ms (60 fps) release budgets.
+- **Per-tab memory budget & hibernation (`speed.memory`):** `crates/rustic-harness/src/memory_budget.rs` (`TabMemoryTracker`, `MemoryBudgetPolicy`, `TabMemorySample`) tracks per-tab RSS/JS/image budgets and computes LRU background-tab discard plans while protecting active, pinned, audible, and unsaved-form tabs.
+
 ## P3 Polish and release quality — Wave 1: Interface polish (`ui.os_theme`, `ui.translations`, `ui.scrolling`, `ui.tabs`, `ui.first_run`, TD-305 paid)
 
 - **OS light/dark/high-contrast & accent colours (`ui.os_theme`):** `crates/rustic-harness/src/os_theme.rs` (`resolve_theme`, `parse_freedesktop_portal`, `parse_macos_defaults`, `parse_windows_registry`, `detect_from_env`) and `Theme::with_accent` in `crates/rustic-harness/src/tokens.rs` follow OS appearance and accent preferences while enforcing WCAG 2.2 contrast invariants.

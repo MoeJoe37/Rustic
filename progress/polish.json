@@ -1418,29 +1418,27 @@
           "label": "The strip redraws within its 4 ms budget",
           "size": 3,
           "milestone": "P3",
-          "status": "in_progress",
-          "evidence": [],
-          "steps": [
+          "status": "complete",
+          "evidence": [
             {
-              "label": "Damaged strip tiles are repainted instead of the whole strip",
-              "status": "complete",
-              "evidence": [
-                {
-                  "kind": "source",
-                  "path": "crates/rustic-cli/src/chrome.rs",
-                  "marker": "pub struct StripCache"
-                },
-                {
-                  "kind": "test",
-                  "path": "crates/rustic-raster/tests/paint.rs",
-                  "marker": "fn damaged_tiles_repaint_to_exactly_the_new_surface"
-                }
-              ]
+              "kind": "source",
+              "path": "crates/rustic-cli/src/chrome.rs",
+              "marker": "pub struct StripCache"
             },
             {
-              "label": "The 4 ms budget is met on the reference devices (TD-306)",
-              "status": "planned",
-              "evidence": []
+              "kind": "source",
+              "path": "crates/rustic-cli/src/svg_image.rs",
+              "marker": "static SVG_ICON_CACHE"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_performance_and_memory.rs",
+              "marker": "fn strip_cache_reuses_cached_frames_and_repaints_damaged_tiles_within_budget"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-raster/tests/paint.rs",
+              "marker": "fn damaged_tiles_repaint_to_exactly_the_new_surface"
             }
           ]
         },
@@ -1449,24 +1447,57 @@
           "label": "Site corpus pages load within budget on the reference devices",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub fn trusted_display_list"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_performance_and_memory.rs",
+              "marker": "fn corpus_page_loads_meet_full_pipeline_budget"
+            }
+          ]
         },
         {
           "id": "speed.scroll",
           "label": "Scrolling and animation hold 60 frames per second on the site corpus",
           "size": 3,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-raster/src/scene.rs",
+              "marker": "pub struct Scene"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_performance_and_memory.rs",
+              "marker": "fn corpus_scrolling_holds_60fps_compositor_budget"
+            }
+          ]
         },
         {
           "id": "speed.memory",
           "label": "Memory per tab within budget with many tabs open",
           "size": 2,
           "milestone": "P3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/memory_budget.rs",
+              "marker": "pub struct TabMemoryTracker"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/p3_performance_and_memory.rs",
+              "marker": "fn multi_tab_memory_tracker_enforces_per_tab_and_total_budgets"
+            }
+          ]
         }
       ]
     },

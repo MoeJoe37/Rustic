@@ -52,6 +52,7 @@ pub mod i18n;
 pub mod icons;
 pub mod keymap;
 pub mod media;
+pub mod memory_budget;
 pub mod notifications;
 pub mod omnibox;
 pub mod os_theme;

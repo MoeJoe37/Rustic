@@ -545,3 +545,379 @@ pub fn render_new_tab_html(
     html.push_str("</nav></main></body></html>");
     html
 }
+
+/// Render a Split View layout with subtle 1 px dividers, an active pane
+/// highlight, and minimal contextual controls (`ui-v1` U3: `modes.split_view`).
+#[must_use]
+pub fn render_split_view_html(
+    theme: &UiTheme,
+    split: &rustic_harness::ui_workspace_views::SplitViewState,
+    viewport: rustic_harness::ui_shell::LayoutRect,
+) -> String {
+    let p = &theme.palette;
+    let pane_rects = split.compute_pane_rects(viewport);
+    let mut html = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Split View</title><style>\
+         :root{{--bg-primary:{primary};--bg-secondary:{secondary};--text-primary:{t_primary};\
+         --text-secondary:{t_secondary};--border-subtle:{border};--accent-focus:{focus};}}\
+         *{{box-sizing:border-box;}}\
+         html,body{{margin:0;background:var(--bg-primary);color:var(--text-primary);\
+         font:{body_px}px/1.4 {font};}}\
+         .split-stage{{position:relative;width:{w}px;height:{h}px;background:var(--border-subtle);}}\
+         .split-pane{{position:absolute;background:var(--bg-primary);display:flex;\
+         flex-direction:column;}}\
+         .split-pane.active{{outline:1px solid var(--accent-focus);outline-offset:-1px;}}\
+         .split-bar{{height:28px;display:flex;align-items:center;justify-content:space-between;\
+         padding:0 {sm}px;background:var(--bg-secondary);border-bottom:1px solid var(--border-subtle);\
+         font-size:12px;color:var(--text-secondary);}}\
+         .split-controls{{display:inline-flex;gap:{xs}px;}}\
+         .split-body{{flex:1;padding:{md}px;background:var(--bg-primary);}}\
+         </style></head><body><div class=\"split-stage\" role=\"region\" aria-label=\"Split view\">",
+        primary = p.primary_bg,
+        secondary = p.secondary_surface,
+        t_primary = p.primary_text,
+        t_secondary = p.secondary_text,
+        border = p.subtle_border,
+        focus = p.focus_indicator,
+        body_px = theme.typography.body_px,
+        font = theme.typography.font_family,
+        w = viewport.width,
+        h = viewport.height,
+        xs = spacing::XS,
+        sm = spacing::SM,
+        md = spacing::MD,
+    );
+
+    for pane_rect in &pane_rects {
+        let pane = split
+            .panes()
+            .iter()
+            .find(|item| item.id == pane_rect.pane_id);
+        let title = pane.map_or("Tab", |item| item.title.as_str());
+        let url = pane.map_or("", |item| item.url.as_str());
+        let cls = if pane_rect.active {
+            "split-pane active"
+        } else {
+            "split-pane"
+        };
+        let x = pane_rect.rect.x.saturating_sub(viewport.x);
+        let y = pane_rect.rect.y.saturating_sub(viewport.y);
+        let _ = write!(
+            html,
+            "<section class=\"{cls}\" style=\"left:{x}px;top:{y}px;width:{w}px;height:{h}px;\" \
+             aria-label=\"{title}\" data-active=\"{active}\">\
+             <div class=\"split-bar\"><span>{title}</span><div class=\"split-controls\">",
+            w = pane_rect.rect.width,
+            h = pane_rect.rect.height,
+            title = escape_html(title),
+            active = pane_rect.active,
+        );
+        if pane_rect.active {
+            for ctrl in split.contextual_controls() {
+                let _ = write!(
+                    html,
+                    "<button type=\"button\" aria-label=\"{}\">{}</button>",
+                    escape_html(ctrl.label()),
+                    escape_html(ctrl.icon_name()),
+                );
+            }
+        }
+        let _ = write!(
+            html,
+            "</div></div><div class=\"split-body\">{}</div></section>",
+            escape_html(url),
+        );
+    }
+
+    html.push_str("</div></body></html>");
+    html
+}
+
+/// Render a unified Zen context menu (`ui-v1` U3: `overlays.context_menus`).
+#[must_use]
+pub fn render_context_menu_html(
+    theme: &UiTheme,
+    menu: &rustic_harness::ui_workspace_views::UiContextMenu,
+) -> String {
+    let p = &theme.palette;
+    let mut html = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Menu</title><style>\
+         :root{{--bg-elevated:{elevated};--bg-hover:{hover};--text-primary:{t_primary};\
+         --text-secondary:{t_secondary};--text-muted:{t_muted};--border-subtle:{border};}}\
+         *{{box-sizing:border-box;}}\
+         body{{margin:0;background:transparent;font:{body_px}px/1.4 {font};}}\
+         .menu{{width:240px;padding:{xs}px;border-radius:{r}px;background:var(--bg-elevated);\
+         border:1px solid var(--border-subtle);color:var(--text-primary);}}\
+         .menu-item{{height:{row_h}px;display:flex;align-items:center;gap:{sm}px;\
+         padding:0 {sm}px;border-radius:{btn_r}px;color:var(--text-primary);}}\
+         .menu-item:hover{{background:var(--bg-hover);}}\
+         .menu-item[aria-disabled=\"true\"]{{color:var(--text-muted);}}\
+         .menu-icon{{width:{icon_px}px;height:{icon_px}px;display:inline-flex;\
+         align-items:center;justify-content:center;color:var(--text-secondary);flex-shrink:0;}}\
+         .menu-label{{flex:1;}}\
+         .menu-shortcut{{color:var(--text-muted);font-size:12px;margin-left:auto;}}\
+         .menu-sep{{height:1px;background:var(--border-subtle);margin:{xs}px 0;}}\
+         </style></head><body><div class=\"menu\" role=\"menu\" aria-label=\"{aria}\">",
+        elevated = p.elevated_surface,
+        hover = p.hover_bg,
+        t_primary = p.primary_text,
+        t_secondary = p.secondary_text,
+        t_muted = p.muted_text,
+        border = p.subtle_border,
+        body_px = theme.typography.body_px,
+        font = theme.typography.font_family,
+        xs = spacing::XS,
+        sm = spacing::SM,
+        r = theme.radii.panel_px,
+        btn_r = theme.radii.button_px,
+        row_h = menu.row_height_px,
+        icon_px = menu.icon_size_px,
+        aria = escape_html(menu.kind.aria_label()),
+    );
+
+    for entry in &menu.entries {
+        match entry {
+            rustic_harness::ui_workspace_views::UiMenuEntry::Separator => {
+                html.push_str("<div class=\"menu-sep\" role=\"separator\"></div>");
+            }
+            rustic_harness::ui_workspace_views::UiMenuEntry::Item(item) => {
+                let _ = write!(
+                    html,
+                    "<div class=\"menu-item\" role=\"menuitem\" tabindex=\"0\" aria-disabled=\"{}\" data-cmd=\"{}\">\
+                     <span class=\"menu-icon\" data-icon=\"{}\"></span>\
+                     <span class=\"menu-label\">{}</span>",
+                    item.disabled,
+                    escape_html(item.id),
+                    escape_html(item.icon),
+                    escape_html(item.label),
+                );
+                if let Some(shortcut) = item.shortcut {
+                    let _ = write!(
+                        html,
+                        "<span class=\"menu-shortcut\">{}</span>",
+                        escape_html(shortcut)
+                    );
+                } else if item.has_submenu {
+                    html.push_str(
+                        "<span class=\"menu-shortcut\" aria-hidden=\"true\">&#8250;</span>",
+                    );
+                }
+                html.push_str("</div>");
+            }
+        }
+    }
+
+    html.push_str("</div></body></html>");
+    html
+}
+
+/// Render a lightweight floating tab preview panel (`ui-v1` U3: `overlays.tab_preview`).
+#[must_use]
+pub fn render_tab_preview_html(
+    theme: &UiTheme,
+    preview: &rustic_harness::ui_workspace_views::TabPreviewPanel,
+) -> String {
+    let p = &theme.palette;
+    let mut html = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Tab Preview</title><style>\
+         :root{{--bg-elevated:{elevated};--bg-secondary:{secondary};--text-primary:{t_primary};\
+         --text-muted:{t_muted};--border-subtle:{border};}}\
+         *{{box-sizing:border-box;}}\
+         body{{margin:0;background:transparent;font:{body_px}px/1.4 {font};}}\
+         .preview{{width:{w}px;padding:{sm}px;border-radius:{r}px;background:var(--bg-elevated);\
+         border:1px solid var(--border-subtle);color:var(--text-primary);}}\
+         .preview-head{{display:flex;align-items:center;gap:{sm}px;margin-bottom:{sm}px;}}\
+         .preview-title{{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}\
+         .preview-thumb{{width:{tw}px;height:{th}px;border-radius:{btn_r}px;\
+         background:var(--bg-secondary);border:1px solid var(--border-subtle);\
+         display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:12px;}}\
+         </style></head><body><aside class=\"preview\" role=\"dialog\" aria-label=\"Tab preview\">\
+         <div class=\"preview-head\"><span class=\"favicon\">{fav}</span>\
+         <span class=\"preview-title\">{title}</span>",
+        elevated = p.elevated_surface,
+        secondary = p.secondary_surface,
+        t_primary = p.primary_text,
+        t_muted = p.muted_text,
+        border = p.subtle_border,
+        body_px = theme.typography.body_px,
+        font = theme.typography.font_family,
+        w = preview.rect.width,
+        tw = preview.thumbnail_width_px,
+        th = preview.thumbnail_height_px,
+        sm = spacing::SM,
+        r = theme.radii.panel_px,
+        btn_r = theme.radii.button_px,
+        fav = escape_html(&preview.favicon),
+        title = escape_html(&preview.title),
+    );
+    if preview.show_open_control {
+        html.push_str("<button type=\"button\" aria-label=\"Open tab\">Open</button>");
+    }
+    if preview.show_close_control {
+        html.push_str("<button type=\"button\" aria-label=\"Close tab\">Close</button>");
+    }
+    let _ = write!(
+        html,
+        "</div><div class=\"preview-thumb\" aria-label=\"Page thumbnail\">{}</div></aside></body></html>",
+        escape_html(&preview.thumbnail_label),
+    );
+    html
+}
+
+/// Render the in-viewport two-column Settings page (`ui-v1` U3:
+/// `settings.two_column_layout`, `settings.appearance_controls`).
+#[must_use]
+pub fn render_settings_page_html(
+    theme: &UiTheme,
+    view: &rustic_harness::ui_workspace_views::SettingsViewState,
+    appearance: &rustic_harness::ui_workspace_views::AppearanceSettingsState,
+    os_dark: bool,
+) -> String {
+    let p = &theme.palette;
+    let preview = appearance.live_preview(os_dark, false, None, theme.reduced_motion);
+    let pp = &preview.theme.palette;
+
+    let mut html = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Settings</title><style>\
+         :root{{--bg-primary:{primary};--bg-sidebar:{sidebar};--bg-secondary:{secondary};\
+         --bg-hover:{hover};--bg-active:{active};--text-primary:{t_primary};\
+         --text-secondary:{t_secondary};--text-muted:{t_muted};--border-subtle:{border};\
+         --accent-focus:{focus};}}\
+         *{{box-sizing:border-box;}}\
+         html,body{{margin:0;min-height:100%;background:var(--bg-primary);color:var(--text-primary);\
+         font:{body_px}px/1.4 {font};}}\
+         .settings-shell{{display:flex;min-height:100vh;background:var(--bg-primary);}}\
+         .settings-nav{{width:{nav_w}px;padding:{lg}px {sm}px;background:var(--bg-sidebar);\
+         border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:{xs}px;}}\
+         .settings-cat{{display:flex;align-items:center;gap:{sm}px;height:34px;padding:0 {md}px;\
+         border-radius:{tab_r}px;color:var(--text-secondary);}}\
+         .settings-cat.active{{background:var(--bg-active);color:var(--text-primary);}}\
+         .settings-content{{flex:1;max-width:760px;padding:{xxl}px;}}\
+         .settings-row{{display:flex;align-items:center;justify-content:space-between;gap:{lg}px;\
+         padding:{md}px 0;border-bottom:1px solid var(--border-subtle);}}\
+         .settings-desc{{color:var(--text-muted);font-size:12px;}}\
+         .live-preview{{margin-top:{xl}px;padding:{md}px;border-radius:{r}px;\
+         background:{prev_bg};border:1px solid {prev_border};color:{prev_text};}}\
+         </style></head><body><div class=\"settings-shell\">",
+        primary = p.primary_bg,
+        sidebar = p.sidebar_bg,
+        secondary = p.secondary_surface,
+        hover = p.hover_bg,
+        active = p.active_tab_bg,
+        t_primary = p.primary_text,
+        t_secondary = p.secondary_text,
+        t_muted = p.muted_text,
+        border = p.subtle_border,
+        focus = p.focus_indicator,
+        body_px = theme.typography.body_px,
+        font = theme.typography.font_family,
+        nav_w = view.nav_width_px,
+        xs = spacing::XS,
+        sm = spacing::SM,
+        md = spacing::MD,
+        lg = spacing::LG,
+        xl = spacing::XL,
+        xxl = spacing::XXL,
+        tab_r = theme.radii.tab_px,
+        r = preview.corner_radius_px,
+        prev_bg = pp.primary_bg,
+        prev_border = pp.subtle_border,
+        prev_text = pp.primary_text,
+    );
+
+    html.push_str("<nav class=\"settings-nav\" aria-label=\"Settings categories\">");
+    for cat in view.categories() {
+        let is_active = *cat == view.active_category;
+        let cls = if is_active {
+            "settings-cat active"
+        } else {
+            "settings-cat"
+        };
+        let _ = write!(
+            html,
+            "<a class=\"{cls}\" tabindex=\"0\" aria-current=\"{current}\" data-icon=\"{icon}\">{label}</a>",
+            current = if is_active { "page" } else { "false" },
+            icon = escape_html(cat.icon_name()),
+            label = escape_html(cat.label()),
+        );
+    }
+    html.push_str("</nav><main class=\"settings-content\" aria-label=\"Settings content\">");
+    let _ = write!(
+        html,
+        "<h1>{}</h1>",
+        escape_html(view.active_category.label()),
+    );
+
+    for row in appearance.controls() {
+        let _ = write!(
+            html,
+            "<div class=\"settings-row\" data-setting=\"{id}\">\
+             <div><div>{label}</div><div class=\"settings-desc\">{desc}</div></div><div>",
+            id = escape_html(row.id),
+            label = escape_html(row.label),
+            desc = escape_html(row.description),
+        );
+        match row.control {
+            rustic_harness::ui_workspace_views::SettingsControlKind::Toggle(checked) => {
+                let _ = write!(
+                    html,
+                    "<button type=\"button\" role=\"switch\" aria-checked=\"{checked}\">{}</button>",
+                    if checked { "On" } else { "Off" }
+                );
+            }
+            rustic_harness::ui_workspace_views::SettingsControlKind::Slider {
+                value,
+                min,
+                max,
+                unit,
+                ..
+            } => {
+                let _ = write!(
+                    html,
+                    "<input type=\"range\" min=\"{min}\" max=\"{max}\" value=\"{value}\" aria-label=\"{}\"> {value}{unit}",
+                    escape_html(row.label),
+                );
+            }
+            rustic_harness::ui_workspace_views::SettingsControlKind::Dropdown {
+                selected,
+                options,
+            } => {
+                let _ = write!(html, "<select aria-label=\"{}\">", escape_html(row.label));
+                for opt in options {
+                    let sel = if *opt == selected { " selected" } else { "" };
+                    let _ = write!(html, "<option{sel}>{}</option>", escape_html(opt));
+                }
+                html.push_str("</select>");
+            }
+            rustic_harness::ui_workspace_views::SettingsControlKind::AccentSelector {
+                selected,
+                presets,
+            } => {
+                let _ = write!(
+                    html,
+                    "<div role=\"radiogroup\" aria-label=\"Accent color\" data-selected=\"{}\">",
+                    selected.map_or_else(|| "system".to_string(), |c| c.to_string()),
+                );
+                for (name, color) in presets {
+                    let _ = write!(
+                        html,
+                        "<button type=\"button\" aria-label=\"{}\" style=\"background:{color};\"></button>",
+                        escape_html(name),
+                    );
+                }
+                html.push_str("</div>");
+            }
+        }
+        html.push_str("</div></div>");
+    }
+
+    let _ = write!(
+        html,
+        "<section class=\"live-preview\" aria-label=\"Appearance live preview\">\
+         Preview: {} · Sidebar {}px · Radius {}px</section></main></div></body></html>",
+        escape_html(appearance.appearance_mode.label()),
+        preview.sidebar_width_px,
+        preview.corner_radius_px,
+    );
+    html
+}

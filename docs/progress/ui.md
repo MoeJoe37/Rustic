@@ -1,6 +1,6 @@
 # Browser UI/UX (harness) snapshot
 
-**Overall completion: 64.00%** = 64.00% verified complete + 0.00% partial credit. 17/25 capabilities complete, 0 in progress.
+**Overall completion: 92.00%** = 92.00% verified complete + 0.00% partial credit. 23/25 capabilities complete, 0 in progress.
 
 Catalog: `ui-v1`.
 
@@ -12,7 +12,7 @@ Catalog: `ui-v1`.
 | --- | --- | --- | --- | --- |
 | U1 Core shell, OLED theme and proportions | 10/10 | 100.00% | 100.00% | 37.68% |
 | U2 Vertical tabs, omnibox, compact mode and new tab | 7/7 | 100.00% | 100.00% | 26.31% |
-| U3 Split view, context menus, previews, settings and responsive | 0/6 | 0.00% | 0.00% | 28.00% |
+| U3 Split view, context menus, previews, settings and responsive | 6/6 | 100.00% | 100.00% | 28.00% |
 | U4 Motion, reduced motion and design validation gate | 0/2 | 0.00% | 0.00% | 8.00% |
 
 ## Areas
@@ -22,10 +22,10 @@ Catalog: `ui-v1`.
 | Theme, OLED and design system | 5/5 | 0 | 100.00% | 100.00% | 16% | 16.00 |
 | Vertical sidebar and workspaces | 5/5 | 0 | 100.00% | 100.00% | 20% | 20.00 |
 | Navigation toolbar and address bar | 3/3 | 0 | 100.00% | 100.00% | 14% | 14.00 |
-| Compact mode, split view and responsive layout | 2/4 | 0 | 42.85% | 42.85% | 14% | 6.00 |
+| Compact mode, split view and responsive layout | 4/4 | 0 | 100.00% | 100.00% | 14% | 14.00 |
 | Minimalist new tab page | 2/2 | 0 | 100.00% | 100.00% | 8% | 8.00 |
-| Context menus and tab previews | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
-| Settings and customization | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Context menus and tab previews | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
+| Settings and customization | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Motion, restraint and design validation | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
 
 ## Capability evidence
@@ -58,8 +58,8 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 - **complete** `modes.desktop_proportions` — Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter · size 3 · U1 · 3.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_shell.rs), [test](../../crates/rustic-harness/tests/u1_core_shell_and_oled.rs))
 - **complete** `modes.compact_mode` — Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays · size 3 · U2 · 3.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_tabs_and_modes.rs), [test](../../crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs))
-- **planned** `modes.split_view` — Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls · size 5 · U3 · 5.00% of UI/UX tracker
-- **planned** `modes.responsive` — Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu) · size 3 · U3 · 3.00% of UI/UX tracker
+- **complete** `modes.split_view` — Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls · size 5 · U3 · 5.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_workspace_views.rs), [test](../../crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs), [test](../../crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs))
+- **complete** `modes.responsive` — Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu) · size 3 · U3 · 3.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_workspace_views.rs), [test](../../crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs))
 
 ### Minimalist new tab page
 
@@ -68,13 +68,13 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Context menus and tab previews
 
-- **planned** `overlays.context_menus` — Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close) · size 5 · U3 · 6.25% of UI/UX tracker
-- **planned** `overlays.tab_preview` — Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter · size 3 · U3 · 3.75% of UI/UX tracker
+- **complete** `overlays.context_menus` — Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close) · size 5 · U3 · 6.25% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_workspace_views.rs), [test](../../crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs), [test](../../crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs))
+- **complete** `overlays.tab_preview` — Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter · size 3 · U3 · 3.75% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_workspace_views.rs), [test](../../crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs))
 
 ### Settings and customization
 
-- **planned** `settings.two_column_layout` — In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced · size 3 · U3 · 3.75% of UI/UX tracker
-- **planned** `settings.appearance_controls` — Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview · size 5 · U3 · 6.25% of UI/UX tracker
+- **complete** `settings.two_column_layout` — In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced · size 3 · U3 · 3.75% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_workspace_views.rs), [test](../../crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs))
+- **complete** `settings.appearance_controls` — Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview · size 5 · U3 · 6.25% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_workspace_views.rs), [test](../../crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs), [test](../../crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs))
 
 ### Motion, restraint and design validation
 

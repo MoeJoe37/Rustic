@@ -382,16 +382,43 @@
           "label": "Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls",
           "size": 5,
           "milestone": "U3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct SplitViewState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn split_view_layouts_resizing_active_pane_and_controls_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs",
+              "marker": "fn u3_split_view_menus_tab_preview_and_settings_render_with_oled_and_restraint"
+            }
+          ]
         },
         {
           "id": "modes.responsive",
           "label": "Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu)",
           "size": 3,
           "milestone": "U3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct ResponsiveLayoutPlan"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn responsive_layout_reorganizes_across_large_desktop_laptop_and_narrow_window"
+            }
+          ]
         }
       ]
     },
@@ -452,16 +479,43 @@
           "label": "Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close)",
           "size": 5,
           "milestone": "U3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub fn build_zen_context_menu"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn unified_context_menus_and_lightweight_tab_preview_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs",
+              "marker": "fn u3_split_view_menus_tab_preview_and_settings_render_with_oled_and_restraint"
+            }
+          ]
         },
         {
           "id": "overlays.tab_preview",
           "label": "Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter",
           "size": 3,
           "milestone": "U3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct TabPreviewPanel"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn unified_context_menus_and_lightweight_tab_preview_meet_spec"
+            }
+          ]
         }
       ]
     },
@@ -476,16 +530,43 @@
           "label": "In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced",
           "size": 3,
           "milestone": "U3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct SettingsViewState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn two_column_settings_and_live_appearance_controls_meet_spec"
+            }
+          ]
         },
         {
           "id": "settings.appearance_controls",
           "label": "Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview",
           "size": 5,
           "milestone": "U3",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct AppearanceSettingsState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn two_column_settings_and_live_appearance_controls_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs",
+              "marker": "fn u3_split_view_menus_tab_preview_and_settings_render_with_oled_and_restraint"
+            }
+          ]
         }
       ]
     },

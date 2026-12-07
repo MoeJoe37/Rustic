@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="722" viewBox="0 0 1000 722" role="img" aria-labelledby="title desc">
-<title id="title">Rustic browser UI/UX (harness): 64.00%</title>
-<desc id="desc">Weighted browser UI/UX completion is 64.00%: 64.00% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic browser UI/UX (harness): 92.00%</title>
+<desc id="desc">Weighted browser UI/UX completion is 92.00%: 92.00% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="722" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · browser UI/UX (harness)</text>
-<text x="24.00" y="60" fill="#8b949e" font-size="12">17/25 capabilities complete · 0 in progress · 8 areas · ui-v1</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">64.00%</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">23/25 capabilities complete · 0 in progress · 8 areas · ui-v1</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">92.00%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted browser UI/UX completion</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
-<rect x="24.00" y="76" width="609.28" height="14" rx="4" fill="#2ea043"/>
+<rect x="24.00" y="76" width="875.84" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
-<text x="40.00" y="113" fill="#c9d1d9" font-size="12">64.00% verified complete</text>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">92.00% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
 <text x="240.00" y="113" fill="#c9d1d9" font-size="12">+0.00% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">36.00% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">8.00% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of the UI/UX tracker · fill = area progress</text>
 <g><title>Theme, OLED and design system: 100.00% of 16% engine weight (16.00 engine points)</title>
@@ -35,9 +35,9 @@
 <rect x="432.86" y="184" width="1" height="4" fill="#30363d"/>
 <text x="433.36" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Toolbar</text>
 </g>
-<g><title>Compact mode, split view and responsive layout: 42.85% of 14% engine weight (6.00 engine points)</title>
+<g><title>Compact mode, split view and responsive layout: 100.00% of 14% engine weight (14.00 engine points)</title>
 <rect x="501.00" y="150" width="131.28" height="32" rx="3" fill="#21262d"/>
-<rect x="501.00" y="150" width="56.25" height="32" rx="3" fill="#2ea043"/>
+<rect x="501.00" y="150" width="131.28" height="32" rx="3" fill="#2ea043"/>
 <rect x="566.14" y="184" width="1" height="16" fill="#30363d"/>
 <text x="566.64" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Layout</text>
 </g>
@@ -47,13 +47,15 @@
 <rect x="670.86" y="184" width="1" height="4" fill="#30363d"/>
 <text x="671.36" y="198" fill="#8b949e" font-size="10" text-anchor="middle">New Tab</text>
 </g>
-<g><title>Context menus and tab previews: 0.00% of 10% engine weight (0.00 engine points)</title>
+<g><title>Context menus and tab previews: 100.00% of 10% engine weight (10.00 engine points)</title>
 <rect x="710.44" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="710.44" y="150" width="93.20" height="32" rx="3" fill="#2ea043"/>
 <rect x="756.54" y="184" width="1" height="16" fill="#30363d"/>
 <text x="757.04" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Menus</text>
 </g>
-<g><title>Settings and customization: 0.00% of 10% engine weight (0.00 engine points)</title>
+<g><title>Settings and customization: 100.00% of 10% engine weight (10.00 engine points)</title>
 <rect x="805.64" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="805.64" y="150" width="93.20" height="32" rx="3" fill="#2ea043"/>
 <rect x="851.74" y="184" width="1" height="4" fill="#30363d"/>
 <text x="852.24" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Settings</text>
 </g>
@@ -80,11 +82,12 @@
 <text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="488.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">26.31%</text>
 </g>
-<g><title>U3 Split view, context menus, previews, settings and responsive: 0.00% (0/6 capabilities, 28.00% of engine)</title>
+<g><title>U3 Split view, context menus, previews, settings and responsive: 100.00% (6/6 capabilities, 28.00% of engine)</title>
 <text x="512.00" y="278" fill="#8b949e" font-size="12" font-weight="600">U3</text>
 <text x="548.00" y="278" fill="#c9d1d9" font-size="12">Split view, context menus, previews, settings and responsive</text>
 <rect x="712.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
-<text x="922.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<rect x="712.00" y="269" width="150.00" height="10" rx="3" fill="#2ea043"/>
+<text x="922.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="976.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">28.00%</text>
 </g>
 <g><title>U4 Motion, reduced motion and design validation gate: 0.00% (0/2 capabilities, 8.00% of engine)</title>
@@ -166,26 +169,26 @@
 </g>
 <text x="976.00" y="467" fill="#c9d1d9" font-size="12" text-anchor="end">14.00</text>
 </g>
-<g><title>Compact mode, split view and responsive layout: 2/4 capabilities complete, 42.85% done, 6.00 of 14 engine points</title>
+<g><title>Compact mode, split view and responsive layout: 4/4 capabilities complete, 100.00% done, 14.00 of 14 engine points</title>
 <rect x="24" y="478" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="497" fill="#f0f6fc" font-size="12">Compact mode, split view and responsive layout</text>
 <text x="236.00" y="497" fill="#8b949e" font-size="12" text-anchor="end">14%</text>
 <rect x="252.00" y="488" width="200.00" height="10" rx="3" fill="#21262d"/>
-<rect x="252.00" y="488" width="85.70" height="10" rx="3" fill="#2ea043"/>
-<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">42.85%</text>
+<rect x="252.00" y="488" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <g><title>Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter: complete, size 3, U1</title>
 <rect x="520.00" y="486" width="79.43" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays: complete, size 3, U2</title>
 <rect x="601.43" y="486" width="79.43" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls: planned, size 5, U3</title>
-<rect x="682.86" y="486" width="133.71" height="14" rx="2" fill="#30363d"/>
+<g><title>Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls: complete, size 5, U3</title>
+<rect x="682.86" y="486" width="133.71" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu): planned, size 3, U3</title>
-<rect x="818.57" y="486" width="79.43" height="14" rx="2" fill="#30363d"/>
+<g><title>Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu): complete, size 3, U3</title>
+<rect x="818.57" y="486" width="79.43" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">6.00</text>
+<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">14.00</text>
 </g>
 <g><title>Minimalist new tab page: 2/2 capabilities complete, 100.00% done, 8.00 of 8 engine points</title>
 <text x="32.00" y="527" fill="#f0f6fc" font-size="12">Minimalist new tab page</text>
@@ -201,32 +204,34 @@
 </g>
 <text x="976.00" y="527" fill="#c9d1d9" font-size="12" text-anchor="end">8.00</text>
 </g>
-<g><title>Context menus and tab previews: 0/2 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<g><title>Context menus and tab previews: 2/2 capabilities complete, 100.00% done, 10.00 of 10 engine points</title>
 <rect x="24" y="538" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="557" fill="#f0f6fc" font-size="12">Context menus and tab previews</text>
 <text x="236.00" y="557" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
 <rect x="252.00" y="548" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="557" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close): planned, size 5, U3</title>
-<rect x="520.00" y="546" width="235.50" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="548" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="557" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
+<g><title>Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close): complete, size 5, U3</title>
+<rect x="520.00" y="546" width="235.50" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter: planned, size 3, U3</title>
-<rect x="757.50" y="546" width="140.50" height="14" rx="2" fill="#30363d"/>
+<g><title>Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter: complete, size 3, U3</title>
+<rect x="757.50" y="546" width="140.50" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="557" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="557" fill="#c9d1d9" font-size="12" text-anchor="end">10.00</text>
 </g>
-<g><title>Settings and customization: 0/2 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<g><title>Settings and customization: 2/2 capabilities complete, 100.00% done, 10.00 of 10 engine points</title>
 <text x="32.00" y="587" fill="#f0f6fc" font-size="12">Settings and customization</text>
 <text x="236.00" y="587" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
 <rect x="252.00" y="578" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="587" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced: planned, size 3, U3</title>
-<rect x="520.00" y="576" width="140.50" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="578" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="587" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
+<g><title>In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced: complete, size 3, U3</title>
+<rect x="520.00" y="576" width="140.50" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview: planned, size 5, U3</title>
-<rect x="662.50" y="576" width="235.50" height="14" rx="2" fill="#30363d"/>
+<g><title>Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview: complete, size 5, U3</title>
+<rect x="662.50" y="576" width="235.50" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="587" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="587" fill="#c9d1d9" font-size="12" text-anchor="end">10.00</text>
 </g>
 <g><title>Motion, restraint and design validation: 0/2 capabilities complete, 0.00% done, 0.00 of 8 engine points</title>
 <rect x="24" y="598" width="952" height="30" fill="#161b22"/>

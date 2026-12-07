@@ -69,6 +69,7 @@ pub mod tokens;
 pub mod ui_shell;
 pub mod ui_tabs_and_modes;
 pub mod ui_theme;
+pub mod ui_workspace_views;
 pub mod windows;
 
 /// The operating-system family whose conventions the harness follows.

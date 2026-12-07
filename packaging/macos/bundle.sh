@@ -13,7 +13,7 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 install -m755 "$BIN_PATH" "$APP_DIR/Contents/MacOS/rustic"
 install -m644 packaging/macos/Info.plist "$APP_DIR/Contents/Info.plist"
-install -m644 assets/icons/rustic.svg "$APP_DIR/Contents/Resources/rustic.svg"
+install -m644 assets/icons/rustic.ico "$APP_DIR/Contents/Resources/rustic.ico"
 
 if [[ -n "$SIGN_IDENTITY" ]]; then
   codesign --force --options runtime --timestamp \

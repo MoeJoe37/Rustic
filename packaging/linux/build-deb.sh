@@ -29,7 +29,7 @@ EOF
 
 install -m755 "$BIN_PATH" "$STAGE/usr/bin/rustic"
 install -m644 assets/desktop/rustic.desktop "$STAGE/usr/share/applications/rustic.desktop"
-install -m644 assets/icons/rustic.svg "$STAGE/usr/share/icons/hicolor/scalable/apps/rustic.svg"
+install -m644 assets/icons/rustic.ico "$STAGE/usr/share/icons/hicolor/256x256/apps/rustic.ico"
 install -m644 packaging/linux/org.rusticbrowser.Rustic.metainfo.xml \
   "$STAGE/usr/share/metainfo/org.rusticbrowser.Rustic.metainfo.xml"
 

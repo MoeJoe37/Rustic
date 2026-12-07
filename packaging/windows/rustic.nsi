@@ -11,7 +11,7 @@ RequestExecutionLevel admin
 Section "Install"
   SetOutPath "$INSTDIR"
   File "..\..\target\release\rustic.exe"
-  File "rustic.ico"
+  File "..\..\assets\icons\rustic.ico"
 
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
   CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "view" "$INSTDIR\rustic.ico"

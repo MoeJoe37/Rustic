@@ -92,7 +92,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Interface polish
 
-- **complete** `ui.app_icon` — The Rustic icon on the window, taskbar, desktop entry and installers · size 1 · P2 · 0.90% of tracker ([source](../../crates/rustic-harness/src/app_icon.rs), [source](../../assets/icons/rustic.svg), [source](../../assets/desktop/rustic.desktop), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
+- **complete** `ui.app_icon` — The Rustic icon on the window, taskbar, desktop entry and installers · size 1 · P2 · 0.90% of tracker ([source](../../crates/rustic-harness/src/app_icon.rs), [source](../../assets/desktop/rustic.desktop), [test](../../crates/rustic-harness/tests/p2_everyday_data.rs))
 - **complete** `ui.os_theme` — Light, dark and accent colours follow the operating system · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/os_theme.rs), [source](../../crates/rustic-harness/src/tokens.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))
 - **complete** `ui.translations` — Every browser page and label translated (TD-305) · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/i18n.rs), [source](../../crates/rustic-harness/src/i18n.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))
 - **complete** `ui.scrolling` — Smooth and kinetic scrolling, touchpad gestures and overscroll · size 2 · P3 · 1.81% of tracker ([source](../../crates/rustic-harness/src/scrolling.rs), [source](../../crates/rustic-harness/src/scrolling.rs), [test](../../crates/rustic-harness/tests/p3_interface_polish.rs))

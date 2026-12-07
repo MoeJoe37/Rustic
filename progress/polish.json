@@ -1280,11 +1280,6 @@
             },
             {
               "kind": "source",
-              "path": "assets/icons/rustic.svg",
-              "marker": "aria-label=\"Rustic Browser\""
-            },
-            {
-              "kind": "source",
               "path": "assets/desktop/rustic.desktop",
               "marker": "Icon=rustic"
             },

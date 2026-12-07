@@ -9,7 +9,7 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Rustic Browser is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <Icon Id="RusticIcon.ico" SourceFile="rustic.ico" />
+    <Icon Id="RusticIcon.ico" SourceFile="..\..\assets\icons\rustic.ico" />
     <Property Id="ARPPRODUCTICON" Value="RusticIcon.ico" />
 
     <StandardDirectory Id="ProgramFiles64Folder">

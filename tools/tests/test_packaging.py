@@ -16,7 +16,7 @@ class PackagingTests(unittest.TestCase):
         flatpak = (PACKAGING / "linux/org.rusticbrowser.Rustic.yml").read_text(encoding="utf-8")
         self.assertIn("app-id: org.rusticbrowser.Rustic", flatpak)
         self.assertIn("assets/desktop/rustic.desktop", flatpak)
-        self.assertIn("assets/icons/rustic.svg", flatpak)
+        self.assertIn("assets/icons/rustic.ico", flatpak)
         self.assertIn("org.rusticbrowser.Rustic.metainfo.xml", flatpak)
 
         metainfo_path = PACKAGING / "linux/org.rusticbrowser.Rustic.metainfo.xml"
@@ -29,17 +29,17 @@ class PackagingTests(unittest.TestCase):
         deb_script = (PACKAGING / "linux/build-deb.sh").read_text(encoding="utf-8")
         self.assertIn("dpkg-deb --build", deb_script)
         self.assertIn("assets/desktop/rustic.desktop", deb_script)
-        self.assertIn("assets/icons/rustic.svg", deb_script)
+        self.assertIn("assets/icons/rustic.ico", deb_script)
 
         rpm_spec = (PACKAGING / "linux/rustic.spec").read_text(encoding="utf-8")
         self.assertIn("Name:           rustic-browser", rpm_spec)
         self.assertIn("desktop-file-validate", rpm_spec)
         self.assertIn("assets/desktop/rustic.desktop", rpm_spec)
-        self.assertIn("assets/icons/rustic.svg", rpm_spec)
+        self.assertIn("assets/icons/rustic.ico", rpm_spec)
 
-        # Referenced desktop entry and SVG icon exist in assets/.
+        # Referenced desktop entry and app icon exist in assets/.
         self.assertTrue((REPO_ROOT / "assets/desktop/rustic.desktop").is_file())
-        self.assertTrue((REPO_ROOT / "assets/icons/rustic.svg").is_file())
+        self.assertTrue((REPO_ROOT / "assets/icons/rustic.ico").is_file())
 
     def test_windows_installer_wix_and_nsis_include_start_menu_and_uninstall(self) -> None:
         wxs_path = PACKAGING / "windows/rustic.wxs"

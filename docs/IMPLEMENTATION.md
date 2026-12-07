@@ -25,7 +25,7 @@ status is the [progress summary](progress/summary.md).
 
 ## P3 Polish and release quality — Wave 3: Install & signed auto-update (`ship.linux`, `ship.windows`, `ship.macos`, `ship.auto_update`)
 
-- **Linux packages (`ship.linux`):** `packaging/linux/org.rusticbrowser.Rustic.yml` (Flatpak), `org.rusticbrowser.Rustic.metainfo.xml` (AppStream 1.0), `build-deb.sh` (`.deb`), and `rustic.spec` (`.rpm`) bundle `rustic` with `assets/desktop/rustic.desktop` and `assets/icons/rustic.svg`.
+- **Linux packages (`ship.linux`):** `packaging/linux/org.rusticbrowser.Rustic.yml` (Flatpak), `org.rusticbrowser.Rustic.metainfo.xml` (AppStream 1.0), `build-deb.sh` (`.deb`), and `rustic.spec` (`.rpm`) bundle `rustic` with `assets/desktop/rustic.desktop` and `assets/icons/rustic.ico`.
 - **Windows installer (`ship.windows`):** `packaging/windows/rustic.wxs` (WiX v4 MSI) and `packaging/windows/rustic.nsi` (NSIS) install `rustic.exe`, create Start Menu shortcuts, register `http`/`https` capabilities, and provide clean uninstall.
 - **macOS signed & notarized app bundle (`ship.macos`):** `packaging/macos/Info.plist`, `entitlements.plist` (Hardened Runtime), and `bundle.sh` assemble `Rustic.app`, sign with `codesign --options runtime --timestamp`, notarize via `xcrun notarytool submit`, and staple (`tools/tests/test_packaging.py`).
 - **Signed self-updater (`ship.auto_update`):** `crates/rustic-cli/src/updates.rs` adds `AutoUpdater`, `AutoUpdateConfig`, `AutoUpdateOutcome`, and `UpdateTransport` orchestrating scheduled HTTPS manifest checks, Ed25519 signature + expiry + anti-rollback verification, artifact download + SHA-256 verification, atomic binary replacement, and automatic rollback on smoke-check failure (`crates/rustic-cli/tests/p3_auto_update.rs`).
@@ -65,7 +65,7 @@ status is the [progress summary](progress/summary.md).
 - **Form autofill (`features.autofill`):** `crates/rustic-harness/src/autofill.rs` implements `AutofillStore`, `AddressProfile`, `PaymentCard` (Luhn checksum validation, network detection, masked display, CVV never stored), HTML §4.10.18.7 `AutocompleteToken` matching, and HTTPS-only payment card fill previews.
 - **Multiple user profiles (`features.profiles`):** `crates/rustic-harness/src/profiles.rs` implements `ProfileRegistry` with isolated per-profile paths, safe directory slugs, create/rename/switch/delete (preventing deletion of the last profile), and text persistence.
 - **Spell checker (`features.spellcheck`):** `crates/rustic-harness/src/spellcheck.rs` implements `SpellChecker` with an embedded English dictionary, inflection handling, custom user dictionary, URL/email skipping, Damerau-Levenshtein suggestions, and HTML `spellcheck` attribute resolution.
-- **App icon & desktop entry (`ui.app_icon`):** `assets/icons/rustic.svg`, `assets/desktop/rustic.desktop`, and `crates/rustic-harness/src/app_icon.rs` provide the vector mark, deterministic multi-resolution RGBA rasterizer, X11 `_NET_WM_ICON` encoder, and Windows `.ico` encoder (`crates/rustic-harness/tests/p2_everyday_data.rs`).
+- **App icon & desktop entry (`ui.app_icon`):** `assets/icons/rustic.ico`, `assets/desktop/rustic.desktop`, and `crates/rustic-harness/src/app_icon.rs` provide the app icon, deterministic multi-resolution RGBA rasterizer, X11 `_NET_WM_ICON` encoder, and Windows `.ico` encoder (`crates/rustic-harness/tests/p2_everyday_data.rs`).
 
 ## P2 Complete everyday browser — Wave 1: Getting online (`web.pq_tls`, `web.auth`, `web.proxy`, `web.login`, ADR 0123)
 

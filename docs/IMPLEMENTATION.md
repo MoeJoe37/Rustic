@@ -16,6 +16,11 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## Browser UI/UX (harness, `ui-v1`) — U4: Motion, reduced motion & design validation gate (`2/2 = 100%`, UI/UX `25/25 = 100%`)
+
+- **Restrained motion & consistent interactive states (`polish.animations_and_states`):** `crates/rustic-harness/src/ui_quality.rs` implements `UiMotionSpec` enforcing §16 duration bounds (hover `100–150 ms`, menus `120–180 ms`, sidebar `180–240 ms`, workspaces `150–220 ms`), banning bounce/scaling/neon/flashing effects, collapsing every transition to `0 ms` / `"none"` under `prefers-reduced-motion`, and resolving consistent visual feedback via `resolve_interactive_state` across `Normal`, `Hover`, `Active`, `Focus`, `Selected`, `Disabled`, and `Loading` (`crates/rustic-harness/tests/u4_motion_and_validation_gate.rs`).
+- **Automated Design Validation Checklist gate (`polish.restraint_audit`):** `crates/rustic-harness/src/ui_quality.rs` (`run_design_validation_gate`, `audit_html_restraint`) audits OLED `#000000` fidelity, `FollowSystem` default & live OS light/dark transitions, cross-surface palette contrast across all 11 `BrowserSurface`s, dominant desktop viewport proportions, restrained motion, keyboard accessibility, and strict visual restraint (zero gradients, glassmorphism, neon glows, or card clutter) across all 24 rendered Zen UI surfaces in `crates/rustic-cli/tests/u4_zen_design_validation_gate.rs`.
+
 ## Browser UI/UX (harness, `ui-v1`) — U3: Split view, context menus, previews, settings & responsive (`6/6 = 100%`)
 
 - **Split View & responsive reorganization (`modes.split_view`, `modes.responsive`):** `crates/rustic-harness/src/ui_workspace_views.rs` implements `SplitViewState` (`SideBySide`, `Stacked`, `MultiPanel` up to 4 panes, `1 px` subtle dividers, clamped `200..=800` permille resizing, active pane highlight, minimal `SplitViewControl` actions, zero decorative webpage frames) and `ResponsiveLayoutPlan` (`LargeDesktop`, `Laptop` narrower sidebar + compact toolbar, `NarrowWindow` auto-collapsed sidebar + overflow controls keeping the address bar usable).

@@ -581,16 +581,43 @@
           "label": "Restrained transitions (hover 100–150 ms, menus 120–180 ms, sidebar 180–240 ms, workspaces 150–220 ms), consistent interactive states and full prefers-reduced-motion compliance",
           "size": 3,
           "milestone": "U4",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_quality.rs",
+              "marker": "pub struct UiMotionSpec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u4_motion_and_validation_gate.rs",
+              "marker": "fn restrained_motion_bounds_reduced_motion_and_interactive_states_meet_spec"
+            }
+          ]
         },
         {
           "id": "polish.restraint_audit",
           "label": "Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency",
           "size": 5,
           "milestone": "U4",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_quality.rs",
+              "marker": "pub fn run_design_validation_gate"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u4_motion_and_validation_gate.rs",
+              "marker": "fn design_validation_gate_rejects_ai_aesthetic_and_passes_clean_surfaces"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u4_zen_design_validation_gate.rs",
+              "marker": "fn full_zen_browser_ui_passes_design_validation_checklist_gate"
+            }
+          ]
         }
       ]
     }

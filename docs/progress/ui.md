@@ -1,6 +1,6 @@
 # Browser UI/UX (harness) snapshot
 
-**Overall completion: 92.00%** = 92.00% verified complete + 0.00% partial credit. 23/25 capabilities complete, 0 in progress.
+**Overall completion: 100.00%** = 100.00% verified complete + 0.00% partial credit. 25/25 capabilities complete, 0 in progress.
 
 Catalog: `ui-v1`.
 
@@ -13,7 +13,7 @@ Catalog: `ui-v1`.
 | U1 Core shell, OLED theme and proportions | 10/10 | 100.00% | 100.00% | 37.68% |
 | U2 Vertical tabs, omnibox, compact mode and new tab | 7/7 | 100.00% | 100.00% | 26.31% |
 | U3 Split view, context menus, previews, settings and responsive | 6/6 | 100.00% | 100.00% | 28.00% |
-| U4 Motion, reduced motion and design validation gate | 0/2 | 0.00% | 0.00% | 8.00% |
+| U4 Motion, reduced motion and design validation gate | 2/2 | 100.00% | 100.00% | 8.00% |
 
 ## Areas
 
@@ -26,7 +26,7 @@ Catalog: `ui-v1`.
 | Minimalist new tab page | 2/2 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 | Context menus and tab previews | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Settings and customization | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
-| Motion, restraint and design validation | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
+| Motion, restraint and design validation | 2/2 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 
 ## Capability evidence
 
@@ -78,5 +78,5 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), pha
 
 ### Motion, restraint and design validation
 
-- **planned** `polish.animations_and_states` — Restrained transitions (hover 100–150 ms, menus 120–180 ms, sidebar 180–240 ms, workspaces 150–220 ms), consistent interactive states and full prefers-reduced-motion compliance · size 3 · U4 · 3.00% of UI/UX tracker
-- **planned** `polish.restraint_audit` — Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency · size 5 · U4 · 5.00% of UI/UX tracker
+- **complete** `polish.animations_and_states` — Restrained transitions (hover 100–150 ms, menus 120–180 ms, sidebar 180–240 ms, workspaces 150–220 ms), consistent interactive states and full prefers-reduced-motion compliance · size 3 · U4 · 3.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_quality.rs), [test](../../crates/rustic-harness/tests/u4_motion_and_validation_gate.rs))
+- **complete** `polish.restraint_audit` — Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency · size 5 · U4 · 5.00% of UI/UX tracker ([source](../../crates/rustic-harness/src/ui_quality.rs), [test](../../crates/rustic-harness/tests/u4_motion_and_validation_gate.rs), [test](../../crates/rustic-cli/tests/u4_zen_design_validation_gate.rs))

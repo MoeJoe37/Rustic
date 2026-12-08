@@ -1,13 +1,13 @@
 {
   "schema_version": 2,
   "catalog_version": "ui-v1",
-  "percent": "92.00",
-  "verified_percent": "92.00",
+  "percent": "100.00",
+  "verified_percent": "100.00",
   "partial_percent": "0.00",
-  "completed": 23,
+  "completed": 25,
   "in_progress": 0,
   "total": 25,
-  "fully_complete": false,
+  "fully_complete": true,
   "meaning": "100% means the Rustic browser harness implements the full Zen-inspired, system-aware OLED Black, minimalist desktop browser UI/UX specification (docs/UI_UX_SPEC.md) verified by source, interaction, accessibility, and restraint-audit tests.",
   "milestones": [
     {
@@ -44,10 +44,10 @@
       "id": "U4",
       "label": "Motion, reduced motion and design validation gate",
       "share": "8.00",
-      "completed": 0,
+      "completed": 2,
       "total": 2,
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     }
   ],
@@ -708,9 +708,20 @@
           "label": "Restrained transitions (hover 100\u2013150 ms, menus 120\u2013180 ms, sidebar 180\u2013240 ms, workspaces 150\u2013220 ms), consistent interactive states and full prefers-reduced-motion compliance",
           "size": 3,
           "milestone": "U4",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_quality.rs",
+              "marker": "pub struct UiMotionSpec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u4_motion_and_validation_gate.rs",
+              "marker": "fn restrained_motion_bounds_reduced_motion_and_interactive_states_meet_spec"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.00"
         },
         {
@@ -718,19 +729,35 @@
           "label": "Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency",
           "size": 5,
           "milestone": "U4",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_quality.rs",
+              "marker": "pub fn run_design_validation_gate"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u4_motion_and_validation_gate.rs",
+              "marker": "fn design_validation_gate_rejects_ai_aesthetic_and_passes_clean_surfaces"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u4_zen_design_validation_gate.rs",
+              "marker": "fn full_zen_browser_ui_passes_design_validation_checklist_gate"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "5.00"
         }
       ],
       "points": 8,
-      "completed": 0,
+      "completed": 2,
       "in_progress": 0,
       "total": 2,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "8.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     }
   ]

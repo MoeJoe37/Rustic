@@ -286,7 +286,12 @@ jobs:
             $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           }
           $outMsi = Join-Path (Resolve-Path "release-dist").Path "rustic-$env:RELEASE_VERSION-windows-${{ matrix.arch }}.msi"
-          wix build -arch ${{ matrix.wix_arch }} -o "$outMsi" "packaging\windows\rustic.wxs"
+          Push-Location "packaging\windows"
+          try {
+            wix build -arch ${{ matrix.wix_arch }} -o "$outMsi" "rustic.wxs"
+          } finally {
+            Pop-Location
+          }
       - name: List Windows release artifacts
         run: ls -lh release-dist
       - name: Upload Windows artifacts

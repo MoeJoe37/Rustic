@@ -3,14 +3,21 @@
 !define APP_EXE "rustic.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\RusticBrowser"
 
+!ifndef OUTFILE
+  !define OUTFILE "dist\RusticBrowserSetup.exe"
+!endif
+!ifndef BIN_PATH
+  !define BIN_PATH "..\..\target\release\rustic.exe"
+!endif
+
 Name "${APP_NAME}"
-OutFile "dist\RusticBrowserSetup.exe"
+OutFile "${OUTFILE}"
 InstallDir "$PROGRAMFILES64\Rustic Browser"
 RequestExecutionLevel admin
 
 Section "Install"
   SetOutPath "$INSTDIR"
-  File "..\..\target\release\rustic.exe"
+  File "${BIN_PATH}"
   File "..\..\assets\icons\rustic.ico"
 
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"

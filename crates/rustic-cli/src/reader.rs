@@ -355,7 +355,7 @@ mod tests {
         }
         let theme = Theme::get(rustic_harness::tokens::ThemeName::Light);
         let page = reader_document(&article, 900.0, 0.0, &theme);
-        assert!(page.contains("<main>") && page.contains("<h1>"));
+        assert!(page.contains("<main ") && page.contains("<h1>"));
     }
 
     #[test]

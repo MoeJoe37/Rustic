@@ -13,7 +13,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/DEBIAN" \
   "$STAGE/usr/bin" \
   "$STAGE/usr/share/applications" \
-  "$STAGE/usr/share/icons/hicolor/scalable/apps" \
+  "$STAGE/usr/share/icons/hicolor/256x256/apps" \
   "$STAGE/usr/share/metainfo"
 
 cat > "$STAGE/DEBIAN/control" <<EOF
@@ -30,6 +30,7 @@ EOF
 install -m755 "$BIN_PATH" "$STAGE/usr/bin/rustic"
 install -m644 assets/desktop/rustic.desktop "$STAGE/usr/share/applications/rustic.desktop"
 install -m644 assets/icons/rustic.ico "$STAGE/usr/share/icons/hicolor/256x256/apps/rustic.ico"
+python3 tools/ico_to_png.py assets/icons/rustic.ico "$STAGE/usr/share/icons/hicolor/256x256/apps/rustic.png"
 install -m644 packaging/linux/org.rusticbrowser.Rustic.metainfo.xml \
   "$STAGE/usr/share/metainfo/org.rusticbrowser.Rustic.metainfo.xml"
 

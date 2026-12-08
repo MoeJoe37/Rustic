@@ -485,9 +485,8 @@ def generate(root: Path) -> tuple[dict, dict[Path, str]]:
         outputs.update({root / UI_OUTPUTS[0]: render_svg(measured_ui, UI),
                         root / UI_OUTPUTS[1]: json.dumps(measured_ui, indent=2) + "\n",
                         root / UI_OUTPUTS[2]: summary(measured_ui, UI)})
-        if UI_START not in readme:
-            raise ValueError("README needs the rustic-ui marker pair for the browser UI/UX tracker")
-        readme = replace_block(readme, UI_START, UI_END, ui_block(measured_ui))
+        if UI_START in readme:
+            readme = replace_block(readme, UI_START, UI_END, ui_block(measured_ui))
     outputs[root / "README.md"] = readme
     return data, outputs
 

@@ -102,12 +102,26 @@ fn view_presents_frames_in_a_window_or_fails_cleanly_without_one() {
         assert_eq!(output.status.code(), Some(1), "{stderr}");
         assert!(stderr.contains("cannot reach the window system"));
     }
+    // Launching `rustic view` with no file or URL opens a blank browser window
+    // (used by desktop shortcuts and app launchers).
+    let bare_view = rustic(&["view", "--exit-after", "1"], false);
+    let bare_stderr = String::from_utf8_lossy(&bare_view.stderr);
+    if has_window_system() {
+        assert!(
+            bare_view.status.success()
+                || (bare_view.status.code() == Some(1)
+                    && bare_stderr.contains("cannot reach the window system")),
+            "{bare_stderr}"
+        );
+    } else {
+        assert_eq!(bare_view.status.code(), Some(1), "{bare_stderr}");
+        assert!(bare_stderr.contains("cannot reach the window system"));
+    }
     // The window sets the view; bad options are usage errors.
     for bad in [
         vec!["view", "--viewport", "10x10", &page],
         vec!["view", "--window", "10x10", &page],
         vec!["view", "--exit-after", "0", &page],
-        vec!["view"],
     ] {
         assert_eq!(rustic(&bad, false).status.code(), Some(2), "{bad:?}");
     }

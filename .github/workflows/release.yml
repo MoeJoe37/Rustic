@@ -233,7 +233,9 @@ jobs:
       - name: Build release binary
         run: cargo build --locked --release -p rustic-cli --bin rustic
       - name: Smoke check built binary
-        run: ./target/release/rustic.exe --version
+        run: |
+          ./target/release/rustic.exe --version
+          ./target/release/rustic.exe view --exit-after 1
       - name: Package Portable (.zip) and SBOM
         run: |
           mkdir -p release-dist bundle-stage
@@ -333,7 +335,9 @@ jobs:
       - name: Build release binary
         run: cargo build --locked --release -p rustic-cli --bin rustic
       - name: Smoke check built binary
-        run: ./target/release/rustic --version
+        run: |
+          ./target/release/rustic --version
+          ./target/release/rustic view --exit-after 1
       - name: Package macOS App Bundle, Portable (.zip), DMG (.dmg), PKG (.pkg) and SBOM
         run: |
           mkdir -p release-dist bundle-stage macos-stage dmg-stage

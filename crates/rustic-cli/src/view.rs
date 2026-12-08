@@ -1557,13 +1557,22 @@ impl rustic_shell::Content for ViewPage {
                 });
             }
             (_, Target::Blank) => {
+                let css_height = ((f64::from(size.1) / scale).ceil() as u32).max(1);
+                let active_theme = self.browser.theme();
+                let (os_dark, os_hc) = match active_theme.name() {
+                    rustic_harness::tokens::ThemeName::Dark => (true, false),
+                    rustic_harness::tokens::ThemeName::Light => (false, false),
+                    rustic_harness::tokens::ThemeName::HighContrast => (true, true),
+                };
+                let ui_theme =
+                    rustic_harness::ui_theme::ThemeController::new(os_dark, os_hc, None, false);
+                let html = crate::zen_shell::render_new_tab_html(
+                    ui_theme.theme(),
+                    &rustic_harness::ui_tabs_and_modes::NewTabConfig::default(),
+                    None,
+                );
                 return Ok(Painted {
-                    surface: self.message(
-                        "New tab",
-                        "Type an address (https://...) or a file path above and press Enter.",
-                        size,
-                        scale,
-                    )?,
+                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
                     settled: true,
                 });
             }

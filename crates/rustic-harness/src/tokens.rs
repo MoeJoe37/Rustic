@@ -173,31 +173,31 @@ pub struct Theme {
 }
 
 const LIGHT: [Rgb; 11] = [
-    Rgb::hex(0xF3F5F4),
+    Rgb::hex(0xFAFAFA),
     Rgb::hex(0xFFFFFF),
-    Rgb::hex(0xE3E8E6),
-    Rgb::hex(0x1C2124),
-    Rgb::hex(0x4F585D),
-    Rgb::hex(0x2F6F66),
+    Rgb::hex(0xF2F2F4),
+    Rgb::hex(0x111114),
+    Rgb::hex(0x52525B),
+    Rgb::hex(0x2563EB),
     Rgb::hex(0xFFFFFF),
-    Rgb::hex(0x6B7A75),
-    Rgb::hex(0x1D5C8F),
-    Rgb::hex(0xB3261E),
-    Rgb::hex(0x7A4F00),
+    Rgb::hex(0x71717A),
+    Rgb::hex(0x2563EB),
+    Rgb::hex(0xB91C1C),
+    Rgb::hex(0x92400E),
 ];
 
 const DARK: [Rgb; 11] = [
-    Rgb::hex(0x1B1F21),
-    Rgb::hex(0x262B2E),
-    Rgb::hex(0x131618),
-    Rgb::hex(0xE6EAE8),
-    Rgb::hex(0xA6AFAC),
-    Rgb::hex(0x73BDB1),
-    Rgb::hex(0x0E1A18),
-    Rgb::hex(0x7C8A86),
-    Rgb::hex(0x8CC4F2),
-    Rgb::hex(0xF2B8B5),
-    Rgb::hex(0xE8C06A),
+    Rgb::hex(0x050505),
+    Rgb::hex(0x111111),
+    Rgb::hex(0x000000),
+    Rgb::hex(0xF2F2F2),
+    Rgb::hex(0xA1A1AA),
+    Rgb::hex(0x60A5FA),
+    Rgb::hex(0x050505),
+    Rgb::hex(0x6B7280),
+    Rgb::hex(0x60A5FA),
+    Rgb::hex(0xF87171),
+    Rgb::hex(0xFBBF24),
 ];
 
 const HIGH_CONTRAST: [Rgb; 11] = [

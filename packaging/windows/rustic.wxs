@@ -5,22 +5,24 @@
       Manufacturer="Rustic Contributors"
       Version="0.1.0.0"
       UpgradeCode="8E3E2A11-4F7E-4A9A-9D5E-19A0C6B42C10"
-      Scope="perMachine">
+      Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Rustic Browser is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="RusticIcon.ico" SourceFile="..\..\assets\icons\rustic.ico" />
     <Property Id="ARPPRODUCTICON" Value="RusticIcon.ico" />
 
-    <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="Rustic Browser">
-        <Component Id="MainExecutable" Guid="3B1E4C9A-6D87-4D62-A2F1-4D880E9F1A11">
-          <File Id="RusticExe" Source="..\..\target\release\rustic.exe" KeyPath="yes" />
-          <RegistryValue Root="HKLM" Key="Software\Clients\StartMenuInternet\Rustic" Name="LocalizedString" Type="string" Value="Rustic Browser" />
-          <RegistryValue Root="HKLM" Key="Software\Clients\StartMenuInternet\Rustic\Capabilities" Name="ApplicationName" Type="string" Value="Rustic Browser" />
-          <RegistryValue Root="HKLM" Key="Software\Clients\StartMenuInternet\Rustic\Capabilities\URLAssociations" Name="http" Type="string" Value="RusticHTML" />
-          <RegistryValue Root="HKLM" Key="Software\Clients\StartMenuInternet\Rustic\Capabilities\URLAssociations" Name="https" Type="string" Value="RusticHTML" />
-        </Component>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Rustic Browser">
+          <Component Id="MainExecutable" Guid="3B1E4C9A-6D87-4D62-A2F1-4D880E9F1A11">
+            <File Id="RusticExe" Source="..\..\target\release\rustic.exe" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Rustic" Name="LocalizedString" Type="string" Value="Rustic Browser" KeyPath="yes" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Rustic\Capabilities" Name="ApplicationName" Type="string" Value="Rustic Browser" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Rustic\Capabilities\URLAssociations" Name="http" Type="string" Value="RusticHTML" />
+            <RegistryValue Root="HKCU" Key="Software\Clients\StartMenuInternet\Rustic\Capabilities\URLAssociations" Name="https" Type="string" Value="RusticHTML" />
+          </Component>
+        </Directory>
       </Directory>
     </StandardDirectory>
 

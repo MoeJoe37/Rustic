@@ -1984,9 +1984,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
             _ => rest.push(arg.clone()),
         }
     }
-    let Some(path) = rest.pop() else {
-        return usage("missing file path or address");
-    };
+    let path = rest.pop();
     if rest.last().is_some_and(|arg| arg == "--") {
         rest.pop();
     }
@@ -2001,21 +1999,27 @@ pub fn view_command(args: &[OsString]) -> u8 {
         Err(_) => None,
     };
     let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let first = if crate::network::is_network_argument(&path) {
-        Target::Url(path.to_string_lossy().into_owned())
-    } else if path == "about:blank" {
-        Target::Blank
-    } else if let Some(Ok(page)) = path
-        .to_str()
-        .filter(|text| text.starts_with("rustic:"))
-        .map(|text| Target::from_entry(text, &base))
-    {
-        // A browser page (rustic://settings and the rest).
-        page
-    } else {
-        Target::File(PathBuf::from(&path))
+    let (first, title) = match path {
+        None => (Target::Blank, "Rustic".to_owned()),
+        Some(path) => {
+            let first = if crate::network::is_network_argument(&path) {
+                Target::Url(path.to_string_lossy().into_owned())
+            } else if path == "about:blank" {
+                Target::Blank
+            } else if let Some(Ok(page)) = path
+                .to_str()
+                .filter(|text| text.starts_with("rustic:"))
+                .map(|text| Target::from_entry(text, &base))
+            {
+                // A browser page (rustic://settings and the rest).
+                page
+            } else {
+                Target::File(PathBuf::from(&path))
+            };
+            let title = format!("{} — Rustic", Path::new(&path).to_string_lossy());
+            (first, title)
+        }
     };
-    let title = format!("{} — Rustic", Path::new(&path).to_string_lossy());
     let mut browser = Browser::new(first, crate::storage::label(), base);
     let (settings, notice) = crate::storage::load_settings();
     browser.settings = settings;

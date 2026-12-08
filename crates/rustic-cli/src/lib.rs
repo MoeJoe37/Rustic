@@ -363,7 +363,16 @@ fn run_main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if args.is_empty() || (args.len() == 1 && args[0] == "--help") {
+    if args.is_empty() {
+        #[cfg(feature = "window")]
+        return ExitCode::from(view::view_command(&[]));
+        #[cfg(not(feature = "window"))]
+        {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+    }
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }

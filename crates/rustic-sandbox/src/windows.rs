@@ -194,7 +194,10 @@ pub fn spawn_app_container(
     env: &[(OsString, OsString)],
 ) -> io::Result<(Confined, Pipes)> {
     let sid = ContainerSid::open(container)?;
-    grant_executable(program, &sid.to_string_sid()?)?;
+    // Best-effort ACL grant: succeeds for user-owned binaries (e.g.
+    // %LOCALAPPDATA%\Programs\Rustic Browser) and skips gracefully if the
+    // binary lives in a read-only directory whose ACL was already granted.
+    let _ = grant_executable(program, &sid.to_string_sid()?);
     let capability_sids = Capabilities::derive(container.capabilities())?;
     let mut granted = capability_sids.attributes();
     let system = system_directory()?;

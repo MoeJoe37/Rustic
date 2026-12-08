@@ -236,6 +236,7 @@ jobs:
         run: |
           ./target/release/rustic.exe --version
           ./target/release/rustic.exe view --exit-after 1
+          ./target/release/rustic.exe --allow-remote dump-dom https://example.com | head -n 5
       - name: Package Portable (.zip) and SBOM
         run: |
           mkdir -p release-dist bundle-stage

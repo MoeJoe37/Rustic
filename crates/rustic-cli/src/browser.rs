@@ -158,6 +158,71 @@ fn fit_label(text: &str) -> String {
     text.chars().take(80).collect()
 }
 
+/// Detect the host operating system's `(dark_mode, high_contrast)` preference
+/// once per process so `"system"` theme follows Windows, macOS, and Linux.
+fn detect_host_os_theme() -> (bool, bool) {
+    static CACHED: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+    *CACHED.get_or_init(|| {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let dark = std::process::Command::new("reg.exe")
+                .args([
+                    "query",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "/v",
+                    "AppsUseLightTheme",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .map(|out| String::from_utf8_lossy(&out.stdout).to_ascii_lowercase())
+                .is_some_and(|text| text.contains("0x0"));
+            let pref = rustic_harness::os_theme::parse_windows_registry(
+                if dark { 0 } else { 1 },
+                None,
+                false,
+                false,
+            );
+            return (
+                pref.appearance == rustic_harness::os_theme::OsThemeAppearance::Dark,
+                pref.appearance == rustic_harness::os_theme::OsThemeAppearance::HighContrast,
+            );
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let style = std::process::Command::new("defaults")
+                .args(["read", "-g", "AppleInterfaceStyle"])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+            let pref = rustic_harness::os_theme::parse_macos_defaults(
+                style.as_deref(),
+                None,
+                false,
+                false,
+            );
+            return (
+                pref.appearance == rustic_harness::os_theme::OsThemeAppearance::Dark,
+                pref.appearance == rustic_harness::os_theme::OsThemeAppearance::HighContrast,
+            );
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            let pref = rustic_harness::os_theme::detect_from_env();
+            (
+                pref.appearance == rustic_harness::os_theme::OsThemeAppearance::Dark,
+                pref.appearance == rustic_harness::os_theme::OsThemeAppearance::HighContrast,
+            )
+        }
+    })
+}
+
 /// One session history entry.
 pub type Entry = rustic_harness::session::Entry<Target>;
 
@@ -1021,7 +1086,8 @@ impl Browser {
             .filter(|v| !v.trim().is_empty())
             .or_else(|| self.settings.text("appearance.theme"))
             .unwrap_or_default();
-        Theme::get(tokens::resolve(setting.trim(), false, false))
+        let (os_dark, os_high_contrast) = detect_host_os_theme();
+        Theme::get(tokens::resolve(setting.trim(), os_dark, os_high_contrast))
     }
 
     /// The interface language: the `languages.interface` setting, or for
@@ -1694,7 +1760,21 @@ impl Browser {
                         (None, None) => self.address.text().to_owned(),
                     };
                     self.close_suggestions();
-                    match Target::from_entry(&typed, &self.base) {
+                    let resolved = match Target::from_entry(&typed, &self.base) {
+                        Ok(target) => Ok(target),
+                        Err(error) => {
+                            let engine_key = self
+                                .settings
+                                .text("search.engine")
+                                .unwrap_or_else(|| "duckduckgo".to_owned());
+                            let search_engine = rustic_harness::omnibox::engine(&engine_key);
+                            match rustic_harness::omnibox::interpret(&typed, search_engine) {
+                                Interpretation::Search { url, .. } => Ok(Target::Url(url)),
+                                _ => Err(error),
+                            }
+                        }
+                    };
+                    match resolved {
                         Ok(target) => {
                             let id = self.tab().id;
                             if !self.typed.contains(&id) {
@@ -2576,9 +2656,17 @@ mod tests {
             Target::Url(url) => assert!(url.starts_with("https://abc.test/")),
             other => panic!("{other:?}"),
         }
-        // A refused entry keeps the field and says why.
+        // Plain search queries navigate via the configured search engine.
         b.apply(Command::FocusAddress);
         b.input(&Input::Text("not an address".into()), 800.0);
+        b.input(&Input::Key(Key::Enter, Modifiers::default()), 800.0);
+        match &b.tab().entry().target {
+            Target::Url(url) => assert!(url.contains("not+an+address"), "{url}"),
+            other => panic!("{other:?}"),
+        }
+        // A refused entry (e.g. javascript:) keeps the field and says why.
+        b.apply(Command::FocusAddress);
+        b.input(&Input::Text("javascript:alert(1)".into()), 800.0);
         b.input(&Input::Key(Key::Enter, Modifiers::default()), 800.0);
         assert_eq!(b.focus(), Focus::Address);
         assert!(b.entry_error.is_some());

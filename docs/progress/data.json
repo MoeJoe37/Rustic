@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "catalog_version": "engine-v6",
-  "source_fingerprint": "b65e94e724d7dc71cd76ed4eaa5e64344c057bfeba803170ca75c53b9082b793",
+  "source_fingerprint": "6f76da48101e44b781efd32a16567788aaab397f8ae0915e7ab0777cc49f6010",
   "percent": "95.67",
   "verified_percent": "94.44",
   "partial_percent": "1.23",
@@ -7907,7 +7907,7 @@
             {
               "kind": "source",
               "path": "crates/rustic-cli/src/network.rs",
-              "marker": "pub(crate) struct NetworkSession"
+              "marker": "pub struct NetworkSession"
             },
             {
               "kind": "source",

@@ -131,7 +131,7 @@ pub(super) enum Out {
 
 fn part_of(boxes: &[BoxSnapshot], item: Item) -> Option<TablePart> {
     match item {
-        Item::Block(c) => match boxes[c].kind() {
+        Item::Block(c) if boxes[c].natural_size().is_none() => match boxes[c].kind() {
             BoxKind::Element(d) => TablePart::of(d),
             BoxKind::Text => None,
         },

@@ -446,20 +446,15 @@ fn dump_layout_loads_local_css_lays_out_text_and_rejects_unsupported_without_par
     let output = rustic(&["dump-layout", path.to_str().unwrap()]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(String::from_utf8_lossy(&output.stdout).contains("content=(0,0,80,10)"));
-    // A block-level forced line break remains unsupported.
+    // A block-level forced line break degrades cleanly instead of failing the page.
     fs::write(
         &path,
         "<style>* {margin:0} br {display:block}</style><main>a<br></main>",
     )
     .unwrap();
     let output = rustic(&["dump-layout", path.to_str().unwrap()]);
-    assert_eq!(output.status.code(), Some(1));
-    assert!(
-        stderr(&output).contains("SpecialElement"),
-        "{}",
-        stderr(&output)
-    );
-    assert!(output.stdout.is_empty());
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(!output.stdout.is_empty());
     fs::remove_dir_all(base).unwrap();
 }
 
@@ -650,15 +645,15 @@ fn render_writes_a_deterministic_png_at_the_requested_scale() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(painted.exists());
     fs::write(&text, "<p style='clip-path: url(#clip)'>hello</p>").unwrap();
-    let missing = base.join("missing.png");
+    let degraded = base.join("degraded.png");
     let output = rustic(&[
         "render",
         "--output",
-        missing.to_str().unwrap(),
+        degraded.to_str().unwrap(),
         text.to_str().unwrap(),
     ]);
-    assert_eq!(output.status.code(), Some(1));
-    assert!(!missing.exists());
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(degraded.exists());
     fs::remove_dir_all(&base).unwrap();
 }
 

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PulseMetrics 2018 — Operations Dashboard (Error &amp; 404 Resilience)</title>
+<link rel="stylesheet" href="nonexistent-theme-404.css">
+<style>
+@font-face {
+  font-family: "PulseMissingWebFont";
+  src: url("missing-telemetry-404.woff2") format("woff2");
+}
+:root {
+  --bg: #0f172a;
+  --panel: #1e293b;
+  --panel-alt: #283548;
+  --border: #334155;
+  --fg: #f1f5f9;
+  --muted: #94a3b8;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --accent: #38bdf8;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.22), transparent 40%),
+    linear-gradient(180deg, #0f172a 0%, #111827 100%);
+  color: var(--fg);
+  font-family: "PulseMissingWebFont", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 720px;
+}
+.sidebar {
+  background: #131c2e;
+  border-right: 1px solid var(--border);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sidebar h1 {
+  font-size: 18px;
+  color: var(--accent);
+  text-shadow: 0 1px 4px rgba(56, 189, 248, 0.4);
+}
+.sidebar a {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 7px 10px;
+  border-radius: 6px;
+  display: block;
+}
+.sidebar a.active {
+  background: var(--panel-alt);
+  color: var(--fg);
+  font-weight: bold;
+}
+.content {
+  padding: 20px 26px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--accent);
+  background: var(--panel-alt);
+}
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.kpi {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 14px;
+}
+.kpi.ok { border-top-color: var(--ok); }
+.kpi.warn { border-top-color: var(--warn); }
+.kpi-label { font-size: 12px; color: var(--muted); }
+.kpi-val { font-size: 22px; font-weight: bold; margin-top: 4px; }
+.panels {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+}
+.card h2 {
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+.action-btn {
+  background: var(--accent);
+  color: #0f172a;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-weight: bold;
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <h1>PulseMetrics</h1>
+    <a class="active" href="#overview">Overview</a>
+    <a href="#clusters">Clusters</a>
+    <a href="#alerts">Incidents</a>
+    <a href="#logs">Live Logs</a>
+  </aside>
+  <main class="content">
+    <div class="toolbar">
+      <div>
+        <h2 style="font-size:20px;text-shadow:0 1px 3px rgba(0,0,0,0.5);">Production Telemetry Console</h2>
+        <p style="color:#94a3b8;font-size:12px;">Gracefully tolerates 404 stylesheets, 404 images, 404 fonts, and uncaught third-party script errors.</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <img class="avatar" src="missing-avatar-404.png" width="36" height="36" alt="On-call">
+        <button class="action-btn" type="button">Refresh Now</button>
+      </div>
+    </div>
+    <section class="kpi-row">
+      <div class="kpi ok"><div class="kpi-label">Availability</div><div class="kpi-val">99.99%</div></div>
+      <div class="kpi"><div class="kpi-label">P95 Render</div><div class="kpi-val">11.4 ms</div></div>
+      <div class="kpi warn"><div class="kpi-label">Subresource 404s</div><div class="kpi-val">3 tolerated</div></div>
+      <div class="kpi ok"><div class="kpi-label">Hostile Script</div><div class="kpi-val">Isolated</div></div>
+    </section>
+    <section class="panels">
+      <div class="card">
+        <h2>Service Latency Sparkline</h2>
+        <svg width="480" height="120" viewBox="0 0 480 120" aria-label="Latency trend">
+          <rect width="480" height="120" rx="8" fill="#131c2e"/>
+          <polyline points="20,92 90,74 160,80 230,48 300,56 370,34 450,42" fill="none" stroke="#38bdf8" stroke-width="4"/>
+          <circle cx="230" cy="48" r="6" fill="#10b981"/>
+          <circle cx="370" cy="34" r="6" fill="#f59e0b"/>
+        </svg>
+      </div>
+      <div class="card" id="hydration-panel">
+        <h2>Resilience Status</h2>
+        <metric-pill status="healthy"></metric-pill>
+        <p style="color:#cbd5e1;margin-top:8px;">Core dashboard widgets remain interactive even when an external tracker script throws an uncaught exception.</p>
+      </div>
+    </section>
+  </main>
+</div>
+<!-- Hostile / broken third-party script that throws an uncaught error -->
+<script>
+throw new Error("third-party tracker widget crashed unexpectedly");
+</script>
+<!-- Subsequent first-party script must still execute and hydrate -->
+<script>
+document.documentElement.setAttribute("data-dashboard-survived-crash", "yes");
+</script>
+</body>
+</html>

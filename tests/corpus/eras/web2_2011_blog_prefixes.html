@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSS3 &amp; HTML5 Craft — 2011 Developer Blog</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #f0f3f7;
+  color: #24292f;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.clearfix::after { content: ""; display: block; clear: both; }
+.topbar {
+  background: #2c3e50;
+  background-image: -webkit-linear-gradient(top, #34495e, #243342);
+  background-image: -moz-linear-gradient(top, #34495e, #243342);
+  background-image: linear-gradient(180deg, #34495e, #243342);
+  color: #ffffff;
+  padding: 14px 28px;
+  border-bottom: 3px solid #e67e22;
+}
+.topbar-inner {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.topbar nav a {
+  color: #ecf0f1;
+  text-decoration: none;
+  margin-left: 16px;
+  padding: 5px 10px;
+  -webkit-border-radius: 4px;
+  -moz-border-radius: 4px;
+  border-radius: 4px;
+}
+.topbar nav a.active {
+  background: #e67e22;
+  color: #ffffff;
+  font-weight: bold;
+}
+.container {
+  max-width: 1120px;
+  margin: 20px auto;
+  padding: 0 16px;
+}
+.post-col {
+  float: left;
+  width: 720px;
+}
+.aside-col {
+  float: right;
+  width: 340px;
+}
+.post-card {
+  background: #ffffff;
+  border: 1px solid #d5dde5;
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  -webkit-border-radius: 8px;
+  -moz-border-radius: 8px;
+  border-radius: 8px;
+  -webkit-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.09);
+  -moz-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.09);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.09);
+}
+.ribbon {
+  display: inline-block;
+  background: #e67e22;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 3px 10px;
+  margin-bottom: 10px;
+  -webkit-transform: rotate(-1deg);
+  -moz-transform: rotate(-1deg);
+  transform: rotate(-1deg);
+  -webkit-border-radius: 3px;
+  border-radius: 3px;
+}
+.post-card h2 {
+  font-size: 22px;
+  color: #1a252f;
+  margin-bottom: 8px;
+}
+.tag-sprite {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  margin-right: 5px;
+  background-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A//www.w3.org/2000/svg'%20width%3D'32'%20height%3D'16'%3E%3Ccircle%20cx%3D'8'%20cy%3D'8'%20r%3D'7'%20fill%3D'%23e67e22'/%3E%3Crect%20x%3D'17'%20y%3D'1'%20width%3D'14'%20height%3D'14'%20rx%3D'3'%20fill%3D'%232980b9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+}
+.tag-css { background-position: 0 0; }
+.tag-html { background-position: -16px 0; }
+.comment-form {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e3e8ee;
+}
+.comment-form input, .comment-form textarea {
+  width: 100%;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid #bdc6d0;
+  -webkit-border-radius: 4px;
+  border-radius: 4px;
+}
+.comment-form button {
+  background: #2980b9;
+  color: #ffffff;
+  border: none;
+  padding: 8px 16px;
+  font-weight: bold;
+  -webkit-border-radius: 4px;
+  border-radius: 4px;
+}
+.widget {
+  background: #ffffff;
+  border: 1px solid #d5dde5;
+  padding: 16px;
+  margin-bottom: 14px;
+  -webkit-border-radius: 8px;
+  border-radius: 8px;
+}
+.widget h3 {
+  font-size: 15px;
+  color: #2c3e50;
+  margin-bottom: 8px;
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div>
+      <strong>CSS3 &amp; HTML5 Craft</strong>
+      <span style="color:#b8c7d4;font-size:12px;"> &middot; Practical Frontend Notes (2011)</span>
+    </div>
+    <nav>
+      <a class="active" href="#articles">Articles</a>
+      <a href="#demos">CSS3 Demos</a>
+      <a href="#archive">Archive</a>
+      <a href="#about">About</a>
+    </nav>
+  </div>
+</header>
+<main class="container clearfix">
+  <section class="post-col">
+    <article class="post-card">
+      <div class="ribbon">CSS3 PREFIX GUIDE</div>
+      <h2>Progressive Gradients, Rounded Corners, and Transforms Without Images</h2>
+      <p><span class="tag-sprite tag-css"></span>CSS3 &nbsp; <span class="tag-sprite tag-html"></span>HTML5 &middot; Posted May 19, 2011</p>
+      <p style="margin-top:10px;">Combining <code>-webkit-</code> and <code>-moz-</code> prefixed gradients with standard unprefixed declarations allows clean cards, shadows, and subtle transforms to render consistently across legacy and modern browsers alike.</p>
+      <div style="margin-top:12px;">
+        <svg width="260" height="58" viewBox="0 0 260 58" aria-label="Render pipeline box model">
+          <rect x="2" y="8" width="76" height="40" rx="6" fill="#2c3e50"/>
+          <rect x="92" y="8" width="76" height="40" rx="6" fill="#2980b9"/>
+          <rect x="182" y="8" width="76" height="40" rx="6" fill="#e67e22"/>
+          <line x1="78" y1="28" x2="92" y2="28" stroke="#34495e" stroke-width="3"/>
+          <line x1="168" y1="28" x2="182" y2="28" stroke="#34495e" stroke-width="3"/>
+        </svg>
+      </div>
+      <form class="comment-form" action="/comment" method="post">
+        <input type="text" name="author" value="Alex Rivera" aria-label="Your name">
+        <textarea name="body" rows="2" aria-label="Comment">Great breakdown of vendor prefix fallbacks!</textarea>
+        <button type="submit">Post Comment</button>
+      </form>
+    </article>
+  </section>
+  <aside class="aside-col">
+    <div class="widget">
+      <h3>Popular Tutorials</h3>
+      <p><a href="#t1">Building Multi-Column Float Grids</a></p>
+      <p><a href="#t2">CSS Sprite Positioning Techniques</a></p>
+      <p><a href="#t3">HTML5 Semantic Landmarks in Practice</a></p>
+    </div>
+    <div class="widget" id="reader-status">
+      <h3>Browser Compatibility</h3>
+      <p>Works cleanly with floats, flex fallbacks, inline SVG, and classic DOM scripts.</p>
+    </div>
+  </aside>
+</main>
+<script>
+var statusBox = document.getElementById("reader-status");
+if (statusBox) {
+  statusBox.setAttribute("data-ready", "2011");
+}
+</script>
+</body>
+</html>

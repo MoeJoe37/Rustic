@@ -240,6 +240,407 @@ pub fn format(language: Language, message: Message, n: u64, m: u64) -> String {
         .replace("{m}", &m.to_string())
 }
 
+/// Every built-in browser page whose title and landmark label are translated.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PageId {
+    /// `rustic://settings`
+    Settings,
+    /// `rustic://history`
+    History,
+    /// `rustic://bookmarks`
+    Bookmarks,
+    /// `rustic://downloads`
+    Downloads,
+    /// `rustic://shields`
+    Shields,
+    /// Reader mode view.
+    Reader,
+    /// Built-in PDF viewer.
+    PdfViewer,
+    /// In-window Developer Tools.
+    DevTools,
+    /// First-run onboarding wizard.
+    FirstRun,
+    /// Crash reports review page.
+    Crashes,
+}
+
+impl PageId {
+    /// Every built-in page.
+    pub const ALL: [Self; 10] = [
+        Self::Settings,
+        Self::History,
+        Self::Bookmarks,
+        Self::Downloads,
+        Self::Shields,
+        Self::Reader,
+        Self::PdfViewer,
+        Self::DevTools,
+        Self::FirstRun,
+        Self::Crashes,
+    ];
+}
+
+/// Localized page heading / landmark title for `page` in `language`.
+#[must_use]
+pub const fn page_label(language: Language, page: PageId) -> &'static str {
+    use Language::*;
+    use PageId::*;
+    match (language, page) {
+        (English, Settings) => "Settings",
+        (English, History) => "History",
+        (English, Bookmarks) => "Bookmarks",
+        (English, Downloads) => "Downloads",
+        (English, Shields) => "Shields",
+        (English, Reader) => "Reader view",
+        (English, PdfViewer) => "PDF viewer",
+        (English, DevTools) => "Developer tools",
+        (English, FirstRun) => "Welcome to Rustic",
+        (English, Crashes) => "Crash reports",
+
+        (German, Settings) => "Einstellungen",
+        (German, History) => "Verlauf",
+        (German, Bookmarks) => "Lesezeichen",
+        (German, Downloads) => "Downloads",
+        (German, Shields) => "Shields",
+        (German, Reader) => "Leseansicht",
+        (German, PdfViewer) => "PDF-Betrachter",
+        (German, DevTools) => "Entwicklerwerkzeuge",
+        (German, FirstRun) => "Willkommen bei Rustic",
+        (German, Crashes) => "Absturzberichte",
+
+        (Arabic, Settings) => "الإعدادات",
+        (Arabic, History) => "السجل",
+        (Arabic, Bookmarks) => "الإشارات المرجعية",
+        (Arabic, Downloads) => "التنزيلات",
+        (Arabic, Shields) => "الدروع",
+        (Arabic, Reader) => "وضع القراءة",
+        (Arabic, PdfViewer) => "عارض PDF",
+        (Arabic, DevTools) => "أدوات المطور",
+        (Arabic, FirstRun) => "مرحبًا بك في Rustic",
+        (Arabic, Crashes) => "تقارير الأعطال",
+
+        (Hebrew, Settings) => "הגדרות",
+        (Hebrew, History) => "היסטוריה",
+        (Hebrew, Bookmarks) => "סימניות",
+        (Hebrew, Downloads) => "הורדות",
+        (Hebrew, Shields) => "מגנים",
+        (Hebrew, Reader) => "תצוגת קריאה",
+        (Hebrew, PdfViewer) => "מציג PDF",
+        (Hebrew, DevTools) => "כלי מפתחים",
+        (Hebrew, FirstRun) => "ברוכים הבאים ל-Rustic",
+        (Hebrew, Crashes) => "דוחות קריסה",
+    }
+}
+
+/// Every strip and toolbar tooltip translated across shipped languages.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum Tooltip {
+    /// Navigate back.
+    Back,
+    /// Navigate forward.
+    Forward,
+    /// Reload page.
+    Reload,
+    /// Stop loading.
+    Stop,
+    /// Open home page.
+    Home,
+    /// Open new tab.
+    NewTab,
+    /// Close active tab.
+    CloseTab,
+    /// Toggle bookmark star.
+    BookmarkPage,
+    /// Find text in page.
+    FindInPage,
+    /// Zoom in.
+    ZoomIn,
+    /// Zoom out.
+    ZoomOut,
+    /// Reset zoom to 100%.
+    ResetZoom,
+    /// Open browser menu.
+    OpenMenu,
+    /// Open Shields panel.
+    OpenShields,
+    /// Open Developer Tools.
+    OpenDevTools,
+}
+
+impl Tooltip {
+    /// Every tooltip.
+    pub const ALL: [Self; 15] = [
+        Self::Back,
+        Self::Forward,
+        Self::Reload,
+        Self::Stop,
+        Self::Home,
+        Self::NewTab,
+        Self::CloseTab,
+        Self::BookmarkPage,
+        Self::FindInPage,
+        Self::ZoomIn,
+        Self::ZoomOut,
+        Self::ResetZoom,
+        Self::OpenMenu,
+        Self::OpenShields,
+        Self::OpenDevTools,
+    ];
+}
+
+/// Localized tooltip text for `tip` in `language`.
+#[must_use]
+pub const fn tooltip(language: Language, tip: Tooltip) -> &'static str {
+    use Language::*;
+    use Tooltip::*;
+    match (language, tip) {
+        (English, Back) => "Back",
+        (English, Forward) => "Forward",
+        (English, Reload) => "Reload",
+        (English, Stop) => "Stop loading",
+        (English, Home) => "Home",
+        (English, NewTab) => "New tab",
+        (English, CloseTab) => "Close tab",
+        (English, BookmarkPage) => "Bookmark this page",
+        (English, FindInPage) => "Find in page",
+        (English, ZoomIn) => "Zoom in",
+        (English, ZoomOut) => "Zoom out",
+        (English, ResetZoom) => "Reset zoom",
+        (English, OpenMenu) => "Open menu",
+        (English, OpenShields) => "Shields and site protection",
+        (English, OpenDevTools) => "Developer tools",
+
+        (German, Back) => "Zurück",
+        (German, Forward) => "Vorwärts",
+        (German, Reload) => "Neu laden",
+        (German, Stop) => "Laden stoppen",
+        (German, Home) => "Startseite",
+        (German, NewTab) => "Neuer Tab",
+        (German, CloseTab) => "Tab schließen",
+        (German, BookmarkPage) => "Seite als Lesezeichen speichern",
+        (German, FindInPage) => "Auf Seite suchen",
+        (German, ZoomIn) => "Vergrößern",
+        (German, ZoomOut) => "Verkleinern",
+        (German, ResetZoom) => "Zoom zurücksetzen",
+        (German, OpenMenu) => "Menü öffnen",
+        (German, OpenShields) => "Shields und Seitenschutz",
+        (German, OpenDevTools) => "Entwicklerwerkzeuge",
+
+        (Arabic, Back) => "رجوع",
+        (Arabic, Forward) => "إلى الأمام",
+        (Arabic, Reload) => "إعادة التحميل",
+        (Arabic, Stop) => "إيقاف التحميل",
+        (Arabic, Home) => "الصفحة الرئيسية",
+        (Arabic, NewTab) => "علامة تبويب جديدة",
+        (Arabic, CloseTab) => "إغلاق علامة التبويب",
+        (Arabic, BookmarkPage) => "إضافة الصفحة إلى الإشارات",
+        (Arabic, FindInPage) => "بحث في الصفحة",
+        (Arabic, ZoomIn) => "تكبير",
+        (Arabic, ZoomOut) => "تصغير",
+        (Arabic, ResetZoom) => "إعادة ضبط التكبير",
+        (Arabic, OpenMenu) => "فتح القائمة",
+        (Arabic, OpenShields) => "الدروع وحماية الموقع",
+        (Arabic, OpenDevTools) => "أدوات المطور",
+
+        (Hebrew, Back) => "אחורה",
+        (Hebrew, Forward) => "קדימה",
+        (Hebrew, Reload) => "טעינה מחדש",
+        (Hebrew, Stop) => "עצור טעינה",
+        (Hebrew, Home) => "דף הבית",
+        (Hebrew, NewTab) => "כרטיסייה חדשה",
+        (Hebrew, CloseTab) => "סגור כרטיסייה",
+        (Hebrew, BookmarkPage) => "שמור דף בסימניות",
+        (Hebrew, FindInPage) => "חיפוש בדף",
+        (Hebrew, ZoomIn) => "הגדל תצוגה",
+        (Hebrew, ZoomOut) => "הקטן תצוגה",
+        (Hebrew, ResetZoom) => "אפס תצוגה",
+        (Hebrew, OpenMenu) => "פתח תפריט",
+        (Hebrew, OpenShields) => "מגנים והגנת אתר",
+        (Hebrew, OpenDevTools) => "כלי מפתחים",
+    }
+}
+
+/// Localized label for every setting key in [`crate::settings::SCHEMA`].
+#[must_use]
+pub fn setting_label(language: Language, key: &str) -> Option<&'static str> {
+    use Language::*;
+    let entry: (&'static str, &'static str, &'static str, &'static str) = match key {
+        "appearance.theme" => ("Theme", "Design", "المظهر", "ערכת נושא"),
+        "appearance.ui_scale" => (
+            "Interface size",
+            "Oberflächengröße",
+            "حجم الواجهة",
+            "גודל ממשק",
+        ),
+        "appearance.bookmarks_bar" => (
+            "Show bookmarks bar",
+            "Lesezeichenleiste anzeigen",
+            "إظهار شريط الإشارات",
+            "הצג סרגל סימניות",
+        ),
+        "appearance.home_button" => (
+            "Show home button",
+            "Startseite-Schaltfläche anzeigen",
+            "إظهار زر الصفحة الرئيسية",
+            "הצג כפתור דף הבית",
+        ),
+        "startup.open" => (
+            "When Rustic starts",
+            "Beim Start von Rustic",
+            "عند بدء تشغيل Rustic",
+            "בעת הפעלת Rustic",
+        ),
+        "startup.home_page" => ("Home page", "Startseite", "الصفحة الرئيسية", "דף הבית"),
+        "search.engine" => ("Search engine", "Suchmaschine", "محرك البحث", "מנוע חיפוש"),
+        "search.remote_suggestions" => (
+            "Suggestions from your search engine",
+            "Vorschläge der Suchmaschine",
+            "اقتراحات محرك البحث",
+            "הצעות ממנוע החיפוש",
+        ),
+        "search.local_suggestions" => (
+            "Suggestions from this device",
+            "Vorschläge von diesem Gerät",
+            "اقتراحات من هذا الجهاز",
+            "הצעות ממכשיר זה",
+        ),
+        "privacy.https_only" => (
+            "Always use secure connections",
+            "Immer sichere Verbindungen verwenden",
+            "استخدام اتصالات آمنة دائمًا",
+            "השתמש תמיד בחיבורים מאובטחים",
+        ),
+        "privacy.third_party_cookies" => (
+            "Third-party cookies",
+            "Drittanbieter-Cookies",
+            "ملفات تعريف الارتباط للجهات الخارجية",
+            "עוגיות צד שלישי",
+        ),
+        "privacy.fingerprinting" => (
+            "Fingerprinting protection",
+            "Schutz vor Fingerprinting",
+            "الحماية من التتبع بالبصمة",
+            "הגנה מפני טביעת אצבע",
+        ),
+        "privacy.global_privacy_control" => (
+            "Send Global Privacy Control",
+            "Global Privacy Control senden",
+            "إرسال إشارة الخصوصية العالمية",
+            "שלח אות פרטיות עולמי",
+        ),
+        "privacy.clear_on_exit" => (
+            "Clear browsing data on exit",
+            "Browserdaten beim Beenden löschen",
+            "مسح بيانات التصفح عند الإغلاق",
+            "נקה נתוני גלישה ביציאה",
+        ),
+        "shields.blocking" => (
+            "Block ads and trackers",
+            "Werbung und Tracker blockieren",
+            "حظر الإعلانات والمتعقبات",
+            "חסום פרסומות ועוקבים",
+        ),
+        "shields.block_scripts" => (
+            "Block scripts",
+            "Skripte blockieren",
+            "حظر البرامج النصية",
+            "חסום סקריפטים",
+        ),
+        "permissions.camera" => ("Camera", "Kamera", "الكاميرا", "מצלמה"),
+        "permissions.microphone" => ("Microphone", "Mikrofon", "الميكروفون", "מיקרופון"),
+        "permissions.location" => ("Location", "Standort", "الموقع الجغرافي", "מיקום"),
+        "permissions.notifications" => {
+            ("Notifications", "Benachrichtigungen", "الإشعارات", "התראות")
+        }
+        "permissions.auto_revoke_days" => (
+            "Remove permissions from unused sites",
+            "Berechtigungen ungenutzter Websites entfernen",
+            "إزالة الأذونات من المواقع غير المستخدمة",
+            "הסר הרשאות מאתרים שאינם בשימוש",
+        ),
+        "downloads.ask_where" => (
+            "Ask where to save each file",
+            "Vor dem Speichern jeder Datei fragen",
+            "السؤال عن مكان حفظ كل ملف",
+            "שאל היכן לשמור כל קובץ",
+        ),
+        "downloads.directory" => (
+            "Download folder",
+            "Download-Ordner",
+            "مجلد التنزيلات",
+            "תיקיית הורדות",
+        ),
+        "tabs.live_pages" => (
+            "Tabs kept running",
+            "Aktiv gehaltene Tabs",
+            "علامات التبويب النشطة",
+            "כרטיסיות פעילות ברקע",
+        ),
+        "tabs.close_window_with_last_tab" => (
+            "Close the window with its last tab",
+            "Fenster mit dem letzten Tab schließen",
+            "إغلاق النافذة مع آخر علامة تبويب",
+            "סגור חלון עם הכרטיסייה האחרונה",
+        ),
+        "accessibility.reduced_motion" => (
+            "Reduce motion",
+            "Bewegungen reduzieren",
+            "تقليل الحركة",
+            "הפחת תנועה",
+        ),
+        "accessibility.always_show_focus" => (
+            "Always show focus rings",
+            "Fokusrahmen immer anzeigen",
+            "إظهار مؤشر التركيز دائمًا",
+            "הצג תמיד טבעות מיקוד",
+        ),
+        "accessibility.minimum_font_size" => (
+            "Minimum font size",
+            "Minimale Schriftgröße",
+            "الحد الأدنى لحجم الخط",
+            "גודל גופן מינימלי",
+        ),
+        "accessibility.caret_browsing" => (
+            "Navigate pages with a text cursor",
+            "Seiten mit Textcursor navigieren",
+            "التنقل في الصفحات بمؤشر النص",
+            "נווט בדפים עם סמן טקסט",
+        ),
+        "languages.interface" => (
+            "Interface language",
+            "Oberflächensprache",
+            "لغة الواجهة",
+            "שפת הממשק",
+        ),
+        "languages.content" => (
+            "Preferred page languages",
+            "Bevorzugte Seitensprachen",
+            "لغات الصفحات المفضلة",
+            "שפות דף מועדפות",
+        ),
+        "advanced.gpu" => (
+            "Use the graphics processor",
+            "Grafikprozessor verwenden",
+            "استخدام معالج الرسومات",
+            "השתמש במעבד הגרפי",
+        ),
+        "advanced.devtools" => (
+            "Developer tools",
+            "Entwicklerwerkzeuge",
+            "أدوات المطور",
+            "כלי מפתחים",
+        ),
+        _ => return None,
+    };
+    Some(match language {
+        English => entry.0,
+        German => entry.1,
+        Arabic => entry.2,
+        Hebrew => entry.3,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,25 +1,371 @@
 //! Background values and the `background` shorthand (CSS Backgrounds and
-//! Borders Level 3 §3, Candidate Recommendation reviewed 2026-11-08), plus the
-//! `<position>` type they use (CSS Values 4 §9).
+//! Borders Level 3 §3, Candidate Recommendation reviewed 2026-11-08), CSS
+//! gradient `<image>` functions (CSS Images 3/4), and the `<position>` type
+//! they use (CSS Values 4 §9).
 //!
 //! Every background longhand except `background-color` is a comma-separated
-//! list with one entry per layer. Images are `none` or `url()`; gradients and
-//! other `<image>` functions are not supported yet.
+//! list with one entry per layer.
 
 use std::fmt;
 
+use crate::color::write_number;
 use crate::properties::{ident, keywords, length_percentage, nonnegative};
 use crate::serialize::serialize_string;
 use crate::{Calc, Color, ComponentValue, LengthPercentage, PropertyValue, Token, Value};
 
-/// One `background-image` layer.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// Maximum color stops accepted in a single CSS gradient function.
+pub const MAX_GRADIENT_STOPS: usize = 256;
+
+/// One color stop of a linear or radial gradient: a color with optional start
+/// and end `<length-percentage>` positions (CSS Images 4 §4.2).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColorStop {
+    /// Stop color (may be `currentcolor` before style computation).
+    pub color: Color,
+    /// Optional first position along the gradient line.
+    pub position: Option<LengthPercentage>,
+    /// Optional second position for dual-position stops (`red 20% 40%`).
+    pub end_position: Option<LengthPercentage>,
+}
+
+impl ColorStop {
+    /// Apply `map_len` to positions and `map_color` to the stop color.
+    pub fn map_lengths_and_colors(
+        &self,
+        map_len: &dyn Fn(&LengthPercentage) -> LengthPercentage,
+        map_color: &dyn Fn(Color) -> Color,
+    ) -> Self {
+        Self {
+            color: map_color(self.color),
+            position: self.position.as_ref().map(map_len),
+            end_position: self.end_position.as_ref().map(map_len),
+        }
+    }
+}
+
+impl fmt::Display for ColorStop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.color)?;
+        if let Some(pos) = &self.position {
+            write!(f, " {pos}")?;
+        }
+        if let Some(end) = &self.end_position {
+            write!(f, " {end}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Direction of a CSS linear gradient.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LinearDirection {
+    /// Explicit angle in degrees (`0deg` is `to top`, `90deg` is `to right`,
+    /// `180deg` is `to bottom`).
+    Angle(f64),
+    /// `to <side-or-corner>`; at least one axis is `Some`.
+    ToSideOrCorner {
+        /// `left` or `right`, if specified.
+        horizontal: Option<PositionSide>,
+        /// `top` or `bottom`, if specified.
+        vertical: Option<PositionSide>,
+    },
+}
+
+impl LinearDirection {
+    /// Default direction (`to bottom`).
+    pub const TO_BOTTOM: Self = Self::ToSideOrCorner {
+        horizontal: None,
+        vertical: Some(PositionSide::Bottom),
+    };
+}
+
+impl fmt::Display for LinearDirection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Angle(deg) => {
+                write_number(f, deg)?;
+                f.write_str("deg")
+            }
+            Self::ToSideOrCorner {
+                horizontal,
+                vertical,
+            } => {
+                f.write_str("to")?;
+                if let Some(h) = horizontal {
+                    write!(f, " {}", h.name())?;
+                }
+                if let Some(v) = vertical {
+                    write!(f, " {}", v.name())?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// A parsed `linear-gradient()` or `repeating-linear-gradient()`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinearGradient {
+    /// Whether this is `repeating-linear-gradient()`.
+    pub repeating: bool,
+    /// Gradient line direction.
+    pub direction: LinearDirection,
+    /// Ordered color stops (at least two).
+    pub stops: Vec<ColorStop>,
+}
+
+impl fmt::Display for LinearGradient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.repeating {
+            "repeating-linear-gradient("
+        } else {
+            "linear-gradient("
+        })?;
+        write!(f, "{}, ", self.direction)?;
+        write_list(f, &self.stops)?;
+        f.write_str(")")
+    }
+}
+
+/// Ending shape of a radial gradient.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RadialShape {
+    /// `circle`.
+    Circle,
+    /// `ellipse`.
+    Ellipse,
+}
+
+impl fmt::Display for RadialShape {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Circle => "circle",
+            Self::Ellipse => "ellipse",
+        })
+    }
+}
+
+keywords! {
+    /// Extent keyword of a radial gradient (`<extent-keyword>`).
+    RadialExtent {
+        ClosestSide => "closest-side",
+        FarthestSide => "farthest-side",
+        ClosestCorner => "closest-corner",
+        FarthestCorner => "farthest-corner",
+    }
+}
+
+/// Size of a radial gradient's ending shape.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RadialSize {
+    /// An extent keyword (`closest-side`, `farthest-corner`, etc.).
+    Extent(RadialExtent),
+    /// Explicit circle radius (`<length>`).
+    CircleLength(LengthPercentage),
+    /// Explicit ellipse horizontal and vertical radii (`<length-percentage>{2}`).
+    EllipseRadii(LengthPercentage, LengthPercentage),
+}
+
+impl fmt::Display for RadialSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Extent(e) => write!(f, "{e}"),
+            Self::CircleLength(r) => write!(f, "{r}"),
+            Self::EllipseRadii(rx, ry) => write!(f, "{rx} {ry}"),
+        }
+    }
+}
+
+/// A parsed `radial-gradient()` or `repeating-radial-gradient()`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RadialGradient {
+    /// Whether this is `repeating-radial-gradient()`.
+    pub repeating: bool,
+    /// Circle or ellipse ending shape.
+    pub shape: RadialShape,
+    /// Size of the ending shape.
+    pub size: RadialSize,
+    /// Center position (`at <position>`, defaults to `50% 50%`).
+    pub center: PositionValue,
+    /// Ordered color stops (at least two).
+    pub stops: Vec<ColorStop>,
+}
+
+impl fmt::Display for RadialGradient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.repeating {
+            "repeating-radial-gradient("
+        } else {
+            "radial-gradient("
+        })?;
+        write!(f, "{} {} at {}, ", self.shape, self.size, self.center)?;
+        write_list(f, &self.stops)?;
+        f.write_str(")")
+    }
+}
+
+/// An angle (in degrees) or percentage for a conic gradient stop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AnglePercentage {
+    /// Angle in degrees.
+    Angle(f64),
+    /// Percentage of a full `360deg` turn (`0`–`100`).
+    Percentage(f64),
+}
+
+impl AnglePercentage {
+    /// Convert this stop position to degrees (`100% == 360deg`).
+    pub fn to_degrees(self) -> f64 {
+        match self {
+            Self::Angle(deg) => deg,
+            Self::Percentage(p) => p * 3.6,
+        }
+    }
+}
+
+impl fmt::Display for AnglePercentage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Angle(deg) => {
+                write_number(f, deg)?;
+                f.write_str("deg")
+            }
+            Self::Percentage(p) => {
+                write_number(f, p)?;
+                f.write_str("%")
+            }
+        }
+    }
+}
+
+/// One color stop of a conic gradient: a color with optional angle/percentage
+/// start and end positions.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConicColorStop {
+    /// Stop color.
+    pub color: Color,
+    /// Optional first angular position.
+    pub position: Option<AnglePercentage>,
+    /// Optional second angular position for dual-position stops.
+    pub end_position: Option<AnglePercentage>,
+}
+
+impl fmt::Display for ConicColorStop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.color)?;
+        if let Some(pos) = &self.position {
+            write!(f, " {pos}")?;
+        }
+        if let Some(end) = &self.end_position {
+            write!(f, " {end}")?;
+        }
+        Ok(())
+    }
+}
+
+/// A parsed `conic-gradient()` or `repeating-conic-gradient()`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConicGradient {
+    /// Whether this is `repeating-conic-gradient()`.
+    pub repeating: bool,
+    /// Starting angle in degrees (`from <angle>`, default `0`).
+    pub from_angle: f64,
+    /// Center position (`at <position>`, defaults to `50% 50%`).
+    pub center: PositionValue,
+    /// Ordered color stops (at least two).
+    pub stops: Vec<ConicColorStop>,
+}
+
+impl fmt::Display for ConicGradient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.repeating {
+            "repeating-conic-gradient("
+        } else {
+            "conic-gradient("
+        })?;
+        f.write_str("from ")?;
+        write_number(f, self.from_angle)?;
+        write!(f, "deg at {}, ", self.center)?;
+        write_list(f, &self.stops)?;
+        f.write_str(")")
+    }
+}
+
+/// One `<image>` value (`background-image`, `border-image-source`,
+/// `mask-image`).
+#[derive(Clone, Debug, PartialEq)]
 pub enum Image {
     /// `none`.
     None,
     /// `url(...)`: as written when parsed, absolute once the style system
     /// resolves it against the declaring sheet's base URL.
     Url(String),
+    /// `linear-gradient(...)` or `repeating-linear-gradient(...)`.
+    LinearGradient(Box<LinearGradient>),
+    /// `radial-gradient(...)` or `repeating-radial-gradient(...)`.
+    RadialGradient(Box<RadialGradient>),
+    /// `conic-gradient(...)` or `repeating-conic-gradient(...)`.
+    ConicGradient(Box<ConicGradient>),
+}
+
+impl Image {
+    /// Map every length-percentage and color inside a gradient image for
+    /// computed value resolution.
+    pub fn map_lengths_and_colors(
+        &self,
+        map_len: &dyn Fn(&LengthPercentage) -> LengthPercentage,
+        map_nonneg: &dyn Fn(&LengthPercentage) -> LengthPercentage,
+        map_color: &dyn Fn(Color) -> Color,
+    ) -> Self {
+        let map_pos = |p: &PositionValue| PositionValue {
+            x: PositionComponent::Offset(map_len(&p.x.to_offset())),
+            y: PositionComponent::Offset(map_len(&p.y.to_offset())),
+        };
+        match self {
+            Self::None => Self::None,
+            Self::Url(u) => Self::Url(u.clone()),
+            Self::LinearGradient(g) => Self::LinearGradient(Box::new(LinearGradient {
+                repeating: g.repeating,
+                direction: g.direction,
+                stops: g
+                    .stops
+                    .iter()
+                    .map(|s| s.map_lengths_and_colors(map_len, map_color))
+                    .collect(),
+            })),
+            Self::RadialGradient(g) => Self::RadialGradient(Box::new(RadialGradient {
+                repeating: g.repeating,
+                shape: g.shape,
+                size: match &g.size {
+                    RadialSize::Extent(e) => RadialSize::Extent(*e),
+                    RadialSize::CircleLength(r) => RadialSize::CircleLength(map_nonneg(r)),
+                    RadialSize::EllipseRadii(rx, ry) => {
+                        RadialSize::EllipseRadii(map_nonneg(rx), map_nonneg(ry))
+                    }
+                },
+                center: map_pos(&g.center),
+                stops: g
+                    .stops
+                    .iter()
+                    .map(|s| s.map_lengths_and_colors(map_len, map_color))
+                    .collect(),
+            })),
+            Self::ConicGradient(g) => Self::ConicGradient(Box::new(ConicGradient {
+                repeating: g.repeating,
+                from_angle: g.from_angle,
+                center: map_pos(&g.center),
+                stops: g
+                    .stops
+                    .iter()
+                    .map(|s| ConicColorStop {
+                        color: map_color(s.color),
+                        position: s.position,
+                        end_position: s.end_position,
+                    })
+                    .collect(),
+            })),
+        }
+    }
 }
 
 impl fmt::Display for Image {
@@ -31,6 +377,9 @@ impl fmt::Display for Image {
                 serialize_string(f, url)?;
                 f.write_str(")")
             }
+            Self::LinearGradient(g) => write!(f, "{g}"),
+            Self::RadialGradient(g) => write!(f, "{g}"),
+            Self::ConicGradient(g) => write!(f, "{g}"),
         }
     }
 }
@@ -121,6 +470,14 @@ impl PositionValue {
             y: PositionComponent::Offset(LengthPercentage::Percentage(0.0)),
         }
     }
+
+    /// `50% 50%`, the initial `object-position` and default gradient center.
+    pub fn center() -> Self {
+        Self {
+            x: PositionComponent::Offset(LengthPercentage::Percentage(50.0)),
+            y: PositionComponent::Offset(LengthPercentage::Percentage(50.0)),
+        }
+    }
 }
 
 impl fmt::Display for PositionValue {
@@ -135,7 +492,7 @@ enum Item {
     Offset(LengthPercentage),
 }
 
-fn item(value: &Value) -> Option<Item> {
+fn item(value: &Value, quirks: bool) -> Option<Item> {
     if let Some(name) = ident(value) {
         return Some(Item::Keyword(Some(
             match name.to_ascii_lowercase().as_str() {
@@ -147,6 +504,13 @@ fn item(value: &Value) -> Option<Item> {
                 _ => return None,
             },
         )));
+    }
+    if quirks {
+        if let Some(Token::Number(n)) = value.token() {
+            return Some(Item::Offset(LengthPercentage::Length(crate::Length::px(
+                n.value,
+            ))));
+        }
     }
     length_percentage(value).map(Item::Offset)
 }
@@ -161,7 +525,16 @@ fn fits(component: &PositionComponent, vertical: bool) -> bool {
 
 /// Parse a `<bg-position>` that spans exactly `parts` (1 to 4 values).
 pub(crate) fn position(parts: &[&Value]) -> Option<PositionValue> {
-    let items: Vec<Item> = parts.iter().map(|v| item(v)).collect::<Option<_>>()?;
+    position_quirks(parts, false)
+}
+
+/// Parse a `<bg-position>`, optionally accepting unitless pixel lengths in
+/// CSS Quirks Mode §3.2.
+pub(crate) fn position_quirks(parts: &[&Value], quirks: bool) -> Option<PositionValue> {
+    let items: Vec<Item> = parts
+        .iter()
+        .map(|v| item(v, quirks))
+        .collect::<Option<_>>()?;
     let component = |item: &Item| match item {
         Item::Keyword(None) => PositionComponent::Center,
         Item::Keyword(Some(side)) => PositionComponent::Side(*side, None),
@@ -361,20 +734,438 @@ keywords! {
     }
 }
 
-/// Parse an `<image>` (`none` or a URL) from one value.
+/// Parse one linear/radial color stop (`<color> [<length-percentage>{1,2}]?`).
+fn color_stop(parts: &[&Value]) -> Option<ColorStop> {
+    match parts {
+        [c] => Some(ColorStop {
+            color: Color::parse(c)?,
+            position: None,
+            end_position: None,
+        }),
+        [c, p1] => Some(ColorStop {
+            color: Color::parse(c)?,
+            position: Some(length_percentage(p1)?),
+            end_position: None,
+        }),
+        [c, p1, p2] => Some(ColorStop {
+            color: Color::parse(c)?,
+            position: Some(length_percentage(p1)?),
+            end_position: Some(length_percentage(p2)?),
+        }),
+        _ => None,
+    }
+}
+
+/// Parse an `<angle-percentage>` for conic gradient stops.
+fn angle_percentage(value: &Value) -> Option<AnglePercentage> {
+    if let Some(Token::Percentage(p)) = value.token() {
+        return p
+            .value
+            .is_finite()
+            .then_some(AnglePercentage::Percentage(p.value));
+    }
+    crate::transform::angle(value).map(AnglePercentage::Angle)
+}
+
+/// Parse one conic color stop (`<color> [<angle-percentage>{1,2}]?`).
+fn conic_color_stop(parts: &[&Value]) -> Option<ConicColorStop> {
+    match parts {
+        [c] => Some(ConicColorStop {
+            color: Color::parse(c)?,
+            position: None,
+            end_position: None,
+        }),
+        [c, p1] => Some(ConicColorStop {
+            color: Color::parse(c)?,
+            position: Some(angle_percentage(p1)?),
+            end_position: None,
+        }),
+        [c, p1, p2] => Some(ConicColorStop {
+            color: Color::parse(c)?,
+            position: Some(angle_percentage(p1)?),
+            end_position: Some(angle_percentage(p2)?),
+        }),
+        _ => None,
+    }
+}
+
+/// Parse a `linear-gradient()` direction prelude (`<angle>` or `to <side-or-corner>`).
+fn linear_direction(parts: &[&Value]) -> Option<LinearDirection> {
+    if let [single] = parts {
+        if let Some(deg) = crate::transform::angle(single) {
+            return Some(LinearDirection::Angle(deg));
+        }
+    }
+    let first = parts.first().and_then(|v| ident(v))?;
+    if !first.eq_ignore_ascii_case("to") {
+        return None;
+    }
+    let rest = &parts[1..];
+    if rest.is_empty() || rest.len() > 2 {
+        return None;
+    }
+    let mut horizontal = None;
+    let mut vertical = None;
+    for part in rest {
+        let kw = ident(part)?.to_ascii_lowercase();
+        match kw.as_str() {
+            "left" => {
+                if horizontal.is_some() {
+                    return None;
+                }
+                horizontal = Some(PositionSide::Left);
+            }
+            "right" => {
+                if horizontal.is_some() {
+                    return None;
+                }
+                horizontal = Some(PositionSide::Right);
+            }
+            "top" => {
+                if vertical.is_some() {
+                    return None;
+                }
+                vertical = Some(PositionSide::Top);
+            }
+            "bottom" => {
+                if vertical.is_some() {
+                    return None;
+                }
+                vertical = Some(PositionSide::Bottom);
+            }
+            _ => return None,
+        }
+    }
+    Some(LinearDirection::ToSideOrCorner {
+        horizontal,
+        vertical,
+    })
+}
+
+/// Parse a legacy prefixed linear gradient direction (`<angle>`, `to <side>`,
+/// or pre-standard starting `<side-or-corner>` without `to`).
+fn legacy_linear_direction(parts: &[&Value]) -> Option<LinearDirection> {
+    if let [single] = parts {
+        if let Some(deg) = crate::transform::angle(single) {
+            return Some(LinearDirection::Angle((90.0 - deg).rem_euclid(360.0)));
+        }
+    }
+    if let Some(standard) = linear_direction(parts) {
+        return Some(standard);
+    }
+    if parts.is_empty() || parts.len() > 2 {
+        return None;
+    }
+    // Pre-standard `-webkit-linear-gradient(top, ...)` names the starting
+    // side or corner, which is the opposite of standard `to <side-or-corner>`.
+    let mut horizontal = None;
+    let mut vertical = None;
+    for part in parts {
+        let kw = ident(part)?.to_ascii_lowercase();
+        match kw.as_str() {
+            "left" => {
+                if horizontal.is_some() {
+                    return None;
+                }
+                horizontal = Some(PositionSide::Right);
+            }
+            "right" => {
+                if horizontal.is_some() {
+                    return None;
+                }
+                horizontal = Some(PositionSide::Left);
+            }
+            "top" => {
+                if vertical.is_some() {
+                    return None;
+                }
+                vertical = Some(PositionSide::Bottom);
+            }
+            "bottom" => {
+                if vertical.is_some() {
+                    return None;
+                }
+                vertical = Some(PositionSide::Top);
+            }
+            _ => return None,
+        }
+    }
+    Some(LinearDirection::ToSideOrCorner {
+        horizontal,
+        vertical,
+    })
+}
+
+fn parse_linear_gradient(
+    arguments: &[Value],
+    repeating: bool,
+    legacy_prefixed: bool,
+) -> Option<Image> {
+    let args: Vec<&Value> = arguments.iter().filter(|v| !v.is_whitespace()).collect();
+    let groups = layers(&args)?;
+    let parsed_dir = if legacy_prefixed {
+        legacy_linear_direction(groups[0])
+    } else {
+        linear_direction(groups[0])
+    };
+    let (direction, stop_groups) = match parsed_dir {
+        Some(dir) => (dir, &groups[1..]),
+        None => (LinearDirection::TO_BOTTOM, &groups[..]),
+    };
+    if stop_groups.len() < 2 || stop_groups.len() > MAX_GRADIENT_STOPS {
+        return None;
+    }
+    let stops: Vec<ColorStop> = stop_groups
+        .iter()
+        .map(|g| color_stop(g))
+        .collect::<Option<_>>()?;
+    Some(Image::LinearGradient(Box::new(LinearGradient {
+        repeating,
+        direction,
+        stops,
+    })))
+}
+
+/// Parse shape and size keywords/lengths of a radial gradient prelude.
+fn radial_shape_and_size(
+    parts: &[&Value],
+    legacy_keywords: bool,
+) -> Option<(RadialShape, RadialSize)> {
+    let mut shape: Option<RadialShape> = None;
+    let mut extent: Option<RadialExtent> = None;
+    let mut explicit_lengths: Vec<LengthPercentage> = Vec::new();
+    for part in parts {
+        if let Some(name) = ident(part) {
+            if name.eq_ignore_ascii_case("circle") {
+                if shape.is_some() {
+                    return None;
+                }
+                shape = Some(RadialShape::Circle);
+                continue;
+            }
+            if name.eq_ignore_ascii_case("ellipse") {
+                if shape.is_some() {
+                    return None;
+                }
+                shape = Some(RadialShape::Ellipse);
+                continue;
+            }
+            let parsed_extent = RadialExtent::from_name(name).or_else(|| {
+                if !legacy_keywords {
+                    return None;
+                }
+                match name.to_ascii_lowercase().as_str() {
+                    "contain" => Some(RadialExtent::ClosestSide),
+                    "cover" => Some(RadialExtent::FarthestCorner),
+                    _ => None,
+                }
+            });
+            if let Some(e) = parsed_extent {
+                if extent.is_some() || !explicit_lengths.is_empty() {
+                    return None;
+                }
+                extent = Some(e);
+                continue;
+            }
+            return None;
+        }
+        if extent.is_some() || explicit_lengths.len() >= 2 {
+            return None;
+        }
+        explicit_lengths.push(nonnegative(part)?);
+    }
+
+    match (shape, extent, explicit_lengths.as_slice()) {
+        (s, Some(e), []) => Some((s.unwrap_or(RadialShape::Ellipse), RadialSize::Extent(e))),
+        (s, None, []) => Some((
+            s.unwrap_or(RadialShape::Ellipse),
+            RadialSize::Extent(RadialExtent::FarthestCorner),
+        )),
+        (None | Some(RadialShape::Circle), None, [r]) => {
+            if matches!(r, LengthPercentage::Percentage(_)) {
+                return None;
+            }
+            Some((RadialShape::Circle, RadialSize::CircleLength(r.clone())))
+        }
+        (None | Some(RadialShape::Ellipse), None, [rx, ry]) => Some((
+            RadialShape::Ellipse,
+            RadialSize::EllipseRadii(rx.clone(), ry.clone()),
+        )),
+        _ => None,
+    }
+}
+
+/// Parse the optional first comma-group of a `radial-gradient()`:
+/// `[ <ending-shape> || <size> ]? [ at <position> ]?`.
+fn radial_prelude(
+    parts: &[&Value],
+    legacy_keywords: bool,
+) -> Option<(RadialShape, RadialSize, PositionValue)> {
+    if parts.is_empty() {
+        return None;
+    }
+    let at_pos = parts
+        .iter()
+        .position(|v| ident(v).is_some_and(|i| i.eq_ignore_ascii_case("at")));
+    let (before_at, center) = match at_pos {
+        Some(i) => (&parts[..i], position(&parts[i + 1..])?),
+        None => (parts, PositionValue::center()),
+    };
+    let (resolved_shape, resolved_size) = radial_shape_and_size(before_at, legacy_keywords)?;
+    Some((resolved_shape, resolved_size, center))
+}
+
+fn parse_radial_gradient(
+    arguments: &[Value],
+    repeating: bool,
+    legacy_prefixed: bool,
+) -> Option<Image> {
+    let args: Vec<&Value> = arguments.iter().filter(|v| !v.is_whitespace()).collect();
+    let groups = layers(&args)?;
+    let (shape, size, center, stop_groups) = match radial_prelude(groups[0], legacy_prefixed) {
+        Some((sh, sz, c)) => (sh, sz, c, &groups[1..]),
+        None if legacy_prefixed => {
+            if let Some(pos) = position(groups[0]) {
+                if groups.len() > 2 {
+                    if let Some((sh, sz)) = radial_shape_and_size(groups[1], true) {
+                        (sh, sz, pos, &groups[2..])
+                    } else {
+                        (
+                            RadialShape::Ellipse,
+                            RadialSize::Extent(RadialExtent::FarthestCorner),
+                            pos,
+                            &groups[1..],
+                        )
+                    }
+                } else {
+                    (
+                        RadialShape::Ellipse,
+                        RadialSize::Extent(RadialExtent::FarthestCorner),
+                        pos,
+                        &groups[1..],
+                    )
+                }
+            } else {
+                (
+                    RadialShape::Ellipse,
+                    RadialSize::Extent(RadialExtent::FarthestCorner),
+                    PositionValue::center(),
+                    &groups[..],
+                )
+            }
+        }
+        None => (
+            RadialShape::Ellipse,
+            RadialSize::Extent(RadialExtent::FarthestCorner),
+            PositionValue::center(),
+            &groups[..],
+        ),
+    };
+    if stop_groups.len() < 2 || stop_groups.len() > MAX_GRADIENT_STOPS {
+        return None;
+    }
+    let stops: Vec<ColorStop> = stop_groups
+        .iter()
+        .map(|g| color_stop(g))
+        .collect::<Option<_>>()?;
+    Some(Image::RadialGradient(Box::new(RadialGradient {
+        repeating,
+        shape,
+        size,
+        center,
+        stops,
+    })))
+}
+
+/// Parse the optional first comma-group of a `conic-gradient()`:
+/// `[ from <angle> ]? [ at <position> ]?`.
+fn conic_prelude(parts: &[&Value]) -> Option<(f64, PositionValue)> {
+    if parts.is_empty() {
+        return None;
+    }
+    let mut idx = 0;
+    let mut from_angle = 0.0;
+    let mut saw_any = false;
+    if parts
+        .get(idx)
+        .and_then(|v| ident(v))
+        .is_some_and(|i| i.eq_ignore_ascii_case("from"))
+    {
+        from_angle = crate::transform::angle(parts.get(idx + 1)?)?;
+        idx += 2;
+        saw_any = true;
+    }
+    let mut center = PositionValue::center();
+    if parts
+        .get(idx)
+        .and_then(|v| ident(v))
+        .is_some_and(|i| i.eq_ignore_ascii_case("at"))
+    {
+        center = position(&parts[idx + 1..])?;
+        idx = parts.len();
+        saw_any = true;
+    }
+    (saw_any && idx == parts.len()).then_some((from_angle, center))
+}
+
+fn parse_conic_gradient(arguments: &[Value], repeating: bool) -> Option<Image> {
+    let args: Vec<&Value> = arguments.iter().filter(|v| !v.is_whitespace()).collect();
+    let groups = layers(&args)?;
+    let (from_angle, center, stop_groups) = match conic_prelude(groups[0]) {
+        Some((a, c)) => (a, c, &groups[1..]),
+        None => (0.0, PositionValue::center(), &groups[..]),
+    };
+    if stop_groups.len() < 2 || stop_groups.len() > MAX_GRADIENT_STOPS {
+        return None;
+    }
+    let stops: Vec<ConicColorStop> = stop_groups
+        .iter()
+        .map(|g| conic_color_stop(g))
+        .collect::<Option<_>>()?;
+    Some(Image::ConicGradient(Box::new(ConicGradient {
+        repeating,
+        from_angle,
+        center,
+        stops,
+    })))
+}
+
+/// Parse an `<image>` (`none`, `url(...)`, or a CSS gradient function) from
+/// one value.
 pub(crate) fn image(value: &Value) -> Option<Image> {
     match &value.value {
         ComponentValue::Token(Token::Ident(name)) if name.eq_ignore_ascii_case("none") => {
             Some(Image::None)
         }
         ComponentValue::Token(Token::Url(url)) => Some(Image::Url(url.clone())),
-        ComponentValue::Function { name, arguments } if name.eq_ignore_ascii_case("url") => {
-            let mut args = arguments.iter().filter(|v| !v.is_whitespace());
-            match (args.next().and_then(Value::token), args.next()) {
-                (Some(Token::String(url)), None) => Some(Image::Url(url.clone())),
-                _ => None,
+        ComponentValue::Function { name, arguments } => match name.to_ascii_lowercase().as_str() {
+            "url" => {
+                let mut args = arguments.iter().filter(|v| !v.is_whitespace());
+                match (args.next().and_then(Value::token), args.next()) {
+                    (Some(Token::String(url)), None) => Some(Image::Url(url.clone())),
+                    _ => None,
+                }
             }
-        }
+            "linear-gradient" => parse_linear_gradient(arguments, false, false),
+            "-webkit-linear-gradient" | "-moz-linear-gradient" => {
+                parse_linear_gradient(arguments, false, true)
+            }
+            "repeating-linear-gradient" => parse_linear_gradient(arguments, true, false),
+            "-webkit-repeating-linear-gradient" | "-moz-repeating-linear-gradient" => {
+                parse_linear_gradient(arguments, true, true)
+            }
+            "radial-gradient" => parse_radial_gradient(arguments, false, false),
+            "-webkit-radial-gradient" | "-moz-radial-gradient" => {
+                parse_radial_gradient(arguments, false, true)
+            }
+            "repeating-radial-gradient" => parse_radial_gradient(arguments, true, false),
+            "-webkit-repeating-radial-gradient" | "-moz-repeating-radial-gradient" => {
+                parse_radial_gradient(arguments, true, true)
+            }
+            "conic-gradient" => parse_conic_gradient(arguments, false),
+            "repeating-conic-gradient" => parse_conic_gradient(arguments, true),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -402,7 +1193,7 @@ struct Layer {
     color: Option<Color>,
 }
 
-fn layer(parts: &[&Value], last: bool) -> Option<Layer> {
+fn layer(parts: &[&Value], last: bool, quirks: bool) -> Option<Layer> {
     let mut l = Layer {
         image: None,
         position: None,
@@ -470,7 +1261,12 @@ fn layer(parts: &[&Value], last: bool) -> Option<Layer> {
             continue;
         }
         if last && l.color.is_none() {
-            if let Some(c) = Color::parse(rest[0]) {
+            let parsed_color = if quirks {
+                Color::parse_quirky(rest[0])
+            } else {
+                Color::parse(rest[0])
+            };
+            if let Some(c) = parsed_color {
                 l.color = Some(c);
                 i += 1;
                 continue;
@@ -484,7 +1280,7 @@ fn layer(parts: &[&Value], last: bool) -> Option<Layer> {
 /// Expand the `background` shorthand into its eight longhands, in the order
 /// of [`crate::PropertyId`]'s background longhands: color, image, position,
 /// size, repeat, attachment, origin, clip.
-pub(crate) fn shorthand(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
+pub(crate) fn shorthand_quirks(parts: &[&Value], quirks: bool) -> Option<Vec<PropertyValue>> {
     let pieces = layers(parts)?;
     let count = pieces.len();
     let mut images = Vec::with_capacity(count);
@@ -496,7 +1292,7 @@ pub(crate) fn shorthand(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
     let mut clips = Vec::with_capacity(count);
     let mut color = Color::named("transparent").expect("named color");
     for (index, piece) in pieces.into_iter().enumerate() {
-        let l = layer(piece, index + 1 == count)?;
+        let l = layer(piece, index + 1 == count, quirks)?;
         images.push(l.image.unwrap_or(Image::None));
         positions.push(l.position.unwrap_or_else(PositionValue::top_left));
         sizes.push(l.size.unwrap_or(BackgroundSize::AUTO));

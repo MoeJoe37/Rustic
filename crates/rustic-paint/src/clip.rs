@@ -6,13 +6,16 @@ use rustic_layout::{CssPoint, CssPx, CssRect, CssSize};
 
 use crate::rounded::{Corner, RoundedRect, resolve, used_corners};
 
-/// A basic shape in CSS pixels.
+/// A basic shape or SVG clipPath in CSS pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Resolved {
     /// A rectangle, possibly rounded (an ellipse is a fully rounded one).
     Rounded(RoundedRect),
-    /// A polygon with the nonzero fill rule.
-    Polygon(Vec<(f64, f64)>),
+    /// One or more closed polygons filled with `even_odd` or nonzero rule.
+    Contours {
+        contours: Vec<Vec<(f64, f64)>>,
+        even_odd: bool,
+    },
 }
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Option<CssRect> {
@@ -104,17 +107,20 @@ pub(crate) fn resolve_shape(
             let ry = axis(ry, cy - y, y + h - cy, h)?;
             Resolved::Rounded(ellipse(cx, cy, rx, ry)?)
         }
-        BasicShape::Polygon { points, .. } => Resolved::Polygon(
-            points
-                .iter()
-                .map(|(px, py)| Some((x + length(px, w)?, y + length(py, h)?)))
-                .collect::<Option<_>>()?,
-        ),
+        BasicShape::Polygon { evenodd, points } => Resolved::Contours {
+            contours: vec![
+                points
+                    .iter()
+                    .map(|(px, py)| Some((x + length(px, w)?, y + length(py, h)?)))
+                    .collect::<Option<_>>()?,
+            ],
+            even_odd: *evenodd,
+        },
     })
 }
 
-/// Whether `(px, py)` is inside `polygon` by the nonzero rule.
-pub(crate) fn polygon_contains(polygon: &[(f64, f64)], px: f64, py: f64) -> bool {
+/// Signed winding number of `(px, py)` with respect to one closed polygon.
+fn polygon_winding(polygon: &[(f64, f64)], px: f64, py: f64) -> i32 {
     let mut winding = 0i32;
     for i in 0..polygon.len() {
         let (a, b) = (polygon[i], polygon[(i + 1) % polygon.len()]);
@@ -127,7 +133,42 @@ pub(crate) fn polygon_contains(polygon: &[(f64, f64)], px: f64, py: f64) -> bool
             winding -= 1;
         }
     }
-    winding != 0
+    winding
+}
+
+/// Whether `(px, py)` is inside `contours` by the nonzero or even-odd rule.
+pub(crate) fn contours_contain(
+    contours: &[Vec<(f64, f64)>],
+    px: f64,
+    py: f64,
+    even_odd: bool,
+) -> bool {
+    if even_odd {
+        let mut crossings = 0usize;
+        for poly in contours {
+            let n = poly.len();
+            if n < 3 {
+                continue;
+            }
+            for i in 0..n {
+                let (a, b) = (poly[i], poly[(i + 1) % n]);
+                if (a.1 > py) != (b.1 > py) {
+                    let x_cross = a.0 + (py - a.1) * (b.0 - a.0) / (b.1 - a.1);
+                    if px < x_cross {
+                        crossings += 1;
+                    }
+                }
+            }
+        }
+        crossings % 2 == 1
+    } else {
+        let total: i32 = contours
+            .iter()
+            .filter(|c| c.len() >= 3)
+            .map(|c| polygon_winding(c, px, py))
+            .sum();
+        total != 0
+    }
 }
 
 #[cfg(test)]
@@ -169,8 +210,15 @@ mod tests {
         };
         // 160px of horizontal offsets in a 100px box meet at its middle.
         assert_eq!(r.edges(), (60.0, 30.0, 60.0, 60.0));
-        let triangle = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0)];
-        assert!(polygon_contains(&triangle, 2.0, 2.0));
-        assert!(!polygon_contains(&triangle, 8.0, 8.0));
+        let triangle = vec![vec![(0.0, 0.0), (10.0, 0.0), (0.0, 10.0)]];
+        assert!(contours_contain(&triangle, 2.0, 2.0, false));
+        assert!(!contours_contain(&triangle, 8.0, 8.0, false));
+        // Even-odd hole: outer 0..10, inner 2..8 both same winding.
+        let donut = vec![
+            vec![(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)],
+            vec![(2.0, 2.0), (8.0, 2.0), (8.0, 8.0), (2.0, 8.0)],
+        ];
+        assert!(contours_contain(&donut, 1.0, 5.0, true));
+        assert!(!contours_contain(&donut, 5.0, 5.0, true));
     }
 }

@@ -279,9 +279,10 @@ impl<'a> StyleLoader<'a> {
         base: Option<&Url>,
         url: Option<&Url>,
         media: Option<MediaQueryList>,
+        quirks: bool,
     ) -> Result<(LoadedTree, Vec<StyleDiagnostic>), rustic_css::CssError> {
         let (sheet, imports, diagnostics) =
-            StyleSheet::parse_with_imports(parser, source, Origin::Author)?;
+            StyleSheet::parse_with_imports_quirks(parser, source, Origin::Author, quirks)?;
         let mut stack = vec![Frame {
             sheet,
             imports,
@@ -329,7 +330,7 @@ impl<'a> StyleLoader<'a> {
                 base.as_ref(),
                 depth,
                 &stack,
-                (media, scopes),
+                (media, scopes, quirks),
             ) {
                 Ok((frame, diagnostics)) => {
                     report.diagnostics = diagnostics;
@@ -349,7 +350,11 @@ impl<'a> StyleLoader<'a> {
         base: Option<&Url>,
         depth: usize,
         stack: &[Frame],
-        (media, scopes): (Vec<MediaQueryList>, Vec<std::sync::Arc<crate::ScopeRule>>),
+        (media, scopes, quirks): (
+            Vec<MediaQueryList>,
+            Vec<std::sync::Arc<crate::ScopeRule>>,
+            bool,
+        ),
     ) -> Result<(Frame, Vec<StyleDiagnostic>), SheetStatus> {
         if import.layer || import.supports {
             return Err(SheetStatus::UnsupportedCondition);
@@ -364,7 +369,7 @@ impl<'a> StyleLoader<'a> {
         }
         let text = self.fetch(&url)?;
         let (sheet, imports, diagnostics) =
-            StyleSheet::parse_with_imports(parser, &text, Origin::Author)
+            StyleSheet::parse_with_imports_quirks(parser, &text, Origin::Author, quirks)
                 .map_err(|_| SheetStatus::ResourceLimit)?;
         Ok((
             Frame {

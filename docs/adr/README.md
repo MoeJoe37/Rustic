@@ -132,6 +132,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | [0120](0120-interpreter-fast-paths-and-code-cache.md) | Interpreter fast paths in the real bytecode (in-place quickening with deopt, superinstructions, polymorphic property and call inline caches) and a bounded, origin-partitioned, in-memory classic-script code cache | Accepted for M12 |
 | [0121](0121-parallel-style-layout-threading.md) | Read-only fan-out on scoped threads with sequential reconciliation and a kept reference path for style, layout and compositing work | Accepted for M12 |
 | [0122](0122-optimizing-jit-tier.md) | Optimizing JIT tier: speculation from baseline type feedback, type analysis with guard hoisting, exact-frame deoptimization by write-through frames, on-stack replacement by entry stubs | Accepted for M12 |
+| [0123](0123-post-quantum-tls-ml-kem.md) | Post-quantum TLS 1.3 key exchange: safe-Rust NIST FIPS 203 ML-KEM-768 hybrid `X25519MLKEM768` (`0x11EC`) provider over `rustls` 0.23 with zero-HRR classical `X25519` fallback | Accepted for P2 |
 
 ## Records by area
 
@@ -155,7 +156,7 @@ and verification, follow the [ledger](../IMPLEMENTATION.md) and
 | Developer tools and automation (M8) | 0072 |
 | Accessibility and editing (M8) | 0073 |
 | WebAssembly (M9) | 0077, 0079, 0080, 0081, 0096, 0097, 0099, 0101, 0103, 0104, 0105 |
-| Network protocols (M9) | 0098, 0100, 0106 |
+| Network protocols (M9) | 0098, 0100, 0106, 0123 |
 | Storage, workers and offline (M9) | 0107, 0108, 0109 |
 | Extensions and content filtering (M9) | 0102 |
 | Default privacy and embedding (M10) | 0110, 0111 |

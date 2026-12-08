@@ -1,0 +1,764 @@
+{
+  "schema_version": 2,
+  "catalog_version": "ui-v1",
+  "percent": "100.00",
+  "verified_percent": "100.00",
+  "partial_percent": "0.00",
+  "completed": 25,
+  "in_progress": 0,
+  "total": 25,
+  "fully_complete": true,
+  "meaning": "100% means the Rustic browser harness implements the full Zen-inspired, system-aware OLED Black, minimalist desktop browser UI/UX specification (docs/UI_UX_SPEC.md) verified by source, interaction, accessibility, and restraint-audit tests.",
+  "milestones": [
+    {
+      "id": "U1",
+      "label": "Core shell, OLED theme and proportions",
+      "share": "37.68",
+      "completed": 10,
+      "total": 10,
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "U2",
+      "label": "Vertical tabs, omnibox, compact mode and new tab",
+      "share": "26.31",
+      "completed": 7,
+      "total": 7,
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "U3",
+      "label": "Split view, context menus, previews, settings and responsive",
+      "share": "28.00",
+      "completed": 6,
+      "total": 6,
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "U4",
+      "label": "Motion, reduced motion and design validation gate",
+      "share": "8.00",
+      "completed": 2,
+      "total": 2,
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    }
+  ],
+  "groups": [
+    {
+      "id": "tokens",
+      "label": "Theme, OLED and design system",
+      "short": "Theme",
+      "weight": 16,
+      "features": [
+        {
+          "id": "tokens.system_theme",
+          "label": "Default Follow System Theme with live OS light/dark/high-contrast switching without restart, layout shift or flash, plus 4-mode selector (Follow System, OLED Black, Dark, Light)",
+          "size": 3,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub struct ThemeController"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub enum AppearanceMode"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn system_theme_defaults_to_follow_system_and_switches_live_without_restart"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.42"
+        },
+        {
+          "id": "tokens.oled_palette",
+          "label": "True OLED Black palette (#000000 primary/viewport/new-tab, #050505 sidebar, #0B0B0B/#111111/#191919/#202020 charcoal hierarchy, #F2F2F2/#A1A1AA/#71717A text, #242424 subtle borders)",
+          "size": 3,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub const OLED_BLACK_PALETTE: UiPalette"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u1_zen_shell_render.rs",
+              "marker": "fn zen_shell_renders_true_oled_black_and_light_with_restraint_and_landmarks"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.42"
+        },
+        {
+          "id": "tokens.light_palette",
+          "label": "Purpose-designed Light appearance (clean off-white canvas, restrained neutral-gray surfaces, dark readable typography, subtle separators \u2014 never an inverted dark theme)",
+          "size": 3,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub const LIGHT_PALETTE: UiPalette"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.42"
+        },
+        {
+          "id": "tokens.accent_and_consistency",
+          "label": "OS accent color preference and optional customization used sparingly (focus, selected workspace, small active indicators) with strict cross-surface theme consistency",
+          "size": 2,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub enum BrowserSurface"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub fn consistency_violations"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "2.28"
+        },
+        {
+          "id": "tokens.typography_icons_spacing",
+          "label": "System typeface hierarchy (Inter/Geist/SF Pro/Segoe UI Variable), single consistent line-icon set (16\u201320 px), strict 4/8/12/16/24/32 px spacing scale and selective radii",
+          "size": 3,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub struct UiTypography"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_theme.rs",
+              "marker": "pub struct UiIconSpec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn oled_black_and_light_palettes_match_spec_and_maintain_cross_surface_consistency"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.42"
+        }
+      ],
+      "points": 14,
+      "completed": 5,
+      "in_progress": 0,
+      "total": 5,
+      "contribution": "16.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "sidebar",
+      "label": "Vertical sidebar and workspaces",
+      "short": "Sidebar",
+      "weight": 20,
+      "features": [
+        {
+          "id": "sidebar.layout_and_collapse",
+          "label": "Left vertical sidebar (240\u2013260 px expanded, 58\u201368 px icon-only collapsed with hover tooltips), smooth 180\u2013240 ms transition and independent tab scrolling",
+          "size": 3,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct SidebarState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.33"
+        },
+        {
+          "id": "sidebar.workspaces",
+          "label": "Compact top workspace selector (Personal, Work, Development, Research, Entertainment) with icon, readable name, subtle selected state, optional accent, switcher and management menu",
+          "size": 5,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct WorkspaceManager"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/zen_shell.rs",
+              "marker": "pub fn render_zen_shell_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "5.55"
+        },
+        {
+          "id": "sidebar.essential_tabs",
+          "label": "Dedicated Essential Tabs section above regular tabs for pinned/frequent sites with favicon, optional title and notification indicator in a cohesive visual style",
+          "size": 3,
+          "milestone": "U2",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct EssentialTabsBar"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.33"
+        },
+        {
+          "id": "sidebar.open_tabs",
+          "label": "Vertical open tab list (38\u201342 px rows, favicon, smart title truncation, hover close button, Normal/Hovered/Active/Muted/Loading/Unresponsive states, no per-tab border clutter)",
+          "size": 5,
+          "milestone": "U2",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct VerticalTabList"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u2_zen_views.rs",
+              "marker": "fn u2_zen_shell_and_minimalist_new_tab_render_cleanly_in_oled_and_light"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "5.55"
+        },
+        {
+          "id": "sidebar.bottom_controls",
+          "label": "Compact bottom sidebar navigation with consistent line icons for Bookmarks, History, Downloads, Extensions and Settings",
+          "size": 2,
+          "milestone": "U2",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub enum SidebarBottomControl"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn essential_tabs_vertical_open_tabs_and_bottom_controls_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "2.22"
+        }
+      ],
+      "points": 18,
+      "completed": 5,
+      "in_progress": 0,
+      "total": 5,
+      "contribution": "20.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "toolbar",
+      "label": "Navigation toolbar and address bar",
+      "short": "Toolbar",
+      "weight": 14,
+      "features": [
+        {
+          "id": "toolbar.nav_controls",
+          "label": "Compact top toolbar with aligned Back, Forward, Refresh/Stop on the left and restrained right-side controls (Split View, Extensions, Downloads, contextual Media, Browser menu)",
+          "size": 2,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct ToolbarState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "2.80"
+        },
+        {
+          "id": "toolbar.address_bar",
+          "label": "Centered address field (38\u201342 px height, 10\u201314 px radius, subtle border, site security indicator, URL/query, bookmark toggle, clear control while editing, subtle focus state)",
+          "size": 5,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct AddressBarState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u1_zen_shell_render.rs",
+              "marker": "fn zen_shell_renders_true_oled_black_and_light_with_restraint_and_landmarks"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "7.00"
+        },
+        {
+          "id": "toolbar.suggestions",
+          "label": "Single cohesive suggestion dropdown grouped by Search suggestions, Browsing history, Bookmarks, Open tabs and Browser actions with icons, descriptions and shortcuts",
+          "size": 3,
+          "milestone": "U2",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct AddressSuggestionDropdown"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "4.20"
+        }
+      ],
+      "points": 10,
+      "completed": 3,
+      "in_progress": 0,
+      "total": 3,
+      "contribution": "14.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "modes",
+      "label": "Compact mode, split view and responsive layout",
+      "short": "Layout",
+      "weight": 14,
+      "features": [
+        {
+          "id": "modes.desktop_proportions",
+          "label": "Desktop-first three-area layout (left sidebar, top toolbar, dominant web viewport) balanced at 1920x1080, 1366x768 and common desktop window sizes without dashboard clutter",
+          "size": 3,
+          "milestone": "U1",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_shell.rs",
+              "marker": "pub struct DesktopLayoutMetrics"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u1_core_shell_and_oled.rs",
+              "marker": "fn desktop_proportions_sidebar_collapse_workspaces_toolbar_and_address_bar_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.00"
+        },
+        {
+          "id": "modes.compact_mode",
+          "label": "Zen-inspired Compact Mode hiding sidebar and minimizing toolbar to maximize viewport with discoverable edge-approach floating overlays",
+          "size": 3,
+          "milestone": "U2",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct CompactModeState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.00"
+        },
+        {
+          "id": "modes.split_view",
+          "label": "Split View supporting side-by-side, vertically stacked and multi-panel layouts with subtle dividers, resizable boundaries, active pane highlight and minimal controls",
+          "size": 5,
+          "milestone": "U3",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct SplitViewState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn split_view_layouts_resizing_active_pane_and_controls_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs",
+              "marker": "fn u3_split_view_menus_tab_preview_and_settings_render_with_oled_and_restraint"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "5.00"
+        },
+        {
+          "id": "modes.responsive",
+          "label": "Responsive layout reorganization across Large desktop, Laptop (narrower sidebar/compact toolbar) and Narrow window (auto-collapsed sidebar and overflow menu)",
+          "size": 3,
+          "milestone": "U3",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct ResponsiveLayoutPlan"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn responsive_layout_reorganizes_across_large_desktop_laptop_and_narrow_window"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.00"
+        }
+      ],
+      "points": 14,
+      "completed": 4,
+      "in_progress": 0,
+      "total": 4,
+      "contribution": "14.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "newtab",
+      "label": "Minimalist new tab page",
+      "short": "New Tab",
+      "weight": 8,
+      "features": [
+        {
+          "id": "newtab.composition",
+          "label": "Minimalist new-tab experience on the primary browser canvas (#000000 in OLED Black) with small browser logo, optional date/time and centered 500\u2013600 px search field",
+          "size": 3,
+          "milestone": "U2",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/zen_shell.rs",
+              "marker": "pub fn render_new_tab_html"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u2_zen_views.rs",
+              "marker": "fn u2_zen_shell_and_minimalist_new_tab_render_cleanly_in_oled_and_light"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "4.80"
+        },
+        {
+          "id": "newtab.shortcuts_and_widgets",
+          "label": "6\u20138 restrained website shortcuts (favicon, short title, subtle hover, no colorful tiles) and optional widgets (weather, recent pages, bookmarks) off or unobtrusive by default",
+          "size": 2,
+          "milestone": "U2",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_tabs_and_modes.rs",
+              "marker": "pub struct NewTabConfig"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u2_tabs_omnibox_compact_newtab.rs",
+              "marker": "fn cohesive_suggestions_compact_mode_and_minimalist_new_tab_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.20"
+        }
+      ],
+      "points": 5,
+      "completed": 2,
+      "in_progress": 0,
+      "total": 2,
+      "contribution": "8.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "overlays",
+      "label": "Context menus and tab previews",
+      "short": "Menus",
+      "weight": 10,
+      "features": [
+        {
+          "id": "overlays.context_menus",
+          "label": "Unified context menu design system across Tab, Workspace, Address bar, Page, Sidebar and Main menus (aligned 16 px icons, subtle separators, right-aligned shortcuts, Pin/Move to Workspace/Split View/Mute/Close)",
+          "size": 5,
+          "milestone": "U3",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub fn build_zen_context_menu"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn unified_context_menus_and_lightweight_tab_preview_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs",
+              "marker": "fn u3_split_view_menus_tab_preview_and_settings_render_with_oled_and_restraint"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "6.25"
+        },
+        {
+          "id": "overlays.tab_preview",
+          "label": "Lightweight floating tab preview panel showing favicon, page title, page thumbnail and optional open/close controls without heavy shadows or chrome clutter",
+          "size": 3,
+          "milestone": "U3",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct TabPreviewPanel"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn unified_context_menus_and_lightweight_tab_preview_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.75"
+        }
+      ],
+      "points": 8,
+      "completed": 2,
+      "in_progress": 0,
+      "total": 2,
+      "contribution": "10.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "settings",
+      "label": "Settings and customization",
+      "short": "Settings",
+      "weight": 10,
+      "features": [
+        {
+          "id": "settings.two_column_layout",
+          "label": "In-viewport two-column Settings layout (left navigation + right content, no card clutter) covering all 11 categories: General, Appearance, Themes, Sidebar, Workspaces, Tabs, Address Bar, Privacy, Extensions, Keyboard Shortcuts and Advanced",
+          "size": 3,
+          "milestone": "U3",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct SettingsViewState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn two_column_settings_and_live_appearance_controls_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.75"
+        },
+        {
+          "id": "settings.appearance_controls",
+          "label": "Consistent appearance controls (toggles, sliders, dropdowns, accent selector) for Follow System/OLED Black/Dark/Light, Accent Color, Sidebar Width, Density, Corner Radius, Animations, Compact Mode and live preview",
+          "size": 5,
+          "milestone": "U3",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_workspace_views.rs",
+              "marker": "pub struct AppearanceSettingsState"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u3_split_menus_settings_responsive.rs",
+              "marker": "fn two_column_settings_and_live_appearance_controls_meet_spec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u3_zen_overlays_and_settings.rs",
+              "marker": "fn u3_split_view_menus_tab_preview_and_settings_render_with_oled_and_restraint"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "6.25"
+        }
+      ],
+      "points": 8,
+      "completed": 2,
+      "in_progress": 0,
+      "total": 2,
+      "contribution": "10.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    },
+    {
+      "id": "polish",
+      "label": "Motion, restraint and design validation",
+      "short": "Quality",
+      "weight": 8,
+      "features": [
+        {
+          "id": "polish.animations_and_states",
+          "label": "Restrained transitions (hover 100\u2013150 ms, menus 120\u2013180 ms, sidebar 180\u2013240 ms, workspaces 150\u2013220 ms), consistent interactive states and full prefers-reduced-motion compliance",
+          "size": 3,
+          "milestone": "U4",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_quality.rs",
+              "marker": "pub struct UiMotionSpec"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u4_motion_and_validation_gate.rs",
+              "marker": "fn restrained_motion_bounds_reduced_motion_and_interactive_states_meet_spec"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "3.00"
+        },
+        {
+          "id": "polish.restraint_audit",
+          "label": "Automated Design Validation Checklist gate verifying OLED #000000 fidelity, restraint (no neon glows, gradients, glassmorphism or card clutter), keyboard accessibility and cross-surface consistency",
+          "size": 5,
+          "milestone": "U4",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-harness/src/ui_quality.rs",
+              "marker": "pub fn run_design_validation_gate"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-harness/tests/u4_motion_and_validation_gate.rs",
+              "marker": "fn design_validation_gate_rejects_ai_aesthetic_and_passes_clean_surfaces"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/u4_zen_design_validation_gate.rs",
+              "marker": "fn full_zen_browser_ui_passes_design_validation_checklist_gate"
+            }
+          ],
+          "credit": "100.00",
+          "engine_share": "5.00"
+        }
+      ],
+      "points": 8,
+      "completed": 2,
+      "in_progress": 0,
+      "total": 2,
+      "contribution": "8.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
+      "partial_percent": "0.00"
+    }
+  ]
+}

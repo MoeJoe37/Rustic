@@ -395,6 +395,9 @@ pub struct LocalStylesheetFetcher {
     /// The document is in quirks mode (known once its doctype is parsed),
     /// so a same-origin network sheet of any MIME type is CSS.
     quirks: Cell<bool>,
+    /// `font-display` descriptors extracted from fetched external stylesheets,
+    /// keyed by serialized URL so document order can be preserved.
+    font_displays: HashMap<String, Vec<(String, crate::web_fonts::FontDisplay)>>,
 }
 
 impl LocalStylesheetFetcher {
@@ -411,6 +414,7 @@ impl LocalStylesheetFetcher {
             applied: None,
             network: None,
             quirks: Cell::new(false),
+            font_displays: HashMap::new(),
         })
     }
 
@@ -429,7 +433,15 @@ impl LocalStylesheetFetcher {
             applied: None,
             network: Some(session),
             quirks: Cell::new(false),
+            font_displays: HashMap::new(),
         }
+    }
+
+    /// Take the `font-display` descriptors recorded from fetched external sheets.
+    pub(crate) fn take_font_displays(
+        &mut self,
+    ) -> HashMap<String, Vec<(String, crate::web_fonts::FontDisplay)>> {
+        std::mem::take(&mut self.font_displays)
     }
 
     /// The network session, for a network document.
@@ -581,6 +593,12 @@ impl StylesheetFetcher for LocalStylesheetFetcher {
         // Replacement characters can make the text longer than the bytes.
         if text.len() > max_bytes {
             return Err(FetchError::TooLarge);
+        }
+        if crate::web_fonts::contains_font_face(&text) {
+            let extracted = crate::web_fonts::extract_font_displays(&text);
+            if !extracted.is_empty() {
+                self.font_displays.insert(url.serialize(), extracted);
+            }
         }
         Ok(text)
     }

@@ -66,6 +66,8 @@ struct NetworkConfig {
     routes: Vec<(Url, Option<SocketAddr>)>,
     /// `--allow-remote`: every origin may resolve.
     any_remote: bool,
+    /// `--offline`: refuse all network requests with [`NetworkLoadError::Offline`].
+    offline: bool,
     ca_pem: Option<Vec<u8>>,
     /// The user's locale, for the HTML fallback encoding (`--locale`).
     locale: Option<String>,
@@ -214,6 +216,8 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
             config.routes.push(parse_grant(&value)?);
         } else if arg == "--allow-remote" {
             config.any_remote = true;
+        } else if arg == "--offline" {
+            config.offline = true;
         } else if arg == "--ca-file" {
             let path = args.next().ok_or("--ca-file requires a PEM file")?;
             let metadata = std::fs::metadata(&path).map_err(|e| format!("--ca-file: {e}"))?;
@@ -450,11 +454,381 @@ pub(crate) fn has_loopback_grants() -> bool {
         .is_some_and(|config| config.routes.iter().any(|(_, address)| address.is_some()))
 }
 
-/// Whether any `--allow-origin` grant was given.
+/// Whether the interactive browser window (`rustic view`) enabled default
+/// public-web access (`web.network_default`).
+static BROWSER_WINDOW_ACCESS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Hosts blocked by per-site network/Shields controls in the browser window.
+static SITE_BLOCKLIST: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Enable default public-web `http(s)` access for the interactive browser
+/// window (`rustic view`, `web.network_default`), preserving public-unicast
+/// SSRF isolation and honoring `--offline` or explicit `--allow-origin`
+/// overrides.
+pub fn enable_browser_window_access() {
+    BROWSER_WINDOW_ACCESS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether interactive browser-window default web access is active.
+pub fn browser_window_access() -> bool {
+    BROWSER_WINDOW_ACCESS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether `--offline` was given.
+pub fn is_offline() -> bool {
+    CONFIG.get().is_some_and(|config| config.offline)
+}
+
+/// Whether the browser window currently uses general public-web resolution
+/// (not offline, and not restricted to explicit `--allow-origin` fixtures).
+pub fn browser_window_uses_public_web() -> bool {
+    let config = CONFIG.get_or_init(NetworkConfig::default);
+    effective_policy(config).allows_public_web()
+}
+
+/// Block `host` (case-insensitive) via per-site browser network controls.
+pub fn block_site(host: &str) {
+    let normalized = normalize_host(host);
+    if !normalized.is_empty() {
+        if let Ok(mut list) = SITE_BLOCKLIST.lock() {
+            list.insert(normalized);
+        }
+    }
+}
+
+/// Remove a per-site block on `host`.
+pub fn unblock_site(host: &str) {
+    let normalized = normalize_host(host);
+    if let Ok(mut list) = SITE_BLOCKLIST.lock() {
+        list.remove(&normalized);
+    }
+}
+
+/// Whether `host` (or any parent domain in the per-site blocklist) is blocked.
+pub fn is_site_blocked(host: &str) -> bool {
+    let normalized = normalize_host(host);
+    if normalized.is_empty() {
+        return false;
+    }
+    SITE_BLOCKLIST
+        .lock()
+        .is_ok_and(|list| host_matches_blocklist(&normalized, &list))
+}
+
+fn normalize_host(host: &str) -> String {
+    host.trim().trim_end_matches('.').to_ascii_lowercase()
+}
+
+fn host_matches_blocklist(host: &str, blocked: &std::collections::BTreeSet<String>) -> bool {
+    if blocked.contains(host) {
+        return true;
+    }
+    let mut rest = host;
+    while let Some((_, parent)) = rest.split_once('.') {
+        if blocked.contains(parent) {
+            return true;
+        }
+        rest = parent;
+    }
+    false
+}
+
+/// Effective network access policy for a browser window or CLI run
+/// (`web.network_default`).
+///
+/// Interactive browser windows (`rustic view`) reach public `http://` and
+/// `https://` websites out of the box without `--allow-origin` CLI grants,
+/// while preserving `rustic-net`'s public-unicast-only SSRF boundary so
+/// remote pages cannot reach loopback, RFC 1918 private, or link-local
+/// addresses. Explicit `--allow-origin` grants, `--offline`, and per-site
+/// Shields/permission blocks govern access cleanly.
+#[derive(Clone)]
+pub struct DefaultWebAccessPolicy {
+    allow_public_web: bool,
+    offline: bool,
+    routes: Vec<(Url, Option<SocketAddr>)>,
+    blocked_hosts: std::collections::BTreeSet<String>,
+    blocker: Option<std::sync::Arc<rustic_block::engine::BlockEngine>>,
+    in_process_transport: bool,
+}
+
+impl fmt::Debug for DefaultWebAccessPolicy {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("DefaultWebAccessPolicy")
+            .field("allow_public_web", &self.allow_public_web)
+            .field("offline", &self.offline)
+            .field("routes", &self.routes.len())
+            .field("blocked_hosts", &self.blocked_hosts.len())
+            .field("has_blocker", &self.blocker.is_some())
+            .field("in_process_transport", &self.in_process_transport)
+            .finish()
+    }
+}
+
+impl DefaultWebAccessPolicy {
+    /// Default policy for an interactive browser window (`rustic view`):
+    /// reaches public `http(s)` websites out of the box while blocking
+    /// loopback and private-network SSRF targets.
+    pub fn for_browser_window() -> Self {
+        Self {
+            allow_public_web: true,
+            offline: false,
+            routes: Vec::new(),
+            blocked_hosts: std::collections::BTreeSet::new(),
+            blocker: None,
+            in_process_transport: false,
+        }
+    }
+
+    /// Build an effective policy from CLI options and whether this run is an
+    /// interactive browser window.
+    ///
+    /// - `--offline` always denies network access ([`NetworkLoadError::Offline`]).
+    /// - In browser-window mode with no explicit `--allow-origin` routes,
+    ///   general public-web resolution is enabled by default.
+    /// - When explicit `--allow-origin` routes are supplied (without
+    ///   `--allow-remote`), access stays restricted to those origins so
+    ///   isolated test harnesses remain hermetic.
+    /// - Headless CLI commands keep default-deny unless `--allow-origin` or
+    ///   `--allow-remote` is given.
+    pub fn from_cli_grants(
+        routes: Vec<(Url, Option<SocketAddr>)>,
+        any_remote: bool,
+        offline: bool,
+        browser_window: bool,
+    ) -> Self {
+        let allow_public_web = if offline {
+            false
+        } else if browser_window {
+            any_remote || routes.is_empty()
+        } else {
+            any_remote
+        };
+        Self {
+            allow_public_web,
+            offline,
+            routes,
+            blocked_hosts: std::collections::BTreeSet::new(),
+            blocker: None,
+            in_process_transport: false,
+        }
+    }
+
+    /// Run HTTP exchanges on in-process transport threads rather than
+    /// spawning a `rustic __network` helper process (used by library tests
+    /// where `current_exe()` is the test harness binary).
+    pub fn with_in_process_transport(mut self, in_process: bool) -> Self {
+        self.in_process_transport = in_process;
+        self
+    }
+
+    /// Toggle offline mode (`--offline`).
+    pub fn with_offline(mut self, offline: bool) -> Self {
+        self.offline = offline;
+        if offline {
+            self.allow_public_web = false;
+        }
+        self
+    }
+
+    /// Add an explicit `--allow-origin` route. When called without
+    /// `--allow-remote`, restricts general public-web resolution to explicit
+    /// origins.
+    pub fn allow_origin(&mut self, origin: Url, address: Option<SocketAddr>) {
+        self.routes.push((origin, address));
+    }
+
+    /// Attach a Shields [`rustic_block::engine::BlockEngine`] for per-site
+    /// filtering.
+    pub fn with_blocker(
+        mut self,
+        blocker: std::sync::Arc<rustic_block::engine::BlockEngine>,
+    ) -> Self {
+        self.blocker = Some(blocker);
+        self
+    }
+
+    /// Block `host` (and its subdomains) via per-site network controls.
+    pub fn block_host(&mut self, host: &str) {
+        let normalized = normalize_host(host);
+        if !normalized.is_empty() {
+            self.blocked_hosts.insert(normalized);
+        }
+    }
+
+    /// Unblock `host` in per-site network controls.
+    pub fn unblock_host(&mut self, host: &str) {
+        let normalized = normalize_host(host);
+        self.blocked_hosts.remove(&normalized);
+    }
+
+    /// Whether `host` is blocked by this policy's per-site host controls.
+    pub fn is_host_blocked(&self, host: &str) -> bool {
+        let normalized = normalize_host(host);
+        if normalized.is_empty() {
+            return false;
+        }
+        host_matches_blocklist(&normalized, &self.blocked_hosts)
+    }
+
+    /// Whether offline mode is active.
+    pub fn is_offline(&self) -> bool {
+        self.offline
+    }
+
+    /// Whether general public-web resolution is allowed.
+    pub fn allows_public_web(&self) -> bool {
+        !self.offline && self.allow_public_web
+    }
+
+    /// Convert to `rustic-net`'s [`NetworkPolicy`], preserving public-unicast
+    /// SSRF isolation for all resolved origins.
+    pub fn to_network_policy(&self) -> Result<NetworkPolicy, NetworkLoadError> {
+        if self.offline {
+            return Ok(NetworkPolicy::deny_all());
+        }
+        let mut policy = NetworkPolicy::deny_all();
+        if self.allow_public_web {
+            policy.allow_any_remote();
+        }
+        for (origin, address) in &self.routes {
+            match address {
+                Some(address) => policy.allow(origin, *address),
+                None => policy.allow_resolved(origin),
+            }
+            .map_err(|_| NetworkLoadError::NoGrants)?;
+        }
+        Ok(policy)
+    }
+
+    /// Validate whether a top-level navigation to `url` is admitted by offline
+    /// state, scheme, per-site host/Shields controls, and origin grants.
+    pub fn allows_navigation(&self, url: &Url) -> Result<(), NetworkLoadError> {
+        if self.offline {
+            return Err(NetworkLoadError::Offline);
+        }
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(NetworkLoadError::Navigation(
+                NavigationError::UnsupportedScheme,
+            ));
+        }
+        if let Some(host) = url.host().map(rustic_url::Host::serialize) {
+            if self.is_host_blocked(&host) || is_site_blocked(&host) {
+                return Err(NetworkLoadError::Navigation(NavigationError::Network(
+                    NetworkError::BlockedByClient,
+                )));
+            }
+        }
+        if let Some(blocker) = &self.blocker {
+            let initiator = Origin::opaque();
+            let headers = rustic_net::Headers::new();
+            let req = rustic_net::intercept::InterceptRequest {
+                url,
+                method: "GET",
+                destination: Destination::Document,
+                navigation: true,
+                initiator: &initiator,
+                third_party: false,
+                redirect_count: 0,
+                headers: &headers,
+            };
+            if matches!(
+                rustic_net::intercept::RequestInterceptor::before_request(blocker.as_ref(), &req),
+                rustic_net::intercept::BeforeRequest::Cancel
+            ) {
+                return Err(NetworkLoadError::Navigation(NavigationError::Network(
+                    NetworkError::BlockedByClient,
+                )));
+            }
+        }
+        if !self.allow_public_web && self.routes.is_empty() {
+            return Err(NetworkLoadError::NoGrants);
+        }
+        Ok(())
+    }
+
+    /// Resolve and check the target socket address for `url` using `resolve`,
+    /// enforcing offline mode, per-site blocks, and public-unicast SSRF
+    /// isolation.
+    pub fn check_address(
+        &self,
+        url: &Url,
+        resolve: &rustic_net::Resolver,
+    ) -> Result<SocketAddr, rustic_net::PolicyError> {
+        if self.offline {
+            return Err(rustic_net::PolicyError::NotAllowed);
+        }
+        if let Some(host) = url.host().map(rustic_url::Host::serialize) {
+            if self.is_host_blocked(&host) || is_site_blocked(&host) {
+                return Err(rustic_net::PolicyError::NotAllowed);
+            }
+        }
+        let policy = self
+            .to_network_policy()
+            .map_err(|_| rustic_net::PolicyError::NotAllowed)?;
+        policy.address(url, resolve)
+    }
+
+    /// Navigate to `url` under this explicit policy.
+    pub fn navigate(
+        &self,
+        url: &str,
+        max_bytes: usize,
+        cancellation: CancellationToken,
+    ) -> Result<NetworkDocument, NetworkLoadError> {
+        let config = CONFIG.get_or_init(NetworkConfig::default);
+        navigate_with_policy(url, self, config, max_bytes, cancellation)
+    }
+}
+
+/// Request interceptor enforcing per-site host blocks on every fetch hop
+/// (navigations, redirects, and subresources).
+struct SiteAccessInterceptor {
+    blocked_hosts: std::collections::BTreeSet<String>,
+}
+
+impl rustic_net::intercept::RequestInterceptor for SiteAccessInterceptor {
+    fn before_request(
+        &self,
+        request: &rustic_net::intercept::InterceptRequest<'_>,
+    ) -> rustic_net::intercept::BeforeRequest {
+        if let Some(host) = request.url.host().map(rustic_url::Host::serialize) {
+            let normalized = normalize_host(&host);
+            if host_matches_blocklist(&normalized, &self.blocked_hosts)
+                || is_site_blocked(&normalized)
+            {
+                return rustic_net::intercept::BeforeRequest::Cancel;
+            }
+        }
+        rustic_net::intercept::BeforeRequest::Continue
+    }
+}
+
+fn effective_policy(config: &NetworkConfig) -> DefaultWebAccessPolicy {
+    let mut policy = DefaultWebAccessPolicy::from_cli_grants(
+        config.routes.clone(),
+        config.any_remote,
+        config.offline,
+        browser_window_access(),
+    );
+    if let Some(blocker) = &config.blocker {
+        policy = policy.with_blocker(std::sync::Arc::clone(blocker));
+    }
+    policy
+}
+
+/// Whether network loading is permitted (either explicit `--allow-origin` /
+/// `--allow-remote` grants, or interactive browser-window default web access,
+/// and not `--offline`).
 pub fn has_grants() -> bool {
-    CONFIG
-        .get()
-        .is_some_and(|config| !config.routes.is_empty() || config.any_remote)
+    let config = CONFIG.get_or_init(NetworkConfig::default);
+    if config.offline {
+        return false;
+    }
+    !config.routes.is_empty() || config.any_remote || browser_window_access()
 }
 
 /// Whether a command-line argument names an `http:` or `https:` URL.
@@ -473,6 +847,8 @@ pub enum NetworkLoadError {
     InvalidUrl,
     /// No `--allow-origin` grants were given.
     NoGrants,
+    /// The browser is in offline mode (`--offline`).
+    Offline,
     /// The TLS configuration could not be built.
     Tls(String),
     /// The navigation failed.
@@ -503,6 +879,7 @@ impl fmt::Display for NetworkLoadError {
             Self::InvalidUrl => formatter.write_str("not a valid URL"),
             Self::NoGrants => formatter
                 .write_str("network loading needs --allow-origin ORIGIN[=ADDRESS] for each origin, or --allow-remote"),
+            Self::Offline => formatter.write_str("the browser is offline"),
             Self::Tls(error) => write!(formatter, "TLS setup failed: {error}"),
             Self::Navigation(error) => write!(formatter, "navigation failed: {error}"),
             Self::Body(error) => write!(formatter, "reading the response failed: {error}"),
@@ -542,6 +919,13 @@ pub struct NetworkDocument {
     pub(crate) transport_encoding: Option<Encoding>,
     /// The document's policy container (CSP and referrer policy).
     pub(crate) policy: PolicyContainer,
+}
+
+impl NetworkDocument {
+    /// Borrow the [`NetworkSession`] governing this document's subresources.
+    pub fn session(&self) -> &NetworkSession {
+        &self.session
+    }
 }
 
 /// A document ready to parse, with the session its loads go through.
@@ -601,8 +985,20 @@ pub(crate) fn default_priority(kind: &ResourceKind) -> HttpPriority {
     request_priority(role, FetchPriority::Auto)
 }
 
+/// Attach the RFC 9218 `Priority` header when the request is not in CORS mode.
+///
+/// `Priority` is a transport hint, not an author-set header; placing it in
+/// `FetchRequest::headers` for CORS-mode requests (cross-origin `@font-face`
+/// fonts and module scripts) would otherwise trigger a spurious CORS preflight
+/// for `Access-Control-Request-Headers: priority`.
+fn maybe_set_priority_header(request: &mut FetchRequest, priority: HttpPriority) {
+    if request.mode != RequestMode::Cors {
+        set_priority_header(&mut request.headers, priority);
+    }
+}
+
 /// The connection state one network document's subresources share.
-pub(crate) struct NetworkSession {
+pub struct NetworkSession {
     /// Shared with the session's frames (one cookie jar and cache).
     fetcher: Rc<RefCell<Fetcher>>,
     live_fetch_bodies: Rc<Cell<usize>>,
@@ -815,19 +1211,28 @@ fn now() -> i64 {
         })
 }
 
-/// Navigate to `url` with the configured grants and read the document,
-/// at most `max_bytes` of it.
+/// Navigate to `url` with the configured grants (or interactive browser-window
+/// default web access) and read the document, at most `max_bytes` of it.
 pub fn navigate(
     url: &str,
     max_bytes: usize,
     cancellation: CancellationToken,
 ) -> Result<NetworkDocument, NetworkLoadError> {
-    let url = Url::parse(url, None).map_err(|_| NetworkLoadError::InvalidUrl)?;
     let config = CONFIG.get_or_init(NetworkConfig::default);
-    if config.routes.is_empty() && !config.any_remote {
-        return Err(NetworkLoadError::NoGrants);
-    }
-    let mut fetcher = build_fetcher(config, max_bytes)?;
+    let access = effective_policy(config);
+    navigate_with_policy(url, &access, config, max_bytes, cancellation)
+}
+
+fn navigate_with_policy(
+    url: &str,
+    access: &DefaultWebAccessPolicy,
+    config: &NetworkConfig,
+    max_bytes: usize,
+    cancellation: CancellationToken,
+) -> Result<NetworkDocument, NetworkLoadError> {
+    let url = Url::parse(url, None).map_err(|_| NetworkLoadError::InvalidUrl)?;
+    access.allows_navigation(&url)?;
+    let mut fetcher = build_fetcher_with_policy(access, config, max_bytes)?;
     // A persistent profile's cookies outlive the run.
     let saved =
         crate::storage::saved_cookies().map_err(|e| NetworkLoadError::Profile(e.to_string()))?;
@@ -1266,29 +1671,31 @@ pub(crate) fn save_download(
 }
 
 fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, NetworkLoadError> {
-    let mut policy = NetworkPolicy::deny_all();
-    if config.any_remote {
-        policy.allow_any_remote();
+    let access = effective_policy(config);
+    build_fetcher_with_policy(&access, config, max_bytes)
+}
+
+fn build_fetcher_with_policy(
+    access: &DefaultWebAccessPolicy,
+    config: &NetworkConfig,
+    max_bytes: usize,
+) -> Result<Fetcher, NetworkLoadError> {
+    if access.is_offline() {
+        return Err(NetworkLoadError::Offline);
     }
-    for (origin, address) in &config.routes {
-        match address {
-            Some(address) => policy.allow(origin, *address),
-            None => policy.allow_resolved(origin),
-        }
-        .map_err(|_| NetworkLoadError::NoGrants)?;
-    }
+    let policy = access.to_network_policy()?;
     let limits = TransportLimits {
         max_body_bytes: u64::try_from(max_bytes).unwrap_or(u64::MAX),
         ..TransportLimits::default()
     };
     let jar = CookieJar::new(PublicSuffixList::bundled(), CookieLimits::default());
-    if !crate::broker::single_process() {
+    if !access.in_process_transport && !crate::broker::single_process() {
         // Split run: exchanges (sockets, TLS, HTTP parsing) run in the
         // network process; this process keeps the decisions (ISO-07).
         let transport = crate::netproc::transport(policy, limits, config.ca_pem.as_deref())
             .map_err(NetworkLoadError::Tls)?;
         let mut fetcher = Fetcher::new(transport, jar, NETWORK_TIMEOUT);
-        install_blocker(config, &mut fetcher);
+        install_blocker(access, config, &mut fetcher);
         return Ok(fetcher);
     }
     let transport =
@@ -1299,17 +1706,26 @@ fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, Ne
     }
     .map_err(|e| NetworkLoadError::Tls(e.to_string()))?;
     let mut fetcher = Fetcher::new(transport.with_tls(tls), jar, NETWORK_TIMEOUT);
-    install_blocker(config, &mut fetcher);
+    install_blocker(access, config, &mut fetcher);
     Ok(fetcher)
 }
 
-/// Every hop of every fetch passes Rustic Block and the installed
-/// extensions' request hooks, when there are any: the blocker decides
-/// first and any cancel wins (`InterceptorChain`).
-fn install_blocker(config: &NetworkConfig, fetcher: &mut Fetcher) {
+/// Every hop of every fetch passes per-site network controls, Rustic Block
+/// (Shields), and the installed extensions' request hooks: any cancel wins
+/// (`InterceptorChain`).
+fn install_blocker(access: &DefaultWebAccessPolicy, config: &NetworkConfig, fetcher: &mut Fetcher) {
     use rustic_net::intercept::{InterceptorChain, RequestInterceptor};
     let mut members: Vec<std::sync::Arc<dyn RequestInterceptor>> = Vec::new();
-    if let Some(blocker) = &config.blocker {
+    let has_site_blocks = !access.blocked_hosts.is_empty()
+        || SITE_BLOCKLIST.lock().is_ok_and(|list| !list.is_empty());
+    if has_site_blocks {
+        members.push(std::sync::Arc::new(SiteAccessInterceptor {
+            blocked_hosts: access.blocked_hosts.clone(),
+        }));
+    }
+    if let Some(blocker) = &access.blocker {
+        members.push(blocker.clone());
+    } else if let Some(blocker) = &config.blocker {
         members.push(blocker.clone());
     }
     if let Some(extensions) = &config.extensions {
@@ -1326,6 +1742,18 @@ fn install_blocker(config: &NetworkConfig, fetcher: &mut Fetcher) {
 }
 
 impl NetworkSession {
+    /// Navigate and open a [`NetworkDocument`] for an interactive browser
+    /// window using `policy` (`web.network_default`), without requiring
+    /// `--allow-origin` command-line flags.
+    pub fn for_browser_window(
+        url: &str,
+        policy: &DefaultWebAccessPolicy,
+        max_bytes: usize,
+        cancellation: CancellationToken,
+    ) -> Result<NetworkDocument, NetworkLoadError> {
+        policy.navigate(url, max_bytes, cancellation)
+    }
+
     fn new(
         fetcher: Fetcher,
         document_url: Url,
@@ -1698,7 +2126,7 @@ impl NetworkSession {
                     // the preload.
                     Err(NetworkError::Transport(rustic_net::TransportError::NetworkProcess)) => {
                         let (mut request, mut allow) = self.resource_request(url, kind, true)?;
-                        set_priority_header(&mut request.headers, started.priority);
+                        maybe_set_priority_header(&mut request, started.priority);
                         let mut fetcher = self
                             .fetcher
                             .try_borrow_mut()
@@ -1711,7 +2139,7 @@ impl NetworkSession {
             None => {
                 let (mut request, mut allow) = self.resource_request(url, kind, true)?;
                 if speculative_loading() {
-                    set_priority_header(&mut request.headers, priority);
+                    maybe_set_priority_header(&mut request, priority);
                 }
                 let mut fetcher = self
                     .fetcher
@@ -1881,7 +2309,7 @@ impl NetworkSession {
                 continue;
             };
             if speculative_loading() {
-                set_priority_header(&mut request.headers, priority);
+                maybe_set_priority_header(&mut request, priority);
             }
             match inflight.controller.start(&mut fetcher, request, allow) {
                 Ok(id) => {

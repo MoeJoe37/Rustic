@@ -1890,17 +1890,31 @@ pub fn trusted_list(
         .map_err(|error| format!("cannot draw the browser's own UI: {error}"))
 }
 
+/// Maximum recent strip states retained for instant zero-reparse hits.
+const MAX_STRIP_CACHE_SLOTS: usize = 4;
+
+#[derive(Debug)]
+struct CachedStrip {
+    html: String,
+    width: u32,
+    css_height: u32,
+    scale_bits: u64,
+    list: rustic_paint::DisplayList,
+    surface: rustic_raster::Surface,
+}
+
 /// The strip kept between redraws: its display list and surface, so a
-/// change repaints only the tiles it damaged (HAR-13, TD-306).
+/// change repaints only the tiles it damaged in place and repeated states
+/// return directly without re-parsing (HAR-13, `speed.strip`).
 #[derive(Debug, Default)]
 pub struct StripCache {
-    last: Option<(rustic_paint::DisplayList, rustic_raster::Surface, u64)>,
+    slots: Vec<CachedStrip>,
 }
 
 impl StripCache {
-    /// The strip for `html` at `width` device pixels and `scale`: the
-    /// previous surface with only the damaged tiles repainted when the
-    /// size and scale are unchanged, else a full raster.
+    /// The strip for `html` at `width` device pixels and `scale`: reuses an
+    /// identical cached frame directly, repaints only damaged tiles in place
+    /// when size and scale are unchanged, or performs a full raster otherwise.
     pub fn paint(
         &mut self,
         html: String,
@@ -1908,15 +1922,28 @@ impl StripCache {
         css_height: u32,
         scale: f64,
     ) -> Result<rustic_raster::Surface, String> {
-        let list = trusted_list(html, width, css_height, scale)?;
+        let key = scale.to_bits();
+        if let Some(pos) = self.slots.iter().position(|entry| {
+            entry.width == width
+                && entry.css_height == css_height
+                && entry.scale_bits == key
+                && entry.html == html
+        }) {
+            let hit = self.slots.remove(pos);
+            let surface = hit.surface.clone();
+            self.slots.push(hit);
+            return Ok(surface);
+        }
+
+        let list = trusted_list(html.clone(), width, css_height, scale)?;
         let device = trusted_scale(scale)?;
         let cancellation = rustic_base::CancellationToken::default();
         let limits = rustic_raster::RasterLimits::default();
-        let key = scale.to_bits();
-        if let Some((old, surface, old_key)) = &mut self.last {
-            if *old_key == key {
-                if let Ok(regions) = rustic_raster::damage(old, &list, device) {
-                    let mut next = surface.clone();
+
+        let surface = if let Some(prev) = self.slots.last() {
+            if prev.width == width && prev.css_height == css_height && prev.scale_bits == key {
+                if let Ok(regions) = rustic_raster::damage(&prev.list, &list, device) {
+                    let mut next = prev.surface.clone();
                     if rustic_raster::repaint(
                         &mut next,
                         &list,
@@ -1927,16 +1954,38 @@ impl StripCache {
                     )
                     .is_ok()
                     {
-                        self.last = Some((list, next.clone(), key));
-                        return Ok(next);
+                        next
+                    } else {
+                        rustic_raster::rasterize(&list, device, limits, &cancellation).map_err(
+                            |error| format!("cannot draw the browser's own UI: {error:?}"),
+                        )?
                     }
+                } else {
+                    rustic_raster::rasterize(&list, device, limits, &cancellation)
+                        .map_err(|error| format!("cannot draw the browser's own UI: {error:?}"))?
                 }
+            } else {
+                rustic_raster::rasterize(&list, device, limits, &cancellation)
+                    .map_err(|error| format!("cannot draw the browser's own UI: {error:?}"))?
             }
+        } else {
+            rustic_raster::rasterize(&list, device, limits, &cancellation)
+                .map_err(|error| format!("cannot draw the browser's own UI: {error:?}"))?
+        };
+
+        if self.slots.len() >= MAX_STRIP_CACHE_SLOTS {
+            self.slots.remove(0);
         }
-        let surface = rustic_raster::rasterize(&list, device, limits, &cancellation)
-            .map_err(|error| format!("cannot draw the browser's own UI: {error:?}"))?;
-        self.last = Some((list, surface.clone(), key));
-        Ok(surface)
+        let out = surface.clone();
+        self.slots.push(CachedStrip {
+            html,
+            width,
+            css_height,
+            scale_bits: key,
+            list,
+            surface,
+        });
+        Ok(out)
     }
 }
 

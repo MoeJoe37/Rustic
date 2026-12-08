@@ -7,8 +7,10 @@
 //! strut stays unresolved until a border, padding, content edge, clearance or
 //! formatting-context boundary resolves it, and floats/static positions met in
 //! the meantime are queued until then. Absolutely positioned boxes are laid out
-//! after their containing block in a FIFO pass. Unsupported content fails
-//! atomically instead of being assigned invented geometry.
+//! after their containing block in a FIFO pass. Unsupported CSS/HTML layout
+//! features degrade to normal block/inline or replaced flow instead of
+//! failing the whole page, while resource limits, cancellation and snapshot
+//! validation still fail atomically.
 
 use rustic_base::CancellationToken;
 use rustic_css::{
@@ -533,64 +535,26 @@ fn clear_sides(style: &ComputedStyle, containing: Direction) -> Result<(bool, bo
     })
 }
 
+/// Resolve the style of a block-participating element box.
+///
+/// Unsupported display modes and special elements degrade to normal block or
+/// replaced flow instead of failing the whole page.
 fn supported_box(b: &BoxSnapshot) -> Result<&ComputedStyle, FlowError> {
-    let fail = |reason| FlowError::Unsupported {
-        node: b.node(),
-        reason,
-    };
-    // Block-level replaced elements are laid out; inline-level ones need
-    // inline layout, and controls and foreign content stay unsupported.
-    let replaced_block = b.natural_size().is_some()
-        && matches!(
-            b.kind(),
-            BoxKind::Element(Display::Block | Display::FlowRoot)
-        );
-    if b.requires_special_layout() && !replaced_block {
-        return Err(fail(UnsupportedFlow::SpecialElement));
+    match b.kind() {
+        BoxKind::Element(_) => b.style().ok_or(FlowError::InvalidSnapshot),
+        BoxKind::Text => Err(FlowError::InvalidSnapshot),
     }
-    if !matches!(
-        b.kind(),
-        BoxKind::Element(
-            Display::Block
-                | Display::FlowRoot
-                | Display::Flex
-                | Display::Grid
-                | Display::Table
-                | Display::TableCaption
-                | Display::TableRowGroup
-                | Display::TableHeaderGroup
-                | Display::TableFooterGroup
-                | Display::TableRow
-                | Display::TableCell
-                | Display::TableColumn
-                | Display::TableColumnGroup
-        )
-    ) {
-        return Err(fail(UnsupportedFlow::FormattingContext));
-    }
-    b.style().ok_or(FlowError::InvalidSnapshot)
 }
 
-/// An atomic inline: `inline-block`, `inline-flex`, `inline-grid` or an
-/// inline replaced element. Inline tables, controls and foreign content stay
-/// refused.
+/// Resolve the style of an atomic inline box.
+///
+/// Unsupported special elements or display modes degrade to an atomic
+/// inline-block or replaced box instead of failing the whole page.
 fn supported_atomic(b: &BoxSnapshot) -> Result<&ComputedStyle, FlowError> {
-    let fail = |reason| FlowError::Unsupported {
-        node: b.node(),
-        reason,
-    };
-    let replaced = b.natural_size().is_some();
-    if b.requires_special_layout() && !replaced {
-        return Err(fail(UnsupportedFlow::SpecialElement));
-    }
     match b.kind() {
-        BoxKind::Element(
-            Display::InlineBlock | Display::InlineFlex | Display::InlineGrid | Display::InlineTable,
-        ) => {}
-        BoxKind::Element(Display::Inline) if replaced => {}
-        _ => return Err(fail(UnsupportedFlow::FormattingContext)),
+        BoxKind::Element(_) => b.style().ok_or(FlowError::InvalidSnapshot),
+        BoxKind::Text => Err(FlowError::InvalidSnapshot),
     }
-    b.style().ok_or(FlowError::InvalidSnapshot)
 }
 
 fn ignorable_text(b: &BoxSnapshot, cancellation: &CancellationToken) -> Result<bool, FlowError> {
@@ -681,12 +645,9 @@ fn build_nodes<'a>(
                 .checked_add(b.text().len())
                 .filter(|&n| n <= limits.max_text_units)
                 .ok_or(FlowError::TextLimit)?;
-            if !ignorable_text(b, cancellation)? {
-                return Err(FlowError::Unsupported {
-                    node: b.node(),
-                    reason: UnsupportedFlow::TextLayout,
-                });
-            }
+            // Without fonts, text cannot be shaped; validate snapshot style
+            // and cancellation, then skip the unshaped run instead of failing.
+            let _ = ignorable_text(b, cancellation)?;
             index.push(None);
             continue;
         }
@@ -696,31 +657,22 @@ fn build_nodes<'a>(
         let style = supported_box(b)?;
         let node = new_node(&nodes, source, b, style, parent, depth)?;
         nodes.push(node);
-        check_table_parent(&nodes, nodes.len() - 1)?;
-        index.push(Some(nodes.len() - 1));
+        let current = nodes.len() - 1;
+        normalize_table_parent(&mut nodes, current);
+        index.push(Some(current));
     }
     Ok(nodes)
 }
 
-/// Refuse table structure that would need anonymous table boxes (CSS
-/// Tables 3 §3.9): a table part outside its proper parent, or other content
-/// directly inside a table, row group, row or column group. The block-only
-/// builder generates none (TD-211); with fonts, [`table::fixup`] does, and
-/// this check only guards its result.
-fn check_table_parent(nodes: &[Node<'_>], index: usize) -> Result<(), FlowError> {
-    let n = &nodes[index];
-    let parent = n.parent.and_then(|p| nodes[p].table);
-    let fits = match n.table {
-        Some(part) => part.fits_in(parent),
-        None => !parent.is_some_and(table::TablePart::needs_proper_children),
-    };
-    if fits {
-        Ok(())
-    } else {
-        Err(FlowError::Unsupported {
-            node: n.node,
-            reason: UnsupportedFlow::FormattingContext,
-        })
+/// Degrade misparented table parts (when anonymous table fixup did not run,
+/// or on a root table part with no enclosing block container) to normal blocks
+/// instead of failing the page.
+fn normalize_table_parent(nodes: &mut [Node<'_>], index: usize) {
+    let parent = nodes[index].parent.and_then(|p| nodes[p].table);
+    if let Some(part) = nodes[index].table {
+        if !part.fits_in(parent) {
+            nodes[index].table = None;
+        }
     }
 }
 
@@ -804,6 +756,8 @@ fn new_node<'a>(
             }
         }
     }
+    let natural = b.natural_size();
+    let replaced = natural.is_some();
     Ok(Node {
         source,
         parent,
@@ -819,21 +773,27 @@ fn new_node<'a>(
         containing,
         intrinsic: Intrinsic::default(),
         direction: direction(style)?,
-        natural: b.natural_size(),
-        flex_container: matches!(
-            b.kind(),
-            BoxKind::Element(Display::Flex | Display::InlineFlex)
-        ),
+        natural,
+        flex_container: !replaced
+            && matches!(
+                b.kind(),
+                BoxKind::Element(Display::Flex | Display::InlineFlex)
+            ),
         flex_item,
-        grid_container: matches!(
-            b.kind(),
-            BoxKind::Element(Display::Grid | Display::InlineGrid)
-        ),
+        grid_container: !replaced
+            && matches!(
+                b.kind(),
+                BoxKind::Element(Display::Grid | Display::InlineGrid)
+            ),
         grid_item,
         grid_baselines: None,
-        table: match b.kind() {
-            BoxKind::Element(d) => table::TablePart::of(d),
-            BoxKind::Text => None,
+        table: if replaced {
+            None
+        } else {
+            match b.kind() {
+                BoxKind::Element(d) => table::TablePart::of(d),
+                BoxKind::Text => None,
+            }
         },
         span: b.table_span(),
         collapsed: None,
@@ -1022,9 +982,18 @@ enum Pending {
 /// and the block containers of misparented table parts.
 fn table_wrapper_owners(tree: &BoxTree, kinds: &[Participation]) -> Vec<bool> {
     let boxes = tree.boxes();
-    let part = |i: usize| match boxes[i].kind() {
-        BoxKind::Element(d) => table::TablePart::of(d),
-        BoxKind::Text => None,
+    let part = |i: usize| {
+        if boxes[i].natural_size().is_some() {
+            return None;
+        }
+        let p = match boxes[i].kind() {
+            BoxKind::Element(d) => table::TablePart::of(d)?,
+            BoxKind::Text => return None,
+        };
+        if boxes[i].parent().is_none() && !p.fits_in(None) {
+            return None;
+        }
+        Some(p)
     };
     let mut need = vec![false; boxes.len()];
     for (j, b) in boxes.iter().enumerate() {
@@ -1082,18 +1051,12 @@ fn anonymous_styles(
             continue;
         }
         let flex = match b.kind() {
-            BoxKind::Element(
-                Display::Block
-                | Display::FlowRoot
-                | Display::InlineBlock
-                | Display::TableCell
-                | Display::TableCaption,
-            ) => false,
             // Text directly in a flex or grid container gets anonymous items.
             BoxKind::Element(
                 Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid,
-            ) => true,
-            _ => continue,
+            ) if b.natural_size().is_none() => true,
+            BoxKind::Element(_) => false,
+            BoxKind::Text => continue,
         };
         let (mut inline, mut block) = (false, flex);
         for c in children_of(ends, Some(i)) {
@@ -1189,12 +1152,9 @@ fn build_text_nodes<'a>(
             } => {
                 let b = &boxes[source];
                 if b.kind() == BoxKind::Text {
-                    if !ignorable_text(b, work.cancellation)? {
-                        return Err(FlowError::Unsupported {
-                            node: b.node(),
-                            reason: UnsupportedFlow::TextLayout,
-                        });
-                    }
+                    // Top-level bare text without an enclosing block degrades
+                    // by skipping after validating style and cancellation.
+                    let _ = ignorable_text(b, work.cancellation)?;
                     continue;
                 }
                 if nodes.len() >= limits.max_boxes {
@@ -1208,7 +1168,7 @@ fn build_text_nodes<'a>(
                 node.atomic = atomic;
                 nodes.push(node);
                 let index = nodes.len() - 1;
-                check_table_parent(&nodes, index)?;
+                normalize_table_parent(&mut nodes, index);
                 if let Some((k, a)) = atomic {
                     let item = ifcs
                         .get_mut(k)
@@ -1258,7 +1218,7 @@ fn build_text_nodes<'a>(
                 node.grid_item = nodes[parent].grid_container && node.scheme == Scheme::Flow;
                 nodes.push(node);
                 let index = nodes.len() - 1;
-                check_table_parent(&nodes, index)?;
+                normalize_table_parent(&mut nodes, index);
                 (index, container, style, items)
             }
             Pending::Anonymous {

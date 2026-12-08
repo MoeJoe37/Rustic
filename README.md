@@ -105,17 +105,17 @@ See the [implementation ledger](docs/IMPLEMENTATION.md) for tested contracts.
 
 <!-- rustic-progress:end -->
 
-<!-- rustic-polish:start -->
+<!-- rustic-debt:start -->
 
-## Finishing and polish
+## Technical debt payoff
 
-[![Rustic finishing and polish map](docs/progress/polish.svg)](docs/progress/polish.md)
+[![Rustic technical debt payoff map](docs/progress/debt.svg)](docs/progress/debt.md)
 
-**Finishing and polish: 17.35%** (13.99% verified complete + 3.36% partial credit) — 11/58 capabilities complete and 4 in progress across 9 areas. Current phase: **P1 Runs real websites**, 17.86% done.
+**Technical debt payoff: 0.00%** (0.00% verified paid + 0.00% partial credit) — 0/155 technical-debt items paid and 0 in progress across 8 areas. Current wave: **D1 Bad debt, host and network core**, 0.00% done.
 
-This tracker measures what is left for Rustic to run any website and offer every everyday browser feature; see [the polish tracker](docs/PROGRESS.md#polish-v1-finishing-and-polish-2026-12-05).
+This tracker measures paying down every open `TD-NN` row in [docs/TECH_DEBT.md](docs/TECH_DEBT.md) with regression tests.
 
-<!-- rustic-polish:end -->
+<!-- rustic-debt:end -->
 
 ## Start here
 

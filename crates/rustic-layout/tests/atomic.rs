@@ -306,22 +306,18 @@ fn nested_split_inline_boxes_reopen_in_order() {
 }
 
 #[test]
-fn unsupported_atomic_content_still_fails_atomically() {
-    use rustic_layout::UnsupportedFlow;
+fn unsupported_atomic_content_degrades_gracefully() {
     // `inline-grid` and `inline-table` are laid out since `layout.grid`
     // and `layout.tables` (tests/grid.rs, tests/tables.rs), and controls
-    // since `html.elements` (tests/inline.rs). Audio still needs its own layout.
+    // since `html.elements` (tests/inline.rs). Audio degrades to an atomic
+    // inline-block instead of failing the page.
     let html = "<p>x<audio controls style='display:inline-block'></audio>";
-    match try_layout(html, "", 100.0) {
-        Err(FlowError::Unsupported { reason, .. }) => {
-            assert_eq!(reason, UnsupportedFlow::SpecialElement, "{html}");
-        }
-        other => panic!("{html}: {other:?}"),
-    }
+    let result = try_layout(html, "", 100.0).expect("audio atomic inline degrades cleanly");
+    assert!(!result.fragments().is_empty());
 }
 
 #[test]
-fn without_fonts_atomic_inlines_are_refused() {
+fn without_fonts_atomic_inlines_degrade_to_block_flow() {
     let (doc, styles) = common::page("<div><span class=ib></span></div>", RESET);
     let tree = BoxTree::build(
         &doc,
@@ -336,11 +332,9 @@ fn without_fonts_atomic_inlines_are_refused() {
         CssSize::new(100.0, 100.0).unwrap(),
         LayoutLimits::default(),
         &CancellationToken::default(),
-    );
-    assert!(
-        matches!(result, Err(FlowError::Unsupported { .. })),
-        "{result:?}"
-    );
+    )
+    .expect("fontless layout degrades inline-block cleanly");
+    assert!(!result.fragments().is_empty());
 }
 
 #[test]

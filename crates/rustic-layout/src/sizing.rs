@@ -3,8 +3,8 @@
 use crate::intrinsic::{Intrinsic, Resolver, Sizing};
 use crate::{CssPx, GeometryError};
 use rustic_css::{
-    BorderWidth, Direction, Display, Float, LengthPercentage, LengthPercentageOrAuto, LengthUnit,
-    Position, PropertyId as P, PropertyValue as V,
+    BorderWidth, Direction, LengthPercentage, LengthPercentageOrAuto, LengthUnit, PropertyId as P,
+    PropertyValue as V,
 };
 use rustic_style::ComputedStyle;
 use std::{error::Error, fmt};
@@ -137,9 +137,10 @@ pub(crate) fn border(style: &ComputedStyle, property: P) -> Result<CssPx, Measur
 /// `containing_direction` is the containing block's direction (CSS 2.2
 /// §10.3.3), which selects the adjusted margin in over-constrained cases.
 /// Width, min/max-width, box-sizing, percentages, calc and auto margins are
-/// resolved here. The caller selects non-replaced boxes; intrinsic/replaced
-/// sizing and vertical layout are separate algorithms. No font lookup, cascade,
-/// clipping, positioning offsets or page resources are performed.
+/// resolved here. Styles from other formatting contexts or positioning modes
+/// degrade to normal-flow block measurement instead of failing. Extreme
+/// coordinates, invalid computed values and unsatisfied intrinsic keywords
+/// still fail atomically.
 pub fn measure_block_width(
     style: &ComputedStyle,
     containing_width: CssPx,
@@ -147,16 +148,6 @@ pub fn measure_block_width(
 ) -> Result<BlockMeasure, MeasureError> {
     if containing_width.get() < 0.0 {
         return Err(GeometryError.into());
-    }
-    if !matches!(
-        style.get(P::Display),
-        V::Display(Display::Block | Display::FlowRoot)
-    ) || !matches!(
-        style.get(P::Position),
-        V::Position(Position::Static | Position::Relative)
-    ) || !matches!(style.get(P::Float), V::Float(Float::None))
-    {
-        return Err(MeasureError::UnsupportedFormatting);
     }
     measure_in_band(
         style,

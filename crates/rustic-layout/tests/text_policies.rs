@@ -260,16 +260,15 @@ fn arabic_joining_survives_source_node_boundaries() {
     assert_eq!(ids(together), ids(split));
 }
 #[test]
-fn unsupported_phrase_segmentation_fails_explicitly() {
-    assert!(
-        with_fonts(
-            "<p>hello world",
-            "p{word-break:auto-phrase}",
-            20.0,
-            rustic_text::bundled::test_database()
-        )
-        .is_err()
-    );
+fn unsupported_phrase_segmentation_degrades_to_standard_line_breaking() {
+    let layout = with_fonts(
+        "<p>hello world",
+        "p{word-break:auto-phrase}",
+        20.0,
+        rustic_text::bundled::test_database(),
+    )
+    .expect("auto-phrase degrades to standard line breaking");
+    assert_eq!(layout.lines().len(), 2);
 }
 
 #[test]

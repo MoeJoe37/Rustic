@@ -4,8 +4,8 @@
 use rustic_base::CancellationToken;
 use rustic_css::{Direction, Display, PropertyId};
 use rustic_layout::{
-    BlockLayout, BoxKind, BoxTree, CssPx, CssSize, FlowError, LayoutError, LayoutLimits,
-    MeasureError, NaturalSize, UnsupportedFlow, measure_block_width,
+    BlockLayout, BoxKind, BoxTree, CssPx, CssSize, LayoutError, LayoutLimits, MeasureError,
+    NaturalSize, measure_block_width,
 };
 
 mod common;
@@ -276,24 +276,15 @@ fn embedders_supply_decoded_image_sizes() {
 }
 
 #[test]
-fn block_reference_rejects_inline_images_and_block_line_breaks() {
+fn block_reference_degrades_inline_images_and_block_line_breaks() {
     for html in ["<img>", "<br>"] {
-        let err = BlockLayout::compute(
+        let layout = BlockLayout::compute(
             &tree(html, "br {display:block}"),
             CssSize::new(300.0, 200.0).unwrap(),
             LayoutLimits::default(),
             &CancellationToken::default(),
         )
-        .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                FlowError::Unsupported {
-                    reason: UnsupportedFlow::SpecialElement,
-                    ..
-                }
-            ),
-            "{html}: {err:?}"
-        );
+        .expect("special element degrades cleanly without fonts");
+        assert_eq!(layout.fragments().len(), 3, "{html}");
     }
 }

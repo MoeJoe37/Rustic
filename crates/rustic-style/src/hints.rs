@@ -17,9 +17,10 @@
 //! `font` `color`, `face` and `size`; `hr` `align`, `color`, `noshade`,
 //! `size` and `width`; list `type` on `ol`, `ul` and `li`; `hspace`,
 //! `vspace` and `align` on embedded content; `align` on `div`, `p`,
-//! headings and `caption`; `wrap` on `pre`. Colors follow HTML's legacy
-//! color parser. `rules`, `frame` and `background` are not mapped yet
-//! (TD-179).
+//! headings and `caption`; `background` on `body`, tables, rows, row groups
+//! and cells; `border` on `img`; `clear` on `br`; `marquee` dimensions,
+//! margins and `bgcolor`; `wrap` on `pre`. Colors follow HTML's legacy color
+//! parser. `rules` and `frame` are not mapped yet (TD-179).
 
 use crate::ElementView;
 
@@ -75,6 +76,7 @@ pub(crate) fn is_hint_attribute(local: &str) -> bool {
         "width"
             | "height"
             | "bgcolor"
+            | "background"
             | "align"
             | "valign"
             | "nowrap"
@@ -92,6 +94,7 @@ pub(crate) fn is_hint_attribute(local: &str) -> bool {
             | "hspace"
             | "vspace"
             | "wrap"
+            | "clear"
             | "marginwidth"
             | "marginheight"
             | "topmargin"
@@ -276,8 +279,9 @@ fn font_size(value: &str) -> Option<&'static str> {
     usize::try_from(size - 1).ok().map(|index| SIZES[index])
 }
 
-/// A `font` `face` list as quoted CSS family names; names keep only
-/// letters, digits, spaces, hyphens and underscores.
+/// A `font` `face` list as CSS family names; generic CSS families stay
+/// unquoted while other names keep only letters, digits, spaces, hyphens and
+/// underscores and are quoted.
 fn font_families(value: &str) -> Option<String> {
     let names: Vec<String> = value
         .split(',')
@@ -289,10 +293,28 @@ fn font_families(value: &str) -> Option<String> {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'))
         })
-        .map(|name| format!("\"{name}\""))
+        .map(|name| {
+            if let Some(generic) = rustic_css::GenericFamily::from_name(name) {
+                generic.name().to_owned()
+            } else {
+                format!("\"{name}\"")
+            }
+        })
         .take(16)
         .collect();
     (!names.is_empty()).then(|| names.join(", "))
+}
+
+/// The HTML `background` attribute serialized safely as a CSS `url("...")`.
+fn background_image_hint(value: &str) -> Option<String> {
+    let trimmed = value.trim_matches(is_space);
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut out = String::from("url(");
+    rustic_css::serialize_string(&mut out, trimmed).ok()?;
+    out.push(')');
+    Some(out)
 }
 
 /// The nearest HTML `body` ancestor.
@@ -400,6 +422,14 @@ pub(crate) fn presentational_hints<E: ElementView>(element: &E) -> String {
             push("background-color", &c);
         }
     };
+    let bg_image = |push: &mut dyn FnMut(&str, &str)| {
+        if let Some(img) = attribute(element, "background")
+            .as_deref()
+            .and_then(background_image_hint)
+        {
+            push("background-image", &img);
+        }
+    };
     let aligns = |push: &mut dyn FnMut(&str, &str)| {
         if let Some(a) = attribute(element, "align").as_deref().and_then(text_align) {
             push("text-align", a);
@@ -412,10 +442,24 @@ pub(crate) fn presentational_hints<E: ElementView>(element: &E) -> String {
         }
     };
     match name.as_str() {
-        "img" | "iframe" | "video" | "embed" | "object" => dims(&mut push, false, true),
+        "img" | "iframe" | "video" | "embed" | "object" => {
+            dims(&mut push, false, true);
+            if name == "img" {
+                if let Some(n) = attribute(element, "border")
+                    .as_deref()
+                    .and_then(non_negative_integer)
+                {
+                    push("border-width", &format!("{n}px"));
+                    if n > 0 {
+                        push("border-style", "solid");
+                    }
+                }
+            }
+        }
         "table" => {
             dims(&mut push, true, true);
             color(&mut push);
+            bg_image(&mut push);
             if let Some(n) = attribute(element, "cellspacing")
                 .as_deref()
                 .and_then(non_negative_integer)
@@ -447,6 +491,7 @@ pub(crate) fn presentational_hints<E: ElementView>(element: &E) -> String {
         "td" | "th" => {
             dims(&mut push, true, true);
             color(&mut push);
+            bg_image(&mut push);
             aligns(&mut push);
             if attribute(element, "nowrap").is_some() {
                 push("white-space", "nowrap");
@@ -470,18 +515,24 @@ pub(crate) fn presentational_hints<E: ElementView>(element: &E) -> String {
                 }
             }
             color(&mut push);
+            bg_image(&mut push);
             aligns(&mut push);
         }
         "tbody" | "thead" | "tfoot" => {
             color(&mut push);
+            bg_image(&mut push);
             aligns(&mut push);
         }
-        "col" | "colgroup" => dims(&mut push, true, false),
+        "col" | "colgroup" => {
+            dims(&mut push, true, false);
+            aligns(&mut push);
+        }
         "body" => {
             if let Some(c) = attribute(element, "text").as_deref().and_then(legacy_color) {
                 push("color", &c);
             }
             color(&mut push);
+            bg_image(&mut push);
             for (attributes, property) in [
                 (["marginheight", "topmargin"], "margin-top"),
                 (["marginheight", "bottommargin"], "margin-bottom"),
@@ -610,15 +661,35 @@ pub(crate) fn presentational_hints<E: ElementView>(element: &E) -> String {
             {
                 Some("bottom") => push("caption-side", "bottom"),
                 Some("top") => push("caption-side", "top"),
+                Some("left") => push("text-align", "left"),
+                Some("right") => push("text-align", "right"),
+                Some("center") => push("text-align", "center"),
+                Some("justify") => push("text-align", "justify"),
                 _ => {}
             }
+        }
+        "br" => {
+            match attribute(element, "clear")
+                .map(|a| a.trim_matches(is_space).to_ascii_lowercase())
+                .as_deref()
+            {
+                Some("left") => push("clear", "left"),
+                Some("right") => push("clear", "right"),
+                Some("all" | "both") => push("clear", "both"),
+                Some("none") => push("clear", "none"),
+                _ => {}
+            }
+        }
+        "marquee" => {
+            dims(&mut push, false, true);
+            color(&mut push);
         }
         "pre" if attribute(element, "wrap").is_some() => push("white-space", "pre-wrap"),
         _ => {}
     }
     if matches!(
         name.as_str(),
-        "img" | "iframe" | "embed" | "object" | "video"
+        "img" | "iframe" | "embed" | "object" | "video" | "marquee"
     ) {
         for (attribute_name, sides) in [
             ("hspace", ["margin-left", "margin-right"]),
@@ -633,7 +704,7 @@ pub(crate) fn presentational_hints<E: ElementView>(element: &E) -> String {
                 }
             }
         }
-        if name != "video" {
+        if !matches!(name.as_str(), "video" | "marquee") {
             match attribute(element, "align")
                 .map(|a| a.trim_matches(is_space).to_ascii_lowercase())
                 .as_deref()

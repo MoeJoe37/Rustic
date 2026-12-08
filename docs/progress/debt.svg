@@ -1,0 +1,633 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="722" viewBox="0 0 1000 722" role="img" aria-labelledby="title desc">
+<title id="title">Rustic technical debt payoff: 0.00%</title>
+<desc id="desc">Weighted technical debt payoff is 0.00%: 0.00% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<rect width="1000" height="722" rx="12" fill="#0d1117"/>
+<g font-family="DejaVu Sans,Arial,sans-serif">
+<text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · technical debt payoff</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">0/155 capabilities complete · 0 in progress · 8 areas · debt-v1</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">0.00%</text>
+<text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted technical debt payoff</text>
+<rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
+<rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">0.00% verified complete</text>
+<rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
+<text x="240.00" y="113" fill="#c9d1d9" font-size="12">+0.00% partial credit (verified steps)</text>
+<rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">100.00% remaining</text>
+<text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
+<text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of the debt tracker · fill = area progress</text>
+<g><title>JavaScript and WebAssembly: 0.00% of 20% engine weight (0.00 engine points)</title>
+<rect x="25.00" y="150" width="188.40" height="32" rx="3" fill="#21262d"/>
+<rect x="118.70" y="184" width="1" height="4" fill="#30363d"/>
+<text x="119.20" y="198" fill="#8b949e" font-size="10" text-anchor="middle">JS/Wasm</text>
+</g>
+<g><title>Layout, text and editing: 0.00% of 14% engine weight (0.00 engine points)</title>
+<rect x="215.40" y="150" width="131.28" height="32" rx="3" fill="#21262d"/>
+<rect x="280.54" y="184" width="1" height="16" fill="#30363d"/>
+<text x="281.04" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Layout</text>
+</g>
+<g><title>Paint, SVG, codecs and GPU: 0.00% of 12% engine weight (0.00 engine points)</title>
+<rect x="348.68" y="150" width="112.24" height="32" rx="3" fill="#21262d"/>
+<rect x="404.30" y="184" width="1" height="4" fill="#30363d"/>
+<text x="404.80" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Paint</text>
+</g>
+<g><title>HTML, DOM, CSS and style: 0.00% of 12% engine weight (0.00 engine points)</title>
+<rect x="462.92" y="150" width="112.24" height="32" rx="3" fill="#21262d"/>
+<rect x="518.54" y="184" width="1" height="16" fill="#30363d"/>
+<text x="519.04" y="210" fill="#8b949e" font-size="10" text-anchor="middle">HTML/CSS</text>
+</g>
+<g><title>Web APIs and storage: 0.00% of 10% engine weight (0.00 engine points)</title>
+<rect x="577.16" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="623.26" y="184" width="1" height="4" fill="#30363d"/>
+<text x="623.76" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Web APIs</text>
+</g>
+<g><title>Network and loading: 0.00% of 10% engine weight (0.00 engine points)</title>
+<rect x="672.36" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="718.46" y="184" width="1" height="16" fill="#30363d"/>
+<text x="718.96" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Network</text>
+</g>
+<g><title>Desktop host, shell and a11y: 0.00% of 10% engine weight (0.00 engine points)</title>
+<rect x="767.56" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="813.66" y="184" width="1" height="4" fill="#30363d"/>
+<text x="814.16" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Host</text>
+</g>
+<g><title>Security, isolation, filtering and extensions: 0.00% of 12% engine weight (0.00 engine points)</title>
+<rect x="862.76" y="150" width="112.24" height="32" rx="3" fill="#21262d"/>
+<rect x="918.38" y="184" width="1" height="16" fill="#30363d"/>
+<text x="918.88" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Sec/Ext</text>
+</g>
+<text x="24.00" y="246" fill="#f0f6fc" font-size="14" font-weight="600">Payoff waves</text>
+<text x="976.00" y="246" fill="#8b949e" font-size="11" text-anchor="end">share = portion of the debt tracker scheduled in that wave</text>
+<g><title>D1 Bad debt, host and network core: 0.00% (0/25 capabilities, 21.57% of engine)</title>
+<text x="24.00" y="278" fill="#8b949e" font-size="12" font-weight="600">D1</text>
+<text x="60.00" y="278" fill="#c9d1d9" font-size="12">Bad debt, host and network core</text>
+<rect x="224.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="434.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="488.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">21.57%</text>
+</g>
+<g><title>D2 Standards, JS, layout and Web APIs: 0.00% (0/84 capabilities, 48.39% of engine)</title>
+<text x="24.00" y="308" fill="#8b949e" font-size="12" font-weight="600">D2</text>
+<text x="60.00" y="308" fill="#c9d1d9" font-size="12">Standards, JS, layout and Web APIs</text>
+<rect x="224.00" y="299" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="434.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="488.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">48.39%</text>
+</g>
+<g><title>D3 Performance, GPU, filtering and extensions: 0.00% (0/43 capabilities, 27.90% of engine)</title>
+<text x="512.00" y="278" fill="#8b949e" font-size="12" font-weight="600">D3</text>
+<text x="548.00" y="278" fill="#c9d1d9" font-size="12">Performance, GPU, filtering and extensions</text>
+<rect x="712.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="922.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="976.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">27.90%</text>
+</g>
+<g><title>D4 Hosted CI and device-external debt: 0.00% (0/3 capabilities, 2.12% of engine)</title>
+<text x="512.00" y="308" fill="#8b949e" font-size="12" font-weight="600">D4</text>
+<text x="548.00" y="308" fill="#c9d1d9" font-size="12">Hosted CI and device-external debt</text>
+<rect x="712.00" y="299" width="150.00" height="10" rx="3" fill="#21262d"/>
+<text x="922.00" y="308" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<text x="976.00" y="308" fill="#8b949e" font-size="11" text-anchor="end">2.12%</text>
+</g>
+<text x="24.00" y="354" fill="#f0f6fc" font-size="14" font-weight="600">Areas</text>
+<text x="24.00" y="376" fill="#8b949e" font-size="11">Area</text>
+<text x="236.00" y="376" fill="#8b949e" font-size="11" text-anchor="end">Weight</text>
+<text x="252.00" y="376" fill="#8b949e" font-size="11">Progress</text>
+<text x="504.00" y="376" fill="#8b949e" font-size="11" text-anchor="end">Done</text>
+<text x="520.00" y="376" fill="#8b949e" font-size="11">Capabilities (width = relative scope)</text>
+<text x="976.00" y="376" fill="#8b949e" font-size="11" text-anchor="end">Points</text>
+<rect x="24" y="383" width="952" height="1" fill="#30363d"/>
+<g><title>JavaScript and WebAssembly: 0/37 capabilities complete, 0.00% done, 0.00 of 20 engine points</title>
+<text x="32.00" y="407" fill="#f0f6fc" font-size="12">JavaScript and WebAssembly</text>
+<text x="236.00" y="407" fill="#8b949e" font-size="12" text-anchor="end">20%</text>
+<rect x="252.00" y="398" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="407" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-89: Decorators, explicit resource management and import phases are unsupported syntax: planned, size 2, D2</title>
+<rect x="520.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-99: Annex B function-in-block semantics are missing (mapped arguments objects paid): planned, size 2, D2</title>
+<rect x="530.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-106: Function.prototype.toString prints every function in the native form (eval paid): planned, size 2, D2</title>
+<rect x="540.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-107: CLDR collation still needs full tailorings, implicit weights and conformance evidence: planned, size 2, D2</title>
+<rect x="550.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-108: Date local time is one fixed offset: no time zone database, no daylight saving time: planned, size 2, D2</title>
+<rect x="560.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-112: BigInt results are capped at 2²⁰ bits and multiplication and division are schoolbook (quadratic): planned, size 2, D3</title>
+<rect x="570.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-113: for-in over a proxy collects every key before the loop runs, so traps fire earlier than the specification&#x27;s lazy enum...: planned, size 2, D2</title>
+<rect x="580.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-114: caller and arguments of a sloppy function read as null through %ThrowTypeError% instead of throwing: planned, size 2, D2</title>
+<rect x="590.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-115: A SharedArrayBuffer is shared within one agent only (no cross-agent byte store until workers); typed array elements a...: planned, size 2, D2</title>
+<rect x="600.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-117: Intl list formatting uses fixed templates and best fit uses likely-subtag fallback: planned, size 2, D2</title>
+<rect x="610.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-118: A realm is never freed while its agent lives, and its intrinsics are created eagerly (about 119 KB each): planned, size 2, D2</title>
+<rect x="620.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-120: Intl embeds 8 MB of all-locale data packs, keeps a second copy of the plural rules and approximates ICU&#x27;s range and c...: planned, size 2, D2</title>
+<rect x="630.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-121: Intl.Segmenter uses the untailored UAX #29 rules: no dictionary words for Chinese, Japanese or Thai, no sentence supp...: planned, size 2, D2</title>
+<rect x="640.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-122: DateTimeFormat uses a limited calendar set, Gregorian pattern selection and GMT fallbacks for zone names: planned, size 2, D2</title>
+<rect x="650.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-124: DOMException has the base interface, with native stacks, derived quota exceptions and structured cloning deferred: planned, size 2, D2</title>
+<rect x="660.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-137: Web-legacy library surface is missing: Annex B escape/unescape and String HTML methods, __defineGetter__ and its sibl...: planned, size 2, D2</title>
+<rect x="670.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-138: Some statement completion values are wrong, and parameter defaults and for-in/for-of heads miss their TDZ errors: planned, size 3, D1</title>
+<rect x="680.00" y="396" width="13.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-141: Class, function and direct-eval edge semantics: derived-constructor return override in catch/finally, inferred names...: planned, size 3, D1</title>
+<rect x="695.00" y="396" width="13.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-143: Recent-edition and stage 3 library features are missing (iterator chunking, zip, includes and join, immutable ArrayBu...: planned, size 2, D2</title>
+<rect x="710.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-144: Proper tail calls are not implemented, as in V8 and SpiderMonkey: planned, size 2, D2</title>
+<rect x="720.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-145: The Test262 execution gates run only by hand on an x86-64 host: no hosted CI job and no 32-bit, ARM64 or big-endian run: planned, size 2, D4, external dependency: Requires hosted CI runners or real mobile devices</title>
+<rect x="730.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-187: Code from eval, new Function, class field initializers, generated constructor bodies and module scripts carries no de...: planned, size 2, D2</title>
+<rect x="740.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-223: Shared memories and atomics stay in the allocating agent: waits never wake, a matching wait times out at once or trap...: planned, size 2, D2</title>
+<rect x="750.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-234: exnref stays in the invocation that caught it (no table, global or host crossing), legacy try/catch/delegate are unsu...: planned, size 2, D2</title>
+<rect x="760.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-270: The write barrier is cell-granular: a store logs the whole cell and the collector rescans all of it, so one store int...: planned, size 2, D2</title>
+<rect x="770.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-271: Agents with an execution host (browser pages) keep the full stop-the-world joint DOM/JS collector; generational and i...: planned, size 2, D2</title>
+<rect x="780.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-272: Marking runs on the mutator thread (in slices); only the release of dead cells&#x27; storage is concurrent: planned, size 2, D2</title>
+<rect x="790.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-273: No minor collections while a major cycle marks or sweeps: nursery garbage made during a cycle waits for the next cycle: planned, size 2, D2</title>
+<rect x="800.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-275: The atomic finish of a major cycle rescans the roots and traced host state and runs the ephemeron fixpoint in one pau...: planned, size 2, D2</title>
+<rect x="810.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-276: The baseline and optimizing JIT tiers run only when RUSTIC_JIT or Agent::set_jit turns them on; every other agent int...: planned, size 2, D3</title>
+<rect x="820.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-280: Renderer sandboxes do not restrict executable memory (seccomp allows PROT_EXEC, no Windows ACG) and macOS release sig...: planned, size 2, D3</title>
+<rect x="830.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-264: Interpreter fast paths are narrow: quickening specializes only Number + - *, integer-literal + - &amp;, relational jumps...: planned, size 2, D3</title>
+<rect x="840.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-265: The script code cache covers classic scripts run through Agent::evaluate_source only: modules, workers, event-handler...: planned, size 2, D3</title>
+<rect x="850.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-266: The code cache lives in memory per rustic_engine::Engine and is partitioned by document origin only: the CLI&#x27;s render...: planned, size 2, D3</title>
+<rect x="860.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-292: Hidden pages throttle timers and animation frames only: dedicated workers, WebSocket and media work keep running at f...: planned, size 2, D2</title>
+<rect x="870.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-296: The optimizing JIT tier does not inline: every call leaves optimized code for the interpreter, and callee feedback is...: planned, size 2, D3</title>
+<rect x="880.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-297: Optimized code speculates only on Number and Boolean operands and writes every result through to the frame copy: prop...: planned, size 2, D3</title>
+<rect x="890.00" y="396" width="8.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="407" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Layout, text and editing: 0/26 capabilities complete, 0.00% done, 0.00 of 14 engine points</title>
+<rect x="24" y="418" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="437" fill="#f0f6fc" font-size="12">Layout, text and editing</text>
+<text x="236.00" y="437" fill="#8b949e" font-size="12" text-anchor="end">14%</text>
+<rect x="252.00" y="428" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="437" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-39: Normal flow normalization before other formatting contexts and line layout: planned, size 2, D2</title>
+<rect x="520.00" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-45: Spec-permitted approximations in floats, static positions and scroll geometry: planned, size 2, D2</title>
+<rect x="534.62" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-49: Flex and replaced sizing approximations pending text baselines and layout WPT: planned, size 2, D2</title>
+<rect x="549.23" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-70: Atomic inlines and block-in-inline splitting: baseline, relative-offset and paint-order approximations: planned, size 2, D2</title>
+<rect x="563.85" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-71: Sticky positioning: no overflow adjustment, no nested sticky composition, inline sticky boxes stay static: planned, size 2, D2</title>
+<rect x="578.46" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-72: css-flexbox WPT comparison: 42 of 91 static pages fail (images, orthogonal sizing, 5 undiagnosed): planned, size 2, D2</title>
+<rect x="593.08" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-86: Cross-source optional ligatures, selected-break reshaping and advanced carets: planned, size 2, D2</title>
+<rect x="607.69" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-87: English-only auto resources, SA segmentation and Level 4 phrases: planned, size 2, D2</title>
+<rect x="622.31" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-147: The default depth limit (256 edges) flattens deep pages earlier than Chromium&#x27;s cap (514): planned, size 2, D2</title>
+<rect x="636.92" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-180: Script scrolling covers positions, the scroll methods and scroll events only: no scrollWidth/scrollHeight/clientWidth...: planned, size 2, D2</title>
+<rect x="651.54" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-192: Pages with form controls cannot be laid out yet (form controls are special elements the block reference does not supp...: planned, size 2, D2</title>
+<rect x="666.15" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-194: Text controls move the caret by code point (no grapheme or word movement, no Ctrl+Arrow), have no undo/redo or clipbo...: planned, size 2, D2</title>
+<rect x="680.77" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-251: Variable fonts vary glyphs and advances only: font-wide metrics (MVAR: ascent, x-height, underline) and vertical VVAR...: planned, size 2, D2</title>
+<rect x="695.38" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-252: Color glyphs: COLR Porter-Duff composites other than source-over paint as source-over, gradients paint as one-color b...: planned, size 2, D2</title>
+<rect x="710.00" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-258: 494 of the 1,573 pinned css-text/css-fonts WPT reftests still fail (down from 839; 1,079 pass): vertical writing-mode...: planned, size 2, D2</title>
+<rect x="724.62" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-209: Grid subset: no masonry, horizontal-tb only (inline-axis baseline alignment falls back to start), no baseline sharing...: planned, size 2, D2</title>
+<rect x="739.23" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-210: css-grid WPT comparison: 65 of 168 static pages fail, every one reviewed (masonry, baselines across writing modes and...: planned, size 2, D2</title>
+<rect x="753.85" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-211: Table subset: collapsed borders place cells by whole rather than half borders; column boxes get no geometry and table...: planned, size 2, D2</title>
+<rect x="768.46" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-212: Vertical writing modes lay out by transposition; no opposite-direction parallel children, cross-mode baselines, compr...: planned, size 2, D2</title>
+<rect x="783.08" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-213: Web fonts load before the first layout (no font-display periods or relayout on arrival); local() matches family names...: planned, size 2, D2</title>
+<rect x="797.69" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-225: Containment without remembered sizes (contain-intrinsic-* auto &lt;length&gt; is the length, a bare auto parses as none), o...: planned, size 2, D2</title>
+<rect x="812.31" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-226: Incremental relayout handles one changed range per update and only boundaries whose ancestors are all block container...: planned, size 2, D2</title>
+<rect x="826.92" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-230: Editing hosts decide blocks from element names, not computed display; without line geometry the caret moves by paragr...: planned, size 2, D2</title>
+<rect x="841.54" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-231: Undo restores a host from a flat snapshot, so node identity inside the host does not survive undo; the history keeps...: planned, size 2, D2</title>
+<rect x="856.15" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-232: execCommand formatting reads and writes elements only (styleWithCSS and computed font weights are ignored), a collaps...: planned, size 2, D2</title>
+<rect x="870.77" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-249: Pagination breaks only between lines and leaf blocks: no break-before/after: avoid, no left/right blank pages, no @pa...: planned, size 2, D2</title>
+<rect x="885.38" y="426" width="12.62" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="437" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Paint, SVG, codecs and GPU: 0/20 capabilities complete, 0.00% done, 0.00 of 12 engine points</title>
+<text x="32.00" y="467" fill="#f0f6fc" font-size="12">Paint, SVG, codecs and GPU</text>
+<text x="236.00" y="467" fill="#8b949e" font-size="12" text-anchor="end">12%</text>
+<rect x="252.00" y="458" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="467" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-41: First paint slice: gamut clipping, stored-only PNG, conflated corner joins: planned, size 2, D3</title>
+<rect x="520.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-46: Opacity groups allocate a full surface each instead of their bounds: planned, size 2, D3</title>
+<rect x="539.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-51: PNG ignores color management; inflate decodes Huffman codes bit by bit: planned, size 2, D3</title>
+<rect x="558.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-54: First outline painting: solid/double only, auto as solid, per-fragment inline outlines: planned, size 2, D3</title>
+<rect x="577.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-55: First border-radius: single-axis overflow ignores radii, per-fragment inline curves, unsnapped side joins: planned, size 2, D3</title>
+<rect x="596.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-56: First clip-path: no url()/SVG, no evenodd, no xywh()/rect()/path()/shape(), full-surface layers: planned, size 2, D3</title>
+<rect x="615.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-57: First transforms: preserve-3d flattened, layout unaware of transformed containing blocks, approximate projected curves: planned, size 2, D3</title>
+<rect x="634.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-58: First shadows, blending and filters: sRGB filters, full-surface groups, no ink overflow, approximate blur under trans...: planned, size 2, D3</title>
+<rect x="653.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-59: CPU tile culling skips irrelevant commands. Filter-margin changes still repaint everything, damage uses a common-pref...: planned, size 2, D3</title>
+<rect x="672.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-80: JPEG: no arithmetic coding, lossless, hierarchical, 12-bit or DNL; color management ignored: planned, size 2, D3</title>
+<rect x="691.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-81: WebP and PNG ignore ICC/EXIF metadata; only JPEG applies EXIF orientation: planned, size 2, D3</title>
+<rect x="710.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-82: Animated GIF/WebP decode every frame but paint only the first: planned, size 2, D3</title>
+<rect x="729.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-84: Decoder speed: bit-serial VP8L/JPEG slow paths, per-pixel loops; simple VP8 filter and multi-partition frames lack re...: planned, size 2, D3</title>
+<rect x="748.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-162: gzip and deflate response bodies are buffered whole (up to max_body_bytes) and inflated at the end of the body; only...: planned, size 2, D3</title>
+<rect x="767.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-177: Frames are composited by linear coverage (ADR 0062): exact under clips, opacity and overlays, approximate under non-n...: planned, size 2, D3</title>
+<rect x="786.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-181: Scenes layer the viewport, fixed/viewport-sticky boxes and top-level scroll containers only: nested containers, conta...: planned, size 2, D3</title>
+<rect x="805.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-184: The GPU process receives the page and frame pixels over its pipe and returns the composited page for every composited...: planned, size 2, D3</title>
+<rect x="824.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-185: rustic view presents frames composited in the broker; the GPU process does not own the window surface yet: planned, size 2, D3</title>
+<rect x="843.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-291: No explicit GPU power states: hidden and idle pages simply ask for no frames, and the host never selects a low-power...: planned, size 2, D3</title>
+<rect x="862.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-220: Inline and image SVG without patterns (their fallback paints), filters, luminance masks (a mask clips to its shapes),...: planned, size 2, D3</title>
+<rect x="881.00" y="456" width="17.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="467" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>HTML, DOM, CSS and style: 0/18 capabilities complete, 0.00% done, 0.00 of 12 engine points</title>
+<rect x="24" y="478" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="497" fill="#f0f6fc" font-size="12">HTML, DOM, CSS and style</text>
+<text x="236.00" y="497" fill="#8b949e" font-size="12" text-anchor="end">12%</text>
+<rect x="252.00" y="488" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-13: Five spec state-machine functions exceed 100 lines: planned, size 2, D2</title>
+<rect x="520.00" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-25: Layers declared in a non-matching @media still take a place in the layer order: planned, size 2, D2</title>
+<rect x="541.11" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-27: white-space is a longhand instead of a shorthand for the CSS Text 4 longhands: planned, size 2, D2</title>
+<rect x="562.22" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-36: Filtered :nth-child(... of S) mutations use full restyles: planned, size 2, D2</title>
+<rect x="583.33" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-48: Children of a display:contents child of a flex container are not blockified: planned, size 2, D2</title>
+<rect x="604.44" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-119: Scoped styles use the full-restyle path after a DOM mutation: planned, size 2, D2</title>
+<rect x="625.56" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-127: Element and attribute names use scalar UTF-8 storage: planned, size 2, D2</title>
+<rect x="646.67" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-131: Initial click and keyboard delivery leaves extended input events, signal-driven removal, shadow retargeting and HTML...: planned, size 2, D2</title>
+<rect x="667.78" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-132: Headless timers bind at the turn boundary and frame callbacks use host time and exception counts: planned, size 2, D2</title>
+<rect x="688.89" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-133: Adoption of subtrees containing retained parser or script nodes and dynamic document markup have explicit exceptions: planned, size 2, D2</title>
+<rect x="710.00" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-135: Static local JavaScript modules share a map. Dynamic imports, import maps and data module types are pending.: planned, size 2, D2</title>
+<rect x="731.11" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-154: Focus and validity are not style states, control values are not painted, and select, labels, selection, caret, patter...: planned, size 2, D2</title>
+<rect x="752.22" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-282: The parallel style pre-pass runs only for whole-document walks without shadow roots or @container rules; restyles, sh...: planned, size 2, D3</title>
+<rect x="773.33" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-214: element.style keeps declarations as written in the style attribute: shorthands are not expanded into longhands, value...: planned, size 2, D2</title>
+<rect x="794.44" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-221: Multi-column without column-span, column rules, nested multi-column containers or fragmented box decorations; ruby as...: planned, size 2, D2</title>
+<rect x="815.56" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-219: Form controls and lists by approximation: text fields and checkable inputs paint their live value and checkedness (si...: planned, size 2, D2</title>
+<rect x="836.67" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-215: Partly paid 2026-11-29 (Selection added): ranges without getElementsByName or Range geometry; live-range nodes stay r...: planned, size 2, D2</title>
+<rect x="857.78" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-233: XML documents serialize and parse as HTML, DOMParser has no XML parser (XML types return a parsererror document), set...: planned, size 2, D2</title>
+<rect x="878.89" y="486" width="19.11" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Web APIs and storage: 0/16 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<text x="32.00" y="527" fill="#f0f6fc" font-size="12">Web APIs and storage</text>
+<text x="236.00" y="527" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
+<rect x="252.00" y="518" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="527" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-126: The page host exposes a subset of HTML and DOM interfaces: planned, size 2, D2</title>
+<rect x="520.00" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-129: Descendant and named collection reads scan live nodes and attributes: planned, size 2, D2</title>
+<rect x="543.75" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-130: Window is scoped to one top-level document, with named properties, navigation and origin checks deferred: planned, size 2, D2</title>
+<rect x="567.50" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-149: getComputedStyle throws a TypeError for any colon-prefixed pseudo-element argument instead of returning pseudo-elemen...: planned, size 2, D2</title>
+<rect x="591.25" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-151: Records for parser and host edits find interested observers when the journal is drained at the next binding call or c...: planned, size 2, D2</title>
+<rect x="615.00" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-152: Error reports carry no script URL or line and column, location is absent, and the console does not interpret format s...: planned, size 2, D2</title>
+<rect x="638.75" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-155: ResizeObserver keeps observers and targets alive while observing, uses one device pixel per CSS pixel and horizontal...: planned, size 2, D2</title>
+<rect x="662.50" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-167: Web Storage changes fire no storage event in other documents with the same storage key: planned, size 2, D2</title>
+<rect x="686.25" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-168: The HTTP cache is in memory only: persistent profiles do not keep it, and there is no Cache-Control: immutable, stale...: planned, size 2, D3</title>
+<rect x="710.00" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-173: The browser strip (tabs, address, find, permission prompt, download notice; ADR 0074) and the permission and clipboar...: planned, size 2, D2</title>
+<rect x="733.75" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-178: Only render in a split run loads frames; --single-process, reftest, dump commands and hit-test show frames white or e...: planned, size 2, D2</title>
+<rect x="757.50" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-242: AbortSignal.any() keeps every dependent signal alive from its sources until they abort, so a long-lived source signal...: planned, size 2, D2</title>
+<rect x="781.25" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-243: Request bodies cannot be a ReadableStream (no duplex: &quot;half&quot; streaming upload), and a network Response.body buffers t...: planned, size 2, D2</title>
+<rect x="805.00" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-255: Messaging reaches only this page: a port object waiting for its transferred peer can be collected, BroadcastChannel s...: planned, size 2, D2</title>
+<rect x="828.75" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-257: Events fired from native tasks run every listener before the microtask checkpoint; HTML checks microtasks after each...: planned, size 2, D2</title>
+<rect x="852.50" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-260: Blob URLs resolve at fetch time in fetch() only: a Request does not bind its entry, the document loader, subresources...: planned, size 2, D2</title>
+<rect x="876.25" y="516" width="21.75" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="527" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Network and loading: 0/10 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<rect x="24" y="538" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="557" fill="#f0f6fc" font-size="12">Network and loading</text>
+<text x="236.00" y="557" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
+<rect x="252.00" y="548" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="557" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-163: CSP violation reports are returned to the caller (the console) but never sent: no report-uri or report-to delivery, n...: planned, size 2, D1</title>
+<rect x="520.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-189: network.requests lists only requests of network documents (--allow-origin); local-file loads and frames&#x27; requests are...: planned, size 2, D1</title>
+<rect x="558.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-198: Frame and popup documents are read whole in the broker before their renderer parses them; only top-level documents st...: planned, size 2, D1</title>
+<rect x="596.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-235: WebSockets offer no permessage-deflate extension, never run over HTTP/2 (RFC 8441) or proxies: planned, size 2, D1</title>
+<rect x="634.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-246: Interceptors see the initiator&#x27;s origin, not the requesting document&#x27;s URL, tab, frame or profile: the blocker uses o...: planned, size 2, D1</title>
+<rect x="672.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-253: A WebSocket stays rooted until its close event whatever its listeners, MessageEvent accepts only the Window as source...: planned, size 2, D1</title>
+<rect x="710.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-261: HTTP/3 is tried before TCP instead of raced against it, so the first request to a blackholed Alt-Svc alternative wait...: planned, size 2, D1</title>
+<rect x="748.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-288: The preload scanner skips what it cannot reproduce exactly (elements with their own referrerpolicy, as=font preloads...: planned, size 2, D1</title>
+<rect x="786.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-289: Speculation rules: only inline list prefetch (prerender rules degrade to prefetch; no document rules, external rule s...: planned, size 2, D1</title>
+<rect x="824.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-224: HTTP/2: the HPACK encoder never indexes (larger request headers), no priority signals, simultaneous first requests to...: planned, size 2, D1</title>
+<rect x="862.00" y="546" width="36.00" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="557" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Desktop host, shell and a11y: 0/13 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<text x="32.00" y="587" fill="#f0f6fc" font-size="12">Desktop host, shell and a11y</text>
+<text x="236.00" y="587" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
+<rect x="252.00" y="578" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="587" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-188: Inline script lines are mapped to document lines by finding the script text in the document bytes, which works only f...: planned, size 2, D1</title>
+<rect x="520.00" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-190: Automation protocol 1 has no CSS matched-rule or cascade inspection, no key or pointer-move input (only clicks), no D...: planned, size 2, D1</title>
+<rect x="549.23" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-193: The whole tree is rebuilt, encoded and sent for every request and, while an assistive technology listens, for every r...: planned, size 2, D1</title>
+<rect x="578.46" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-195: Find in page searches within one text fragment (a phrase across lines or elements is not found) and estimates a match...: planned, size 2, D1</title>
+<rect x="607.69" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-199: The AT-SPI graph of AccessKit 0.25 carries quick-xml 0.38 (RUSTSEC-2026-0194/0195, reached only by atspi-common&#x27;s own...: planned, size 2, D1</title>
+<rect x="636.92" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-290: A discarded tab keeps only its history entry and scroll position: DOM, form and script state are lost, and document.w...: planned, size 2, D1</title>
+<rect x="666.15" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-293: Memory pressure empties only the renderer&#x27;s style sharing cache (and collects garbage when critical): decoded images...: planned, size 2, D1</title>
+<rect x="695.38" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-295: Windows reports no memory pressure (no safe wrapper for CreateMemoryResourceNotification), and macOS is polled throug...: planned, size 2, D1</title>
+<rect x="724.62" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-298: The strip fits text by an average character width rather than measured glyph runs, its theme, direction and UI scale...: planned, size 2, D1</title>
+<rect x="753.85" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-299: Policy is read from one file per platform (no Windows registry, no macOS configuration profiles), and of the 33 setti...: planned, size 2, D1</title>
+<rect x="783.08" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-300: History titles are the tab&#x27;s host or file name (renderers do not report document titles to the strip), the whole hist...: planned, size 2, D1</title>
+<rect x="812.31" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-303: Page tools read the source again (a network page is fetched a second time, while the window waits), reader mode shows...: planned, size 2, D1</title>
+<rect x="841.54" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-304: Shields changes last for the run (dynamic rules are not saved), extension popups are not drawn and the extensions pag...: planned, size 2, D1</title>
+<rect x="870.77" y="576" width="27.23" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="587" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<g><title>Security, isolation, filtering and extensions: 0/15 capabilities complete, 0.00% done, 0.00 of 12 engine points</title>
+<rect x="24" y="598" width="952" height="30" fill="#161b22"/>
+<text x="32.00" y="617" fill="#f0f6fc" font-size="12">Security, isolation, filtering and extensions</text>
+<text x="236.00" y="617" fill="#8b949e" font-size="12" text-anchor="end">12%</text>
+<rect x="252.00" y="608" width="200.00" height="10" rx="3" fill="#21262d"/>
+<text x="504.00" y="617" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<g><title>TD-04: Invariant expect/indexing in library code: planned, size 2, D3</title>
+<rect x="520.00" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-07: Progress bot commits to main, so feature drifts: planned, size 2, D4, external dependency: Requires hosted CI runners or real mobile devices</title>
+<rect x="545.33" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-12: Hosted desktop tests run on x64 and ARM64. Android has compile checks and an isolation emulator job. iOS is compile-c...: planned, size 2, D4, external dependency: Requires hosted CI runners or real mobile devices</title>
+<rect x="570.67" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-170: Broker/renderer IPC copies every body through a pipe: no shared memory, one outstanding request per renderer: planned, size 2, D3</title>
+<rect x="596.00" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-175: The Linux sandbox binds all of /usr read-only and needs bubblewrap on PATH: planned, size 2, D3</title>
+<rect x="621.33" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-237: Rustic Block refuses filters with the upstream options cname, ipaddress=, permissions=, replace=, urlskip= and uritra...: planned, size 2, D3</title>
+<rect x="646.67" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-238: Procedural :xpath() and :shadow() are not ported, and hiding is visible to pages: the isolated world inserts a &lt;style...: planned, size 2, D3</title>
+<rect x="672.00" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-240: Thirteen scriptlets and seven redirect resources are packaged; the rest of upstream&#x27;s scriptlets (abort-current-scrip...: planned, size 2, D3</title>
+<rect x="697.33" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-245: ##^ HTML filters run in the isolated world when the document is handed to the blocker, not on the response stream, so...: planned, size 2, D3</title>
+<rect x="722.67" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-247: Isolated worlds have no timers, content-script CSS is a DOM &lt;style&gt;, and page MutationObservers are not told of world...: planned, size 2, D3</title>
+<rect x="748.00" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-248: rustic.responseFilter (StreamFilter) transforms whole bodies through filter_body; the fetcher does not stream bodies...: planned, size 2, D3</title>
+<rect x="773.33" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-250: Scriptlets run as one host script when the blocker receives the scripted document, after the parse, not before parser...: planned, size 2, D3</title>
+<rect x="798.67" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-294: The multi-tab resident set of rustic view (renderers, layout, images, fonts, scripts) is not measured on reference de...: planned, size 2, D3</title>
+<rect x="824.00" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-256: The webNavigation, contextMenus, notifications, dns and privacy permissions are granted but their rustic.* namespaces...: planned, size 2, D3</title>
+<rect x="849.33" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<g><title>TD-259: A 100,000-filter list costs about 140 MiB of resident memory (each filter keeps its parsed form, raw text and compile...: planned, size 2, D3</title>
+<rect x="874.67" y="606" width="23.33" height="14" rx="2" fill="#30363d"/>
+</g>
+<text x="976.00" y="617" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+</g>
+<rect x="24" y="646" width="12" height="12" rx="2" fill="#2ea043"/>
+<text x="44.00" y="657" fill="#c9d1d9" font-size="12">Verified complete</text>
+<rect x="190" y="646" width="12" height="12" rx="2" fill="#388bfd"/>
+<text x="210.00" y="657" fill="#c9d1d9" font-size="12">Partial credit from verified steps</text>
+<rect x="450" y="646" width="12" height="12" rx="2" fill="#30363d" stroke="#388bfd"/>
+<text x="470.00" y="657" fill="#c9d1d9" font-size="12">In progress (outlined)</text>
+<rect x="640" y="646" width="12" height="12" rx="2" fill="#30363d"/>
+<text x="660.00" y="657" fill="#c9d1d9" font-size="12">Planned / remaining</text>
+<text x="24.00" y="684" fill="#c9d1d9" font-size="11">Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires paying every open TD-NN row in docs/TECH_DEBT.md with regression tests.</text>
+<text x="24.00" y="704" fill="#8b949e" font-size="11">Weighted delivery progress · not a web-compatibility percentage</text>
+</g>
+</svg>

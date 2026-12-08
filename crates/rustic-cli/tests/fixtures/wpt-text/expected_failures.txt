@@ -323,8 +323,6 @@ css__css-text__white-space__text-wrap-balance-002.html	white-space processing or
 css__css-text__white-space__text-wrap-balance-003.html	white-space processing or wrapping: renders differently from its reference
 css__css-text__white-space__text-wrap-balance-004.html	white-space processing or wrapping: renders the same as its mismatch reference
 css__css-text__white-space__text-wrap-balance-005.html	white-space processing or wrapping: renders differently from its reference
-css__css-text__white-space__text-wrap-balance-before-after-001.html	white-space processing or wrapping: unsupported: OutlineStyle
-css__css-text__white-space__text-wrap-balance-before-after-002.html	white-space processing or wrapping: unsupported: OutlineStyle
 css__css-text__white-space__text-wrap-balance-float-001.html	white-space processing or wrapping: renders differently from its reference
 css__css-text__white-space__text-wrap-balance-float-002.html	white-space processing or wrapping: renders differently from its reference
 css__css-text__white-space__text-wrap-balance-float-003.html	white-space processing or wrapping: renders differently from its reference
@@ -427,12 +425,6 @@ css__css-text__word-break__auto-phrase__word-break-auto-phrase-003.html	word-bre
 css__css-text__word-break__auto-phrase__word-break-auto-phrase-004.html	word-break: unsupported: TextLayout
 css__css-text__word-break__auto-phrase__word-break-auto-phrase-005.html	word-break: unsupported: TextLayout
 css__css-text__word-break__auto-phrase__word-break-auto-phrase-006.html	word-break: unsupported: TextLayout
-css__css-text__word-break__auto-phrase__word-break-auto-phrase-007.html	word-break: unsupported: TextLayout
-css__css-text__word-break__auto-phrase__word-break-auto-phrase-008.html	word-break: unsupported: TextLayout
-css__css-text__word-break__auto-phrase__word-break-auto-phrase-009.html	word-break: unsupported: TextLayout
-css__css-text__word-break__auto-phrase__word-break-auto-phrase-fallback-001.html	word-break: unsupported: TextLayout
-css__css-text__word-break__auto-phrase__word-break-auto-phrase-fallback-002.html	word-break: unsupported: TextLayout
-css__css-text__word-break__auto-phrase__word-break-auto-phrase-fallback-003.html	word-break: unsupported: TextLayout
 css__css-text__word-break__auto-phrase__word-break-auto-phrase-intrinsic-001.html	word-break: unsupported: TextLayout
 css__css-text__word-break__auto-phrase__word-break-auto-phrase-overflow-001.html	word-break: unsupported: TextLayout
 css__css-text__word-break__auto-phrase__word-break-auto-phrase-wbr-nobr-001.html	word-break: unsupported: TextLayout

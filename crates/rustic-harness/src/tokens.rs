@@ -294,6 +294,66 @@ impl Theme {
         }
         found
     }
+
+    /// Derive a theme with an OS accent colour, automatically adjusting
+    /// brightness and [`Role::AccentInk`] if needed so every WCAG contrast
+    /// pair in [`Theme::violations`] stays satisfied.
+    #[must_use]
+    pub fn with_accent(self, desired: Rgb) -> Self {
+        let accent_idx = Role::ALL
+            .iter()
+            .position(|r| *r == Role::Accent)
+            .unwrap_or(5);
+        let ink_idx = Role::ALL
+            .iter()
+            .position(|r| *r == Role::AccentInk)
+            .unwrap_or(6);
+        let focus_idx = Role::ALL
+            .iter()
+            .position(|r| *r == Role::Focus)
+            .unwrap_or(8);
+
+        let try_candidate = |accent: Rgb| -> Option<Self> {
+            for ink in [Rgb::hex(0xFFFFFF), Rgb::hex(0x000000)] {
+                let mut candidate = self;
+                candidate.colors[accent_idx] = accent;
+                candidate.colors[ink_idx] = ink;
+                candidate.colors[focus_idx] = accent;
+                if candidate.violations().is_empty() {
+                    return Some(candidate);
+                }
+            }
+            None
+        };
+
+        if let Some(exact) = try_candidate(desired) {
+            return exact;
+        }
+
+        // Blend step-by-step toward dark (for light themes) or bright (for dark/HC)
+        // to preserve hue while meeting WCAG contrast.
+        let targets = match self.name {
+            ThemeName::Light => [Rgb::hex(0x000000), Rgb::hex(0xFFFFFF)],
+            ThemeName::Dark | ThemeName::HighContrast => [Rgb::hex(0xFFFFFF), Rgb::hex(0x000000)],
+        };
+        for target in targets {
+            for step in 1..=20 {
+                let t = f64::from(step) / 20.0;
+                let blend = |a: u8, b: u8| -> u8 {
+                    (f64::from(a) * (1.0 - t) + f64::from(b) * t).round() as u8
+                };
+                let candidate_rgb = Rgb {
+                    r: blend(desired.r, target.r),
+                    g: blend(desired.g, target.g),
+                    b: blend(desired.b, target.b),
+                };
+                if let Some(valid) = try_candidate(candidate_rgb) {
+                    return valid;
+                }
+            }
+        }
+        self
+    }
 }
 
 /// Sizes in CSS pixels at 100% UI scale. All are multiples of `GRID`.

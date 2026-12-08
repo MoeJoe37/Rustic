@@ -96,6 +96,7 @@ pub(super) fn install_element(agent: &mut Agent, prototype: ObjectId) -> JsResul
         ("scroll", element_scroll_to as NativeFn),
         ("scrollTo", element_scroll_to),
         ("scrollBy", element_scroll_by),
+        ("scrollIntoView", element_scroll_into_view),
     ] {
         events::define_method(agent, prototype, name, method, 0)?;
     }
@@ -254,6 +255,44 @@ fn element_scroll_by(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsRe
     if let Some((node, (x, y))) = element_position(agent, receiver)? {
         let (dx, dy) = requested(agent, args, (0.0, 0.0))?;
         scroll(agent, Some(node), x + dx, y + dy)?;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+/// `Element.prototype.scrollIntoView(arg?)` (CSSOM View §7.2).
+fn element_scroll_into_view(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<Value> {
+    let Some(node) = element(agent, receiver)? else {
+        return Ok(Value::UNDEFINED);
+    };
+    let mut align_to_top = true;
+    if let Some(&arg) = args.first() {
+        if let Some(obj) = arg.as_object() {
+            let block_key = agent.heap.key("block")?;
+            let block_val = agent.get(obj, block_key)?;
+            if block_val != Value::UNDEFINED {
+                let s = crate::webidl::coerce_string(agent, block_val)?;
+                if agent.heap.string(s).to_text() == "end" {
+                    align_to_top = false;
+                }
+            }
+        } else if arg != Value::UNDEFINED {
+            align_to_top = agent.to_boolean(arg);
+        }
+    }
+    let rect_and_viewport = with_page(agent, |agent, page| {
+        let rect = page.tree.client_rect(node);
+        agent.check_native_work()?;
+        let viewport_pos = page.tree.scroll_position(None);
+        let env = page.tree.media_environment();
+        Ok((rect.ok(), viewport_pos, env.height))
+    })?;
+    if let (Some(rect), (vx, vy), vh) = rect_and_viewport {
+        let target_y = if align_to_top {
+            vy + rect[1]
+        } else {
+            vy + rect[1] + rect[3] - vh
+        };
+        scroll(agent, None, vx, finite(target_y))?;
     }
     Ok(Value::UNDEFINED)
 }

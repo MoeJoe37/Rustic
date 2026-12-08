@@ -1054,6 +1054,41 @@ pub enum PropertyValue {
     Gap(Gap),
     /// The grid template, placement and auto-flow longhands.
     Grid(crate::GridValue),
+    /// `border-image-source`.
+    Image(Image),
+    /// `text-shadow`: shadows, front first; empty for `none`.
+    TextShadow(Vec<crate::Shadow>),
+    /// `mask-image`, one entry per mask layer.
+    MaskImage(Vec<Image>),
+    /// `mask-mode`, one entry per mask layer.
+    MaskMode(Vec<crate::MaskMode>),
+    /// `object-fit`.
+    ObjectFit(ObjectFit),
+    /// `object-position`.
+    ObjectPosition(PositionValue),
+    /// `image-rendering`.
+    ImageRendering(ImageRendering),
+}
+
+keywords! {
+    /// `object-fit` values (CSS Images 3 §4.5).
+    ObjectFit {
+        Fill => "fill",
+        Contain => "contain",
+        Cover => "cover",
+        None => "none",
+        ScaleDown => "scale-down",
+    }
+}
+
+keywords! {
+    /// `image-rendering` values (CSS Images 3 §5.3).
+    ImageRendering {
+        Auto => "auto",
+        Smooth => "smooth",
+        CrispEdges => "crisp-edges",
+        Pixelated => "pixelated",
+    }
 }
 
 macro_rules! property_ids {
@@ -1312,6 +1347,13 @@ property_ids! {
     BorderStartEndRadius => "border-start-end-radius", false;
     BorderEndStartRadius => "border-end-start-radius", false;
     BorderEndEndRadius => "border-end-end-radius", false;
+    BorderImageSource => "border-image-source", false;
+    TextShadow => "text-shadow", true;
+    MaskImage => "mask-image", false;
+    MaskMode => "mask-mode", false;
+    ObjectFit => "object-fit", false;
+    ObjectPosition => "object-position", false;
+    ImageRendering => "image-rendering", true;
 }
 
 impl PropertyId {
@@ -1474,6 +1516,13 @@ impl PropertyId {
             }
             P::TransformStyle => PropertyValue::TransformStyle(crate::TransformStyle::Flat),
             P::BoxShadow => PropertyValue::BoxShadow(Vec::new()),
+            P::TextShadow => PropertyValue::TextShadow(Vec::new()),
+            P::MaskImage => PropertyValue::MaskImage(vec![Image::None]),
+            P::MaskMode => PropertyValue::MaskMode(vec![crate::MaskMode::MatchSource]),
+            P::BorderImageSource => PropertyValue::Image(Image::None),
+            P::ObjectFit => PropertyValue::ObjectFit(ObjectFit::Fill),
+            P::ObjectPosition => PropertyValue::ObjectPosition(PositionValue::center()),
+            P::ImageRendering => PropertyValue::ImageRendering(ImageRendering::Auto),
             P::Filter => PropertyValue::Filter(Vec::new()),
             P::MixBlendMode => PropertyValue::BlendMode(crate::BlendMode::Normal),
             P::Isolation => PropertyValue::Isolation(crate::Isolation::Auto),
@@ -1641,13 +1690,14 @@ impl PropertyValue {
             }
         };
         match self {
-            Self::BackgroundImage(images) => {
+            Self::BackgroundImage(images) | Self::MaskImage(images) => {
                 for image in images {
                     if let Image::Url(url) = image {
                         apply(url);
                     }
                 }
             }
+            Self::Image(Image::Url(url)) => apply(url),
             Self::ClipPath(crate::ClipPath::Url(url)) => apply(url),
             Self::Filter(functions) => {
                 for function in functions {
@@ -1663,13 +1713,113 @@ impl PropertyValue {
     /// Does the value contain a `url()`?
     pub fn has_urls(&self) -> bool {
         match self {
-            Self::BackgroundImage(images) => images.iter().any(|i| matches!(i, Image::Url(_))),
+            Self::BackgroundImage(images) | Self::MaskImage(images) => {
+                images.iter().any(|i| matches!(i, Image::Url(_)))
+            }
+            Self::Image(Image::Url(_)) => true,
             Self::ClipPath(crate::ClipPath::Url(_)) => true,
             Self::Filter(functions) => functions
                 .iter()
                 .any(|f| matches!(f, crate::FilterFunction::Url(_))),
             _ => false,
         }
+    }
+}
+
+/// Map legacy vendor-prefixed CSS property names (`-webkit-*`, `-moz-*`,
+/// `-ms-*`, `-o-*`) to their standard unprefixed equivalents.
+///
+/// Expects an ASCII-lowercase property name and returns the standard CSS
+/// property name if it is a known legacy alias, or `name` unchanged otherwise.
+pub fn resolve_prefixed_property_name(name: &str) -> &str {
+    match name {
+        "-webkit-transform" | "-moz-transform" | "-ms-transform" | "-o-transform" => "transform",
+        "-webkit-transform-origin"
+        | "-moz-transform-origin"
+        | "-ms-transform-origin"
+        | "-o-transform-origin" => "transform-origin",
+        "-webkit-transform-style" | "-moz-transform-style" => "transform-style",
+        "-webkit-perspective" | "-moz-perspective" => "perspective",
+        "-webkit-perspective-origin" | "-moz-perspective-origin" => "perspective-origin",
+        "-webkit-backface-visibility" | "-moz-backface-visibility" => "backface-visibility",
+        "-webkit-border-radius" | "-moz-border-radius" => "border-radius",
+        "-webkit-border-top-left-radius" | "-moz-border-radius-topleft" => "border-top-left-radius",
+        "-webkit-border-top-right-radius" | "-moz-border-radius-topright" => {
+            "border-top-right-radius"
+        }
+        "-webkit-border-bottom-right-radius" | "-moz-border-radius-bottomright" => {
+            "border-bottom-right-radius"
+        }
+        "-webkit-border-bottom-left-radius" | "-moz-border-radius-bottomleft" => {
+            "border-bottom-left-radius"
+        }
+        "-webkit-box-shadow" | "-moz-box-shadow" => "box-shadow",
+        "-webkit-box-sizing" | "-moz-box-sizing" => "box-sizing",
+        "-webkit-transition" | "-moz-transition" | "-o-transition" => "transition",
+        "-webkit-transition-property" | "-moz-transition-property" | "-o-transition-property" => {
+            "transition-property"
+        }
+        "-webkit-transition-duration" | "-moz-transition-duration" | "-o-transition-duration" => {
+            "transition-duration"
+        }
+        "-webkit-transition-timing-function"
+        | "-moz-transition-timing-function"
+        | "-o-transition-timing-function" => "transition-timing-function",
+        "-webkit-transition-delay" | "-moz-transition-delay" | "-o-transition-delay" => {
+            "transition-delay"
+        }
+        "-webkit-animation" | "-moz-animation" | "-o-animation" => "animation",
+        "-webkit-animation-name" | "-moz-animation-name" | "-o-animation-name" => "animation-name",
+        "-webkit-animation-duration" | "-moz-animation-duration" | "-o-animation-duration" => {
+            "animation-duration"
+        }
+        "-webkit-animation-timing-function"
+        | "-moz-animation-timing-function"
+        | "-o-animation-timing-function" => "animation-timing-function",
+        "-webkit-animation-delay" | "-moz-animation-delay" | "-o-animation-delay" => {
+            "animation-delay"
+        }
+        "-webkit-animation-iteration-count"
+        | "-moz-animation-iteration-count"
+        | "-o-animation-iteration-count" => "animation-iteration-count",
+        "-webkit-animation-direction" | "-moz-animation-direction" | "-o-animation-direction" => {
+            "animation-direction"
+        }
+        "-webkit-animation-fill-mode" | "-moz-animation-fill-mode" | "-o-animation-fill-mode" => {
+            "animation-fill-mode"
+        }
+        "-webkit-animation-play-state"
+        | "-moz-animation-play-state"
+        | "-o-animation-play-state" => "animation-play-state",
+        "-webkit-filter" => "filter",
+        "-webkit-backdrop-filter" => "backdrop-filter",
+        "-webkit-clip-path" => "clip-path",
+        "-webkit-mask-image" => "mask-image",
+        "-webkit-mask-mode" => "mask-mode",
+        "-webkit-flex" => "flex",
+        "-webkit-flex-direction" => "flex-direction",
+        "-webkit-flex-wrap" => "flex-wrap",
+        "-webkit-flex-flow" => "flex-flow",
+        "-webkit-justify-content" => "justify-content",
+        "-webkit-align-items" => "align-items",
+        "-webkit-align-self" => "align-self",
+        "-webkit-align-content" => "align-content",
+        "-webkit-flex-grow" => "flex-grow",
+        "-webkit-flex-shrink" => "flex-shrink",
+        "-webkit-flex-basis" => "flex-basis",
+        "-webkit-order" => "order",
+        "-webkit-background-size" | "-moz-background-size" => "background-size",
+        "-webkit-background-clip" | "-moz-background-clip" => "background-clip",
+        "-webkit-background-origin" | "-moz-background-origin" => "background-origin",
+        "-webkit-column-count" | "-moz-column-count" => "column-count",
+        "-webkit-column-width" | "-moz-column-width" => "column-width",
+        "-webkit-column-gap" | "-moz-column-gap" => "column-gap",
+        "-webkit-columns" | "-moz-columns" => "columns",
+        "-webkit-hyphens" | "-moz-hyphens" | "-ms-hyphens" => "hyphens",
+        "-webkit-text-decoration-line" | "-moz-text-decoration-line" => "text-decoration-line",
+        "-webkit-text-decoration-style" | "-moz-text-decoration-style" => "text-decoration-style",
+        "-webkit-text-decoration-color" | "-moz-text-decoration-color" => "text-decoration-color",
+        _ => name,
     }
 }
 
@@ -1691,6 +1841,16 @@ impl PropertyValue {
 /// ```
 pub fn parse_declaration(
     declaration: &Declaration,
+) -> Result<Vec<PropertyDeclaration>, PropertyError> {
+    parse_declaration_quirks(declaration, false)
+}
+
+/// Parse a declaration into typed longhand declarations, optionally enabling
+/// CSS Quirks Mode §3.1 (hashless hex colors) and §3.2 (unitless pixel
+/// lengths).
+pub fn parse_declaration_quirks(
+    declaration: &Declaration,
+    quirks: bool,
 ) -> Result<Vec<PropertyDeclaration>, PropertyError> {
     let parts: Vec<&Value> = declaration
         .value
@@ -1718,8 +1878,9 @@ pub fn parse_declaration(
             important,
         }]);
     }
-    let name = declaration.name.to_ascii_lowercase();
-    let longhands = longhands_of(&name).ok_or(PropertyError::UnknownProperty)?;
+    let lower = declaration.name.to_ascii_lowercase();
+    let name = resolve_prefixed_property_name(&lower);
+    let longhands = longhands_of(name).ok_or(PropertyError::UnknownProperty)?;
     let make = |property: PropertyId, value| PropertyDeclaration {
         property: property.into(),
         value,
@@ -1730,7 +1891,7 @@ pub fn parse_declaration(
             return Err(PropertyError::InvalidValue);
         }
         let value = CustomValue::new(&declaration.value).ok_or(PropertyError::InvalidValue)?;
-        let unparsed = Arc::new(UnparsedValue::new(name, value));
+        let unparsed = Arc::new(UnparsedValue::new(name.to_owned(), value));
         return Ok(longhands
             .iter()
             .map(|&p| make(p, DeclaredValue::Unparsed(Arc::clone(&unparsed))))
@@ -1747,10 +1908,10 @@ pub fn parse_declaration(
     }
     // A one-longhand shorthand (the legacy `page-break-*` aliases) maps
     // its own values.
-    let values = if longhands.len() == 1 && PropertyId::from_name(&name).is_some() {
-        vec![longhand(longhands[0], &parts).ok_or(PropertyError::InvalidValue)?]
+    let values = if longhands.len() == 1 && PropertyId::from_name(name).is_some() {
+        vec![longhand_quirks(longhands[0], &parts, quirks).ok_or(PropertyError::InvalidValue)?]
     } else {
-        shorthand(&name, &parts).ok_or(PropertyError::InvalidValue)?
+        shorthand_quirks(name, &parts, quirks).ok_or(PropertyError::InvalidValue)?
     };
     Ok(longhands
         .iter()
@@ -1761,6 +1922,7 @@ pub fn parse_declaration(
 
 /// Longhands of a property name (one for a longhand, several for a shorthand).
 pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
+    let name = resolve_prefixed_property_name(name);
     use PropertyId as P;
     const MARGIN: &[P] = &[P::MarginTop, P::MarginRight, P::MarginBottom, P::MarginLeft];
     const PADDING: &[P] = &[
@@ -1995,13 +2157,25 @@ pub(crate) fn keyword(value: &Value, expected: &str) -> bool {
 }
 
 pub(crate) fn length(value: &Value) -> Option<Length> {
+    length_quirks(value, false)
+}
+
+pub(crate) fn length_quirks(value: &Value, quirks: bool) -> Option<Length> {
     match value.token()? {
         Token::Dimension(n, unit) => Some(Length {
             value: n.value,
             unit: LengthUnit::from_name(unit)?,
         }),
-        Token::Number(n) if n.value == 0.0 => Some(Length::px(0.0)),
+        Token::Number(n) if n.value == 0.0 || quirks => Some(Length::px(n.value)),
         _ => None,
+    }
+}
+
+pub(crate) fn color_quirks(value: &Value, quirks: bool) -> Option<Color> {
+    if quirks {
+        Color::parse_quirky(value)
+    } else {
+        Color::parse(value)
     }
 }
 
@@ -2013,24 +2187,40 @@ pub(crate) fn math_function(value: &Value) -> bool {
 /// a [`LengthPercentage::Calc`] even when it simplifies to one value, so it
 /// serializes as written and its range is checked only once it resolves.
 pub(crate) fn length_percentage(value: &Value) -> Option<LengthPercentage> {
+    length_percentage_quirks(value, false)
+}
+
+pub(crate) fn length_percentage_quirks(value: &Value, quirks: bool) -> Option<LengthPercentage> {
     if math_function(value) {
         return Calc::parse_length_percentage(value).map(|c| LengthPercentage::Calc(Box::new(c)));
     }
     match value.token()? {
         Token::Percentage(n) => Some(LengthPercentage::Percentage(n.value)),
-        _ => length(value).map(LengthPercentage::Length),
+        _ => length_quirks(value, quirks).map(LengthPercentage::Length),
     }
 }
 
 pub(crate) fn nonnegative(value: &Value) -> Option<LengthPercentage> {
-    length_percentage(value).filter(|lp| !lp.is_negative())
+    nonnegative_quirks(value, false)
+}
+
+pub(crate) fn nonnegative_quirks(value: &Value, quirks: bool) -> Option<LengthPercentage> {
+    length_percentage_quirks(value, quirks).filter(|lp| !lp.is_negative())
 }
 
 pub(crate) fn lp_or_auto(value: &Value, allow_negative: bool) -> Option<LengthPercentageOrAuto> {
+    lp_or_auto_quirks(value, allow_negative, false)
+}
+
+pub(crate) fn lp_or_auto_quirks(
+    value: &Value,
+    allow_negative: bool,
+    quirks: bool,
+) -> Option<LengthPercentageOrAuto> {
     if keyword(value, "auto") {
         return Some(LengthPercentageOrAuto::Auto);
     }
-    let lp = length_percentage(value)?;
+    let lp = length_percentage_quirks(value, quirks)?;
     (allow_negative || !lp.is_negative()).then_some(LengthPercentageOrAuto::LengthPercentage(lp))
 }
 
@@ -2048,6 +2238,10 @@ fn corner_radius(parts: &[&Value]) -> Option<CornerRadius> {
 }
 
 pub(crate) fn border_width(value: &Value) -> Option<BorderWidth> {
+    border_width_quirks(value, false)
+}
+
+pub(crate) fn border_width_quirks(value: &Value, quirks: bool) -> Option<BorderWidth> {
     if let Some(name) = ident(value) {
         return match name.to_ascii_lowercase().as_str() {
             "thin" => Some(BorderWidth::Thin),
@@ -2059,7 +2253,7 @@ pub(crate) fn border_width(value: &Value) -> Option<BorderWidth> {
     if math_function(value) {
         return Calc::parse_length(value).map(|c| BorderWidth::Calc(Box::new(c)));
     }
-    length(value)
+    length_quirks(value, quirks)
         .filter(|l| l.value >= 0.0)
         .map(BorderWidth::Length)
 }
@@ -2070,7 +2264,14 @@ fn display(parts: &[&Value]) -> Option<Display> {
         .map(|v| ident(v).map(str::to_ascii_lowercase))
         .collect::<Option<_>>()?;
     match names.as_slice() {
-        [one] => Display::from_name(one),
+        [one] => Display::from_name(one).or(match one.as_str() {
+            "-webkit-box" | "-webkit-flex" | "-moz-box" | "-ms-flexbox" => Some(Display::Flex),
+            "-webkit-inline-flex"
+            | "-webkit-inline-box"
+            | "-moz-inline-box"
+            | "-ms-inline-flexbox" => Some(Display::InlineFlex),
+            _ => None,
+        }),
         [a, b] => {
             let (outer, inner) = if matches!(a.as_str(), "block" | "inline") {
                 (a.as_str(), b.as_str())
@@ -2288,7 +2489,7 @@ fn flex_flow(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
     ])
 }
 
-fn max_size(value: &Value) -> Option<MaxSize> {
+fn max_size(value: &Value, quirks: bool) -> Option<MaxSize> {
     if keyword(value, "none") {
         return Some(MaxSize::None);
     }
@@ -2299,7 +2500,17 @@ fn max_size(value: &Value) -> Option<MaxSize> {
             SizeKeyword::Fit(lp) => MaxSize::FitContent(lp),
         });
     }
-    nonnegative(value).map(MaxSize::LengthPercentage)
+    nonnegative_quirks(value, quirks).map(MaxSize::LengthPercentage)
+}
+
+fn size_quirks(value: &Value, quirks: bool) -> Option<Size> {
+    if let Some(v) = flex::size(value) {
+        return Some(v);
+    }
+    if quirks {
+        return nonnegative_quirks(value, true).map(Size::LengthPercentage);
+    }
+    None
 }
 
 fn opacity(value: &Value) -> Option<f64> {
@@ -2313,11 +2524,11 @@ fn opacity(value: &Value) -> Option<f64> {
     }
 }
 
-fn spacing(value: &Value) -> Option<Spacing> {
+fn spacing(value: &Value, quirks: bool) -> Option<Spacing> {
     if keyword(value, "normal") {
         return Some(Spacing::Normal);
     }
-    length_percentage(value).map(Spacing::LengthPercentage)
+    length_percentage_quirks(value, quirks).map(Spacing::LengthPercentage)
 }
 
 fn font_stretch(value: &Value) -> Option<FontStretch> {
@@ -2506,10 +2717,19 @@ fn font(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
 
 /// Parse a longhand value from its non-whitespace component values.
 pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<PropertyValue> {
+    longhand_quirks(property, parts, false)
+}
+
+/// Parse a longhand value, optionally enabling CSS Quirks Mode §3.1 and §3.2.
+pub(crate) fn longhand_quirks(
+    property: PropertyId,
+    parts: &[&Value],
+    quirks: bool,
+) -> Option<PropertyValue> {
     use PropertyId as P;
     if property.is_logical() {
         // A logical longhand has its physical counterparts' grammar.
-        return longhand(property.physical_template(), parts);
+        return longhand_quirks(property.physical_template(), parts, quirks);
     }
     if property == P::Display {
         return display(parts).map(PropertyValue::Display);
@@ -2568,7 +2788,7 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
                 .map(PropertyValue::BackgroundImage);
         }
         P::BackgroundPosition => {
-            return background::list(parts, background::position)
+            return background::list(parts, |p| background::position_quirks(p, quirks))
                 .map(PropertyValue::BackgroundPosition);
         }
         P::BackgroundSize => {
@@ -2589,6 +2809,18 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::ContainerName => return container_name(parts).map(PropertyValue::ContainerName),
         P::ClipPath => return crate::shape::clip_path(parts).map(PropertyValue::ClipPath),
         P::BoxShadow => return crate::effects::box_shadow(parts).map(PropertyValue::BoxShadow),
+        P::TextShadow => return crate::effects::text_shadow(parts).map(PropertyValue::TextShadow),
+        P::MaskImage => {
+            return background::list(parts, |p| background::image(single(p)?))
+                .map(PropertyValue::MaskImage);
+        }
+        P::MaskMode => {
+            return background::list(parts, |p| crate::MaskMode::from_name(ident(single(p)?)?))
+                .map(PropertyValue::MaskMode);
+        }
+        P::ObjectPosition => {
+            return background::position(parts).map(PropertyValue::ObjectPosition);
+        }
         P::Filter => return crate::effects::filter(parts).map(PropertyValue::Filter),
         P::Transform => {
             return crate::transform::transform_list(parts).map(PropertyValue::Transform);
@@ -2617,7 +2849,7 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::BorderSpacing => {
             // <length [0,∞]>{1,2}; percentages are invalid (CSS 2.2 §17.6.1).
             let one = |v: &Value| {
-                length_percentage(v)
+                length_percentage_quirks(v, quirks)
                     .filter(|d| !d.is_negative() && !matches!(d, LengthPercentage::Percentage(_)))
             };
             return match parts {
@@ -2724,6 +2956,10 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::BorderBottomLeftRadius
         | P::ClipPath
         | P::BoxShadow
+        | P::TextShadow
+        | P::MaskImage
+        | P::MaskMode
+        | P::ObjectPosition
         | P::Filter
         | P::Transform
         | P::Translate
@@ -2732,6 +2968,9 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::TransformOrigin
         | P::PerspectiveOrigin
         | P::BorderSpacing => unreachable!("handled above"),
+        P::BorderImageSource => PropertyValue::Image(background::image(value)?),
+        P::ObjectFit => PropertyValue::ObjectFit(ObjectFit::from_name(name()?)?),
+        P::ImageRendering => PropertyValue::ImageRendering(ImageRendering::from_name(name()?)?),
         P::Perspective => {
             PropertyValue::Perspective(if keyword(value, "none") {
                 None
@@ -2765,7 +3004,7 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::FontVariantCaps => PropertyValue::FontVariantCaps(FontVariantCaps::from_name(name()?)?),
         P::FontStretch => PropertyValue::FontStretch(font_stretch(value)?),
         P::Position => PropertyValue::Position(Position::from_name(name()?)?),
-        P::Top | P::Right | P::Bottom | P::Left => match lp_or_auto(value, true) {
+        P::Top | P::Right | P::Bottom | P::Left => match lp_or_auto_quirks(value, true, quirks) {
             Some(v) => PropertyValue::LengthPercentageOrAuto(v),
             None => crate::anchor::anchored(value, false, |fallback| {
                 Some(PropertyValue::LengthPercentageOrAuto(match fallback {
@@ -2816,7 +3055,7 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::Opacity => PropertyValue::Opacity(opacity(value)?),
         P::VerticalAlign => PropertyValue::VerticalAlign(match name() {
             Some(n) => VerticalAlign::Keyword(VerticalAlignKeyword::from_name(n)?),
-            None => VerticalAlign::LengthPercentage(length_percentage(value)?),
+            None => VerticalAlign::LengthPercentage(length_percentage_quirks(value, quirks)?),
         }),
         P::Direction => PropertyValue::Direction(Direction::from_name(name()?)?),
         P::WritingMode => PropertyValue::WritingMode(WritingMode::parse(name()?)?),
@@ -2825,8 +3064,8 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
             PropertyValue::TextCombineUpright(TextCombineUpright::from_name(name()?)?)
         }
         P::TextAlign => PropertyValue::TextAlign(TextAlign::from_name(name()?)?),
-        P::TextIndent => PropertyValue::LengthPercentage(length_percentage(value)?),
-        P::LetterSpacing | P::WordSpacing => PropertyValue::Spacing(spacing(value)?),
+        P::TextIndent => PropertyValue::LengthPercentage(length_percentage_quirks(value, quirks)?),
+        P::LetterSpacing | P::WordSpacing => PropertyValue::Spacing(spacing(value, quirks)?),
         P::UnicodeBidi => PropertyValue::UnicodeBidi(UnicodeBidi::from_name(name()?)?),
         P::LineBreak => PropertyValue::LineBreak(LineBreak::from_name(name()?)?),
         P::WordBreak => PropertyValue::WordBreak(WordBreak::from_name(name()?)?),
@@ -2850,20 +3089,20 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         | P::BorderTopColor
         | P::BorderRightColor
         | P::BorderBottomColor
-        | P::BorderLeftColor => PropertyValue::Color(Color::parse(value)?),
+        | P::BorderLeftColor => PropertyValue::Color(color_quirks(value, quirks)?),
         P::MarginTop | P::MarginRight | P::MarginBottom | P::MarginLeft => {
-            PropertyValue::LengthPercentageOrAuto(lp_or_auto(value, true)?)
+            PropertyValue::LengthPercentageOrAuto(lp_or_auto_quirks(value, true, quirks)?)
         }
         P::PaddingTop | P::PaddingRight | P::PaddingBottom | P::PaddingLeft => {
-            PropertyValue::LengthPercentage(nonnegative(value)?)
+            PropertyValue::LengthPercentage(nonnegative_quirks(value, quirks)?)
         }
         P::BorderTopWidth | P::BorderRightWidth | P::BorderBottomWidth | P::BorderLeftWidth => {
-            PropertyValue::BorderWidth(border_width(value)?)
+            PropertyValue::BorderWidth(border_width_quirks(value, quirks)?)
         }
         P::BorderTopStyle | P::BorderRightStyle | P::BorderBottomStyle | P::BorderLeftStyle => {
             PropertyValue::BorderStyle(BorderStyle::from_name(ident(value)?)?)
         }
-        P::Width | P::Height | P::MinWidth | P::MinHeight => match flex::size(value) {
+        P::Width | P::Height | P::MinWidth | P::MinHeight => match size_quirks(value, quirks) {
             Some(v) => PropertyValue::Size(v),
             None => crate::anchor::anchored(value, true, |fallback| {
                 Some(PropertyValue::Size(match fallback {
@@ -2873,7 +3112,7 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
                 }))
             })?,
         },
-        P::MaxWidth | P::MaxHeight => match max_size(value) {
+        P::MaxWidth | P::MaxHeight => match max_size(value, quirks) {
             Some(v) => PropertyValue::MaxSize(v),
             None => crate::anchor::anchored(value, true, |fallback| {
                 Some(PropertyValue::MaxSize(match fallback {
@@ -2886,7 +3125,7 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
         P::BoxSizing => PropertyValue::BoxSizing(BoxSizing::from_name(ident(value)?)?),
         P::FontSize => PropertyValue::FontSize(match ident(value) {
             Some(name) => FontSize::Keyword(FontSizeKeyword::from_name(name)?),
-            None => FontSize::LengthPercentage(nonnegative(value)?),
+            None => FontSize::LengthPercentage(nonnegative_quirks(value, quirks)?),
         }),
         P::FontWeight => PropertyValue::FontWeight(match ident(value) {
             Some(name) => match name.to_ascii_lowercase().as_str() {
@@ -2915,10 +3154,14 @@ pub(crate) fn longhand(property: PropertyId, parts: &[&Value]) -> Option<Propert
 /// Expand `top [right [bottom [left]]]` to four values.
 /// A `border-top`-like value: width, style and color, each defaulted.
 pub(crate) fn border_side(parts: &[&Value]) -> Option<[PropertyValue; 3]> {
+    border_side_quirks(parts, false)
+}
+
+fn border_side_quirks(parts: &[&Value], quirks: bool) -> Option<[PropertyValue; 3]> {
     let (mut width, mut style, mut color) = (None, None, None);
     for v in parts {
         if width.is_none() {
-            if let Some(w) = border_width(v) {
+            if let Some(w) = border_width_quirks(v, quirks) {
                 width = Some(w);
                 continue;
             }
@@ -2930,7 +3173,7 @@ pub(crate) fn border_side(parts: &[&Value]) -> Option<[PropertyValue; 3]> {
             }
         }
         if color.is_none() {
-            if let Some(c) = Color::parse(v) {
+            if let Some(c) = color_quirks(v, quirks) {
                 color = Some(c);
                 continue;
             }
@@ -2986,7 +3229,7 @@ pub(crate) fn svg_paint(parts: &[&Value]) -> Option<SvgPaint> {
 fn url_function(value: &Value) -> Option<String> {
     match crate::background::image(value)? {
         crate::background::Image::Url(url) => Some(url),
-        crate::background::Image::None => None,
+        _ => None,
     }
 }
 
@@ -3020,6 +3263,14 @@ fn list_style(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
 }
 
 pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValue>> {
+    shorthand_quirks(name, parts, false)
+}
+
+pub(crate) fn shorthand_quirks(
+    name: &str,
+    parts: &[&Value],
+    quirks: bool,
+) -> Option<Vec<PropertyValue>> {
     if let Some(values) = crate::logical::shorthand(name, parts) {
         return values;
     }
@@ -3027,14 +3278,18 @@ pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValu
         four(parts.iter().map(|v| f(v)).collect::<Option<Vec<_>>>()?)
     };
     match name {
-        "margin" => each(&|v| lp_or_auto(v, true).map(PropertyValue::LengthPercentageOrAuto)),
-        "padding" => each(&|v| nonnegative(v).map(PropertyValue::LengthPercentage)),
-        "border-width" => each(&|v| border_width(v).map(PropertyValue::BorderWidth)),
+        "margin" => {
+            each(&|v| lp_or_auto_quirks(v, true, quirks).map(PropertyValue::LengthPercentageOrAuto))
+        }
+        "padding" => each(&|v| nonnegative_quirks(v, quirks).map(PropertyValue::LengthPercentage)),
+        "border-width" => each(&|v| border_width_quirks(v, quirks).map(PropertyValue::BorderWidth)),
         "border-style" => {
             each(&|v| BorderStyle::from_name(ident(v)?).map(PropertyValue::BorderStyle))
         }
-        "border-color" => each(&|v| Color::parse(v).map(PropertyValue::Color)),
-        "inset" => each(&|v| lp_or_auto(v, true).map(PropertyValue::LengthPercentageOrAuto)),
+        "border-color" => each(&|v| color_quirks(v, quirks).map(PropertyValue::Color)),
+        "inset" => {
+            each(&|v| lp_or_auto_quirks(v, true, quirks).map(PropertyValue::LengthPercentageOrAuto))
+        }
         "overflow" => {
             let values: Vec<Overflow> = parts
                 .iter()
@@ -3161,7 +3416,7 @@ pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValu
             };
             Some(vec![PropertyValue::Gap(row), PropertyValue::Gap(column)])
         }
-        "background" => background::shorthand(parts),
+        "background" => background::shorthand_quirks(parts, quirks),
         "grid-row" | "grid-column" => crate::grid::line_shorthand(parts),
         "grid-area" => crate::grid::area_shorthand(parts),
         "grid-template" => crate::grid::template_shorthand(parts),
@@ -3175,7 +3430,7 @@ pub(crate) fn shorthand(name: &str, parts: &[&Value]) -> Option<Vec<PropertyValu
         "scroll-timeline" => crate::animation::timeline_shorthand(parts, false),
         "view-timeline" => crate::animation::timeline_shorthand(parts, true),
         "border" | "border-top" | "border-right" | "border-bottom" | "border-left" => {
-            let [width, style, color] = border_side(parts)?;
+            let [width, style, color] = border_side_quirks(parts, quirks)?;
             let sides = if name == "border" { 4 } else { 1 };
             let mut out = Vec::with_capacity(3 * sides);
             for value in [width, style, color] {
@@ -3392,6 +3647,24 @@ impl fmt::Display for PropertyValue {
             Self::BackgroundRepeat(v) => write_list(f, v),
             Self::BackgroundAttachment(v) => write_list(f, v),
             Self::BackgroundBox(v) => write_list(f, v),
+            Self::Image(img) => write!(f, "{img}"),
+            Self::TextShadow(shadows) => {
+                if shadows.is_empty() {
+                    return f.write_str("none");
+                }
+                for (i, s) in shadows.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{s}")?;
+                }
+                Ok(())
+            }
+            Self::MaskImage(v) => write_list(f, v),
+            Self::MaskMode(v) => write_list(f, v),
+            Self::ObjectFit(v) => write!(f, "{v}"),
+            Self::ObjectPosition(v) => write!(f, "{v}"),
+            Self::ImageRendering(v) => write!(f, "{v}"),
         }
     }
 }

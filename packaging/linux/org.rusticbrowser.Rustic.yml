@@ -1,0 +1,33 @@
+app-id: org.rusticbrowser.Rustic
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: rustic
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --filesystem=xdg-download
+modules:
+  - name: rustic
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/rustic/cargo
+    build-commands:
+      - cargo build --release --locked --offline -p rustic-cli --bin rustic
+      - install -Dm755 target/release/rustic /app/bin/rustic
+      - install -Dm644 assets/desktop/rustic.desktop /app/share/applications/org.rusticbrowser.Rustic.desktop
+      - install -Dm644 assets/icons/rustic.ico /app/share/icons/hicolor/256x256/apps/org.rusticbrowser.Rustic.ico
+      - install -Dm644 packaging/linux/org.rusticbrowser.Rustic.metainfo.xml /app/share/metainfo/org.rusticbrowser.Rustic.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..

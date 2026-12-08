@@ -11,31 +11,45 @@ use rustic_engine::{Engine, Viewport};
 use std::path::Path;
 
 #[cfg(feature = "window")]
-mod bookmarks_page;
+#[doc(hidden)]
+pub mod bookmarks_page;
 mod broker;
 #[cfg(feature = "window")]
 mod browser;
 #[cfg(feature = "window")]
 #[doc(hidden)]
 pub mod chrome;
+#[doc(hidden)]
+pub mod crash_page;
 mod devtools;
+#[doc(hidden)]
+pub mod devtools_panel;
 #[cfg(feature = "window")]
-mod downloads_page;
+#[doc(hidden)]
+pub mod downloads_page;
+pub mod error_pages;
 mod find;
+#[doc(hidden)]
+pub mod first_run_page;
 mod fonts;
 mod gpuproc;
 #[cfg(feature = "window")]
-mod history_page;
+#[doc(hidden)]
+pub mod history_page;
 mod images;
 mod live;
 #[doc(hidden)]
 pub mod loader;
 mod netproc;
-mod network;
+#[doc(hidden)]
+pub mod network;
+#[doc(hidden)]
+pub mod pdf_viewer;
 mod print;
 #[cfg(feature = "window")]
 mod quarantine;
-mod reader;
+#[doc(hidden)]
+pub mod reader;
 mod reftest;
 mod renderer;
 #[cfg(feature = "window")]
@@ -47,11 +61,14 @@ mod storage;
 mod stylesheets;
 mod svg_image;
 #[cfg(feature = "window")]
-mod tool_pages;
+#[doc(hidden)]
+pub mod tool_pages;
 pub mod updates;
 #[cfg(feature = "window")]
 mod view;
-mod web_fonts;
+pub mod web_fonts;
+#[doc(hidden)]
+pub mod zen_shell;
 
 use loader::{LoadError, LoadedDocument, LoaderLimits};
 
@@ -595,7 +612,7 @@ pub(crate) fn load<T>(
     // A renderer loads the document its broker granted, never the path.
     let granted = renderer::take_granted();
     let network = granted.is_none() && network::is_network_argument(path);
-    if network && !network::has_grants() {
+    if network && !network::is_offline() && !network::has_grants() {
         eprintln!(
             "rustic {command}: network URLs need --allow-origin ORIGIN[=ADDRESS] for each origin, \
              or --allow-remote; nothing was sent"
@@ -638,10 +655,12 @@ pub(crate) fn load<T>(
     match result {
         Ok(value) => Ok(value),
         Err(error @ LoadError::InvalidLimits) => {
+            renderer::record_load_error(&error);
             eprintln!("rustic {command}: {error}");
             Err(2)
         }
         Err(error) => {
+            renderer::record_load_error(&error);
             // The path is user input: escape it so control characters in a file
             // name cannot forge terminal output or extra log lines.
             eprintln!(

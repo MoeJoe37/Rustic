@@ -34,9 +34,48 @@ pub(crate) fn sniff(bytes: &[u8]) -> bool {
     text.starts_with('<') && text.contains("<svg")
 }
 
+/// Maximum SVG source length eligible for the small icon raster cache.
+const MAX_CACHED_SVG_BYTES: usize = 16 * 1024;
+/// Maximum entries retained in the thread-local SVG icon cache.
+const MAX_CACHED_SVG_ENTRIES: usize = 64;
+
+thread_local! {
+    static SVG_ICON_CACHE: std::cell::RefCell<Vec<(Vec<u8>, Image)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// The SVG document in `bytes` rendered at its natural size, or `None`
 /// when it is not an SVG document or has nothing to show.
 pub(crate) fn render(
+    bytes: &[u8],
+    fonts: &rustic_text::FontDatabase,
+    cancellation: &CancellationToken,
+) -> Option<Image> {
+    if bytes.len() <= MAX_CACHED_SVG_BYTES {
+        if let Some(hit) = SVG_ICON_CACHE.with(|cache| {
+            cache
+                .borrow()
+                .iter()
+                .find(|(k, _)| k.as_slice() == bytes)
+                .map(|(_, img)| img.clone())
+        }) {
+            return Some(hit);
+        }
+    }
+    let image = render_uncached(bytes, fonts, cancellation)?;
+    if bytes.len() <= MAX_CACHED_SVG_BYTES {
+        SVG_ICON_CACHE.with(|cache| {
+            let mut entries = cache.borrow_mut();
+            if entries.len() >= MAX_CACHED_SVG_ENTRIES {
+                entries.remove(0);
+            }
+            entries.push((bytes.to_vec(), image.clone()));
+        });
+    }
+    Some(image)
+}
+
+fn render_uncached(
     bytes: &[u8],
     fonts: &rustic_text::FontDatabase,
     cancellation: &CancellationToken,

@@ -134,14 +134,14 @@ pub fn document(
          h1{{font:500 20px/28px system-ui,sans-serif;}}\
          span{{box-sizing:border-box;text-align:center;border-radius:{radius}px;}}\
          </style></head><body style=\"height:{height}px;overflow:hidden\">\
-         <div style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
+         <main aria-label=\"Downloads\" style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
          <h1 style=\"left:{left}px;top:36px;width:300px;height:28px\">Downloads</h1>",
         -scroll
     );
     if let Some((l, t, w, h)) = at(Hit::ClearAll) {
         let _ = write!(
             html,
-            "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;\
+            "<span role=\"button\" tabindex=\"0\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;\
              background:{raised};border:1px solid {sunken}\">Clear list</span>"
         );
     }
@@ -173,12 +173,12 @@ pub fn document(
         if let Some((l, t, w, h)) = at(Hit::Remove(index)) {
             let _ = write!(
                 html,
-                "<span title=\"Remove from list\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;\
+                "<span role=\"button\" tabindex=\"0\" aria-label=\"Remove from list\" title=\"Remove from list\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;\
                  line-height:{h}px;color:{muted};font-size:18px\">&#215;</span>"
             );
         }
     }
-    html.push_str("</div></body></html>");
+    html.push_str("</main></body></html>");
     html
 }
 

@@ -48,8 +48,10 @@ platform differences and source dates. The comparison must cover:
 
 1. Compromised-renderer containment, site/frame/worker assignment and brokered
    capabilities; verified desktop and mobile isolation.
-2. Same-origin/CORS/CSP/MIME/mixed-content rules, TLS/certificate handling,
-   secure contexts, powerful-feature permissions and trusted origin display.
+2. Same-origin/CORS/CSP/MIME/mixed-content rules, TLS/certificate handling
+   including standardized post-quantum TLS 1.3 hybrid key exchange (FIPS 203
+   ML-KEM / `X25519MLKEM768` with classical fallback), secure contexts,
+   powerful-feature permissions and trusted origin display.
 3. Partitioned cookies/storage/cache, private profiles, bounce-tracking defenses
    and default tracker/ad blocking.
 4. Fingerprinting surface inventory, tested anti-linkability measures, consistent

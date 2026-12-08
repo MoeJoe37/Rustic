@@ -183,8 +183,13 @@ impl Engine {
         limits: ClassicScriptLimits,
         clock: C,
     ) -> Result<ClassicScriptLoad<C>, ScriptLoadError> {
-        let external = ExternalScripts::new(document_url, limits)?;
-        let inner = self.begin_classic_load(parser_limits, task_limits, clock, Some(external))?;
+        let external = ExternalScripts::new(document_url.clone(), limits)?;
+        let mut inner =
+            self.begin_classic_load(parser_limits, task_limits, clock, Some(external))?;
+        inner.with_pending(|pending| {
+            pending.document.set_document_url(document_url)?;
+            Ok(())
+        })?;
         Ok(ClassicScriptLoad { inner })
     }
 
@@ -200,9 +205,13 @@ impl Engine {
         clock: C,
     ) -> Result<ClassicScriptLoad<C>, ScriptLoadError> {
         let origin = document_url.origin();
-        let external = ExternalScripts::new_network(document_url, limits)?;
+        let external = ExternalScripts::new_network(document_url.clone(), limits)?;
         let mut inner =
             self.begin_classic_load(parser_limits, task_limits, clock, Some(external))?;
+        inner.with_pending(|pending| {
+            pending.document.set_document_url(document_url)?;
+            Ok(())
+        })?;
         // Classic scripts are cached under the document's origin (PERF-12);
         // an opaque origin shares with nothing, so it is not cached.
         if let Some(cache) = self.code_cache().filter(|_| !origin.is_opaque()) {
@@ -670,6 +679,48 @@ impl<C: Clock> Pending<C> {
             let next = self.document.with_active_parser(|parser| {
                 let document_encoding = parser.encoding();
                 while let Some(boundary) = parser.advance_to_script()? {
+                    if let Some(element) = importmap_element(&boundary)? {
+                        if attribute(element, "src").is_some() {
+                            return Ok::<_, ScriptLoadError>(Some(Prepared::ImportMapError(
+                                "importmap script cannot have a src attribute".to_owned(),
+                            )));
+                        }
+                        let max_bytes = crate::scripting::ImportMapLimits::default().max_bytes;
+                        let json = match inline_text_bounded(&boundary, max_bytes)? {
+                            Some(text) => text,
+                            None => {
+                                return Ok(Some(Prepared::ImportMapError(
+                                    crate::scripting::ImportMapError::TooLarge.to_string(),
+                                )));
+                            }
+                        };
+                        if let Some(policy) = &self.script_policy {
+                            let nonce = attribute(element, "nonce").map(String::from_utf16_lossy);
+                            if !policy.allows_inline_script(nonce.as_deref(), &json) {
+                                continue;
+                            }
+                        }
+                        if let Some(external) = &mut self.external {
+                            if let Err(err) = external.admit_import_map(
+                                boundary.document,
+                                &json,
+                                document_encoding,
+                            )? {
+                                return Ok(Some(Prepared::ImportMapError(err.to_string())));
+                            }
+                        } else {
+                            let fallback = Url::parse("about:blank", None)
+                                .expect("about:blank is a valid URL");
+                            if let Err(err) = crate::scripting::parse_import_map(
+                                &json,
+                                &fallback,
+                                crate::scripting::ImportMapLimits::default(),
+                            ) {
+                                return Ok(Some(Prepared::ImportMapError(err.to_string())));
+                            }
+                        }
+                        continue;
+                    }
                     if let Some(external) = &mut self.external {
                         if let Some(element) = module_element(&boundary)? {
                             let mode = if attribute(element, "async").is_some() {
@@ -769,6 +820,9 @@ impl<C: Clock> Pending<C> {
                     self.document.note_module_script_error();
                     self.document.finish_element_script(element, Some(false))?;
                 }
+                Some(Prepared::ImportMapError(message)) => {
+                    self.document.report_import_map_error(&message)?;
+                }
                 None if self.input_closed => {
                     self.eof = true;
                     self.change_readiness(ReadyState::Interactive)?;
@@ -785,6 +839,42 @@ enum Prepared {
     ExternalRejected(NodeId),
     ModuleQueued(NodeId),
     ModuleRejected(NodeId),
+    ImportMapError(String),
+}
+
+fn importmap_element<'a>(boundary: &ScriptBoundary<'a>) -> Result<Option<&'a Element>, ParseError> {
+    let id = boundary.element;
+    let NodeKind::Element(element) = boundary.document.node(id)?.kind() else {
+        return Ok(None);
+    };
+    if attribute(element, "type")
+        .is_some_and(|value| ascii_matches(trim_ascii_space(value), "importmap"))
+        && connected(boundary.document, id)?
+    {
+        return Ok(Some(element));
+    }
+    Ok(None)
+}
+
+fn inline_text_bounded(
+    boundary: &ScriptBoundary<'_>,
+    max_bytes: usize,
+) -> Result<Option<String>, ScriptLoadError> {
+    let document = boundary.document;
+    let id = boundary.element;
+    let mut out = String::new();
+    for child in document.children(id).map_err(ParseError::from)? {
+        if let NodeKind::Text(text) = document.node(child).map_err(ParseError::from)?.kind() {
+            let chunk = String::from_utf16_lossy(text.as_units());
+            if chunk.len() > max_bytes.saturating_sub(out.len()) {
+                return Ok(None);
+            }
+            out.try_reserve(chunk.len())
+                .map_err(|_| ScriptStop::OutOfMemory)?;
+            out.push_str(&chunk);
+        }
+    }
+    Ok(Some(out))
 }
 
 fn module_element<'a>(boundary: &ScriptBoundary<'a>) -> Result<Option<&'a Element>, ParseError> {

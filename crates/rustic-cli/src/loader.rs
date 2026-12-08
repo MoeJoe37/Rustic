@@ -440,17 +440,20 @@ pub fn read_granted_file(
     Ok((canonical, bytes))
 }
 
-/// A snapshot sized for every stylesheet and image a document may apply.
+/// A snapshot sized for every stylesheet, image and web font a document may apply.
 fn applied_snapshot(limits: LoaderLimits) -> AppliedLocalFiles {
+    let web_fonts = crate::web_fonts::WebFontLimits::default();
     AppliedLocalFiles::new(
         limits
             .stylesheets
             .max_sheets
-            .saturating_add(limits.images.max_images),
+            .saturating_add(limits.images.max_images)
+            .saturating_add(web_fonts.max_fonts),
         limits
             .stylesheets
             .max_total_bytes
-            .saturating_add(limits.images.max_file_bytes),
+            .saturating_add(limits.images.max_file_bytes)
+            .saturating_add(web_fonts.max_bytes),
     )
 }
 
@@ -458,8 +461,8 @@ fn applied_snapshot(limits: LoaderLimits) -> AppliedLocalFiles {
 /// document. Its response URL is the base URL, its `Content-Type` charset
 /// the transport encoding, and its subresources load through the same
 /// session under the document's CSP and mixed-content checks. Every
-/// stylesheet and image is pinned on first read, so repeated layout reads
-/// see the same bytes.
+/// stylesheet, image and web font is pinned on first read, so repeated layout
+/// reads see the same bytes.
 pub fn load_network_document(
     engine: &mut Engine,
     url: &str,
@@ -473,6 +476,25 @@ pub fn load_network_document(
         crate::network::navigate(url, limits.max_file_bytes, cancellation)
             .map_err(LoadError::Network)?
             .into();
+    load_session_document(engine, &network, limits)
+}
+
+/// Navigate to an `http(s)` URL under an explicit
+/// [`crate::network::DefaultWebAccessPolicy`] and build its document.
+pub fn load_network_document_with_policy(
+    engine: &mut Engine,
+    url: &str,
+    policy: &crate::network::DefaultWebAccessPolicy,
+    limits: LoaderLimits,
+) -> Result<LoadedDocument, LoadError> {
+    if limits.max_file_bytes == 0 || limits.read_chunk_bytes == 0 || limits.max_dump_bytes == 0 {
+        return Err(LoadError::InvalidLimits);
+    }
+    let cancellation = CancellationToken::default();
+    let network: SessionDocument = policy
+        .navigate(url, limits.max_file_bytes, cancellation)
+        .map_err(LoadError::Network)?
+        .into();
     load_session_document(engine, &network, limits)
 }
 
@@ -2487,10 +2509,15 @@ type Styles = (
 #[derive(Default)]
 struct FontRules {
     faces: Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
+    /// Per-rule `font-display` policy in cascade order (parallel to `faces`).
+    displays: Vec<crate::web_fonts::FontDisplay>,
     palettes: Vec<rustic_text::PaletteValues>,
     /// The bytes of script-added faces, by the index in their
     /// `rustic-script-font:<index>` source URL.
     script_data: Vec<Vec<u8>>,
+    /// Resolved font database cached from `compute_styles` so `block_layout`
+    /// observes the exact same loaded faces and `font-display` outcomes.
+    resolved: Option<DocumentFonts>,
 }
 
 /// The URL scheme script-added faces' bytes are read under.
@@ -2555,8 +2582,79 @@ fn script_font_rules(faces: &[rustic_engine::ScriptFontFace], rules: &mut FontRu
             href: href.into(),
         }];
         rules.faces.push(std::sync::Arc::new(rule));
+        rules.displays.push(crate::web_fonts::FontDisplay::Auto);
         rules.script_data.push(face.data.clone());
     }
+}
+
+/// Match each applicable `@font-face` rule to its `font-display` descriptor
+/// extracted from applied `<style>` elements and fetched external stylesheets.
+fn collect_font_displays(
+    document: &Document,
+    sheets: &[rustic_style::StyleElementSheet],
+    document_url: Option<&rustic_url::Url>,
+    fetched_displays: &HashMap<String, Vec<(String, crate::web_fonts::FontDisplay)>>,
+    faces: &[std::sync::Arc<rustic_style::FontFaceRule>],
+) -> Vec<crate::web_fonts::FontDisplay> {
+    use std::collections::VecDeque;
+
+    if faces.is_empty() {
+        return Vec::new();
+    }
+
+    let mut by_family: HashMap<String, VecDeque<crate::web_fonts::FontDisplay>> = HashMap::new();
+    let mut push_all = |entries: &[(String, crate::web_fonts::FontDisplay)]| {
+        for (family, display) in entries {
+            by_family
+                .entry(family.to_ascii_lowercase())
+                .or_default()
+                .push_back(*display);
+        }
+    };
+
+    for sheet in sheets {
+        if sheet.status != SheetStatus::Applied {
+            continue;
+        }
+        for import in &sheet.imports {
+            if let Some(entries) = fetched_displays.get(&import.url) {
+                push_all(entries);
+            }
+        }
+        if let Some(href) = &sheet.href {
+            if let Ok(url) = rustic_url::Url::parse(href, document_url) {
+                if let Some(entries) = fetched_displays.get(&url.serialize()) {
+                    push_all(entries);
+                }
+            }
+        } else {
+            let mut units = Vec::new();
+            if let Ok(children) = document.children(sheet.node) {
+                for child in children {
+                    if let Ok(rustic_dom::NodeKind::Text(data)) =
+                        document.node(child).map(|node| node.kind())
+                    {
+                        units.extend_from_slice(data.as_units());
+                    }
+                }
+            }
+            let css = String::from_utf16_lossy(&units);
+            if crate::web_fonts::contains_font_face(&css) {
+                let entries = crate::web_fonts::extract_font_displays(&css);
+                push_all(&entries);
+            }
+        }
+    }
+
+    faces
+        .iter()
+        .map(|rule| {
+            by_family
+                .get_mut(&rule.family.to_ascii_lowercase())
+                .and_then(VecDeque::pop_front)
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 /// `@font-palette-values` rules as the font database keeps them, with
@@ -2652,6 +2750,10 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     let (mut cascade, sheets) =
         document_cascade_with(document, &parser, document_url.as_ref(), &mut loader)
             .map_err(node_error)?;
+    let fetched_displays = local
+        .as_mut()
+        .map(LocalStylesheetFetcher::take_font_displays)
+        .unwrap_or_default();
     let font_path = if network.is_none() {
         fs::canonicalize(path).map_err(LoadError::Io)?
     } else {
@@ -2674,10 +2776,21 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     // Font-relative units in media queries use the same granted fonts.
     environment.initial_font = base_compute.initial_font_ratios();
     cascade.set_environment(environment);
+    let faces: Vec<std::sync::Arc<rustic_style::FontFaceRule>> =
+        cascade.font_faces().into_iter().cloned().collect();
+    let displays = collect_font_displays(
+        document,
+        &sheets,
+        document_url.as_ref(),
+        &fetched_displays,
+        &faces,
+    );
     let mut font_faces = FontRules {
-        faces: cascade.font_faces().into_iter().cloned().collect(),
+        faces,
+        displays,
         palettes: palette_values(&cascade.font_palette_values()),
         script_data: Vec::new(),
+        resolved: None,
     };
     script_font_rules(input.script_fonts, &mut font_faces);
     let compute = if !font_faces.faces.is_empty() {
@@ -2688,10 +2801,12 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
             cancellation,
             applied_files.map(|applied| (applied, network.map(|session| &**session))),
         );
+        let arc_db = std::sync::Arc::new(loaded.clone().into_owned());
+        font_faces.resolved = Some(loaded);
         ComputeContext {
             viewport_width: width,
             viewport_height: height,
-            ..ComputeContext::with_fonts(std::sync::Arc::new(loaded.into_owned()))
+            ..ComputeContext::with_fonts(arc_db)
         }
     } else {
         base_compute
@@ -2923,6 +3038,9 @@ fn document_fonts(
     cancellation: &CancellationToken,
     applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
 ) -> DocumentFonts {
+    if let Some(resolved) = &font_rules.resolved {
+        return resolved.clone();
+    }
     let mut db = document_face_fonts(font_rules, path, limits, cancellation, applied);
     if !font_rules.palettes.is_empty() {
         db.to_mut().set_palette_values(font_rules.palettes.clone());
@@ -2941,6 +3059,19 @@ fn document_face_fonts(
     let rules = &font_rules.faces;
     if rules.is_empty() {
         return Cow::Borrowed(fonts());
+    }
+    if let Some((applied_files, Some(session))) = applied {
+        let outcome = crate::web_fonts::load_session_web_fonts(
+            rules,
+            &font_rules.displays,
+            fonts(),
+            session,
+            crate::web_fonts::WebFontLimits::default(),
+            cancellation,
+            Some(applied_files),
+            &font_rules.script_data,
+        );
+        return outcome.database.map_or(Cow::Borrowed(fonts()), Cow::Owned);
     }
     let root = path.parent();
     let chunk = limits.read_chunk_bytes;
@@ -2966,15 +3097,11 @@ fn document_face_fonts(
                 return (data.len() <= max).then(|| data.clone());
             }
             match applied {
-                Some((applied, network)) => applied
-                    .read(url, max, || match network {
-                        Some(session) => {
-                            session.fetch(url, &crate::network::ResourceKind::Font, max)
-                        }
-                        None => read_local(url, max),
-                    })
+                Some((applied, None)) => applied
+                    .read(url, max, || read_local(url, max))
                     .ok()
                     .map(|bytes| bytes.to_vec()),
+                Some((_, Some(_))) => None,
                 None => read_local(url, max).ok(),
             }
         },

@@ -114,6 +114,7 @@ enum Event {
     Frame {
         key: FrameKey,
         frame: Result<broker::LiveFrame, String>,
+        error: Option<crate::error_pages::PageError>,
         notes: Vec<String>,
         /// The page's accessibility tree after the frame, when asked.
         tree: Option<Option<rustic_a11y::AxTree>>,
@@ -220,11 +221,13 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                     }
                     Job::Frame { key, ask, tree } => {
                         let frame = page.frame(ask);
+                        let error = page.take_error();
                         let tree =
                             (tree && frame.is_ok()).then(|| page.accessibility().ok().flatten());
                         Event::Frame {
                             key,
                             frame,
+                            error,
                             notes: page.take_notes(),
                             tree,
                         }
@@ -1000,15 +1003,18 @@ impl ViewPage {
                         self.browser.download_finished(tab, notice);
                         self.persist();
                     }
-                    Some(broker::Failure::Load(why)) => {
+                    Some(broker::Failure::Page(page_error)) => {
                         if let Some(tab) = self.browser.tab_by_id(tab) {
-                            tab.load = Load::Failed(why);
+                            tab.load = Load::Failed(page_error.summary());
+                            tab.last_error = Some(page_error);
                         }
                     }
                     None => {
                         if let Some(tab) = self.browser.tab_by_id(tab) {
-                            tab.load =
-                                Load::Failed(format!("the page did not load (status {status})"));
+                            let message = format!("the page did not load (status {status})");
+                            tab.last_error =
+                                Some(crate::error_pages::PageError::from_message(&message));
+                            tab.load = Load::Failed(message);
                         }
                     }
                 }
@@ -1024,6 +1030,7 @@ impl ViewPage {
             Event::Frame {
                 key,
                 frame,
+                error,
                 notes,
                 tree,
             } => {
@@ -1061,6 +1068,8 @@ impl ViewPage {
                 let frame = match frame {
                     Ok(frame) => frame,
                     Err(why) => {
+                        tab.last_error = error
+                            .or_else(|| Some(crate::error_pages::PageError::from_message(&why)));
                         tab.load = Load::Failed(why);
                         return;
                     }
@@ -1224,7 +1233,11 @@ impl ViewPage {
             Target::Url(url) => std::env::current_exe()
                 .map_err(|e| e.to_string())
                 .and_then(|exe| {
-                    std::process::Command::new(exe)
+                    let mut command = std::process::Command::new(exe);
+                    if crate::network::browser_window_uses_public_web() {
+                        command.arg("--allow-remote");
+                    }
+                    command
                         .arg("page-source")
                         .args(&self.options)
                         .arg("--")
@@ -1337,7 +1350,13 @@ impl ViewPage {
             std::env::current_exe()
                 .map_err(|e| e.to_string())
                 .and_then(|exe| {
-                    std::process::Command::new(exe)
+                    let mut command = std::process::Command::new(exe);
+                    if matches!(target, Target::Url(_))
+                        && crate::network::browser_window_uses_public_web()
+                    {
+                        command.arg("--allow-remote");
+                    }
+                    command
                         .arg("print")
                         .arg("--output")
                         .arg(&file)
@@ -1474,9 +1493,20 @@ impl rustic_shell::Content for ViewPage {
         let tab = self.browser.tab();
         match (&tab.load, &tab.entry().target) {
             (Load::Failed(why), target) => {
-                let detail = format!("{}\n\n{why}", target.label());
+                let css_height = ((f64::from(size.1) / scale).ceil() as u32).max(1);
+                let error = tab
+                    .last_error
+                    .clone()
+                    .unwrap_or_else(|| crate::error_pages::PageError::from_message(why));
+                let html = crate::tool_pages::render_error_page(
+                    &target.label(),
+                    &error,
+                    f64::from(css_size.0),
+                    f64::from(css_height),
+                    &self.browser.theme(),
+                );
                 return Ok(Painted {
-                    surface: self.message("This page could not be shown", &detail, size, scale)?,
+                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
                     settled: true,
                 });
             }
@@ -1904,6 +1934,10 @@ pub fn view_command(args: &[OsString]) -> u8 {
             "view shows pages from renderer processes; it cannot run with --single-process",
         );
     }
+    // The interactive browser window reaches the public web out of the box
+    // (`web.network_default`), preserving public-unicast SSRF isolation and
+    // honoring `--offline` or explicit `--allow-origin` overrides.
+    crate::network::enable_browser_window_access();
     // Speculation-rules prefetches answer this window's later navigations
     // (ADR 0118).
     crate::network::enable_navigation_prefetch();

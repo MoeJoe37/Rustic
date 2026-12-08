@@ -1105,10 +1105,16 @@ fn page_tools_zoom_source_reader_print_and_save() {
             .filter_map(|line| line.strip_prefix("window: state ").map(str::to_owned))
             .collect::<Vec<_>>()
     };
-    let states = run(
+    let view_source = if cfg!(target_os = "macos") {
+        "mod+alt+u"
+    } else {
+        "mod+u"
+    };
+    let script = format!(
         "frame; key mod+=; key mod+=; frame; key mod+alt+r; frame; key mod+alt+r; \
-                      key mod+u; frame; key mod+p; key mod+s; frame",
+                      key {view_source}; frame; key mod+p; key mod+s; frame"
     );
+    let states = run(&script);
     assert!(
         states.iter().any(|s| s.contains("zoom=1.25")),
         "{states:#?}"
@@ -1260,15 +1266,15 @@ fn the_browser_works_from_the_keyboard_alone() {
     } else {
         "F11"
     };
-    let (settings, history, downloads, bookmarks) = if cfg!(target_os = "macos") {
-        ("mod+,", "mod+y", "mod+shift+j", "mod+alt+b")
+    let (settings, history, downloads, bookmarks, view_source) = if cfg!(target_os = "macos") {
+        ("mod+,", "mod+y", "mod+shift+j", "mod+alt+b", "mod+alt+u")
     } else {
-        ("mod+,", "mod+h", "mod+j", "mod+shift+o")
+        ("mod+,", "mod+h", "mod+j", "mod+shift+o", "mod+u")
     };
     let script = format!(
         "frame; key mod+f; text the; key Enter; key Escape; key mod+=; key mod+0; \
          key {settings}; frame; key {history}; frame; key {downloads}; frame; key {bookmarks}; frame; \
-         key mod+1; key mod+alt+p; key mod+alt+r; frame; key mod+alt+r; key mod+u; frame; \
+         key mod+1; key mod+alt+p; key mod+alt+r; frame; key mod+alt+r; key {view_source}; frame; \
          key mod+w; key mod+shift+t; frame; key mod+shift+a; text reader; key Enter; frame; \
          key {fullscreen}; frame; key Escape; key mod+l; text about:blank; key Escape; frame"
     );

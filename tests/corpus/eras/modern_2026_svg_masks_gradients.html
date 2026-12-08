@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vector &amp; Mask Studio 2026 — SVG Filters, ClipPath, Mask-Image &amp; Gradients</title>
+<style>
+@layer reset, theme, studio;
+
+@layer reset {
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+}
+
+@layer theme {
+  :root {
+    --canvas: #0b1020;
+    --panel: #141c33;
+    --border: #283558;
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --cyan: #22d3ee;
+    --pink: #f472b6;
+    --amber: #fbbf24;
+  }
+}
+
+@layer studio {
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .studio-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    background: #10172b;
+    border-bottom: 1px solid var(--border);
+    & a {
+      color: var(--cyan);
+      text-decoration: none;
+      font-weight: bold;
+      margin-left: 16px;
+    }
+  }
+  .studio-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 20px;
+    padding: 20px 28px;
+  }
+  .stage-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .stage-card h2 {
+    font-size: 17px;
+    margin-bottom: 10px;
+  }
+  .masked-banner {
+    height: 112px;
+    border-radius: 12px;
+    padding: 18px;
+    margin-bottom: 14px;
+    background-image:
+      radial-gradient(circle at 20% 30%, rgba(244, 114, 182, 0.75), transparent 55%),
+      conic-gradient(from 90deg at 70% 50%, #22d3ee, #6366f1, #f472b6, #fbbf24, #22d3ee);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.92) 78%, rgba(0, 0, 0, 0.35) 100%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.92) 78%, rgba(0, 0, 0, 0.35) 100%);
+  }
+  .masked-banner h1 {
+    font-size: 22px;
+    color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  }
+  .gradient-trio {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .grad-box {
+    height: 92px;
+    border-radius: 10px;
+    padding: 10px;
+    font-weight: bold;
+    color: #ffffff;
+  }
+  .grad-linear { background-image: linear-gradient(135deg, #0ea5e9, #8b5cf6); }
+  .grad-radial { background-image: radial-gradient(circle, #fbbf24 0%, #ea580c 60%, #7c2d12 100%); }
+  .grad-conic { background-image: conic-gradient(from 0deg, #10b981, #06b6d4, #6366f1, #ec4899, #10b981); }
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .studio-btn {
+    border: none;
+    background: var(--cyan);
+    color: #0b1020;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: bold;
+  }
+}
+</style>
+</head>
+<body>
+<header class="studio-bar">
+  <strong>Vector &amp; Mask Studio 2026</strong>
+  <nav>
+    <a href="#filters">SVG Filters</a>
+    <a href="#clips">Clip Paths</a>
+    <a href="#masks">CSS Masks</a>
+  </nav>
+</header>
+<main class="studio-grid">
+  <section class="stage-card">
+    <div class="masked-banner">
+      <h1>CSS Mask-Image &amp; Multi-Gradient Stage</h1>
+      <p style="color:#f8fafc;">Layered conic + radial gradients with linear alpha mask-image.</p>
+    </div>
+    <div class="gradient-trio">
+      <div class="grad-box grad-linear">Linear</div>
+      <div class="grad-box grad-radial">Radial</div>
+      <div class="grad-box grad-conic">Conic</div>
+    </div>
+    <div class="controls">
+      <button class="studio-btn" type="button" popovertarget="shader-info">Inspect Pipeline</button>
+      <div id="shader-info" popover>Display list rasterizer with SVG filter and clipPath support.</div>
+    </div>
+  </section>
+  <section class="stage-card">
+    <h2>SVG &lt;filter&gt; &amp; &lt;clipPath&gt; url(#id)</h2>
+    <p style="color:#94a3b8;margin-bottom:12px;">Inline vector art referencing local <code>filter="url(#soft-glow)"</code> and <code>clip-path="url(#badge-clip)"</code>.</p>
+    <svg width="460" height="240" viewBox="0 0 460 240" aria-label="Filtered and clipped vector badge">
+      <defs>
+        <linearGradient id="card-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#22d3ee"/>
+          <stop offset="50%" stop-color="#6366f1"/>
+          <stop offset="100%" stop-color="#f472b6"/>
+        </linearGradient>
+        <filter id="soft-glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="4"/>
+        </filter>
+        <clipPath id="badge-clip">
+          <rect x="24" y="20" width="412" height="200" rx="24"/>
+        </clipPath>
+      </defs>
+      <g clip-path="url(#badge-clip)">
+        <rect x="24" y="20" width="412" height="200" fill="#1e293b"/>
+        <circle cx="130" cy="120" r="68" fill="#22d3ee" filter="url(#soft-glow)"/>
+        <circle cx="310" cy="120" r="62" fill="#f472b6" filter="url(#soft-glow)"/>
+        <rect x="96" y="64" width="268" height="112" rx="18" fill="url(#card-grad)" stroke="#ffffff" stroke-width="3"/>
+        <polygon points="210,92 264,120 210,148" fill="#0b1020"/>
+      </g>
+    </svg>
+  </section>
+</main>
+</body>
+</html>

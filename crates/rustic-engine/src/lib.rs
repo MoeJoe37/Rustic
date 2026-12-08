@@ -40,8 +40,9 @@ pub use rustic_bindings::page::{
     ScriptResponse, ScriptWebSocket, StorageHost, StorageKind, WebSocketHost, read_script_body,
 };
 pub use scripting::{
-    DocumentTurn, NodeLayout, ScriptFailure, ScriptQueueError, ScriptStop, ScriptTurn,
-    ScriptedDocument, ScrollState, TaskLimits,
+    DocumentTurn, ImportMap, ImportMapError, ImportMapLimits, NodeLayout, ScriptFailure,
+    ScriptQueueError, ScriptStop, ScriptTurn, ScriptedDocument, ScrollState, TaskLimits,
+    parse_import_map, resolve_module_specifier,
 };
 pub use tasks::TimerId;
 pub use throttle::{TimerPolicy, Visibility};

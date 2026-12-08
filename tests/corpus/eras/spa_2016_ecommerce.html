@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VelaMarket 2016 — Responsive Component Storefront</title>
+<style>
+@font-face {
+  font-family: "VelaDisplay";
+  src: local("DejaVu Sans"), url("missing-vela-display.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --ink: #172033;
+  --muted: #5b667a;
+  --brand: #0f766e;
+  --accent: #ea580c;
+  --border: #dce3ec;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "VelaDisplay", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.store-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.brand-mark {
+  font-size: 20px;
+  font-weight: bold;
+  color: var(--brand);
+  text-decoration: none;
+}
+.search-bar {
+  display: flex;
+  flex: 1;
+  max-width: 480px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+.search-bar input {
+  flex: 1;
+  border: none;
+  padding: 9px 12px;
+  background: transparent;
+  font-size: 14px;
+}
+.search-bar button {
+  border: none;
+  background: var(--brand);
+  color: #ffffff;
+  padding: 0 18px;
+  font-weight: bold;
+}
+.nav-links {
+  display: flex;
+  gap: 16px;
+}
+.nav-links a {
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: bold;
+}
+.hero {
+  margin: 18px 28px;
+  padding: 24px 28px;
+  border-radius: 14px;
+  color: #ffffff;
+  background-color: #0f172a;
+  background-image:
+    radial-gradient(circle at 85% 25%, rgba(234, 88, 12, 0.55), transparent 55%),
+    linear-gradient(125deg, #0f766e 0%, #1e293b 70%);
+}
+.hero h1 {
+  font-size: 26px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  margin-bottom: 6px;
+}
+.hero p {
+  color: #e2e8f0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  padding: 0 28px 28px 28px;
+}
+.product-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.product-media {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  display: block;
+  background: #e2e8f0;
+}
+.product-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.product-title {
+  font-size: 16px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: bold;
+}
+.price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.price {
+  font-size: 17px;
+  font-weight: bold;
+  color: var(--accent);
+}
+.buy-btn {
+  border: none;
+  background: var(--brand);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-weight: bold;
+}
+@media (max-width: 720px) {
+  .catalog { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="store-header">
+  <a class="brand-mark" href="#home">VelaMarket</a>
+  <form class="search-bar" action="/search" method="get">
+    <input type="search" name="q" value="studio headphones" aria-label="Search products">
+    <button type="submit">Find</button>
+  </form>
+  <nav class="nav-links" aria-label="Store categories">
+    <a href="#audio">Audio</a>
+    <a href="#displays">Displays</a>
+    <a href="#cart">Cart (2)</a>
+  </nav>
+</header>
+<section class="hero">
+  <h1>Precision Audio &amp; Desktop Hardware</h1>
+  <p>Flexbox navigation, CSS Grid catalog, Shadow DOM badges, object-fit thumbnails, and layered hero gradients.</p>
+</section>
+<main class="catalog">
+  <article class="product-card">
+    <img class="product-media" width="380" height="140" alt="Reference Studio Monitor" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A//www.w3.org/2000/svg'%20width%3D'380'%20height%3D'140'%3E%3Crect%20width%3D'380'%20height%3D'140'%20fill%3D'%231e293b'/%3E%3Ccircle%20cx%3D'190'%20cy%3D'70'%20r%3D'46'%20fill%3D'%230f766e'/%3E%3Ccircle%20cx%3D'190'%20cy%3D'70'%20r%3D'20'%20fill%3D'%23f8fafc'/%3E%3C/svg%3E">
+    <div class="product-body">
+      <product-badge label="In Stock"></product-badge>
+      <a class="product-title" href="#p1">Reference Open-Back Headphones</a>
+      <p style="color:#5b667a;">Planar magnetic drivers with detachable balanced cable.</p>
+      <div class="price-row">
+        <span class="price">$279.00</span>
+        <button class="buy-btn" type="button">Add to Cart</button>
+      </div>
+    </div>
+  </article>
+  <article class="product-card">
+    <img class="product-media" width="380" height="140" alt="USB Audio Interface" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A//www.w3.org/2000/svg'%20width%3D'380'%20height%3D'140'%3E%3Crect%20width%3D'380'%20height%3D'140'%20fill%3D'%23334155'/%3E%3Crect%20x%3D'70'%20y%3D'34'%20width%3D'240'%20height%3D'72'%20rx%3D'10'%20fill%3D'%23ea580c'/%3E%3Ccircle%20cx%3D'130'%20cy%3D'70'%20r%3D'16'%20fill%3D'%23ffffff'/%3E%3Ccircle%20cx%3D'250'%20cy%3D'70'%20r%3D'16'%20fill%3D'%23ffffff'/%3E%3C/svg%3E">
+    <div class="product-body">
+      <product-badge label="Best Seller"></product-badge>
+      <a class="product-title" href="#p2">Dual-Preamp USB-C Audio Interface</a>
+      <p style="color:#5b667a;">24-bit 192kHz conversion with zero-latency monitoring.</p>
+      <div class="price-row">
+        <span class="price">$189.00</span>
+        <button class="buy-btn" type="button">Add to Cart</button>
+      </div>
+    </div>
+  </article>
+  <article class="product-card">
+    <img class="product-media" width="380" height="140" alt="Desk Microphone Arm" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A//www.w3.org/2000/svg'%20width%3D'380'%20height%3D'140'%3E%3Crect%20width%3D'380'%20height%3D'140'%20fill%3D'%230f766e'/%3E%3Cpolygon%20points%3D'110,115%20190,26%20270,115'%20fill%3D'%23f59e0b'/%3E%3C/svg%3E">
+    <div class="product-body">
+      <product-badge label="Ships Today"></product-badge>
+      <a class="product-title" href="#p3">Low-Profile Broadcast Boom Arm</a>
+      <p style="color:#5b667a;">Internal spring tension with concealed XLR channel.</p>
+      <div class="price-row">
+        <span class="price">$94.00</span>
+        <button class="buy-btn" type="button">Add to Cart</button>
+      </div>
+    </div>
+  </article>
+</main>
+<script>
+if (typeof customElements !== "undefined" && customElements && typeof HTMLElement !== "undefined") {
+  class ProductBadge extends HTMLElement {
+    connectedCallback() {
+      if (!this.shadowRoot && typeof this.attachShadow === "function") {
+        var root = this.attachShadow({ mode: "open" });
+        var span = document.createElement("span");
+        span.textContent = this.getAttribute("label") || "Featured";
+        root.appendChild(span);
+      }
+    }
+  }
+  if (!customElements.get("product-badge")) {
+    customElements.define("product-badge", ProductBadge);
+  }
+}
+document.documentElement.setAttribute("data-spa-mounted", "true");
+</script>
+</body>
+</html>

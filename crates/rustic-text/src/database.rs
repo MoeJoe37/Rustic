@@ -2,6 +2,7 @@
 
 use crate::error::FontError;
 use crate::face::{Face, FaceStyle, FontLimits};
+use crate::fallback::{FallbackScript, FontPlatform, system_fallback_families};
 
 /// One entry of a CSS `font-family` list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -280,6 +281,180 @@ impl FontDatabase {
         }
         let fallback = self.fallback.as_deref()?;
         best_face(self.family_faces(fallback), query)
+    }
+
+    pub(crate) fn face_index(&self, face: &Face) -> Option<usize> {
+        self.faces.iter().position(|f| std::ptr::eq(f, face))
+    }
+
+    /// Best installed (non-web) face of `family` that satisfies `covers`.
+    fn best_covering_installed_in_family<F>(
+        &self,
+        family: &str,
+        query: &FaceQuery,
+        covers: &F,
+    ) -> Option<usize>
+    where
+        F: Fn(&Face) -> bool,
+    {
+        let candidates: Vec<&Face> = self
+            .faces
+            .iter()
+            .filter(|face| {
+                !face.is_web()
+                    && face
+                        .families()
+                        .iter()
+                        .any(|name| name.eq_ignore_ascii_case(family))
+                    && covers(face)
+            })
+            .collect();
+        let best = best_face(candidates, query)?;
+        self.face_index(best)
+    }
+
+    /// Resolve a fallback face for `c` using the current OS's per-script
+    /// fallback family table, then the configured fallback family, then any
+    /// loaded installed face whose `cmap` maps `c` to a non-zero glyph.
+    pub fn resolve_fallback_for_char(&self, c: char, query: &FaceQuery) -> Option<usize> {
+        self.resolve_fallback_for_char_on(c, query, FontPlatform::current())
+    }
+
+    /// Resolve a fallback face for `c` on an explicit [`FontPlatform`]: walk
+    /// [`system_fallback_families`] for `FallbackScript::for_char(c)`, then
+    /// the database's fallback family, then any installed face whose `cmap`
+    /// maps `c` to a non-zero glyph (`glyph_id != 0`).
+    pub fn resolve_fallback_for_char_on(
+        &self,
+        c: char,
+        query: &FaceQuery,
+        platform: FontPlatform,
+    ) -> Option<usize> {
+        let script = FallbackScript::for_char(c);
+        let covers = |face: &Face| face.glyph_index(c).is_some();
+        for &family in system_fallback_families(platform, script) {
+            if let Some(index) = self.best_covering_installed_in_family(family, query, &covers) {
+                return Some(index);
+            }
+        }
+        if let Some(fallback) = self.fallback.as_deref() {
+            if let Some(index) = self.best_covering_installed_in_family(fallback, query, &covers) {
+                return Some(index);
+            }
+        }
+        for (index, face) in self.faces.iter().enumerate() {
+            if face.is_web() || !covers(face) {
+                continue;
+            }
+            if let Some(best) =
+                self.best_covering_installed_in_family(face.family(), query, &covers)
+            {
+                return Some(best);
+            }
+            return Some(index);
+        }
+        None
+    }
+
+    /// Select the best face index in `self` for one grapheme `cluster`,
+    /// preferring the primary requested face and web faces in `chain`, then
+    /// the current OS's script-specific fallback chain, then the remaining
+    /// faces of `chain`, then any installed face in `self` with non-zero
+    /// `cmap` coverage before falling back to `chain`'s first face.
+    pub fn select_face_for_cluster(
+        &self,
+        chain: &[usize],
+        cluster: &[char],
+        rtl: bool,
+        query: &FaceQuery,
+    ) -> Option<usize> {
+        self.select_face_for_cluster_on(chain, cluster, rtl, query, FontPlatform::current())
+    }
+
+    /// Select the best face index in `self` for one grapheme `cluster` using
+    /// `platform`'s per-script system font fallback table.
+    pub fn select_face_for_cluster_on(
+        &self,
+        chain: &[usize],
+        cluster: &[char],
+        rtl: bool,
+        query: &FaceQuery,
+        platform: FontPlatform,
+    ) -> Option<usize> {
+        let valid_chain: Vec<(usize, &Face)> = chain
+            .iter()
+            .filter_map(|&i| self.faces.get(i).map(|f| (i, f)))
+            .collect();
+        let visible: Vec<char> = cluster
+            .iter()
+            .copied()
+            .filter(|&c| !crate::shape::is_invisible(c))
+            .collect();
+        if visible.is_empty() {
+            return valid_chain.first().map(|&(i, _)| i);
+        }
+        let &(primary_idx, primary_face) = valid_chain.first()?;
+        let script = FallbackScript::for_cluster(&visible);
+        let mapped = |f: &Face, c: char| {
+            f.glyph_index(c).is_some()
+                || (rtl && crate::unicode::mirrored(c).is_some_and(|m| f.glyph_index(m).is_some()))
+        };
+
+        let pick_matching = |covers: &dyn Fn(&Face) -> bool| -> Option<usize> {
+            // 1. Primary face from the requested chain.
+            if covers(primary_face) {
+                return Some(primary_idx);
+            }
+            // 2. Explicitly requested web faces (e.g. unicode-range-split
+            //    `@font-face` composites).
+            for &(idx, face) in &valid_chain[1..] {
+                if face.is_web() && covers(face) {
+                    return Some(idx);
+                }
+            }
+            // 3. OS script-specific system fallback families in priority order.
+            for &family in system_fallback_families(platform, script) {
+                if let Some(index) = self.best_covering_installed_in_family(family, query, &covers)
+                {
+                    return Some(index);
+                }
+            }
+            // 4. Remaining faces from the caller's chain, in order.
+            for &(idx, face) in &valid_chain[1..] {
+                if !face.is_web() && covers(face) {
+                    return Some(idx);
+                }
+            }
+            // 5. Configured fallback family and any remaining installed face
+            //    so characters never emit `.notdef` while any loaded face
+            //    covers them.
+            if let Some(fallback) = self.fallback.as_deref() {
+                if let Some(index) =
+                    self.best_covering_installed_in_family(fallback, query, &covers)
+                {
+                    return Some(index);
+                }
+            }
+            for (index, face) in self.faces.iter().enumerate() {
+                if face.is_web() || !covers(face) {
+                    continue;
+                }
+                if let Some(best) =
+                    self.best_covering_installed_in_family(face.family(), query, &covers)
+                {
+                    return Some(best);
+                }
+                return Some(index);
+            }
+            None
+        };
+
+        let covers_all = |f: &Face| visible.iter().all(|&c| mapped(f, c));
+        let covers_first = |f: &Face| visible.first().is_some_and(|&c| mapped(f, c));
+
+        pick_matching(&covers_all)
+            .or_else(|| pick_matching(&covers_first))
+            .or(Some(primary_idx))
     }
 }
 

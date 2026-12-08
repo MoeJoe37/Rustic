@@ -1894,3 +1894,699 @@ fn notify_rejections(
         Err(_) => Err(EvalError::OutOfMemory),
     }
 }
+
+impl<C: Clock> ScriptedDocument<C> {
+    /// Attach the document's URL to the page bindings (`window.location`,
+    /// `window.history`, and `window.isSecureContext`).
+    pub fn set_document_url(&mut self, url: rustic_url::Url) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::set_document_url(agent, url).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Report a non-fatal `<script type="importmap">` parse/validation error to
+    /// the page (`window` `error` event and console) without aborting the document.
+    pub(crate) fn report_import_map_error(&mut self, message: &str) -> Result<(), ScriptStop> {
+        self.note_module_script_error();
+        self.check_live()?;
+        self.begin_turn()?;
+        self.report_syntax_error(message)?;
+        self.checkpoint()?;
+        Ok(())
+    }
+}
+
+// ============================================================================
+// Import Maps (HTML §8.1.6.5)
+// ============================================================================
+
+/// Resource limits for parsing a `<script type="importmap">` JSON document.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ImportMapLimits {
+    /// Maximum input JSON length in bytes.
+    pub max_bytes: usize,
+    /// Maximum total specifier entries across top-level `imports` and all `scopes`.
+    pub max_entries: usize,
+    /// Maximum number of scope maps under `scopes`.
+    pub max_scopes: usize,
+    /// Maximum JSON nesting depth.
+    pub max_depth: usize,
+}
+
+impl Default for ImportMapLimits {
+    fn default() -> Self {
+        Self {
+            max_bytes: 256 * 1024,
+            max_entries: 1024,
+            max_scopes: 128,
+            max_depth: 16,
+        }
+    }
+}
+
+/// Why a `<script type="importmap">` JSON document was rejected.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportMapError {
+    /// Input JSON exceeded [`ImportMapLimits::max_bytes`].
+    TooLarge,
+    /// Input was not valid RFC 8259 JSON.
+    InvalidJson,
+    /// JSON nesting depth exceeded [`ImportMapLimits::max_depth`].
+    NestingLimit,
+    /// Top-level value, `imports`, `scopes`, or a scope entry was not a JSON object.
+    InvalidStructure,
+    /// Total specifier mappings exceeded [`ImportMapLimits::max_entries`].
+    EntryLimit,
+    /// Number of scope prefixes exceeded [`ImportMapLimits::max_scopes`].
+    ScopeLimit,
+}
+
+impl fmt::Display for ImportMapError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::TooLarge => "import map exceeds maximum byte limit",
+            Self::InvalidJson => "import map is not valid JSON",
+            Self::NestingLimit => "import map exceeds maximum JSON nesting depth",
+            Self::InvalidStructure => "import map must be a JSON object with object imports/scopes",
+            Self::EntryLimit => "import map exceeds maximum specifier entry limit",
+            Self::ScopeLimit => "import map exceeds maximum scope limit",
+        })
+    }
+}
+
+impl std::error::Error for ImportMapError {}
+
+/// A single normalized import map specifier mapping entry.
+pub type ImportMapEntry = (String, Option<rustic_url::Url>);
+
+/// A single scoped specifier table in an [`ImportMap`].
+pub type ImportMapScope = (String, Vec<ImportMapEntry>);
+
+/// A normalized, sorted HTML import map (`<script type="importmap">`).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ImportMap {
+    imports: Vec<ImportMapEntry>,
+    scopes: Vec<ImportMapScope>,
+}
+
+impl ImportMap {
+    /// Whether this import map contains no `imports` or `scopes` entries.
+    pub fn is_empty(&self) -> bool {
+        self.imports.is_empty() && self.scopes.is_empty()
+    }
+
+    /// Top-level sorted specifier mappings (most specific prefix first).
+    pub fn imports(&self) -> &[ImportMapEntry] {
+        &self.imports
+    }
+
+    /// Scoped sorted specifier mappings (most specific scope prefix first).
+    pub fn scopes(&self) -> &[ImportMapScope] {
+        &self.scopes
+    }
+
+    /// Total number of specifier entries across `imports` and all `scopes`.
+    pub fn entry_count(&self) -> usize {
+        self.imports.len()
+            + self
+                .scopes
+                .iter()
+                .map(|(_, entries)| entries.len())
+                .sum::<usize>()
+    }
+
+    /// Merge another parsed import map into this one within `limits`.
+    /// Existing keys take precedence per HTML multiple import map rules.
+    pub fn merge(&mut self, other: Self, limits: ImportMapLimits) -> Result<(), ImportMapError> {
+        let mut total_entries = self.entry_count();
+        for (key, url) in other.imports {
+            if self.imports.iter().any(|(existing, _)| existing == &key) {
+                continue;
+            }
+            if total_entries >= limits.max_entries {
+                return Err(ImportMapError::EntryLimit);
+            }
+            self.imports.push((key, url));
+            total_entries += 1;
+        }
+        sort_specifier_map(&mut self.imports);
+
+        for (scope_prefix, scope_entries) in other.scopes {
+            if let Some((_, existing_map)) = self
+                .scopes
+                .iter_mut()
+                .find(|(prefix, _)| prefix == &scope_prefix)
+            {
+                for (key, url) in scope_entries {
+                    if existing_map.iter().any(|(k, _)| k == &key) {
+                        continue;
+                    }
+                    if total_entries >= limits.max_entries {
+                        return Err(ImportMapError::EntryLimit);
+                    }
+                    existing_map.push((key, url));
+                    total_entries += 1;
+                }
+                sort_specifier_map(existing_map);
+            } else {
+                if self.scopes.len() >= limits.max_scopes {
+                    return Err(ImportMapError::ScopeLimit);
+                }
+                if total_entries + scope_entries.len() > limits.max_entries {
+                    return Err(ImportMapError::EntryLimit);
+                }
+                total_entries += scope_entries.len();
+                self.scopes.push((scope_prefix, scope_entries));
+            }
+        }
+        self.scopes
+            .sort_by(|(a, _), (b, _)| cmp_code_units_desc(a, b));
+        Ok(())
+    }
+}
+
+fn cmp_code_units_desc(a: &str, b: &str) -> std::cmp::Ordering {
+    b.encode_utf16().cmp(a.encode_utf16())
+}
+
+fn sort_specifier_map(entries: &mut [(String, Option<rustic_url::Url>)]) {
+    entries.sort_by(|(a, _), (b, _)| cmp_code_units_desc(a, b));
+}
+
+fn parse_url_like_specifier(
+    specifier: &str,
+    base_url: &rustic_url::Url,
+) -> Option<rustic_url::Url> {
+    if specifier.starts_with('/') || specifier.starts_with("./") || specifier.starts_with("../") {
+        rustic_url::Url::parse(specifier, Some(base_url)).ok()
+    } else {
+        rustic_url::Url::parse(specifier, None).ok()
+    }
+}
+
+fn normalize_specifier_key(specifier: &str, base_url: &rustic_url::Url) -> Option<String> {
+    if specifier.is_empty() {
+        return None;
+    }
+    if let Some(url) = parse_url_like_specifier(specifier, base_url) {
+        Some(url.serialize())
+    } else {
+        Some(specifier.to_owned())
+    }
+}
+
+// ---- Bounded iterative RFC 8259 JSON parser for import maps ----------------
+
+#[derive(Debug)]
+enum JsonVal {
+    Null,
+    Bool,
+    Number,
+    Str(String),
+    Array,
+    Object(Vec<(String, JsonVal)>),
+}
+
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+    max_depth: usize,
+}
+
+impl<'a> JsonParser<'a> {
+    fn new(input: &'a str, max_depth: usize) -> Self {
+        Self {
+            bytes: input.as_bytes(),
+            pos: 0,
+            max_depth,
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() {
+            match self.bytes[self.pos] {
+                b' ' | b'\t' | b'\r' | b'\n' => self.pos += 1,
+                _ => break,
+            }
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn parse_root(&mut self) -> Result<JsonVal, ImportMapError> {
+        self.skip_ws();
+        let value = self.parse_value()?;
+        self.skip_ws();
+        if self.pos != self.bytes.len() {
+            return Err(ImportMapError::InvalidJson);
+        }
+        Ok(value)
+    }
+
+    /// Iterative JSON value parser bounded by `self.max_depth`.
+    fn parse_value(&mut self) -> Result<JsonVal, ImportMapError> {
+        enum Frame {
+            Object {
+                entries: Vec<(String, JsonVal)>,
+                pending_key: Option<String>,
+                expect_comma_or_end: bool,
+            },
+            Array {
+                expect_comma_or_end: bool,
+            },
+        }
+
+        let mut stack: Vec<Frame> = Vec::new();
+        loop {
+            self.skip_ws();
+            let completed = match self.peek() {
+                Some(b'{') => {
+                    if stack.len() >= self.max_depth {
+                        return Err(ImportMapError::NestingLimit);
+                    }
+                    self.pos += 1;
+                    self.skip_ws();
+                    if self.peek() == Some(b'}') {
+                        self.pos += 1;
+                        JsonVal::Object(Vec::new())
+                    } else {
+                        let key = self.parse_string()?;
+                        self.skip_ws();
+                        if self.peek() != Some(b':') {
+                            return Err(ImportMapError::InvalidJson);
+                        }
+                        self.pos += 1;
+                        stack.push(Frame::Object {
+                            entries: Vec::new(),
+                            pending_key: Some(key),
+                            expect_comma_or_end: false,
+                        });
+                        continue;
+                    }
+                }
+                Some(b'[') => {
+                    if stack.len() >= self.max_depth {
+                        return Err(ImportMapError::NestingLimit);
+                    }
+                    self.pos += 1;
+                    self.skip_ws();
+                    if self.peek() == Some(b']') {
+                        self.pos += 1;
+                        JsonVal::Array
+                    } else {
+                        stack.push(Frame::Array {
+                            expect_comma_or_end: false,
+                        });
+                        continue;
+                    }
+                }
+                Some(b'"') => JsonVal::Str(self.parse_string()?),
+                Some(b't') => {
+                    self.expect_literal(b"true")?;
+                    JsonVal::Bool
+                }
+                Some(b'f') => {
+                    self.expect_literal(b"false")?;
+                    JsonVal::Bool
+                }
+                Some(b'n') => {
+                    self.expect_literal(b"null")?;
+                    JsonVal::Null
+                }
+                Some(b'-' | b'0'..=b'9') => {
+                    self.parse_number()?;
+                    JsonVal::Number
+                }
+                _ => return Err(ImportMapError::InvalidJson),
+            };
+
+            let mut current = completed;
+            loop {
+                let Some(top) = stack.last_mut() else {
+                    return Ok(current);
+                };
+                match top {
+                    Frame::Object {
+                        entries,
+                        pending_key,
+                        expect_comma_or_end,
+                    } => {
+                        let key = pending_key.take().ok_or(ImportMapError::InvalidJson)?;
+                        if let Some(slot) = entries.iter_mut().find(|(k, _)| k == &key) {
+                            slot.1 = current;
+                        } else {
+                            entries.push((key, current));
+                        }
+                        *expect_comma_or_end = true;
+                        self.skip_ws();
+                        match self.peek() {
+                            Some(b',') => {
+                                self.pos += 1;
+                                self.skip_ws();
+                                let next_key = self.parse_string()?;
+                                self.skip_ws();
+                                if self.peek() != Some(b':') {
+                                    return Err(ImportMapError::InvalidJson);
+                                }
+                                self.pos += 1;
+                                *pending_key = Some(next_key);
+                                *expect_comma_or_end = false;
+                                break;
+                            }
+                            Some(b'}') => {
+                                self.pos += 1;
+                                let Some(Frame::Object { entries, .. }) = stack.pop() else {
+                                    return Err(ImportMapError::InvalidJson);
+                                };
+                                current = JsonVal::Object(entries);
+                            }
+                            _ => return Err(ImportMapError::InvalidJson),
+                        }
+                    }
+                    Frame::Array {
+                        expect_comma_or_end,
+                    } => {
+                        *expect_comma_or_end = true;
+                        self.skip_ws();
+                        match self.peek() {
+                            Some(b',') => {
+                                self.pos += 1;
+                                *expect_comma_or_end = false;
+                                break;
+                            }
+                            Some(b']') => {
+                                self.pos += 1;
+                                stack.pop();
+                                current = JsonVal::Array;
+                            }
+                            _ => return Err(ImportMapError::InvalidJson),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn expect_literal(&mut self, literal: &[u8]) -> Result<(), ImportMapError> {
+        if self.bytes.get(self.pos..self.pos + literal.len()) == Some(literal) {
+            self.pos += literal.len();
+            Ok(())
+        } else {
+            Err(ImportMapError::InvalidJson)
+        }
+    }
+
+    fn parse_number(&mut self) -> Result<(), ImportMapError> {
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        match self.peek() {
+            Some(b'0') => self.pos += 1,
+            Some(b'1'..=b'9') => {
+                self.pos += 1;
+                while matches!(self.peek(), Some(b'0'..=b'9')) {
+                    self.pos += 1;
+                }
+            }
+            _ => return Err(ImportMapError::InvalidJson),
+        }
+        if self.peek() == Some(b'.') {
+            self.pos += 1;
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err(ImportMapError::InvalidJson);
+            }
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err(ImportMapError::InvalidJson);
+            }
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn parse_hex4(&mut self) -> Result<u16, ImportMapError> {
+        let slice = self
+            .bytes
+            .get(self.pos..self.pos + 4)
+            .ok_or(ImportMapError::InvalidJson)?;
+        let mut value: u16 = 0;
+        for &b in slice {
+            let digit = match b {
+                b'0'..=b'9' => u16::from(b - b'0'),
+                b'a'..=b'f' => u16::from(b - b'a' + 10),
+                b'A'..=b'F' => u16::from(b - b'A' + 10),
+                _ => return Err(ImportMapError::InvalidJson),
+            };
+            value = (value << 4) | digit;
+        }
+        self.pos += 4;
+        Ok(value)
+    }
+
+    fn parse_string(&mut self) -> Result<String, ImportMapError> {
+        if self.peek() != Some(b'"') {
+            return Err(ImportMapError::InvalidJson);
+        }
+        self.pos += 1;
+        let mut out = String::new();
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            if b == b'"' {
+                self.pos += 1;
+                return Ok(out);
+            }
+            if b < 0x20 {
+                return Err(ImportMapError::InvalidJson);
+            }
+            if b == b'\\' {
+                self.pos += 1;
+                let esc = *self
+                    .bytes
+                    .get(self.pos)
+                    .ok_or(ImportMapError::InvalidJson)?;
+                self.pos += 1;
+                match esc {
+                    b'"' => out.push('"'),
+                    b'\\' => out.push('\\'),
+                    b'/' => out.push('/'),
+                    b'b' => out.push('\u{0008}'),
+                    b'f' => out.push('\u{000C}'),
+                    b'n' => out.push('\n'),
+                    b'r' => out.push('\r'),
+                    b't' => out.push('\t'),
+                    b'u' => {
+                        let code = self.parse_hex4()?;
+                        if (0xD800..=0xDBFF).contains(&code) {
+                            if self.bytes.get(self.pos..self.pos + 2) == Some(b"\\u") {
+                                self.pos += 2;
+                                let low = self.parse_hex4()?;
+                                if (0xDC00..=0xDFFF).contains(&low) {
+                                    let combined = 0x10000
+                                        + ((u32::from(code) - 0xD800) << 10)
+                                        + (u32::from(low) - 0xDC00);
+                                    if let Some(ch) = char::from_u32(combined) {
+                                        out.push(ch);
+                                        continue;
+                                    }
+                                }
+                                return Err(ImportMapError::InvalidJson);
+                            }
+                            out.push('\u{FFFD}');
+                        } else if (0xDC00..=0xDFFF).contains(&code) {
+                            out.push('\u{FFFD}');
+                        } else if let Some(ch) = char::from_u32(u32::from(code)) {
+                            out.push(ch);
+                        } else {
+                            return Err(ImportMapError::InvalidJson);
+                        }
+                    }
+                    _ => return Err(ImportMapError::InvalidJson),
+                }
+            } else if b < 0x80 {
+                out.push(char::from(b));
+                self.pos += 1;
+            } else {
+                let tail = std::str::from_utf8(&self.bytes[self.pos..])
+                    .map_err(|_| ImportMapError::InvalidJson)?;
+                let ch = tail.chars().next().ok_or(ImportMapError::InvalidJson)?;
+                out.push(ch);
+                self.pos += ch.len_utf8();
+            }
+        }
+        Err(ImportMapError::InvalidJson)
+    }
+}
+
+fn normalize_specifier_map(
+    entries: Vec<(String, JsonVal)>,
+    base_url: &rustic_url::Url,
+    total_entries: &mut usize,
+    max_entries: usize,
+) -> Result<Vec<(String, Option<rustic_url::Url>)>, ImportMapError> {
+    let mut normalized = Vec::new();
+    for (raw_key, raw_val) in entries {
+        let Some(key) = normalize_specifier_key(&raw_key, base_url) else {
+            continue;
+        };
+        if *total_entries >= max_entries {
+            return Err(ImportMapError::EntryLimit);
+        }
+        let target = match raw_val {
+            JsonVal::Str(address) => {
+                let parsed = parse_url_like_specifier(&address, base_url);
+                match parsed {
+                    Some(url) if key.ends_with('/') && !url.serialize().ends_with('/') => None,
+                    other => other,
+                }
+            }
+            _ => None,
+        };
+        if let Some(slot) = normalized.iter_mut().find(|(k, _)| k == &key) {
+            slot.1 = target;
+        } else {
+            normalized.push((key, target));
+            *total_entries += 1;
+        }
+    }
+    sort_specifier_map(&mut normalized);
+    Ok(normalized)
+}
+
+/// Parse and normalize a `<script type="importmap">` JSON payload against `base_url`
+/// within `limits` (HTML §8.1.6.5).
+pub fn parse_import_map(
+    json: &str,
+    base_url: &rustic_url::Url,
+    limits: ImportMapLimits,
+) -> Result<ImportMap, ImportMapError> {
+    if json.len() > limits.max_bytes {
+        return Err(ImportMapError::TooLarge);
+    }
+    let mut parser = JsonParser::new(json, limits.max_depth);
+    let root = parser.parse_root()?;
+    let JsonVal::Object(top_entries) = root else {
+        return Err(ImportMapError::InvalidStructure);
+    };
+
+    let mut total_entries = 0usize;
+    let mut imports = Vec::new();
+    let mut scopes = Vec::new();
+
+    for (key, value) in top_entries {
+        match key.as_str() {
+            "imports" => {
+                let JsonVal::Object(map_entries) = value else {
+                    return Err(ImportMapError::InvalidStructure);
+                };
+                imports = normalize_specifier_map(
+                    map_entries,
+                    base_url,
+                    &mut total_entries,
+                    limits.max_entries,
+                )?;
+            }
+            "scopes" => {
+                let JsonVal::Object(scope_entries) = value else {
+                    return Err(ImportMapError::InvalidStructure);
+                };
+                for (raw_prefix, scope_val) in scope_entries {
+                    let JsonVal::Object(specifier_entries) = scope_val else {
+                        return Err(ImportMapError::InvalidStructure);
+                    };
+                    let Ok(scope_url) = rustic_url::Url::parse(&raw_prefix, Some(base_url)) else {
+                        continue;
+                    };
+                    if scopes.len() >= limits.max_scopes {
+                        return Err(ImportMapError::ScopeLimit);
+                    }
+                    let scope_key = scope_url.serialize();
+                    let normalized_map = normalize_specifier_map(
+                        specifier_entries,
+                        base_url,
+                        &mut total_entries,
+                        limits.max_entries,
+                    )?;
+                    if let Some(slot) = scopes.iter_mut().find(|(p, _)| p == &scope_key) {
+                        slot.1 = normalized_map;
+                    } else {
+                        scopes.push((scope_key, normalized_map));
+                    }
+                }
+                scopes.sort_by(|(a, _), (b, _)| cmp_code_units_desc(a, b));
+            }
+            _ => {}
+        }
+    }
+
+    Ok(ImportMap { imports, scopes })
+}
+
+fn match_specifier_map(
+    normalized: &str,
+    map: &[(String, Option<rustic_url::Url>)],
+) -> Option<Option<rustic_url::Url>> {
+    for (key, target) in map {
+        if key == normalized {
+            return Some(target.clone());
+        }
+        if key.ends_with('/') && normalized.starts_with(key.as_str()) {
+            let Some(mapped_prefix) = target else {
+                return Some(None);
+            };
+            let after_prefix = &normalized[key.len()..];
+            let Ok(resolved) = rustic_url::Url::parse(after_prefix, Some(mapped_prefix)) else {
+                return Some(None);
+            };
+            // HTML §8.1.6.5: reject prefix resolution that backtracks above the mapped prefix.
+            if !resolved.serialize().starts_with(&mapped_prefix.serialize()) {
+                return Some(None);
+            }
+            return Some(Some(resolved));
+        }
+    }
+    None
+}
+
+/// Resolve an ES module `specifier` from `referring_url` using `import_map` (HTML §8.1.6.5).
+///
+/// Checks matching `scopes` (most specific prefix first), then top-level `imports`
+/// (exact match and longest trailing-slash prefix match), and finally falls back to
+/// standard relative/absolute URL resolution when no import map entry matched.
+pub fn resolve_module_specifier(
+    specifier: &str,
+    referring_url: &rustic_url::Url,
+    import_map: &ImportMap,
+) -> Option<rustic_url::Url> {
+    let as_url = parse_url_like_specifier(specifier, referring_url);
+    let normalized = as_url
+        .as_ref()
+        .map_or_else(|| specifier.to_owned(), rustic_url::Url::serialize);
+    let referring_str = referring_url.serialize();
+
+    for (scope_prefix, scope_map) in &import_map.scopes {
+        if scope_prefix == &referring_str
+            || (scope_prefix.ends_with('/') && referring_str.starts_with(scope_prefix.as_str()))
+        {
+            if let Some(matched) = match_specifier_map(&normalized, scope_map) {
+                return matched;
+            }
+        }
+    }
+
+    if let Some(matched) = match_specifier_map(&normalized, &import_map.imports) {
+        return matched;
+    }
+
+    as_url
+}

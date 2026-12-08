@@ -12,6 +12,7 @@
 //! at parse time and serialize as `rgb()`/`rgba()`, as CSSOM specifies; the
 //! other forms keep their own space and serialize as written, normalized.
 
+use std::borrow::Cow;
 use std::fmt::{self, Write};
 
 use crate::{ComponentValue, Token, Value};
@@ -320,6 +321,27 @@ impl Color {
             }
             _ => None,
         }
+    }
+
+    /// Parse one component value as a `<color>`, additionally accepting CSS
+    /// Quirks Mode §3.1 hashless 3- or 6-digit hex colors (`ff0000`,
+    /// `336699`, `123abc`, `abc`).
+    pub fn parse_quirky(value: &Value) -> Option<Self> {
+        if let Some(color) = Self::parse(value) {
+            return Some(color);
+        }
+        let candidate = match &value.value {
+            ComponentValue::Token(Token::Ident(name)) => Cow::Borrowed(name.as_str()),
+            ComponentValue::Token(Token::Number(n)) => Cow::Borrowed(n.repr.as_str()),
+            ComponentValue::Token(Token::Dimension(n, unit)) => {
+                Cow::Owned(format!("{}{unit}", n.repr))
+            }
+            _ => return None,
+        };
+        if !matches!(candidate.len(), 3 | 6) {
+            return None;
+        }
+        hex(&candidate)
     }
 }
 

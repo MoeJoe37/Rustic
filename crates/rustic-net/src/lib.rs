@@ -34,6 +34,7 @@
 
 #![warn(missing_docs)]
 
+pub mod auth;
 mod coding;
 pub mod cookie;
 pub mod cors;
@@ -53,12 +54,15 @@ pub mod intercept;
 pub mod isolation;
 mod limits;
 pub mod loading;
+pub mod login;
 pub mod mime;
 pub mod mixed_content;
 pub mod navigation;
 mod pipe;
 mod policy;
+pub mod pq_tls;
 pub mod privacy;
+pub mod proxy;
 pub mod redirect;
 pub mod referrer;
 pub mod remote;

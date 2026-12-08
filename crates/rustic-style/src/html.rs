@@ -56,6 +56,13 @@ body { margin: 8px }
 
 address, blockquote, center, dialog, div, figure, figcaption, footer, form,
 header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block }
+center { text-align: center }
+center > table, center > div { margin-inline: auto }
+marquee { display: block; overflow: hidden }
+frameset { display: flex; flex-direction: column; width: 100%; height: 100%; margin: 0 }
+frameset[cols] { flex-direction: row }
+frame { display: block; flex: 1 1 auto; border: 1px solid gray }
+frame[frameborder="0"] { border: none }
 blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em }
 blockquote, figure { margin-inline: 40px }
 address { font-style: italic }
@@ -312,6 +319,128 @@ fn base_url(
     Ok(document_url.cloned())
 }
 
+const QUIRKS_PUBLIC_PREFIXES: &[&str] = &[
+    "+//Silmaril//dtd html Pro v0r11 19970101//",
+    "-//AS//DTD HTML 3.0 asWedit + extensions//",
+    "-//AdvaSoft Ltd//DTD HTML 3.0 asWedit + extensions//",
+    "-//IETF//DTD HTML 2.0 Level 1//",
+    "-//IETF//DTD HTML 2.0 Level 2//",
+    "-//IETF//DTD HTML 2.0 Strict Level 1//",
+    "-//IETF//DTD HTML 2.0 Strict Level 2//",
+    "-//IETF//DTD HTML 2.0 Strict//",
+    "-//IETF//DTD HTML 2.0//",
+    "-//IETF//DTD HTML 2.1E//",
+    "-//IETF//DTD HTML 3.0//",
+    "-//IETF//DTD HTML 3.2 Final//",
+    "-//IETF//DTD HTML 3.2//",
+    "-//IETF//DTD HTML 3//",
+    "-//IETF//DTD HTML Level 0//",
+    "-//IETF//DTD HTML Level 1//",
+    "-//IETF//DTD HTML Level 2//",
+    "-//IETF//DTD HTML Level 3//",
+    "-//IETF//DTD HTML Strict Level 0//",
+    "-//IETF//DTD HTML Strict Level 1//",
+    "-//IETF//DTD HTML Strict Level 2//",
+    "-//IETF//DTD HTML Strict Level 3//",
+    "-//IETF//DTD HTML Strict//",
+    "-//IETF//DTD HTML//",
+    "-//Metrius//DTD Metrius Presentational//",
+    "-//Microsoft//DTD Internet Explorer 2.0 HTML Strict//",
+    "-//Microsoft//DTD Internet Explorer 2.0 HTML//",
+    "-//Microsoft//DTD Internet Explorer 2.0 Tables//",
+    "-//Microsoft//DTD Internet Explorer 3.0 HTML Strict//",
+    "-//Microsoft//DTD Internet Explorer 3.0 HTML//",
+    "-//Microsoft//DTD Internet Explorer 3.0 Tables//",
+    "-//Netscape Comm. Corp.//DTD HTML//",
+    "-//Netscape Comm. Corp.//DTD Strict HTML//",
+    "-//O'Reilly and Associates//DTD HTML 2.0//",
+    "-//O'Reilly and Associates//DTD HTML Extended 1.0//",
+    "-//O'Reilly and Associates//DTD HTML Extended Relaxed 1.0//",
+    "-//SQ//DTD HTML 2.0 HoTMetaL + extensions//",
+    "-//SoftQuad Software//DTD HoTMetaL PRO 6.0::19990601::extensions to HTML 4.0//",
+    "-//SoftQuad//DTD HoTMetaL PRO 4.0::19971010::extensions to HTML 4.0//",
+    "-//Spyglass//DTD HTML 2.0 Extended//",
+    "-//Sun Microsystems Corp.//DTD HotJava HTML//",
+    "-//Sun Microsystems Corp.//DTD HotJava Strict HTML//",
+    "-//W3C//DTD HTML 3 1995-03-24//",
+    "-//W3C//DTD HTML 3.2 Draft//",
+    "-//W3C//DTD HTML 3.2 Final//",
+    "-//W3C//DTD HTML 3.2//",
+    "-//W3C//DTD HTML 3.2S Draft//",
+    "-//W3C//DTD HTML 4.0 Frameset//",
+    "-//W3C//DTD HTML 4.0 Transitional//",
+    "-//W3C//DTD HTML Experimental 19960712//",
+    "-//W3C//DTD HTML Experimental 970421//",
+    "-//W3C//DTD W3 HTML//",
+    "-//W3O//DTD W3 HTML 3.0//",
+    "-//WebTechs//DTD Mozilla HTML 2.0//",
+    "-//WebTechs//DTD Mozilla HTML//",
+];
+
+const HTML4_QUIRKS_IF_NO_SYSTEM_PREFIXES: &[&str] = &[
+    "-//W3C//DTD HTML 4.01 Frameset//",
+    "-//W3C//DTD HTML 4.01 Transitional//",
+];
+
+fn starts_with_ascii_case(value: &str, prefix: &str) -> bool {
+    value
+        .as_bytes()
+        .get(..prefix.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(prefix.as_bytes()))
+}
+
+/// Whether `document` is in full HTML quirks mode (HTML §13.2.6.4.1),
+/// determined from its `DocumentType` node (or lack of one on an HTML
+/// document). Standards mode, limited-quirks mode, and non-HTML (e.g. SVG)
+/// documents return `false`, as CSS Quirks Mode §3 applies only in full
+/// quirks mode.
+pub fn is_quirks_mode(document: &Document) -> bool {
+    let Ok(children) = document.children(document.root()) else {
+        return false;
+    };
+    let mut has_html_root = false;
+    let mut doctype = None;
+    for id in children {
+        let Ok(node) = document.node(id) else {
+            continue;
+        };
+        match node.kind() {
+            NodeKind::DocumentType(dt) if doctype.is_none() => doctype = Some(dt),
+            NodeKind::Element(el) if el.name().namespace() == Some(HTML_NAMESPACE) => {
+                has_html_root = true;
+            }
+            _ => {}
+        }
+    }
+    if !has_html_root {
+        return false;
+    }
+    let Some(dt) = doctype else {
+        return true;
+    };
+    let name = String::from_utf16_lossy(dt.name.as_units());
+    if !name.eq_ignore_ascii_case("html") {
+        return true;
+    }
+    let public = String::from_utf16_lossy(dt.public_id.as_units());
+    let system = String::from_utf16_lossy(dt.system_id.as_units());
+    let html4 = HTML4_QUIRKS_IF_NO_SYSTEM_PREFIXES
+        .iter()
+        .any(|prefix| starts_with_ascii_case(&public, prefix));
+    [
+        "-//W3O//DTD W3 HTML Strict 3.0//EN//",
+        "-/W3C/DTD HTML 4.0 Transitional/EN",
+        "HTML",
+    ]
+    .iter()
+    .any(|value| public.eq_ignore_ascii_case(value))
+        || system.eq_ignore_ascii_case("http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd")
+        || QUIRKS_PUBLIC_PREFIXES
+            .iter()
+            .any(|prefix| starts_with_ascii_case(&public, prefix))
+        || (html4 && system.is_empty())
+}
+
 /// A cascade for an HTML document: the user-agent stylesheet, then the sheet
 /// of every HTML `<style>` and `<link rel=stylesheet>` element in
 /// shadow-including tree order (template contents are not searched; a sheet
@@ -331,6 +460,7 @@ pub fn document_cascade_with(
     loader: &mut StyleLoader<'_>,
 ) -> Result<(Cascade, Vec<StyleElementSheet>), DomError> {
     let base = base_url(document, document_url, loader)?;
+    let quirks = is_quirks_mode(document);
     let mut cascade = Cascade::new();
     cascade.set_document_base_url(base.clone());
     cascade.set_inline_policy(loader.inline_policy().cloned());
@@ -383,7 +513,9 @@ pub fn document_cascade_with(
                 Err(SheetStatus::BlockedByPolicy)
             } else {
                 media
-                    .and_then(|media| loader.load_tree(parser, &text, base.as_ref(), None, media))
+                    .and_then(|media| {
+                        loader.load_tree(parser, &text, base.as_ref(), None, media, quirks)
+                    })
                     .map_err(|_| SheetStatus::ResourceLimit)
             }
         } else if is_html(element, "link") {
@@ -406,7 +538,7 @@ pub fn document_cascade_with(
                     (_, Err(_)) => Err(SheetStatus::ResourceLimit),
                     (Some(url), Ok(media)) => loader.fetch(&url).and_then(|text| {
                         loader
-                            .load_tree(parser, &text, Some(&url), Some(&url), media)
+                            .load_tree(parser, &text, Some(&url), Some(&url), media, quirks)
                             .map_err(|_| SheetStatus::ResourceLimit)
                     }),
                 }

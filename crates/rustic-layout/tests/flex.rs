@@ -2,7 +2,7 @@
 //! exact geometry for each step of the algorithm.
 
 use rustic_base::CancellationToken;
-use rustic_layout::{BlockLayout, BoxTree, CssSize, FlowError, LayoutLimits, UnsupportedFlow};
+use rustic_layout::{BlockLayout, BoxTree, CssSize, FlowError, LayoutLimits};
 
 mod common;
 
@@ -276,23 +276,13 @@ fn flex_containers_shrink_to_fit_and_take_positioned_children() {
 }
 
 #[test]
-fn flex_text_and_inline_flex_stay_explicitly_unsupported() {
-    let err = try_layout("<main>text</main>", "main {display:flex}").unwrap_err();
-    assert!(matches!(
-        err,
-        FlowError::Unsupported {
-            reason: UnsupportedFlow::TextLayout,
-            ..
-        }
-    ));
-    let err = try_layout("<main><span></span></main>", "span {display:inline-flex}").unwrap_err();
-    assert!(matches!(
-        err,
-        FlowError::Unsupported {
-            reason: UnsupportedFlow::FormattingContext,
-            ..
-        }
-    ));
+fn flex_text_and_inline_flex_degrade_cleanly_without_fonts() {
+    let l = try_layout("<main>text</main>", "main {display:flex}")
+        .expect("fontless flex degrades unshaped text cleanly");
+    assert_eq!(l.fragments().len(), 3);
+    let l = try_layout("<main><span></span></main>", "span {display:inline-flex}")
+        .expect("fontless inline-flex degrades cleanly");
+    assert_eq!(l.fragments().len(), 4);
     // Whitespace between items is ignored.
     let l = layout(
         "<main>\n  <div></div>\n  <div></div>\n</main>",

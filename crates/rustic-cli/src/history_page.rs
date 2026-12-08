@@ -132,7 +132,7 @@ pub fn document(
          h1{{font:500 20px/28px system-ui,sans-serif;}}\
          span{{box-sizing:border-box;text-align:center;border-radius:{radius}px;}}\
          </style></head><body style=\"height:{height}px;overflow:hidden\">\
-         <div style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
+         <main aria-label=\"History\" style=\"position:absolute;left:0;top:{}px;width:{width}px;height:{total}px\">\
          <h1 style=\"left:{left}px;top:36px;width:300px;height:28px\">History</h1>",
         -scroll
     );
@@ -144,7 +144,7 @@ pub fn document(
     if let Some((l, t, w, h)) = at(Hit::ClearAll) {
         let _ = write!(
             html,
-            "<span style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;\
+            "<span role=\"button\" tabindex=\"0\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;line-height:{h}px;\
              background:{raised};color:{danger};border:1px solid {sunken}\">Clear browsing data</span>"
         );
     }
@@ -168,7 +168,7 @@ pub fn document(
             html,
             "<p style=\"left:{left}px;top:{top}px;width:{content}px;height:{ROW}px;\
              border-top:1px solid {sunken}\"></p>\
-             <p style=\"left:{left}px;top:{}px;width:{text_width}px;height:20px;font-weight:500\">{}</p>\
+             <p role=\"link\" tabindex=\"0\" style=\"left:{left}px;top:{}px;width:{text_width}px;height:20px;font-weight:500\">{}</p>\
              <p dir=\"ltr\" style=\"left:{left}px;top:{}px;width:{text_width}px;height:20px;color:{muted};font-size:13px\">{}</p>\
              <p style=\"left:{}px;top:{}px;width:110px;height:20px;color:{muted};font-size:13px;text-align:right\">{}</p>",
             top + 9.0,
@@ -182,12 +182,12 @@ pub fn document(
         if let Some((l, t, w, h)) = at(Hit::Remove(index)) {
             let _ = write!(
                 html,
-                "<span title=\"Remove from history\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;\
+                "<span role=\"button\" tabindex=\"0\" aria-label=\"Remove from history\" title=\"Remove from history\" style=\"left:{l}px;top:{t}px;width:{w}px;height:{h}px;\
                  line-height:{h}px;color:{muted};font-size:18px\">&#215;</span>"
             );
         }
     }
-    html.push_str("</div></body></html>");
+    html.push_str("</main></body></html>");
     html
 }
 

@@ -99,6 +99,23 @@ impl From<PngDecodeError> for ImageError {
     }
 }
 
+impl From<crate::apng::ApngError> for ImageError {
+    fn from(error: crate::apng::ApngError) -> Self {
+        use crate::apng::ApngError;
+        match error {
+            ApngError::Signature => Self::Signature,
+            ApngError::Truncated => Self::Truncated,
+            ApngError::Limit => Self::Limit,
+            ApngError::Cancelled => Self::Cancelled,
+            ApngError::Crc
+            | ApngError::Invalid
+            | ApngError::InvalidSequence
+            | ApngError::InvalidBounds
+            | ApngError::Compression(_) => Self::Invalid,
+        }
+    }
+}
+
 pub(crate) fn cancelled(token: &CancellationToken) -> Result<(), ImageError> {
     token.check().map_err(|_| ImageError::Cancelled)
 }
@@ -154,6 +171,9 @@ pub struct Frame {
     pub delay_ms: u32,
 }
 
+/// Alias for [`Frame`] used by unified animated image playback APIs.
+pub type AnimationFrame = Frame;
+
 /// A decoded, possibly animated, image. Still images have one frame.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Animation {
@@ -174,6 +194,62 @@ impl Animation {
     /// Total decoded bytes held by all frames.
     pub fn byte_len(&self) -> usize {
         self.frames.iter().map(|f| f.image.pixels.len()).sum()
+    }
+
+    /// Effective duration of one full animation cycle in milliseconds.
+    ///
+    /// For multi-frame animations, a frame with a `0` delay defaults to
+    /// `100` ms (matching browser animation playback semantics).
+    pub fn total_duration_ms(&self) -> u64 {
+        if self.frames.len() <= 1 {
+            return self.frames.first().map_or(0, |f| u64::from(f.delay_ms));
+        }
+        self.frames.iter().fold(0u64, |acc, f| {
+            let d = if f.delay_ms == 0 {
+                100
+            } else {
+                u64::from(f.delay_ms)
+            };
+            acc.saturating_add(d)
+        })
+    }
+
+    /// Select the active frame at `elapsed_ms` milliseconds from playback
+    /// start, respecting per-frame delays and [`Self::loop_count`] (`0` means
+    /// infinite looping; finite counts hold on the final frame once complete).
+    pub fn frame_at(&self, elapsed_ms: u64) -> Option<&AnimationFrame> {
+        if self.frames.is_empty() {
+            return None;
+        }
+        if self.frames.len() == 1 {
+            return Some(&self.frames[0]);
+        }
+        let effective_delay = |f: &AnimationFrame| -> u64 {
+            if f.delay_ms == 0 {
+                100
+            } else {
+                u64::from(f.delay_ms)
+            }
+        };
+        let cycle_ms = self.total_duration_ms();
+        if cycle_ms == 0 {
+            return Some(&self.frames[0]);
+        }
+        if self.loop_count > 0 {
+            let total_ms = cycle_ms.saturating_mul(u64::from(self.loop_count));
+            if elapsed_ms >= total_ms {
+                return self.frames.last();
+            }
+        }
+        let pos = elapsed_ms % cycle_ms;
+        let mut cursor = 0u64;
+        for frame in &self.frames {
+            cursor = cursor.saturating_add(effective_delay(frame));
+            if pos < cursor {
+                return Some(frame);
+            }
+        }
+        self.frames.last()
     }
 }
 
@@ -204,8 +280,9 @@ pub fn decode_image(
     }
 }
 
-/// Decode every frame of an image (up to `limits.max_frames`); still
-/// formats yield one frame.
+/// Decode every frame of a GIF, WebP, or APNG animation (up to
+/// `limits.max_frames`); still formats (PNG without `acTL`, JPEG, still GIF,
+/// still WebP) yield a single-frame [`Animation`].
 pub fn decode_animation(
     bytes: &[u8],
     limits: DecodeLimits,
@@ -214,7 +291,63 @@ pub fn decode_animation(
     match sniff(bytes).ok_or(ImageError::Signature)? {
         ImageFormat::Gif => crate::gif::decode_gif(bytes, limits, cancellation),
         ImageFormat::WebP => crate::webp::decode_webp(bytes, limits, cancellation),
+        ImageFormat::Png if is_apng(bytes) => {
+            let apng = crate::apng::decode_apng(bytes, apng_limits(limits), cancellation)?;
+            Ok(apng.into_animation())
+        }
         _ => decode_image(bytes, limits, cancellation).map(Animation::still),
+    }
+}
+
+/// Unified entry point for animated GIF, WebP, and APNG decoding and playback.
+///
+/// Identical to [`decode_animation`]; returns an [`Animation`] whose active
+/// frame at any timestamp can be queried with [`Animation::frame_at`].
+pub fn decode_animated_image(
+    bytes: &[u8],
+    limits: DecodeLimits,
+    cancellation: &CancellationToken,
+) -> Result<Animation, ImageError> {
+    decode_animation(bytes, limits, cancellation)
+}
+
+/// Bounded scan of PNG chunks before `IDAT`/`IEND` to detect an APNG `acTL`
+/// animation control chunk.
+fn is_apng(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return false;
+    }
+    let mut pos = 8usize;
+    let mut chunks = 0usize;
+    while pos + 12 <= bytes.len() && chunks < 1024 {
+        chunks += 1;
+        let len = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+            as usize;
+        let kind = &bytes[pos + 4..pos + 8];
+        if kind == b"acTL" {
+            return true;
+        }
+        if kind == b"IDAT" || kind == b"IEND" {
+            return false;
+        }
+        let Some(next) = pos.checked_add(12).and_then(|p| p.checked_add(len)) else {
+            return false;
+        };
+        if next > bytes.len() {
+            return false;
+        }
+        pos = next;
+    }
+    false
+}
+
+fn apng_limits(limits: DecodeLimits) -> crate::apng::ApngLimits {
+    crate::apng::ApngLimits {
+        max_width: limits.max_width,
+        max_height: limits.max_height,
+        max_frames: limits.max_frames,
+        max_total_bytes: limits.max_bytes,
+        ..crate::apng::ApngLimits::default()
     }
 }
 

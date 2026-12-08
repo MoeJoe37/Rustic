@@ -63,8 +63,10 @@ pub use animation::{
     TimelineName, TimelineRangeName, TransitionBehavior, TransitionProperty, ViewInset, cycle,
 };
 pub use background::{
-    Attachment, BackgroundRepeat, BackgroundSize, Image, PositionComponent, PositionSide,
-    PositionValue, RepeatStyle, VisualBox,
+    AnglePercentage, Attachment, BackgroundRepeat, BackgroundSize, ColorStop, ConicColorStop,
+    ConicGradient, Image, LinearDirection, LinearGradient, MAX_GRADIENT_STOPS, PositionComponent,
+    PositionSide, PositionValue, RadialExtent, RadialGradient, RadialShape, RadialSize,
+    RepeatStyle, VisualBox,
 };
 pub use calc::{Calc, CalcKind, CalcNode, MAX_CALC_DEPTH, MAX_CALC_NODES};
 pub use color::{Color, LabSpace, PredefinedSpace};
@@ -79,7 +81,7 @@ pub use custom::{
 };
 pub use decode::{decode_stylesheet, stylesheet_fallback_encoding};
 pub use easing::{EasingFunction, EasingList};
-pub use effects::{BlendMode, FilterFunction, Isolation, Shadow};
+pub use effects::{BlendMode, FilterFunction, Isolation, MaskMode, Shadow};
 pub use error::{CssError, Diagnostic, DiagnosticKind};
 pub use flex::{
     AlignKeyword, Alignment, FlexBasis, FlexDirection, FlexWrap, Gap, OverflowPosition, Size,
@@ -105,13 +107,14 @@ pub use properties::{
     Clear, ContainerType, CornerRadius, CssWideKeyword, DeclaredValue, Direction, Display,
     EmptyCells, FamilyName, FillRule, Float, FontSize, FontSizeKeyword, FontStretch,
     FontStretchKeyword, FontStyle, FontVariantCaps, FontWeight, GenericFamily, Hyphens,
-    LengthPercentageOrAuto, LineBreak, LineHeight, ListStylePosition, ListStyleType, MaxSize,
-    OutlineStyle, Overflow, OverflowWrap, Position, PropertyDeclaration, PropertyError, PropertyId,
-    PropertyName, PropertyValue, Spacing, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout,
-    TextAlign, TextAnchor, TextCase, TextCombineUpright, TextDecorationLine, TextDecorationStyle,
-    TextOrientation, TextTransform, UnicodeBidi, VerticalAlign, VerticalAlignKeyword, Visibility,
-    WhiteSpace, WordBreak, WritingMode, ZIndex, longhands_of, parse_declaration,
-    serialize_four_sided_shorthand,
+    ImageRendering, LengthPercentageOrAuto, LineBreak, LineHeight, ListStylePosition,
+    ListStyleType, MaxSize, ObjectFit, OutlineStyle, Overflow, OverflowWrap, Position,
+    PropertyDeclaration, PropertyError, PropertyId, PropertyName, PropertyValue, Spacing,
+    StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlign, TextAnchor, TextCase,
+    TextCombineUpright, TextDecorationLine, TextDecorationStyle, TextOrientation, TextTransform,
+    UnicodeBidi, VerticalAlign, VerticalAlignKeyword, Visibility, WhiteSpace, WordBreak,
+    WritingMode, ZIndex, longhands_of, parse_declaration, parse_declaration_quirks,
+    resolve_prefixed_property_name, serialize_four_sided_shorthand,
 };
 pub use registered::{
     PropertySyntax, RegisteredItem, RegisteredValue, SyntaxComponent, SyntaxMultiplier, SyntaxType,

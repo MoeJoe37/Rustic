@@ -29,9 +29,14 @@ pub use color::{
 mod containers;
 pub use containers::{collection_face, collection_len};
 mod discovery;
+mod fallback;
 pub mod hyphen;
 pub mod native;
-pub use discovery::{DiscoveryError, DiscoveryLimits, DiscoveryReport, system_font_roots};
+pub use discovery::{
+    DiscoveryError, DiscoveryLimits, DiscoveryReport, system_font_root_templates,
+    system_font_roots, system_font_roots_for, system_font_roots_with_env,
+};
+pub use fallback::{FallbackScript, FontPlatform, classify_script, system_fallback_families};
 mod database;
 mod error;
 mod face;

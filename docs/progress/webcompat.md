@@ -1,0 +1,83 @@
+# Real-world web compatibility snapshot
+
+**Overall completion: 0.00%** = 0.00% verified complete + 0.00% partial credit. 0/25 capabilities complete, 0 in progress.
+
+Catalog: `webcompat-v1`.
+
+100% means Rustic accurately renders and runs any live website — including hard modern apps like google.com and youtube.com — verified by automated compatibility, media, and stability gates ([WEB_COMPAT_PLAN.md](../WEB_COMPAT_PLAN.md)).
+
+## Waves
+
+| Wave | Capabilities complete | Progress | Verified | Share of web-compat tracker |
+| --- | --- | --- | --- | --- |
+| W1 Networking, fonts, images and interactive forms | 0/6 | 0.00% | 0.00% | 24.24% |
+| W2 Modern CSS layout, SVG and live input/scrolling | 0/5 | 0.00% | 0.00% | 19.84% |
+| W3 Web Components, Shadow DOM and real-world JS runtime | 0/7 | 0.00% | 0.00% | 26.27% |
+| W4 Live video/audio (MSE), Canvas/WebGL and Zen live window | 0/5 | 0.00% | 0.00% | 21.63% |
+| W5 Hard-site acceptance gate and cross-platform stability | 0/2 | 0.00% | 0.00% | 8.00% |
+
+## Areas
+
+| Area | Completed | In progress | Progress | Verified | Weight | Points |
+| --- | --- | --- | --- | --- | --- | --- |
+| Live networking, auth, cookies and streaming | 0/4 | 0 | 0.00% | 0.00% | 14% | 0.00 |
+| Modern CSS layout, cascade and visual fidelity | 0/4 | 0 | 0.00% | 0.00% | 16% | 0.00 |
+| Live DOM, Web Components and Shadow DOM | 0/4 | 0 | 0.00% | 0.00% | 14% | 0.00 |
+| Real-world JavaScript runtime and Web APIs | 0/4 | 0 | 0.00% | 0.00% | 16% | 0.00 |
+| Live video, audio, MSE and GPU canvas | 0/3 | 0 | 0.00% | 0.00% | 12% | 0.00 |
+| Typography, international text and modern images | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Live desktop window integration and interaction | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Hard-site compatibility and release stability gate | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
+
+## Capability evidence
+
+Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wave and share of the web-compat tracker.
+
+### Live networking, auth, cookies and streaming
+
+- **planned** `net.compression_and_chunked` — Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains) · size 5 · W1 · 4.66% of web-compat tracker
+- **planned** `net.cookies_and_auth` — Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR · size 5 · W1 · 4.66% of web-compat tracker
+- **planned** `net.realtime_and_streaming` — Live ReadableStream fetch bodies, Server-Sent Events (EventSource), full-duplex TLS WebSockets (wss://), HTTP 206 Range requests and sendBeacon · size 3 · W3 · 2.80% of web-compat tracker
+- **planned** `net.bot_and_ua_compat` — Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages · size 2 · W1 · 1.86% of web-compat tracker
+
+### Modern CSS layout, cascade and visual fidelity
+
+- **planned** `css.cascade_and_selectors` — Full @layer cascade layers, CSS nesting, :is()/:where()/:has()/:not(), @container queries, @supports, custom properties (--*, var(), @property) and calc()/min()/max()/clamp() · size 5 · W2 · 3.47% of web-compat tracker
+- **planned** `css.flex_grid_and_subgrid` — Production Flexbox, CSS Grid and Subgrid (intrinsic min/max/fit-content sizing, aspect-ratio, gap, alignment, absolute/fixed/sticky positioning inside flex/grid) · size 8 · W2 · 5.56% of web-compat tracker
+- **planned** `css.visual_effects` — 2D/3D transforms, opacity, filter/backdrop-filter, box-shadow/text-shadow, linear/radial/conic gradients, clip-path/mask, border-radius clipping, object-fit and stacking contexts · size 5 · W2 · 3.47% of web-compat tracker
+- **planned** `css.svg_and_icons` — Full inline <svg> and external SVG image rendering (<path>, <use>, <defs>, gradients, clipPath, viewBox, currentColor, CSS-styled SVG icons) · size 5 · W2 · 3.47% of web-compat tracker
+
+### Live DOM, Web Components and Shadow DOM
+
+- **planned** `dom.web_components` — Custom Elements v1 (define, lifecycle callbacks, upgrade, whenDefined) and Shadow DOM v1 (attachShadow, <slot>, event retargeting, :host/:slotted, adoptedStyleSheets) · size 8 · W3 · 4.86% of web-compat tracker
+- **planned** `dom.observers_and_mutations` — Live MutationObserver, ResizeObserver, IntersectionObserver (lazy feeds/thumbnails/infinite scroll), PerformanceObserver and Range/Selection APIs · size 5 · W3 · 3.04% of web-compat tracker
+- **planned** `dom.forms_and_inputs` — Interactive <input>, <textarea>, <select>, <button>, <form> GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME · size 5 · W1 · 3.04% of web-compat tracker
+- **planned** `dom.iframes_and_navigation` — Nested <iframe> browsing contexts, srcdoc, cross-origin window.postMessage, History API SPA routing (pushState/replaceState/popstate) and Location mutations · size 5 · W3 · 3.04% of web-compat tracker
+
+### Real-world JavaScript runtime and Web APIs
+
+- **planned** `js.es_next_and_perf` — ES2024+ correctness and fast execution on large minified bundles (async/await, dynamic import() & import maps, WeakRef, Intl, RegExp Unicode/lookbehind, Proxy, bounded GC) · size 8 · W3 · 5.56% of web-compat tracker
+- **planned** `js.event_loop_and_timers` — Spec-accurate HTML event loop (macrotasks, microtask checkpoints, queueMicrotask, 60 Hz requestAnimationFrame, requestIdleCallback, timers, AbortController, MessageChannel) · size 5 · W3 · 3.47% of web-compat tracker
+- **planned** `js.fetch_xhr_and_storage` — Complete fetch() (Request/Response/Headers/streams), XMLHttpRequest, localStorage/sessionStorage, IndexedDB transactions, Cache API, URLPattern, TextEncoder and WebCrypto · size 5 · W3 · 3.47% of web-compat tracker
+- **planned** `js.workers_and_wasm` — Live Dedicated/Shared/Service Workers, BroadcastChannel and WebAssembly JS API (instantiateStreaming, memory growth, SIMD) for heavy web apps · size 5 · W4 · 3.47% of web-compat tracker
+
+### Live video, audio, MSE and GPU canvas
+
+- **planned** `media.video_pipeline` — Live <video> and <audio> elements wired to the window compositor and OS audio output (play/pause/seek/volume/mute/fullscreen and full HTMLMediaElement events) · size 5 · W4 · 3.33% of web-compat tracker
+- **planned** `media.mse_and_codecs` — Media Source Extensions (MediaSource, SourceBuffer, appendBuffer, buffer eviction) with real H.264/VP9/AV1 video and AAC/Opus/MP3 audio decoding and A/V sync · size 8 · W4 · 5.33% of web-compat tracker
+- **planned** `media.canvas_and_webgl` — Live Canvas 2D, OffscreenCanvas, WebGL 1/2 and WebGPU rendering composited directly into the browser window · size 5 · W4 · 3.33% of web-compat tracker
+
+### Typography, international text and modern images
+
+- **planned** `fonts.system_and_webfonts` — Automatic OS system fonts on every launch (including bare rustic.exe), live @font-face WOFF2/TTF/OTF loading with relayout, variable fonts and multi-script/emoji fallback · size 5 · W1 · 5.00% of web-compat tracker
+- **planned** `fonts.modern_images` — Live decoding and rendering of PNG, JPEG, animated GIF, WebP, AVIF, APNG, ICO, data:/blob: URLs, <picture>/srcset and CSS background-image · size 5 · W1 · 5.00% of web-compat tracker
+
+### Live desktop window integration and interaction
+
+- **planned** `chrome.zen_live_window` — Wire the full Zen-inspired OLED Black/Light UI directly into the live rustic-shell window (collapsible vertical sidebar, workspaces, clickable New Tab, context menus, split view, settings) · size 8 · W4 · 6.15% of web-compat tracker
+- **planned** `chrome.input_and_scrolling` — Responsive live pointer hit-testing, hover states, OS cursor shapes, text selection/copy, nested overflow container scrolling, middle-click new tab and keyboard shortcuts · size 5 · W2 · 3.84% of web-compat tracker
+
+### Hard-site compatibility and release stability gate
+
+- **planned** `verify.hard_site_harness` — Automated compatibility verification across hard real-world site archetypes: Google Search, YouTube (Shadow DOM + MSE video), GitHub, Wikipedia, React/Next.js SPA and OAuth login · size 8 · W5 · 4.92% of web-compat tracker
+- **planned** `verify.crash_and_perf_gate` — Zero-crash, zero-hang, bounded-memory soak gate and cross-platform Windows/macOS/Linux release smoke tests across heavy JS, DOM and video workloads · size 5 · W5 · 3.07% of web-compat tracker

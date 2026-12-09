@@ -1,0 +1,307 @@
+{
+  "schema_version": 2,
+  "catalog_version": "webcompat-v1",
+  "meaning": "100% means Rustic renders and runs any live website — including hard modern apps like google.com and youtube.com — across networking, CSS, Shadow DOM/Web Components, JS, MSE video/audio, fonts/images, and live desktop interaction, verified by automated tests.",
+  "milestones": [
+    {
+      "id": "W1",
+      "label": "Networking, fonts, images and interactive forms"
+    },
+    {
+      "id": "W2",
+      "label": "Modern CSS layout, SVG and live input/scrolling"
+    },
+    {
+      "id": "W3",
+      "label": "Web Components, Shadow DOM and real-world JS runtime"
+    },
+    {
+      "id": "W4",
+      "label": "Live video/audio (MSE), Canvas/WebGL and Zen live window"
+    },
+    {
+      "id": "W5",
+      "label": "Hard-site acceptance gate and cross-platform stability"
+    }
+  ],
+  "gates": [
+    "net.compression_and_chunked",
+    "net.cookies_and_auth",
+    "css.flex_grid_and_subgrid",
+    "css.svg_and_icons",
+    "dom.web_components",
+    "dom.forms_and_inputs",
+    "js.es_next_and_perf",
+    "media.mse_and_codecs",
+    "fonts.system_and_webfonts",
+    "chrome.zen_live_window",
+    "verify.hard_site_harness",
+    "verify.crash_and_perf_gate"
+  ],
+  "groups": [
+    {
+      "id": "net",
+      "label": "Live networking, auth, cookies and streaming",
+      "short": "Network",
+      "weight": 14,
+      "features": [
+        {
+          "id": "net.compression_and_chunked",
+          "label": "Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains)",
+          "size": 5,
+          "milestone": "W1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "net.cookies_and_auth",
+          "label": "Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR",
+          "size": 5,
+          "milestone": "W1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "net.realtime_and_streaming",
+          "label": "Live ReadableStream fetch bodies, Server-Sent Events (EventSource), full-duplex TLS WebSockets (wss://), HTTP 206 Range requests and sendBeacon",
+          "size": 3,
+          "milestone": "W3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "net.bot_and_ua_compat",
+          "label": "Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages",
+          "size": 2,
+          "milestone": "W1",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "css",
+      "label": "Modern CSS layout, cascade and visual fidelity",
+      "short": "CSS",
+      "weight": 16,
+      "features": [
+        {
+          "id": "css.cascade_and_selectors",
+          "label": "Full @layer cascade layers, CSS nesting, :is()/:where()/:has()/:not(), @container queries, @supports, custom properties (--*, var(), @property) and calc()/min()/max()/clamp()",
+          "size": 5,
+          "milestone": "W2",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "css.flex_grid_and_subgrid",
+          "label": "Production Flexbox, CSS Grid and Subgrid (intrinsic min/max/fit-content sizing, aspect-ratio, gap, alignment, absolute/fixed/sticky positioning inside flex/grid)",
+          "size": 8,
+          "milestone": "W2",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "css.visual_effects",
+          "label": "2D/3D transforms, opacity, filter/backdrop-filter, box-shadow/text-shadow, linear/radial/conic gradients, clip-path/mask, border-radius clipping, object-fit and stacking contexts",
+          "size": 5,
+          "milestone": "W2",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "css.svg_and_icons",
+          "label": "Full inline <svg> and external SVG image rendering (<path>, <use>, <defs>, gradients, clipPath, viewBox, currentColor, CSS-styled SVG icons)",
+          "size": 5,
+          "milestone": "W2",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "dom",
+      "label": "Live DOM, Web Components and Shadow DOM",
+      "short": "DOM",
+      "weight": 14,
+      "features": [
+        {
+          "id": "dom.web_components",
+          "label": "Custom Elements v1 (define, lifecycle callbacks, upgrade, whenDefined) and Shadow DOM v1 (attachShadow, <slot>, event retargeting, :host/:slotted, adoptedStyleSheets)",
+          "size": 8,
+          "milestone": "W3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "dom.observers_and_mutations",
+          "label": "Live MutationObserver, ResizeObserver, IntersectionObserver (lazy feeds/thumbnails/infinite scroll), PerformanceObserver and Range/Selection APIs",
+          "size": 5,
+          "milestone": "W3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "dom.forms_and_inputs",
+          "label": "Interactive <input>, <textarea>, <select>, <button>, <form> GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME",
+          "size": 5,
+          "milestone": "W1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "dom.iframes_and_navigation",
+          "label": "Nested <iframe> browsing contexts, srcdoc, cross-origin window.postMessage, History API SPA routing (pushState/replaceState/popstate) and Location mutations",
+          "size": 5,
+          "milestone": "W3",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "js",
+      "label": "Real-world JavaScript runtime and Web APIs",
+      "short": "JS",
+      "weight": 16,
+      "features": [
+        {
+          "id": "js.es_next_and_perf",
+          "label": "ES2024+ correctness and fast execution on large minified bundles (async/await, dynamic import() & import maps, WeakRef, Intl, RegExp Unicode/lookbehind, Proxy, bounded GC)",
+          "size": 8,
+          "milestone": "W3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "js.event_loop_and_timers",
+          "label": "Spec-accurate HTML event loop (macrotasks, microtask checkpoints, queueMicrotask, 60 Hz requestAnimationFrame, requestIdleCallback, timers, AbortController, MessageChannel)",
+          "size": 5,
+          "milestone": "W3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "js.fetch_xhr_and_storage",
+          "label": "Complete fetch() (Request/Response/Headers/streams), XMLHttpRequest, localStorage/sessionStorage, IndexedDB transactions, Cache API, URLPattern, TextEncoder and WebCrypto",
+          "size": 5,
+          "milestone": "W3",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "js.workers_and_wasm",
+          "label": "Live Dedicated/Shared/Service Workers, BroadcastChannel and WebAssembly JS API (instantiateStreaming, memory growth, SIMD) for heavy web apps",
+          "size": 5,
+          "milestone": "W4",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "media",
+      "label": "Live video, audio, MSE and GPU canvas",
+      "short": "Media",
+      "weight": 12,
+      "features": [
+        {
+          "id": "media.video_pipeline",
+          "label": "Live <video> and <audio> elements wired to the window compositor and OS audio output (play/pause/seek/volume/mute/fullscreen and full HTMLMediaElement events)",
+          "size": 5,
+          "milestone": "W4",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "media.mse_and_codecs",
+          "label": "Media Source Extensions (MediaSource, SourceBuffer, appendBuffer, buffer eviction) with real H.264/VP9/AV1 video and AAC/Opus/MP3 audio decoding and A/V sync",
+          "size": 8,
+          "milestone": "W4",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "media.canvas_and_webgl",
+          "label": "Live Canvas 2D, OffscreenCanvas, WebGL 1/2 and WebGPU rendering composited directly into the browser window",
+          "size": 5,
+          "milestone": "W4",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "fonts",
+      "label": "Typography, international text and modern images",
+      "short": "Fonts",
+      "weight": 10,
+      "features": [
+        {
+          "id": "fonts.system_and_webfonts",
+          "label": "Automatic OS system fonts on every launch (including bare rustic.exe), live @font-face WOFF2/TTF/OTF loading with relayout, variable fonts and multi-script/emoji fallback",
+          "size": 5,
+          "milestone": "W1",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "fonts.modern_images",
+          "label": "Live decoding and rendering of PNG, JPEG, animated GIF, WebP, AVIF, APNG, ICO, data:/blob: URLs, <picture>/srcset and CSS background-image",
+          "size": 5,
+          "milestone": "W1",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "chrome",
+      "label": "Live desktop window integration and interaction",
+      "short": "Window",
+      "weight": 10,
+      "features": [
+        {
+          "id": "chrome.zen_live_window",
+          "label": "Wire the full Zen-inspired OLED Black/Light UI directly into the live rustic-shell window (collapsible vertical sidebar, workspaces, clickable New Tab, context menus, split view, settings)",
+          "size": 8,
+          "milestone": "W4",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "chrome.input_and_scrolling",
+          "label": "Responsive live pointer hit-testing, hover states, OS cursor shapes, text selection/copy, nested overflow container scrolling, middle-click new tab and keyboard shortcuts",
+          "size": 5,
+          "milestone": "W2",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "label": "Hard-site compatibility and release stability gate",
+      "short": "Verify",
+      "weight": 8,
+      "features": [
+        {
+          "id": "verify.hard_site_harness",
+          "label": "Automated compatibility verification across hard real-world site archetypes: Google Search, YouTube (Shadow DOM + MSE video), GitHub, Wikipedia, React/Next.js SPA and OAuth login",
+          "size": 8,
+          "milestone": "W5",
+          "status": "planned",
+          "evidence": []
+        },
+        {
+          "id": "verify.crash_and_perf_gate",
+          "label": "Zero-crash, zero-hang, bounded-memory soak gate and cross-platform Windows/macOS/Linux release smoke tests across heavy JS, DOM and video workloads",
+          "size": 5,
+          "milestone": "W5",
+          "status": "planned",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}

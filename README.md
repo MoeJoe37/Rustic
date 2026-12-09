@@ -117,6 +117,18 @@ This tracker measures paying down every open `TD-NN` row in [docs/TECH_DEBT.md](
 
 <!-- rustic-debt:end -->
 
+<!-- rustic-webcompat:start -->
+
+## Real-world web compatibility
+
+[![Rustic real-world web compatibility map](docs/progress/webcompat.svg)](docs/progress/webcompat.md)
+
+**Real-world web compatibility: 0.00%** (0.00% verified complete + 0.00% partial credit) — 0/25 capabilities complete and 0 in progress across 8 areas. Current wave: **W1 Networking, fonts, images and interactive forms**, 0.00% done.
+
+This tracker measures making Rustic accurately render and run any live website — including hard modern apps like google.com and youtube.com — as planned in [docs/WEB_COMPAT_PLAN.md](docs/WEB_COMPAT_PLAN.md).
+
+<!-- rustic-webcompat:end -->
+
 ## Start here
 
 | Document | Purpose |

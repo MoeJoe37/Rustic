@@ -161,12 +161,32 @@ impl NavigationRequest {
         entries: &[(String, String)],
         encoding: Encoding,
     ) -> Result<Option<Self>, NavigationError> {
+        Self::form_submission_with_enctype(
+            initiator,
+            method,
+            action,
+            "application/x-www-form-urlencoded",
+            entries,
+            encoding,
+        )
+    }
+
+    /// HTML §4.10.21.3 "form submission algorithm" supporting
+    /// `application/x-www-form-urlencoded`, `multipart/form-data` (RFC 7578)
+    /// and `text/plain` enctypes.
+    pub fn form_submission_with_enctype(
+        initiator: Initiator,
+        method: &str,
+        action: &str,
+        enctype: &str,
+        entries: &[(String, String)],
+        encoding: Encoding,
+    ) -> Result<Option<Self>, NavigationError> {
         let action_url = if action.is_empty() {
             initiator.url.clone()
         } else {
             Url::parse(action, Some(&initiator.url)).map_err(|_| NavigationError::InvalidUrl)?
         };
-        let serialized = rustic_url::serialize_form(entries, encoding);
         let mut request = Self {
             user_activation: true,
             ..Self::browser(action_url)
@@ -175,10 +195,30 @@ impl NavigationRequest {
             "dialog" => return Ok(None),
             "post" if matches!(request.url.scheme(), "http" | "https") => {
                 "POST".clone_into(&mut request.method);
-                request.body = serialized.into_bytes();
-                request.content_type = Some("application/x-www-form-urlencoded".to_owned());
+                let enctype_lower = enctype.trim().to_ascii_lowercase();
+                if enctype_lower == "multipart/form-data" {
+                    let boundary = choose_multipart_boundary(entries);
+                    request.body = encode_multipart_form_data(entries, &boundary);
+                    request.content_type =
+                        Some(format!("multipart/form-data; boundary={boundary}"));
+                } else if enctype_lower == "text/plain" {
+                    let mut body = String::new();
+                    for (name, value) in entries {
+                        body.push_str(name);
+                        body.push('=');
+                        body.push_str(value);
+                        body.push_str("\r\n");
+                    }
+                    request.body = body.into_bytes();
+                    request.content_type = Some("text/plain".to_owned());
+                } else {
+                    let serialized = rustic_url::serialize_form(entries, encoding);
+                    request.body = serialized.into_bytes();
+                    request.content_type = Some("application/x-www-form-urlencoded".to_owned());
+                }
             }
             _ => {
+                let serialized = rustic_url::serialize_form(entries, encoding);
                 let mut text = request.url.serialize_without_fragment();
                 if let Some(index) = text.find('?') {
                     text.truncate(index);
@@ -195,6 +235,48 @@ impl NavigationRequest {
         request.initiator = Some(initiator);
         Ok(Some(request))
     }
+}
+
+fn choose_multipart_boundary(entries: &[(String, String)]) -> String {
+    let mut counter: u32 = 0;
+    loop {
+        let candidate = if counter == 0 {
+            "----RusticFormBoundary7MA4YWxkTrZu0gW".to_owned()
+        } else {
+            format!("----RusticFormBoundary7MA4YWxkTrZu0gW{counter}")
+        };
+        let collides = entries
+            .iter()
+            .any(|(k, v)| k.contains(&candidate) || v.contains(&candidate));
+        if !collides {
+            return candidate;
+        }
+        counter = counter.saturating_add(1);
+    }
+}
+
+fn encode_multipart_form_data(entries: &[(String, String)], boundary: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (name, value) in entries {
+        out.extend_from_slice(b"--");
+        out.extend_from_slice(boundary.as_bytes());
+        out.extend_from_slice(b"\r\nContent-Disposition: form-data; name=\"");
+        for byte in name.as_bytes() {
+            match byte {
+                b'"' => out.extend_from_slice(b"%22"),
+                b'\r' => out.extend_from_slice(b"%0D"),
+                b'\n' => out.extend_from_slice(b"%0A"),
+                _ => out.push(*byte),
+            }
+        }
+        out.extend_from_slice(b"\"\r\n\r\n");
+        out.extend_from_slice(value.as_bytes());
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(b"--");
+    out.extend_from_slice(boundary.as_bytes());
+    out.extend_from_slice(b"--\r\n");
+    out
 }
 
 /// Why a navigation failed (an error page in a browser).

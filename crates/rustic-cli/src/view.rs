@@ -113,7 +113,7 @@ enum Event {
     /// A frame, or why there is none.
     Frame {
         key: FrameKey,
-        frame: Result<broker::LiveFrame, String>,
+        frame: Result<Box<broker::LiveFrame>, String>,
         error: Option<crate::error_pages::PageError>,
         notes: Vec<String>,
         /// The page's accessibility tree after the frame, when asked.
@@ -220,7 +220,7 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                         }
                     }
                     Job::Frame { key, ask, tree } => {
-                        let frame = page.frame(ask);
+                        let frame = page.frame(ask).map(Box::new);
                         let error = page.take_error();
                         let tree =
                             (tree && frame.is_ok()).then(|| page.accessibility().ok().flatten());
@@ -1103,13 +1103,22 @@ impl ViewPage {
                 if tab.load == Load::Loading {
                     tab.load = Load::Idle;
                 }
+                let form_navigate = frame.navigate;
+                let tab_id = key.tab;
                 self.shown.insert(
-                    key.tab,
+                    tab_id,
                     Shown {
                         key,
                         surface: frame.surface,
                     },
                 );
+                if let Some(url) = form_navigate {
+                    if self.browser.tab().id == tab_id {
+                        self.browser
+                            .apply(crate::browser::Command::Navigate(Target::Url(url)));
+                        self.ensure_open();
+                    }
+                }
             }
         }
     }

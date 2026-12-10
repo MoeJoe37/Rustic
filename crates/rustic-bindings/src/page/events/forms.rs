@@ -44,6 +44,8 @@ pub struct FormSubmission {
     pub method: String,
     /// The `action` content attribute, unresolved; empty when absent.
     pub action: String,
+    /// `application/x-www-form-urlencoded`, `multipart/form-data`, or `text/plain`.
+    pub enctype: String,
     /// The constructed entry list, in tree order.
     pub entries: Vec<(String, String)>,
 }
@@ -964,24 +966,61 @@ fn submit(
         }
     }
     let entries = entry_list(agent, form, submitter)?;
-    let submitter = match submitter {
-        Some(button) => Some(read_node(agent, button, |_, _, _, id, _| Ok(id))?),
+    let submitter_overrides = match submitter {
+        Some(button) => read_node(agent, button, |_, _, _, id, node| {
+            let element = element_of(node);
+            let method = attribute(element, "formmethod").and_then(|value| {
+                ["get", "post", "dialog"]
+                    .into_iter()
+                    .find(|name| equals_ascii_lower(value, name))
+            });
+            let action = attribute(element, "formaction").map(|v| text(v.as_units()));
+            let enctype = attribute(element, "formenctype").and_then(|value| {
+                [
+                    "application/x-www-form-urlencoded",
+                    "multipart/form-data",
+                    "text/plain",
+                ]
+                .into_iter()
+                .find(|name| equals_ascii_lower(value, name))
+            });
+            Ok(Some((id, method, action, enctype)))
+        })?,
         None => None,
+    };
+    let (submitter, sub_method, sub_action, sub_enctype) = match submitter_overrides {
+        Some((id, m, a, e)) => (Some(id), m, a, e),
+        None => (None, None, None, None),
     };
     let submission = read_node(agent, form, |_, _, _, id, node| {
         let element = element_of(node);
-        let method = attribute(element, "method")
-            .and_then(|value| {
-                ["post", "dialog"]
-                    .into_iter()
-                    .find(|name| equals_ascii_lower(value, name))
+        let method = sub_method
+            .or_else(|| {
+                attribute(element, "method").and_then(|value| {
+                    ["post", "dialog"]
+                        .into_iter()
+                        .find(|name| equals_ascii_lower(value, name))
+                })
             })
             .unwrap_or("get");
+        let action = sub_action.unwrap_or_else(|| {
+            attribute(element, "action").map_or_else(String::new, |v| text(v.as_units()))
+        });
+        let enctype = sub_enctype
+            .or_else(|| {
+                attribute(element, "enctype").and_then(|value| {
+                    ["multipart/form-data", "text/plain"]
+                        .into_iter()
+                        .find(|name| equals_ascii_lower(value, name))
+                })
+            })
+            .unwrap_or("application/x-www-form-urlencoded");
         Ok(FormSubmission {
             form: id,
             submitter,
             method: method.to_owned(),
-            action: attribute(element, "action").map_or_else(String::new, |v| text(v.as_units())),
+            action,
+            enctype: enctype.to_owned(),
             entries,
         })
     })?;

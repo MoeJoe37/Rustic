@@ -1577,6 +1577,31 @@ fn live_page(
                             );
                         }
                     }
+                    let mut navigate: Option<String> = None;
+                    let form_submissions = document.take_form_submissions();
+                    if let Some(session) = &source.network {
+                        for submission in form_submissions.submissions {
+                            let initiator = rustic_net::navigation::Initiator {
+                                url: session.document_url().clone(),
+                                origin: session.document_url().origin(),
+                                policy: rustic_net::navigation::PolicyContainer::default(),
+                            };
+                            if let Ok(Some(req)) =
+                                rustic_net::navigation::NavigationRequest::form_submission_with_enctype(
+                                    initiator,
+                                    &submission.method,
+                                    &submission.action,
+                                    &submission.enctype,
+                                    &submission.entries,
+                                    encoding,
+                                )
+                            {
+                                if matches!(req.url.scheme(), "http" | "https") {
+                                    navigate = Some(req.url.serialize());
+                                }
+                            }
+                        }
+                    }
                     let state = document.scroll_state();
                     let animations = document.animations();
                     let live = document.accessibility_state();
@@ -1690,6 +1715,7 @@ fn live_page(
                         found,
                         editing,
                         blockers,
+                        navigate,
                     }))
                     .map_err(LoadError::Broker)?;
                 }
@@ -3096,6 +3122,11 @@ fn document_face_fonts(
                 let data = font_rules.script_data.get(index.parse::<usize>().ok()?)?;
                 return (data.len() <= max).then(|| data.clone());
             }
+            if url.scheme() == "data" {
+                return rustic_net::data_url::process_data_url(url)
+                    .filter(|decoded| decoded.body.len() <= max)
+                    .map(|decoded| decoded.body);
+            }
             match applied {
                 Some((applied, None)) => applied
                     .read(url, max, || read_local(url, max))
@@ -3890,8 +3921,7 @@ fn scene_lists(
     tree: &rustic_layout::BoxTree,
     layout: &rustic_layout::BlockLayout,
     viewport: rustic_layout::CssSize,
-    images: &HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>,
-    svg_styles: &HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_style::ComputedStyle>>,
+    loaded_images: &crate::images::LoadedImages,
     fonts: &rustic_text::FontDatabase,
 ) -> Result<Option<SceneLists>, LoadError> {
     use rustic_layout::PositionScheme;
@@ -3972,13 +4002,14 @@ fn scene_lists(
             },
         };
     }
-    let resources = rustic_paint::Resources {
+    let resources = rustic_paint::PaintResources::from_resources(rustic_paint::Resources {
         fonts: Some(fonts),
-        images: images.clone(),
-        svg_styles: svg_styles.clone(),
-    };
+        images: loaded_images.images.clone(),
+        svg_styles: loaded_images.svg_styles.clone(),
+    })
+    .with_background_images(loaded_images.background_images.clone());
     let build = |layout: &rustic_layout::BlockLayout, area: rustic_layout::CssSize| {
-        rustic_paint::DisplayList::build_with(
+        rustic_paint::DisplayList::build_with_resources(
             input.document,
             tree,
             layout,
@@ -4169,16 +4200,7 @@ fn render_scene(
     if !scrolled_viewport && !fixed {
         return Ok(None);
     }
-    let Some(lists) = scene_lists(
-        input,
-        &tree,
-        &layout,
-        viewport,
-        &images.images,
-        &images.svg_styles,
-        &fonts,
-    )?
-    else {
+    let Some(lists) = scene_lists(input, &tree, &layout, viewport, &images, &fonts)? else {
         return Ok(None);
     };
     scene
@@ -4190,12 +4212,13 @@ fn render_scene(
 fn display_list(input: LayoutInput<'_>) -> Result<rustic_paint::DisplayList, LoadError> {
     let (tree, layout, viewport, images, _, fonts) = block_layout(input)?;
     let layout = scrolled(layout, viewport, input.limits, input.scroll)?;
-    let resources = rustic_paint::Resources {
+    let resources = rustic_paint::PaintResources::from_resources(rustic_paint::Resources {
         fonts: Some(&fonts),
         images: images.images,
         svg_styles: images.svg_styles,
-    };
-    rustic_paint::DisplayList::build_with(
+    })
+    .with_background_images(images.background_images);
+    rustic_paint::DisplayList::build_with_resources(
         input.document,
         &tree,
         &layout,
@@ -4221,16 +4244,17 @@ pub(crate) fn print_pages(
     let (tree, layout, viewport, images, _, fonts) = block_layout(input)?;
     let height = viewport.height().get();
     let starts = rustic_layout::paginate(&tree, &layout, height);
-    let resources = rustic_paint::Resources {
+    let resources = rustic_paint::PaintResources::from_resources(rustic_paint::Resources {
         fonts: Some(&fonts),
         images: images.images,
         svg_styles: images.svg_styles,
-    };
+    })
+    .with_background_images(images.background_images);
     let mut pages = Vec::with_capacity(starts.len());
     for (k, &start) in starts.iter().enumerate() {
         check_cancelled(input.cancellation)?;
         let paged = layout.page(viewport, start).map_err(LoadError::Flow)?;
-        let list = rustic_paint::DisplayList::build_with(
+        let list = rustic_paint::DisplayList::build_with_resources(
             input.document,
             &tree,
             &paged,
@@ -4573,13 +4597,15 @@ fn render_unmarked_layers(
         }
     }
     let svg_styles = images.svg_styles.clone();
+    let background_images = images.background_images.clone();
     let build = |images: HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>| {
-        let resources = rustic_paint::Resources {
+        let resources = rustic_paint::PaintResources::from_resources(rustic_paint::Resources {
             fonts: Some(&fonts),
             images,
             svg_styles: svg_styles.clone(),
-        };
-        rustic_paint::DisplayList::build_with(
+        })
+        .with_background_images(background_images.clone());
+        rustic_paint::DisplayList::build_with_resources(
             input.document,
             &tree,
             &layout,

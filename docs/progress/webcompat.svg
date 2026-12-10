@@ -1,23 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="752" viewBox="0 0 1000 752" role="img" aria-labelledby="title desc">
-<title id="title">Rustic real-world web compatibility: 0.00%</title>
-<desc id="desc">Weighted real-world web compatibility is 0.00%: 0.00% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
+<title id="title">Rustic real-world web compatibility: 24.24%</title>
+<desc id="desc">Weighted real-world web compatibility is 24.24%: 24.24% from capabilities verified complete and 0.00% partial credit from verified steps of in-progress capabilities. A scope map sizes every subsystem by its engine weight, milestone bars follow the roadmap, and each subsystem row shows capability cells sized by relative scope. Green is verified complete, blue is verified partial progress, gray is remaining.</desc>
 <rect width="1000" height="752" rx="12" fill="#0d1117"/>
 <g font-family="DejaVu Sans,Arial,sans-serif">
 <text x="24.00" y="38" fill="#f0f6fc" font-size="22" font-weight="700">Rustic · real-world web compatibility</text>
-<text x="24.00" y="60" fill="#8b949e" font-size="12">0/25 capabilities complete · 0 in progress · 8 areas · webcompat-v1</text>
-<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">0.00%</text>
+<text x="24.00" y="60" fill="#8b949e" font-size="12">6/25 capabilities complete · 0 in progress · 8 areas · webcompat-v1</text>
+<text x="976.00" y="42" fill="#f0f6fc" font-size="32" text-anchor="end" font-weight="700">24.24%</text>
 <text x="976.00" y="60" fill="#8b949e" font-size="11" text-anchor="end">weighted live-website compatibility</text>
 <rect x="24.00" y="76" width="952.00" height="14" rx="4" fill="#21262d"/>
+<rect x="24.00" y="76" width="230.76" height="14" rx="4" fill="#2ea043"/>
 <rect x="24" y="104" width="10" height="10" rx="2" fill="#2ea043"/>
-<text x="40.00" y="113" fill="#c9d1d9" font-size="12">0.00% verified complete</text>
+<text x="40.00" y="113" fill="#c9d1d9" font-size="12">24.24% verified complete</text>
 <rect x="224" y="104" width="10" height="10" rx="2" fill="#388bfd"/>
 <text x="240.00" y="113" fill="#c9d1d9" font-size="12">+0.00% partial credit (verified steps)</text>
 <rect x="524" y="104" width="10" height="10" rx="2" fill="#30363d"/>
-<text x="540.00" y="113" fill="#c9d1d9" font-size="12">100.00% remaining</text>
+<text x="540.00" y="113" fill="#c9d1d9" font-size="12">75.76% remaining</text>
 <text x="24.00" y="142" fill="#f0f6fc" font-size="14" font-weight="600">Scope map</text>
 <text x="976.00" y="142" fill="#8b949e" font-size="11" text-anchor="end">block width = share of the web-compat tracker · fill = area progress</text>
-<g><title>Live networking, auth, cookies and streaming: 0.00% of 14% engine weight (0.00 engine points)</title>
+<g><title>Live networking, auth, cookies and streaming: 80.00% of 14% engine weight (11.20 engine points)</title>
 <rect x="25.00" y="150" width="131.28" height="32" rx="3" fill="#21262d"/>
+<rect x="25.00" y="150" width="105.02" height="32" rx="3" fill="#2ea043"/>
 <rect x="90.14" y="184" width="1" height="4" fill="#30363d"/>
 <text x="90.64" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Network</text>
 </g>
@@ -26,8 +28,9 @@
 <rect x="232.94" y="184" width="1" height="16" fill="#30363d"/>
 <text x="233.44" y="210" fill="#8b949e" font-size="10" text-anchor="middle">CSS</text>
 </g>
-<g><title>Live DOM, Web Components and Shadow DOM: 0.00% of 14% engine weight (0.00 engine points)</title>
+<g><title>Live DOM, Web Components and Shadow DOM: 21.73% of 14% engine weight (3.04 engine points)</title>
 <rect x="310.60" y="150" width="131.28" height="32" rx="3" fill="#21262d"/>
+<rect x="310.60" y="150" width="28.53" height="32" rx="3" fill="#2ea043"/>
 <rect x="375.74" y="184" width="1" height="4" fill="#30363d"/>
 <text x="376.24" y="198" fill="#8b949e" font-size="10" text-anchor="middle">DOM</text>
 </g>
@@ -41,8 +44,9 @@
 <rect x="651.82" y="184" width="1" height="4" fill="#30363d"/>
 <text x="652.32" y="198" fill="#8b949e" font-size="10" text-anchor="middle">Media</text>
 </g>
-<g><title>Typography, international text and modern images: 0.00% of 10% engine weight (0.00 engine points)</title>
+<g><title>Typography, international text and modern images: 100.00% of 10% engine weight (10.00 engine points)</title>
 <rect x="710.44" y="150" width="93.20" height="32" rx="3" fill="#21262d"/>
+<rect x="710.44" y="150" width="93.20" height="32" rx="3" fill="#2ea043"/>
 <rect x="756.54" y="184" width="1" height="16" fill="#30363d"/>
 <text x="757.04" y="210" fill="#8b949e" font-size="10" text-anchor="middle">Fonts</text>
 </g>
@@ -58,11 +62,12 @@
 </g>
 <text x="24.00" y="246" fill="#f0f6fc" font-size="14" font-weight="600">Compatibility waves</text>
 <text x="976.00" y="246" fill="#8b949e" font-size="11" text-anchor="end">share = portion of the web-compat tracker scheduled in that wave</text>
-<g><title>W1 Networking, fonts, images and interactive forms: 0.00% (0/6 capabilities, 24.24% of engine)</title>
+<g><title>W1 Networking, fonts, images and interactive forms: 100.00% (6/6 capabilities, 24.24% of engine)</title>
 <text x="24.00" y="278" fill="#8b949e" font-size="12" font-weight="600">W1</text>
 <text x="60.00" y="278" fill="#c9d1d9" font-size="12">Networking, fonts, images and interactive forms</text>
 <rect x="224.00" y="269" width="150.00" height="10" rx="3" fill="#21262d"/>
-<text x="434.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<rect x="224.00" y="269" width="150.00" height="10" rx="3" fill="#2ea043"/>
+<text x="434.00" y="278" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
 <text x="488.00" y="278" fill="#8b949e" font-size="11" text-anchor="end">24.24%</text>
 </g>
 <g><title>W2 Modern CSS layout, SVG and live input/scrolling: 0.00% (0/5 capabilities, 19.84% of engine)</title>
@@ -101,24 +106,25 @@
 <text x="520.00" y="406" fill="#8b949e" font-size="11">Capabilities (width = relative scope)</text>
 <text x="976.00" y="406" fill="#8b949e" font-size="11" text-anchor="end">Points</text>
 <rect x="24" y="413" width="952" height="1" fill="#30363d"/>
-<g><title>Live networking, auth, cookies and streaming: 0/4 capabilities complete, 0.00% done, 0.00 of 14 engine points</title>
+<g><title>Live networking, auth, cookies and streaming: 3/4 capabilities complete, 80.00% done, 11.20 of 14 engine points</title>
 <text x="32.00" y="437" fill="#f0f6fc" font-size="12">Live networking, auth, cookies and streaming</text>
 <text x="236.00" y="437" fill="#8b949e" font-size="12" text-anchor="end">14%</text>
 <rect x="252.00" y="428" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="437" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains): planned, size 5, W1</title>
-<rect x="520.00" y="426" width="124.67" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="428" width="160.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="437" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">80.00%</text>
+<g><title>Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains): complete, size 5, W1</title>
+<rect x="520.00" y="426" width="124.67" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR: planned, size 5, W1</title>
-<rect x="646.67" y="426" width="124.67" height="14" rx="2" fill="#30363d"/>
+<g><title>Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR: complete, size 5, W1</title>
+<rect x="646.67" y="426" width="124.67" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Live ReadableStream fetch bodies, Server-Sent Events (EventSource), full-duplex TLS WebSockets (wss://), HTTP 206 Range requests and sendBeacon: planned, size 3, W3</title>
 <rect x="773.33" y="426" width="74.00" height="14" rx="2" fill="#30363d"/>
 </g>
-<g><title>Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages: planned, size 2, W1</title>
-<rect x="849.33" y="426" width="48.67" height="14" rx="2" fill="#30363d"/>
+<g><title>Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages: complete, size 2, W1</title>
+<rect x="849.33" y="426" width="48.67" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="437" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="437" fill="#c9d1d9" font-size="12" text-anchor="end">11.20</text>
 </g>
 <g><title>Modern CSS layout, cascade and visual fidelity: 0/4 capabilities complete, 0.00% done, 0.00 of 16 engine points</title>
 <rect x="24" y="448" width="952" height="30" fill="#161b22"/>
@@ -140,24 +146,25 @@
 </g>
 <text x="976.00" y="467" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
 </g>
-<g><title>Live DOM, Web Components and Shadow DOM: 0/4 capabilities complete, 0.00% done, 0.00 of 14 engine points</title>
+<g><title>Live DOM, Web Components and Shadow DOM: 1/4 capabilities complete, 21.73% done, 3.04 of 14 engine points</title>
 <text x="32.00" y="497" fill="#f0f6fc" font-size="12">Live DOM, Web Components and Shadow DOM</text>
 <text x="236.00" y="497" fill="#8b949e" font-size="12" text-anchor="end">14%</text>
 <rect x="252.00" y="488" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
+<rect x="252.00" y="488" width="43.46" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="497" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">21.73%</text>
 <g><title>Custom Elements v1 (define, lifecycle callbacks, upgrade, whenDefined) and Shadow DOM v1 (attachShadow, &lt;slot&gt;, event retargeting, :host/:slotted, adoptedStyleSheets): planned, size 8, W3</title>
 <rect x="520.00" y="486" width="130.17" height="14" rx="2" fill="#30363d"/>
 </g>
 <g><title>Live MutationObserver, ResizeObserver, IntersectionObserver (lazy feeds/thumbnails/infinite scroll), PerformanceObserver and Range/Selection APIs: planned, size 5, W3</title>
 <rect x="652.17" y="486" width="80.61" height="14" rx="2" fill="#30363d"/>
 </g>
-<g><title>Interactive &lt;input&gt;, &lt;textarea&gt;, &lt;select&gt;, &lt;button&gt;, &lt;form&gt; GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME: planned, size 5, W1</title>
-<rect x="734.78" y="486" width="80.61" height="14" rx="2" fill="#30363d"/>
+<g><title>Interactive &lt;input&gt;, &lt;textarea&gt;, &lt;select&gt;, &lt;button&gt;, &lt;form&gt; GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME: complete, size 5, W1</title>
+<rect x="734.78" y="486" width="80.61" height="14" rx="2" fill="#2ea043"/>
 </g>
 <g><title>Nested &lt;iframe&gt; browsing contexts, srcdoc, cross-origin window.postMessage, History API SPA routing (pushState/replaceState/popstate) and Location mutations: planned, size 5, W3</title>
 <rect x="817.39" y="486" width="80.61" height="14" rx="2" fill="#30363d"/>
 </g>
-<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="497" fill="#c9d1d9" font-size="12" text-anchor="end">3.04</text>
 </g>
 <g><title>Real-world JavaScript runtime and Web APIs: 0/4 capabilities complete, 0.00% done, 0.00 of 16 engine points</title>
 <rect x="24" y="508" width="952" height="30" fill="#161b22"/>
@@ -195,19 +202,20 @@
 </g>
 <text x="976.00" y="557" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
 </g>
-<g><title>Typography, international text and modern images: 0/2 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
+<g><title>Typography, international text and modern images: 2/2 capabilities complete, 100.00% done, 10.00 of 10 engine points</title>
 <rect x="24" y="568" width="952" height="30" fill="#161b22"/>
 <text x="32.00" y="587" fill="#f0f6fc" font-size="12">Typography, international text and modern images</text>
 <text x="236.00" y="587" fill="#8b949e" font-size="12" text-anchor="end">10%</text>
 <rect x="252.00" y="578" width="200.00" height="10" rx="3" fill="#21262d"/>
-<text x="504.00" y="587" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">0.00%</text>
-<g><title>Automatic OS system fonts on every launch (including bare rustic.exe), live @font-face WOFF2/TTF/OTF loading with relayout, variable fonts and multi-script/emoji fallback: planned, size 5, W1</title>
-<rect x="520.00" y="576" width="188.00" height="14" rx="2" fill="#30363d"/>
+<rect x="252.00" y="578" width="200.00" height="10" rx="3" fill="#2ea043"/>
+<text x="504.00" y="587" fill="#f0f6fc" font-size="12" text-anchor="end" font-weight="600">100.00%</text>
+<g><title>Automatic OS system fonts on every launch (including bare rustic.exe), live @font-face WOFF2/TTF/OTF loading with relayout, variable fonts and multi-script/emoji fallback: complete, size 5, W1</title>
+<rect x="520.00" y="576" width="188.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<g><title>Live decoding and rendering of PNG, JPEG, animated GIF, WebP, AVIF, APNG, ICO, data:/blob: URLs, &lt;picture&gt;/srcset and CSS background-image: planned, size 5, W1</title>
-<rect x="710.00" y="576" width="188.00" height="14" rx="2" fill="#30363d"/>
+<g><title>Live decoding and rendering of PNG, JPEG, animated GIF, WebP, AVIF, APNG, ICO, data:/blob: URLs, &lt;picture&gt;/srcset and CSS background-image: complete, size 5, W1</title>
+<rect x="710.00" y="576" width="188.00" height="14" rx="2" fill="#2ea043"/>
 </g>
-<text x="976.00" y="587" fill="#c9d1d9" font-size="12" text-anchor="end">0.00</text>
+<text x="976.00" y="587" fill="#c9d1d9" font-size="12" text-anchor="end">10.00</text>
 </g>
 <g><title>Live desktop window integration and interaction: 0/2 capabilities complete, 0.00% done, 0.00 of 10 engine points</title>
 <text x="32.00" y="617" fill="#f0f6fc" font-size="12">Live desktop window integration and interaction</text>

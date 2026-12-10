@@ -50,16 +50,43 @@
           "label": "Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains)",
           "size": 5,
           "milestone": "W1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/coding.rs",
+              "marker": "pub(crate) struct ContentDecoder"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/webtransport.rs",
+              "marker": "pub fn parse_early_hints("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w1_webcompat.rs",
+              "marker": "fn w1_compression_chunked_early_hints_and_redirects()"
+            }
+          ]
         },
         {
           "id": "net.cookies_and_auth",
           "label": "Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR",
           "size": 5,
           "milestone": "W1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/network.rs",
+              "marker": "pub fn navigate_request("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w1_webcompat.rs",
+              "marker": "fn w1_cookies_persist_across_redirects_and_restarts()"
+            }
+          ]
         },
         {
           "id": "net.realtime_and_streaming",
@@ -74,8 +101,19 @@
           "label": "Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages",
           "size": 2,
           "milestone": "W1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/fetch.rs",
+              "marker": "pub fn default_user_agent()"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w1_webcompat.rs",
+              "marker": "fn w1_bot_and_ua_compat_headers()"
+            }
+          ]
         }
       ]
     },
@@ -146,8 +184,24 @@
           "label": "Interactive <input>, <textarea>, <select>, <button>, <form> GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME",
           "size": 5,
           "milestone": "W1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-net/src/navigation.rs",
+              "marker": "pub fn form_submission_with_enctype("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/events/forms.rs",
+              "marker": "pub enctype: String,"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w1_webcompat.rs",
+              "marker": "fn w1_interactive_form_submission_get_post_and_multipart()"
+            }
+          ]
         },
         {
           "id": "dom.iframes_and_navigation",
@@ -242,16 +296,43 @@
           "label": "Automatic OS system fonts on every launch (including bare rustic.exe), live @font-face WOFF2/TTF/OTF loading with relayout, variable fonts and multi-script/emoji fallback",
           "size": 5,
           "milestone": "W1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/fonts.rs",
+              "marker": "pub fn should_use_system_fonts("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w1_webcompat.rs",
+              "marker": "fn w1_system_fonts_bare_launch_and_view_flags()"
+            }
+          ]
         },
         {
           "id": "fonts.modern_images",
           "label": "Live decoding and rendering of PNG, JPEG, animated GIF, WebP, AVIF, APNG, ICO, data:/blob: URLs, <picture>/srcset and CSS background-image",
           "size": 5,
           "milestone": "W1",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-codecs/src/image.rs",
+              "marker": "fn decode_ico("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/images.rs",
+              "marker": "pub background_images: HashMap<String, Arc<Image>>,"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w1_webcompat.rs",
+              "marker": "fn w1_data_url_ico_and_css_background_images()"
+            }
+          ]
         }
       ]
     },

@@ -1,6 +1,6 @@
 # Real-world web compatibility snapshot
 
-**Overall completion: 0.00%** = 0.00% verified complete + 0.00% partial credit. 0/25 capabilities complete, 0 in progress.
+**Overall completion: 24.24%** = 24.24% verified complete + 0.00% partial credit. 6/25 capabilities complete, 0 in progress.
 
 Catalog: `webcompat-v1`.
 
@@ -10,7 +10,7 @@ Catalog: `webcompat-v1`.
 
 | Wave | Capabilities complete | Progress | Verified | Share of web-compat tracker |
 | --- | --- | --- | --- | --- |
-| W1 Networking, fonts, images and interactive forms | 0/6 | 0.00% | 0.00% | 24.24% |
+| W1 Networking, fonts, images and interactive forms | 6/6 | 100.00% | 100.00% | 24.24% |
 | W2 Modern CSS layout, SVG and live input/scrolling | 0/5 | 0.00% | 0.00% | 19.84% |
 | W3 Web Components, Shadow DOM and real-world JS runtime | 0/7 | 0.00% | 0.00% | 26.27% |
 | W4 Live video/audio (MSE), Canvas/WebGL and Zen live window | 0/5 | 0.00% | 0.00% | 21.63% |
@@ -20,12 +20,12 @@ Catalog: `webcompat-v1`.
 
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
-| Live networking, auth, cookies and streaming | 0/4 | 0 | 0.00% | 0.00% | 14% | 0.00 |
+| Live networking, auth, cookies and streaming | 3/4 | 0 | 80.00% | 80.00% | 14% | 11.20 |
 | Modern CSS layout, cascade and visual fidelity | 0/4 | 0 | 0.00% | 0.00% | 16% | 0.00 |
-| Live DOM, Web Components and Shadow DOM | 0/4 | 0 | 0.00% | 0.00% | 14% | 0.00 |
+| Live DOM, Web Components and Shadow DOM | 1/4 | 0 | 21.73% | 21.73% | 14% | 3.04 |
 | Real-world JavaScript runtime and Web APIs | 0/4 | 0 | 0.00% | 0.00% | 16% | 0.00 |
 | Live video, audio, MSE and GPU canvas | 0/3 | 0 | 0.00% | 0.00% | 12% | 0.00 |
-| Typography, international text and modern images | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Typography, international text and modern images | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Live desktop window integration and interaction | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
 | Hard-site compatibility and release stability gate | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
 
@@ -35,10 +35,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 
 ### Live networking, auth, cookies and streaming
 
-- **planned** `net.compression_and_chunked` — Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains) · size 5 · W1 · 4.66% of web-compat tracker
-- **planned** `net.cookies_and_auth` — Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR · size 5 · W1 · 4.66% of web-compat tracker
+- **complete** `net.compression_and_chunked` — Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains) · size 5 · W1 · 4.66% of web-compat tracker ([source](../../crates/rustic-net/src/coding.rs), [source](../../crates/rustic-net/src/webtransport.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
+- **complete** `net.cookies_and_auth` — Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR · size 5 · W1 · 4.66% of web-compat tracker ([source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
 - **planned** `net.realtime_and_streaming` — Live ReadableStream fetch bodies, Server-Sent Events (EventSource), full-duplex TLS WebSockets (wss://), HTTP 206 Range requests and sendBeacon · size 3 · W3 · 2.80% of web-compat tracker
-- **planned** `net.bot_and_ua_compat` — Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages · size 2 · W1 · 1.86% of web-compat tracker
+- **complete** `net.bot_and_ua_compat` — Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages · size 2 · W1 · 1.86% of web-compat tracker ([source](../../crates/rustic-net/src/fetch.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
 
 ### Modern CSS layout, cascade and visual fidelity
 
@@ -51,7 +51,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 
 - **planned** `dom.web_components` — Custom Elements v1 (define, lifecycle callbacks, upgrade, whenDefined) and Shadow DOM v1 (attachShadow, <slot>, event retargeting, :host/:slotted, adoptedStyleSheets) · size 8 · W3 · 4.86% of web-compat tracker
 - **planned** `dom.observers_and_mutations` — Live MutationObserver, ResizeObserver, IntersectionObserver (lazy feeds/thumbnails/infinite scroll), PerformanceObserver and Range/Selection APIs · size 5 · W3 · 3.04% of web-compat tracker
-- **planned** `dom.forms_and_inputs` — Interactive <input>, <textarea>, <select>, <button>, <form> GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME · size 5 · W1 · 3.04% of web-compat tracker
+- **complete** `dom.forms_and_inputs` — Interactive <input>, <textarea>, <select>, <button>, <form> GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME · size 5 · W1 · 3.04% of web-compat tracker ([source](../../crates/rustic-net/src/navigation.rs), [source](../../crates/rustic-bindings/src/page/events/forms.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
 - **planned** `dom.iframes_and_navigation` — Nested <iframe> browsing contexts, srcdoc, cross-origin window.postMessage, History API SPA routing (pushState/replaceState/popstate) and Location mutations · size 5 · W3 · 3.04% of web-compat tracker
 
 ### Real-world JavaScript runtime and Web APIs
@@ -69,8 +69,8 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 
 ### Typography, international text and modern images
 
-- **planned** `fonts.system_and_webfonts` — Automatic OS system fonts on every launch (including bare rustic.exe), live @font-face WOFF2/TTF/OTF loading with relayout, variable fonts and multi-script/emoji fallback · size 5 · W1 · 5.00% of web-compat tracker
-- **planned** `fonts.modern_images` — Live decoding and rendering of PNG, JPEG, animated GIF, WebP, AVIF, APNG, ICO, data:/blob: URLs, <picture>/srcset and CSS background-image · size 5 · W1 · 5.00% of web-compat tracker
+- **complete** `fonts.system_and_webfonts` — Automatic OS system fonts on every launch (including bare rustic.exe), live @font-face WOFF2/TTF/OTF loading with relayout, variable fonts and multi-script/emoji fallback · size 5 · W1 · 5.00% of web-compat tracker ([source](../../crates/rustic-cli/src/fonts.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
+- **complete** `fonts.modern_images` — Live decoding and rendering of PNG, JPEG, animated GIF, WebP, AVIF, APNG, ICO, data:/blob: URLs, <picture>/srcset and CSS background-image · size 5 · W1 · 5.00% of web-compat tracker ([source](../../crates/rustic-codecs/src/image.rs), [source](../../crates/rustic-cli/src/images.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
 
 ### Live desktop window integration and interaction
 

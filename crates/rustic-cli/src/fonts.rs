@@ -31,12 +31,26 @@ static CONFIG: OnceLock<Arc<FontDatabase>> = OnceLock::new();
 /// Most bytes of system font files granted in one run.
 pub const SYSTEM_FONT_BYTES: usize = 64 * 1024 * 1024;
 
+/// Whether system fonts should be loaded by default for `args` (when neither
+/// `--font` nor an explicit `--system-fonts`/`--test-fonts` override was given).
+///
+/// Bare desktop launches (empty arguments, which default to `view`) and `view`
+/// invocations — even when flags precede `view` — load platform system fonts.
+pub fn should_use_system_fonts(args: &[OsString], explicit_system: Option<bool>) -> bool {
+    explicit_system.unwrap_or_else(|| {
+        args.is_empty()
+            || args
+                .iter()
+                .find(|arg| !arg.to_string_lossy().starts_with('-'))
+                .is_some_and(|arg| arg == "view")
+    })
+}
+
 /// Extract and validate explicit font grants before publishing configuration.
 pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
     let mut output = Vec::new();
     let mut paths = Vec::new();
-    // `view` shows pages to a person: their platform's fonts by default.
-    let mut system = args.first().is_some_and(|arg| arg == "view");
+    let mut explicit_system: Option<bool> = None;
     let mut asked_system = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -46,12 +60,12 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
             break;
         }
         if arg == "--system-fonts" {
-            system = true;
+            explicit_system = Some(true);
             asked_system = true;
             continue;
         }
         if arg == "--test-fonts" {
-            system = false;
+            explicit_system = Some(false);
             continue;
         }
         if arg == "--font" {
@@ -67,6 +81,7 @@ pub fn configure(args: Vec<OsString>) -> Result<Vec<OsString>, String> {
             output.push(arg);
         }
     }
+    let system = should_use_system_fonts(&output, explicit_system);
     if paths.is_empty() {
         if system {
             let (files, families) = system_fonts();
@@ -350,7 +365,7 @@ fn faces_of(bytes: Vec<u8>, limits: &FontLimits, members: usize) -> Vec<(String,
 }
 
 /// The platform's fonts for the CSS generic families and fallback, read
-/// within [`SYSTEM_FONT_BYTES`] and [`MAX_FONT_GRANTS`]: the file contents
+/// within [`SYSTEM_FONT_BYTES`] and `MAX_FONT_GRANTS`: the file contents
 /// and `generic=family` mappings. Unreadable or unparsable files are
 /// skipped; an empty result means none was usable.
 pub fn system_fonts() -> (Vec<Vec<u8>>, Vec<String>) {

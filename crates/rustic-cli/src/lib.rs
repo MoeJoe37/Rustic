@@ -31,7 +31,8 @@ pub mod error_pages;
 mod find;
 #[doc(hidden)]
 pub mod first_run_page;
-mod fonts;
+#[doc(hidden)]
+pub mod fonts;
 mod gpuproc;
 #[cfg(feature = "window")]
 #[doc(hidden)]

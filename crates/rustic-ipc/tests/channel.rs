@@ -407,6 +407,7 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             found: Some((3, 1, 40.0, 56.0)),
             editing: Some((8.0, 30.0, 200.0, 22.0)),
             blockers: 5,
+            navigate: Some("https://example.test/search?q=rustic".into()),
         }),
         RendererMessage::Handled,
         RendererMessage::PageHidden { blockers: 0 },

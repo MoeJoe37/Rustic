@@ -618,6 +618,9 @@ pub struct LiveFrame {
     /// (`rustic_ipc::protocol::BLOCK_*` bits, ADR 0119). The renderer can
     /// only make its own tab harder to discard.
     pub blockers: u8,
+    /// Validated `http:`/`https:` navigation target requested by a form
+    /// submission on this frame.
+    pub navigate: Option<String>,
 }
 
 /// A page loaded once in a long-lived renderer (TD-182): input and frame
@@ -890,6 +893,10 @@ impl<'a> LivePage<'a> {
         let editing = painted.editing.filter(|&(x, y, width, height)| {
             [x, y, width, height].iter().all(|v| v.is_finite()) && width >= 0.0 && height >= 0.0
         });
+        let navigate = painted.navigate.and_then(|raw| {
+            let parsed = Url::parse(&raw, None).ok()?;
+            matches!(parsed.scheme(), "http" | "https").then(|| parsed.serialize())
+        });
         Ok(LiveFrame {
             surface,
             scroll,
@@ -897,6 +904,7 @@ impl<'a> LivePage<'a> {
             found,
             editing,
             blockers: painted.blockers,
+            navigate,
         })
     }
 

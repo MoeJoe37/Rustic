@@ -389,6 +389,34 @@ pub fn read_all(exchange: &Exchange, timeout: Duration) -> Result<Vec<u8>, Netwo
     }
 }
 
+/// Platform-aware standards-compliant browser `User-Agent` header value so
+/// CDNs and real-world sites serve full desktop pages rather than stripped
+/// bot fallbacks.
+pub fn default_user_agent() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Rustic/0.1"
+    } else if cfg!(target_os = "macos") {
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Rustic/0.1"
+    } else {
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Rustic/0.1"
+    }
+}
+
+/// Default `Sec-CH-UA` brand list header sent on potentially trustworthy URLs.
+pub const DEFAULT_SEC_CH_UA: &str =
+    "\"Rustic\";v=\"0.1\", \"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"";
+
+/// Platform-aware `Sec-CH-UA-Platform` structured string.
+pub fn default_sec_ch_ua_platform() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "\"Windows\""
+    } else if cfg!(target_os = "macos") {
+        "\"macOS\""
+    } else {
+        "\"Linux\""
+    }
+}
+
 /// Runs Fetch requests for one profile.
 pub struct Fetcher {
     transport: Transport,
@@ -398,6 +426,7 @@ pub struct Fetcher {
     head_timeout: Duration,
     clock: Box<dyn Fn() -> i64 + Send>,
     accept_language: String,
+    user_agent: String,
     /// Bodies that finished streaming to their consumer, for the HTTP
     /// cache to store at the next chance (TD-165).
     fills: Arc<Mutex<Vec<CompletedFill>>>,
@@ -493,6 +522,7 @@ impl Fetcher {
             head_timeout,
             clock: Box::new(system_seconds),
             accept_language: "en-US,en".to_owned(),
+            user_agent: default_user_agent().to_owned(),
             fills: Arc::default(),
             interceptor: None,
         }
@@ -532,6 +562,16 @@ impl Fetcher {
     /// shared by many users rather than the system's list, for privacy).
     pub fn set_accept_language(&mut self, value: &str) {
         value.clone_into(&mut self.accept_language);
+    }
+
+    /// Replace the default `User-Agent` header value.
+    pub fn set_user_agent(&mut self, value: impl Into<String>) {
+        self.user_agent = value.into();
+    }
+
+    /// The `User-Agent` header sent on requests that do not specify one.
+    pub fn user_agent(&self) -> &str {
+        &self.user_agent
     }
 
     /// Replace the wall clock used for cookie expiry (Unix seconds).
@@ -1071,13 +1111,31 @@ impl Fetcher {
             wire.header(name, value).map_err(NetworkError::Request)?;
         }
         wire.set_body(hop.body.clone());
+        if !hop.headers.contains("user-agent") && !self.user_agent.is_empty() {
+            wire.header("User-Agent", self.user_agent.as_bytes())
+                .map_err(NetworkError::Request)?;
+        }
         if !hop.headers.contains("accept") {
-            let accept: &[u8] = if request.mode == RequestMode::Navigate {
-                b"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            let accept: &[u8] = if request.mode == RequestMode::Navigate
+                || matches!(
+                    request.destination,
+                    Destination::Document | Destination::Iframe
+                ) {
+                b"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
+            } else if request.destination == Destination::Style {
+                b"text/css,*/*;q=0.1"
+            } else if request.destination == Destination::Image {
+                b"image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
             } else {
                 b"*/*"
             };
             wire.header("Accept", accept)
+                .map_err(NetworkError::Request)?;
+        }
+        if request.mode == RequestMode::Navigate
+            && !hop.headers.contains("upgrade-insecure-requests")
+        {
+            wire.header("Upgrade-Insecure-Requests", b"1")
                 .map_err(NetworkError::Request)?;
         }
         if let Some(origin) = origin_header(request, hop, current, serialized_origin) {
@@ -1100,6 +1158,21 @@ impl Fetcher {
             for (name, value) in self.fetch_metadata(request, hop) {
                 wire.header(name, value.as_bytes())
                     .map_err(NetworkError::Request)?;
+            }
+            if !hop.headers.contains("sec-ch-ua") {
+                wire.header("Sec-CH-UA", DEFAULT_SEC_CH_UA.as_bytes())
+                    .map_err(NetworkError::Request)?;
+            }
+            if !hop.headers.contains("sec-ch-ua-mobile") {
+                wire.header("Sec-CH-UA-Mobile", b"?0")
+                    .map_err(NetworkError::Request)?;
+            }
+            if !hop.headers.contains("sec-ch-ua-platform") {
+                wire.header(
+                    "Sec-CH-UA-Platform",
+                    default_sec_ch_ua_platform().as_bytes(),
+                )
+                .map_err(NetworkError::Request)?;
             }
         }
         let include_credentials = request.credentials == CredentialsMode::Include

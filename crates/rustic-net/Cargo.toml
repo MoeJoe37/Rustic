@@ -11,14 +11,14 @@ publish.workspace = true
 [dependencies]
 rustic-base = { path = "../rustic-base" }
 rustic-codecs = { path = "../rustic-codecs" }
-brotli-decompressor = { version = "=6.3.1", default-features = false }
+brotli-decompressor = { version = "=6.4.2", default-features = false }
 rustic-encoding = { path = "../rustic-encoding" }
 rustic-url = { path = "../rustic-url" }
 ring = { version = "=0.17.14", default-features = false }
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = { version = "=0.7.1", default-features = false }
 quinn-proto = { version = "=0.11.19", default-features = false, features = ["rustls-ring"] }
-bytes = { version = "=1.12.1" }
+bytes = { version = "=1.12.2" }
 
 [lints]
 workspace = true

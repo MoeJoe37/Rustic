@@ -1286,7 +1286,7 @@ fn install_worker_navigator(agent: &mut Agent) -> JsResult<()> {
     let proto = prototype(agent, WORKER_NAVIGATOR)?;
     let nav = agent.new_object_with(Some(proto))?;
     let ua_k = agent.heap.key("userAgent")?;
-    let ua_v = agent.string("Rustic/1.0")?;
+    let ua_v = agent.string(rustic_net::fetch::default_user_agent())?;
     agent.create_data_property_or_throw(nav, ua_k, ua_v)?;
     let hc_k = agent.heap.key("hardwareConcurrency")?;
     agent.create_data_property_or_throw(nav, hc_k, Value::number(4.0))?;

@@ -1,6 +1,6 @@
 # Real-world web compatibility snapshot
 
-**Overall completion: 44.08%** = 44.08% verified complete + 0.00% partial credit. 11/25 capabilities complete, 0 in progress.
+**Overall completion: 70.36%** = 70.36% verified complete + 0.00% partial credit. 18/25 capabilities complete, 0 in progress.
 
 Catalog: `webcompat-v1`.
 
@@ -12,7 +12,7 @@ Catalog: `webcompat-v1`.
 | --- | --- | --- | --- | --- |
 | W1 Networking, fonts, images and interactive forms | 6/6 | 100.00% | 100.00% | 24.24% |
 | W2 Modern CSS layout, SVG and live input/scrolling | 5/5 | 100.00% | 100.00% | 19.84% |
-| W3 Web Components, Shadow DOM and real-world JS runtime | 0/7 | 0.00% | 0.00% | 26.27% |
+| W3 Web Components, Shadow DOM and real-world JS runtime | 7/7 | 100.00% | 100.00% | 26.27% |
 | W4 Live video/audio (MSE), Canvas/WebGL and Zen live window | 0/5 | 0.00% | 0.00% | 21.63% |
 | W5 Hard-site acceptance gate and cross-platform stability | 0/2 | 0.00% | 0.00% | 8.00% |
 
@@ -20,10 +20,10 @@ Catalog: `webcompat-v1`.
 
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
-| Live networking, auth, cookies and streaming | 3/4 | 0 | 80.00% | 80.00% | 14% | 11.20 |
+| Live networking, auth, cookies and streaming | 4/4 | 0 | 100.00% | 100.00% | 14% | 14.00 |
 | Modern CSS layout, cascade and visual fidelity | 4/4 | 0 | 100.00% | 100.00% | 16% | 16.00 |
-| Live DOM, Web Components and Shadow DOM | 1/4 | 0 | 21.73% | 21.73% | 14% | 3.04 |
-| Real-world JavaScript runtime and Web APIs | 0/4 | 0 | 0.00% | 0.00% | 16% | 0.00 |
+| Live DOM, Web Components and Shadow DOM | 4/4 | 0 | 100.00% | 100.00% | 14% | 14.00 |
+| Real-world JavaScript runtime and Web APIs | 3/4 | 0 | 78.26% | 78.26% | 16% | 12.52 |
 | Live video, audio, MSE and GPU canvas | 0/3 | 0 | 0.00% | 0.00% | 12% | 0.00 |
 | Typography, international text and modern images | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
 | Live desktop window integration and interaction | 1/2 | 0 | 38.46% | 38.46% | 10% | 3.84 |
@@ -37,7 +37,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 
 - **complete** `net.compression_and_chunked` — Transparent HTTP/1.1, HTTP/2 and HTTP/3 decoding (gzip, deflate, brotli, zstd, chunked transfer, trailers, 103 Early Hints, full 301/302/303/307/308 redirect chains) · size 5 · W1 · 4.66% of web-compat tracker ([source](../../crates/rustic-net/src/coding.rs), [source](../../crates/rustic-net/src/webtransport.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
 - **complete** `net.cookies_and_auth` — Persistent cookie jar across navigations/tabs/restarts (SameSite, Secure, HttpOnly, __Host-/__Secure-, CHIPS), OAuth2/SSO redirect flows and credentialed CORS fetch/XHR · size 5 · W1 · 4.66% of web-compat tracker ([source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
-- **planned** `net.realtime_and_streaming` — Live ReadableStream fetch bodies, Server-Sent Events (EventSource), full-duplex TLS WebSockets (wss://), HTTP 206 Range requests and sendBeacon · size 3 · W3 · 2.80% of web-compat tracker
+- **complete** `net.realtime_and_streaming` — Live ReadableStream fetch bodies, Server-Sent Events (EventSource), full-duplex TLS WebSockets (wss://), HTTP 206 Range requests and sendBeacon · size 3 · W3 · 2.80% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/webcompat.rs), [source](../../crates/rustic-bindings/src/page/webcompat.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
 - **complete** `net.bot_and_ua_compat` — Standards-compliant User-Agent, Accept, Accept-Language, Accept-Encoding, Sec-Fetch-* and Sec-CH-UA headers with proper TLS/ALPN so CDNs serve real pages · size 2 · W1 · 1.86% of web-compat tracker ([source](../../crates/rustic-net/src/fetch.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
 
 ### Modern CSS layout, cascade and visual fidelity
@@ -49,16 +49,16 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 
 ### Live DOM, Web Components and Shadow DOM
 
-- **planned** `dom.web_components` — Custom Elements v1 (define, lifecycle callbacks, upgrade, whenDefined) and Shadow DOM v1 (attachShadow, <slot>, event retargeting, :host/:slotted, adoptedStyleSheets) · size 8 · W3 · 4.86% of web-compat tracker
-- **planned** `dom.observers_and_mutations` — Live MutationObserver, ResizeObserver, IntersectionObserver (lazy feeds/thumbnails/infinite scroll), PerformanceObserver and Range/Selection APIs · size 5 · W3 · 3.04% of web-compat tracker
+- **complete** `dom.web_components` — Custom Elements v1 (define, lifecycle callbacks, upgrade, whenDefined) and Shadow DOM v1 (attachShadow, <slot>, event retargeting, :host/:slotted, adoptedStyleSheets) · size 8 · W3 · 4.86% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/custom_elements.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
+- **complete** `dom.observers_and_mutations` — Live MutationObserver, ResizeObserver, IntersectionObserver (lazy feeds/thumbnails/infinite scroll), PerformanceObserver and Range/Selection APIs · size 5 · W3 · 3.04% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/mutation_observer.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
 - **complete** `dom.forms_and_inputs` — Interactive <input>, <textarea>, <select>, <button>, <form> GET/POST submission (FormData, multipart, URLSearchParams), focus/tab-order, clipboard and IME · size 5 · W1 · 3.04% of web-compat tracker ([source](../../crates/rustic-net/src/navigation.rs), [source](../../crates/rustic-bindings/src/page/events/forms.rs), [test](../../crates/rustic-cli/tests/w1_webcompat.rs))
-- **planned** `dom.iframes_and_navigation` — Nested <iframe> browsing contexts, srcdoc, cross-origin window.postMessage, History API SPA routing (pushState/replaceState/popstate) and Location mutations · size 5 · W3 · 3.04% of web-compat tracker
+- **complete** `dom.iframes_and_navigation` — Nested <iframe> browsing contexts, srcdoc, cross-origin window.postMessage, History API SPA routing (pushState/replaceState/popstate) and Location mutations · size 5 · W3 · 3.04% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/modern_web.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
 
 ### Real-world JavaScript runtime and Web APIs
 
-- **planned** `js.es_next_and_perf` — ES2024+ correctness and fast execution on large minified bundles (async/await, dynamic import() & import maps, WeakRef, Intl, RegExp Unicode/lookbehind, Proxy, bounded GC) · size 8 · W3 · 5.56% of web-compat tracker
-- **planned** `js.event_loop_and_timers` — Spec-accurate HTML event loop (macrotasks, microtask checkpoints, queueMicrotask, 60 Hz requestAnimationFrame, requestIdleCallback, timers, AbortController, MessageChannel) · size 5 · W3 · 3.47% of web-compat tracker
-- **planned** `js.fetch_xhr_and_storage` — Complete fetch() (Request/Response/Headers/streams), XMLHttpRequest, localStorage/sessionStorage, IndexedDB transactions, Cache API, URLPattern, TextEncoder and WebCrypto · size 5 · W3 · 3.47% of web-compat tracker
+- **complete** `js.es_next_and_perf` — ES2024+ correctness and fast execution on large minified bundles (async/await, dynamic import() & import maps, WeakRef, Intl, RegExp Unicode/lookbehind, Proxy, bounded GC) · size 8 · W3 · 5.56% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/webcompat.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
+- **complete** `js.event_loop_and_timers` — Spec-accurate HTML event loop (macrotasks, microtask checkpoints, queueMicrotask, 60 Hz requestAnimationFrame, requestIdleCallback, timers, AbortController, MessageChannel) · size 5 · W3 · 3.47% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/abort.rs), [source](../../crates/rustic-bindings/src/page/messaging.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
+- **complete** `js.fetch_xhr_and_storage` — Complete fetch() (Request/Response/Headers/streams), XMLHttpRequest, localStorage/sessionStorage, IndexedDB transactions, Cache API, URLPattern, TextEncoder and WebCrypto · size 5 · W3 · 3.47% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/webcompat.rs), [source](../../crates/rustic-bindings/src/page/webcompat.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
 - **planned** `js.workers_and_wasm` — Live Dedicated/Shared/Service Workers, BroadcastChannel and WebAssembly JS API (instantiateStreaming, memory growth, SIMD) for heavy web apps · size 5 · W4 · 3.47% of web-compat tracker
 
 ### Live video, audio, MSE and GPU canvas

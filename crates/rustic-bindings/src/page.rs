@@ -79,6 +79,7 @@ mod url;
 mod view_transitions;
 mod wasm;
 mod web_storage;
+mod webcompat;
 mod webgl;
 mod webgpu;
 mod websocket;
@@ -912,6 +913,7 @@ fn install_page(
     media::install(agent)?;
     devices::install(agent)?;
     modern_web::install(agent)?;
+    webcompat::install(agent)?;
     let modern_web = modern_web::ModernWebState::new(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
@@ -1086,6 +1088,7 @@ pub(super) fn install_worker_page(
     workers::install(agent)?;
     let performance = performance::PerformanceState::new(agent, "about:blank")?;
     modern_web::install_worker(agent)?;
+    webcompat::install_worker(agent)?;
     let modern_web = modern_web::ModernWebState::new_worker(agent)?;
     let privacy = privacy::install_worker(agent)?;
 

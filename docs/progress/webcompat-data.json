@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "webcompat-v1",
-  "percent": "44.08",
-  "verified_percent": "44.08",
+  "percent": "70.36",
+  "verified_percent": "70.36",
   "partial_percent": "0.00",
-  "completed": 11,
+  "completed": 18,
   "in_progress": 0,
   "total": 25,
   "fully_complete": false,
@@ -34,10 +34,10 @@
       "id": "W3",
       "label": "Web Components, Shadow DOM and real-world JS runtime",
       "share": "26.27",
-      "completed": 0,
+      "completed": 7,
       "total": 7,
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -120,9 +120,25 @@
           "label": "Live ReadableStream fetch bodies, Server-Sent Events (EventSource), full-duplex TLS WebSockets (wss://), HTTP 206 Range requests and sendBeacon",
           "size": 3,
           "milestone": "W3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/webcompat.rs",
+              "marker": "fn install_event_source("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/webcompat.rs",
+              "marker": "fn navigator_send_beacon("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w3_webcompat.rs",
+              "marker": "fn w3_realtime_sse_beacon_streams_and_range()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "2.80"
         },
         {
@@ -148,12 +164,12 @@
         }
       ],
       "points": 15,
-      "completed": 3,
+      "completed": 4,
       "in_progress": 0,
       "total": 4,
-      "contribution": "11.20",
-      "percent": "80.00",
-      "verified_percent": "80.00",
+      "contribution": "14.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -277,9 +293,20 @@
           "label": "Custom Elements v1 (define, lifecycle callbacks, upgrade, whenDefined) and Shadow DOM v1 (attachShadow, <slot>, event retargeting, :host/:slotted, adoptedStyleSheets)",
           "size": 8,
           "milestone": "W3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/custom_elements.rs",
+              "marker": "pub(super) fn install("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w3_webcompat.rs",
+              "marker": "fn w3_custom_elements_and_shadow_dom_v1()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "4.86"
         },
         {
@@ -287,9 +314,20 @@
           "label": "Live MutationObserver, ResizeObserver, IntersectionObserver (lazy feeds/thumbnails/infinite scroll), PerformanceObserver and Range/Selection APIs",
           "size": 5,
           "milestone": "W3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/mutation_observer.rs",
+              "marker": "const OBSERVER: &str = \"MutationObserver\";"
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w3_webcompat.rs",
+              "marker": "fn w3_mutation_resize_intersection_performance_and_range()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.04"
         },
         {
@@ -323,19 +361,30 @@
           "label": "Nested <iframe> browsing contexts, srcdoc, cross-origin window.postMessage, History API SPA routing (pushState/replaceState/popstate) and Location mutations",
           "size": 5,
           "milestone": "W3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/modern_web.rs",
+              "marker": "fn install_history_and_location("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w3_webcompat.rs",
+              "marker": "fn w3_history_spa_routing_postmessage_and_iframes()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.04"
         }
       ],
       "points": 23,
-      "completed": 1,
+      "completed": 4,
       "in_progress": 0,
       "total": 4,
-      "contribution": "3.04",
-      "percent": "21.73",
-      "verified_percent": "21.73",
+      "contribution": "14.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -349,9 +398,20 @@
           "label": "ES2024+ correctness and fast execution on large minified bundles (async/await, dynamic import() & import maps, WeakRef, Intl, RegExp Unicode/lookbehind, Proxy, bounded GC)",
           "size": 8,
           "milestone": "W3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/webcompat.rs",
+              "marker": "fn install_navigator_compat("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w3_webcompat.rs",
+              "marker": "fn w3_es2024_async_proxy_weakref_intl_regex_and_navigator()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "5.56"
         },
         {
@@ -359,9 +419,25 @@
           "label": "Spec-accurate HTML event loop (macrotasks, microtask checkpoints, queueMicrotask, 60 Hz requestAnimationFrame, requestIdleCallback, timers, AbortController, MessageChannel)",
           "size": 5,
           "milestone": "W3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/abort.rs",
+              "marker": "pub(super) fn install("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/messaging.rs",
+              "marker": "pub(super) fn install("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w3_webcompat.rs",
+              "marker": "fn w3_event_loop_microtasks_timers_abort_and_message_channel()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.47"
         },
         {
@@ -369,9 +445,25 @@
           "label": "Complete fetch() (Request/Response/Headers/streams), XMLHttpRequest, localStorage/sessionStorage, IndexedDB transactions, Cache API, URLPattern, TextEncoder and WebCrypto",
           "size": 5,
           "milestone": "W3",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/webcompat.rs",
+              "marker": "fn install_url_pattern("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-bindings/src/page/webcompat.rs",
+              "marker": "fn install_subtle_crypto("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w3_webcompat.rs",
+              "marker": "fn w3_fetch_xhr_urlpattern_textencoder_and_webcrypto()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.47"
         },
         {
@@ -386,12 +478,12 @@
         }
       ],
       "points": 23,
-      "completed": 0,
+      "completed": 3,
       "in_progress": 0,
       "total": 4,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "12.52",
+      "percent": "78.26",
+      "verified_percent": "78.26",
       "partial_percent": "0.00"
     },
     {

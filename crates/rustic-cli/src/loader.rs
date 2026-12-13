@@ -893,6 +893,11 @@ fn load_scripted_network_document(
         load.set_wasm_compilation_policy(session.csp().check_wasm_compilation())?;
     }
     load.set_fetch_host(Rc::new(crate::network::SessionFetch(Rc::clone(&session))))?;
+    let site_origin = url.origin().serialize();
+    let _ = load.set_privacy_settings(rustic_engine::PrivacySettings::standard_privacy(
+        *b"rustic-m10-session-privacy-seed!",
+        &site_origin,
+    ));
     load.set_compilation_signal(std::sync::Arc::clone(crate::network::websocket_signal()))?;
     load.set_websocket_host(Rc::new(crate::network::SessionWebSockets(Rc::clone(
         &session,

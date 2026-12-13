@@ -50,6 +50,7 @@ mod html_collections;
 mod indexeddb;
 mod inline_style;
 mod media;
+mod media_element;
 mod media_queries;
 mod messaging;
 mod mixins;
@@ -459,6 +460,8 @@ struct Page {
     webgpu: webgpu::WebGpuState,
     /// Per-page Web Audio, WebCodecs, Media Capabilities, MSE, and EME state.
     media: media::MediaState,
+    /// Per-element `<video>` and `<audio>` (`HTMLMediaElement`) playback state.
+    media_elements: media_element::MediaElements,
     /// Per-page Device & App APIs state.
     devices: devices::DevicesState,
     /// Per-page Modern Web / SPA APIs state.
@@ -911,6 +914,7 @@ fn install_page(
     filesystem::install(agent)?;
     webgpu::install(agent)?;
     media::install(agent)?;
+    media_element::install(agent)?;
     devices::install(agent)?;
     modern_web::install(agent)?;
     webcompat::install(agent)?;
@@ -984,6 +988,7 @@ fn install_page(
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
+        media_elements: media_element::MediaElements::default(),
         devices: devices::DevicesState::default(),
         modern_web,
     }))?;
@@ -1193,6 +1198,7 @@ pub(super) fn install_worker_page(
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
+        media_elements: media_element::MediaElements::default(),
         devices: devices::DevicesState::default(),
         modern_web,
     }))

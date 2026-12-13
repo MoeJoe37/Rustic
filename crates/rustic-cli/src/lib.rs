@@ -15,7 +15,8 @@ use std::path::Path;
 pub mod bookmarks_page;
 mod broker;
 #[cfg(feature = "window")]
-mod browser;
+#[doc(hidden)]
+pub mod browser;
 #[cfg(feature = "window")]
 #[doc(hidden)]
 pub mod chrome;
@@ -66,7 +67,8 @@ mod svg_image;
 pub mod tool_pages;
 pub mod updates;
 #[cfg(feature = "window")]
-mod view;
+#[doc(hidden)]
+pub mod view;
 pub mod web_fonts;
 #[doc(hidden)]
 pub mod zen_shell;

@@ -3,7 +3,7 @@
 //! [`crate::browser::Browser`] holds the browser's state; this module is
 //! the window's [`rustic_shell::Content`]: it draws the strip, drives the
 //! active tab's page and turns what the page reports into browser state.
-//! The page is a long-lived renderer ([`broker::live`], TD-182, ADR 0069)
+//! The page is a long-lived renderer (`broker::live`, TD-182, ADR 0069)
 //! held by one worker thread, so the window keeps answering (Stop, typing,
 //! switching tabs) while a page loads: the page loads once, then frames,
 //! clicks and keys go to the same renderer, which keeps its scripts and
@@ -581,9 +581,69 @@ pub struct ViewPage {
     pressure_level: rustic_base::MemoryPressure,
     /// Background pages discarded under memory pressure.
     discarded: u64,
+    /// Live Zen vertical sidebar state (enabled by default in desktop windows).
+    zen_sidebar: crate::zen_shell::LiveSidebarState,
+    /// Cached vertical sidebar surface: `(html, width, height, scale_bits, surface)`.
+    sidebar_surface: Option<(String, u32, u32, u64, rustic_raster::Surface)>,
 }
 
 impl ViewPage {
+    /// Construct a `ViewPage` for headless integration testing of the live
+    /// desktop window compositor (`Content::chrome`, `Content::sidebar`,
+    /// `Content::paint`, `Content::input`).
+    pub fn new_headless_for_test(browser: Browser, zen_sidebar_enabled: bool) -> Self {
+        Self {
+            browser,
+            options: Vec::new(),
+            slots: HashMap::new(),
+            uses: 0,
+            shown: HashMap::new(),
+            strip: None,
+            page_height: 800.0,
+            scale: 1.0,
+            strip_width: 1280.0,
+            visible: true,
+            accessible: false,
+            tree_wanted: false,
+            bfcache: None,
+            restored: 0,
+            pressure: rustic_base::PressureMonitor::default(),
+            hover: None,
+            forced_pressure: None,
+            pressure_level: rustic_base::MemoryPressure::Normal,
+            discarded: 0,
+            saved_session: String::new(),
+            strip_cache: chrome::StripCache::default(),
+            notice_up: false,
+            sources: HashMap::new(),
+            zen_sidebar: crate::zen_shell::LiveSidebarState {
+                enabled: zen_sidebar_enabled,
+                ..crate::zen_shell::LiveSidebarState::default()
+            },
+            sidebar_surface: None,
+        }
+    }
+
+    /// Current live Zen vertical sidebar state.
+    pub fn zen_sidebar_state(&self) -> &crate::zen_shell::LiveSidebarState {
+        &self.zen_sidebar
+    }
+
+    /// Number of currently open tabs in the browser window.
+    pub fn tab_count(&self) -> usize {
+        self.browser.tabs().len()
+    }
+
+    /// Active tab index in the browser window.
+    pub fn active_tab_index(&self) -> usize {
+        self.browser.active_index()
+    }
+
+    /// Active tab target.
+    pub fn active_target(&self) -> &Target {
+        &self.browser.tab().entry().target
+    }
+
     fn active(&self) -> Option<&Slot> {
         self.slots.get(&self.browser.tab().id)
     }
@@ -1668,7 +1728,125 @@ impl rustic_shell::Content for ViewPage {
         Ok(Some(surface))
     }
 
+    fn sidebar_width(&self) -> f64 {
+        if !self.browser.strip_shown() {
+            return 0.0;
+        }
+        self.zen_sidebar.width_css() * self.browser.ui_scale()
+    }
+
+    fn sidebar(
+        &mut self,
+        width: u32,
+        height: u32,
+        scale: f64,
+    ) -> Result<Option<rustic_raster::Surface>, String> {
+        if !self.browser.strip_shown() || self.zen_sidebar.width_css() <= 0.0 {
+            return Ok(None);
+        }
+        let eff_scale = rustic_shell::usable_scale(scale * self.browser.ui_scale());
+        let css_height = ((f64::from(height) / eff_scale).ceil() as u32).max(1);
+        let active_theme = self.browser.theme();
+        let (os_dark, os_hc) = match active_theme.name() {
+            rustic_harness::tokens::ThemeName::Dark => (true, false),
+            rustic_harness::tokens::ThemeName::Light => (false, false),
+            rustic_harness::tokens::ThemeName::HighContrast => (true, true),
+        };
+        let ui_theme = rustic_harness::ui_theme::ThemeController::new(os_dark, os_hc, None, false);
+        let active_id = self.browser.tab().id;
+        let tabs: Vec<crate::zen_shell::LiveSidebarTab> = self
+            .browser
+            .tabs()
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| {
+                let lbl = tab.entry().target.label();
+                let title = if lbl.trim().is_empty() {
+                    "New Tab".to_owned()
+                } else {
+                    lbl
+                };
+                crate::zen_shell::LiveSidebarTab {
+                    index,
+                    title,
+                    active: tab.id == active_id,
+                }
+            })
+            .collect();
+        let html = crate::zen_shell::render_live_sidebar_html(
+            ui_theme.theme(),
+            &self.zen_sidebar,
+            &tabs,
+            css_height,
+        );
+        if let Some((cached, w, h, s, surface)) = &self.sidebar_surface {
+            if *cached == html && *w == width && *h == height && *s == eff_scale.to_bits() {
+                return Ok(Some(surface.clone()));
+            }
+        }
+        let surface = chrome::paint_trusted(html.clone(), width, css_height, eff_scale)?;
+        self.sidebar_surface = Some((html, width, height, eff_scale.to_bits(), surface.clone()));
+        Ok(Some(surface))
+    }
+
     fn input(&mut self, input: &Input) -> Response {
+        if let Input::SidebarClick(x, y) = input {
+            let ui = self.browser.ui_scale();
+            let sx = *x / ui;
+            let sy = *y / ui;
+            let height_css = (self.page_height / ui).max(200.0);
+            if let Some(action) = crate::zen_shell::hit_test_live_sidebar(
+                &self.zen_sidebar,
+                self.browser.tabs().len(),
+                sx,
+                sy,
+                height_css,
+            ) {
+                use crate::browser::Command;
+                use crate::zen_shell::LiveSidebarAction;
+                use rustic_harness::omnibox::InternalPage;
+                match action {
+                    LiveSidebarAction::ToggleCollapse => {
+                        self.zen_sidebar.collapsed = !self.zen_sidebar.collapsed;
+                    }
+                    LiveSidebarAction::SelectWorkspace(ws) => {
+                        self.zen_sidebar.workspace_index = ws;
+                    }
+                    LiveSidebarAction::NavigateEssential(url_str) => {
+                        let _ = self
+                            .browser
+                            .apply(Command::Navigate(Target::Url(url_str.to_owned())));
+                    }
+                    LiveSidebarAction::SelectTab(idx) => {
+                        let _ = self.browser.apply(Command::SelectTab(idx));
+                    }
+                    LiveSidebarAction::NewTab => {
+                        let _ = self.browser.apply(Command::NewTab);
+                    }
+                    LiveSidebarAction::OpenBookmarks => {
+                        let _ = self
+                            .browser
+                            .apply(Command::OpenPage(InternalPage::Bookmarks));
+                    }
+                    LiveSidebarAction::OpenHistory => {
+                        let _ = self.browser.apply(Command::OpenPage(InternalPage::History));
+                    }
+                    LiveSidebarAction::OpenDownloads => {
+                        let _ = self
+                            .browser
+                            .apply(Command::OpenPage(InternalPage::Downloads));
+                    }
+                    LiveSidebarAction::OpenSettings => {
+                        let _ = self
+                            .browser
+                            .apply(Command::OpenPage(InternalPage::Settings));
+                    }
+                }
+                self.persist();
+                return Response::REDRAW;
+            }
+            return Response::HANDLED;
+        }
         if let Input::Scroll(scroll) = input {
             if self.browser.focus() == Focus::Page
                 && self.browser.scroll(scroll, self.scale, self.page_height)
@@ -2152,6 +2330,11 @@ pub fn view_command(args: &[OsString]) -> u8 {
         strip_cache: chrome::StripCache::default(),
         notice_up: false,
         sources: HashMap::new(),
+        zen_sidebar: crate::zen_shell::LiveSidebarState {
+            enabled: script.is_none() || std::env::var_os("RUSTIC_ZEN_SIDEBAR").is_some(),
+            ..crate::zen_shell::LiveSidebarState::default()
+        },
+        sidebar_surface: None,
     };
     let config = rustic_shell::WindowConfig {
         title,

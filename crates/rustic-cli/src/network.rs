@@ -1331,10 +1331,11 @@ fn navigate_with_policy(
 /// `POST` form submission with `application/x-www-form-urlencoded` or
 /// `multipart/form-data` body).
 pub fn navigate_request(
-    request: NavigationRequest,
+    mut request: NavigationRequest,
     max_bytes: usize,
     cancellation: CancellationToken,
 ) -> Result<NetworkDocument, NetworkLoadError> {
+    request.url = rustic_net::privacy::strip_tracking_parameters(&request.url);
     let config = CONFIG.get_or_init(NetworkConfig::default);
     let access = effective_policy(config);
     access.allows_navigation(&request.url)?;

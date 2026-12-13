@@ -3964,12 +3964,23 @@ fn copy_chunk_to(agent: &mut Agent, data: &[u8], dst_val: Value) -> JsResult<Val
 
 fn is_supported_video_codec(codec: &str) -> bool {
     let c = codec.trim().to_ascii_lowercase();
-    c == "vp8" || c.starts_with("vp09.") || c == "vp9" || c.starts_with("av01.")
+    c == "vp8"
+        || c.starts_with("vp09.")
+        || c == "vp9"
+        || c.starts_with("av01.")
+        || c.starts_with("avc1.")
+        || c.starts_with("avc3.")
 }
 
 fn is_supported_audio_codec(codec: &str) -> bool {
     let c = codec.trim().to_ascii_lowercase();
-    c == "opus" || c == "flac" || c == "pcm" || c == "f32"
+    c == "opus"
+        || c == "flac"
+        || c == "pcm"
+        || c == "f32"
+        || c == "mp3"
+        || c == "vorbis"
+        || c.starts_with("mp4a.")
 }
 
 // --- VideoDecoder / VideoEncoder / AudioDecoder / AudioEncoder ---

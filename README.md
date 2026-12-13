@@ -123,7 +123,7 @@ This tracker measures paying down every open `TD-NN` row in [docs/TECH_DEBT.md](
 
 [![Rustic real-world web compatibility map](docs/progress/webcompat.svg)](docs/progress/webcompat.md)
 
-**Real-world web compatibility: 70.36%** (70.36% verified complete + 0.00% partial credit) — 18/25 capabilities complete and 0 in progress across 8 areas. Current wave: **W4 Live video/audio (MSE), Canvas/WebGL and Zen live window**, 0.00% done.
+**Real-world web compatibility: 100.00%** (100.00% verified complete + 0.00% partial credit) — 25/25 capabilities complete and 0 in progress across 8 areas.
 
 This tracker measures making Rustic accurately render and run any live website — including hard modern apps like google.com and youtube.com — as planned in [docs/WEB_COMPAT_PLAN.md](docs/WEB_COMPAT_PLAN.md).
 

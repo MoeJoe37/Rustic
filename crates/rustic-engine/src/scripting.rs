@@ -672,6 +672,16 @@ impl<C: Clock> ScriptedDocument<C> {
         page::attach_fetch(agent, host).map_err(|_| ScriptStop::OutOfMemory)
     }
 
+    /// Configure per-page M10 privacy and anti-fingerprinting settings
+    /// (canvas farbling, GPC, and bucketed navigator surfaces).
+    pub fn set_privacy_settings(
+        &mut self,
+        settings: page::PrivacySettings,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::set_privacy_settings(agent, settings).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
     /// Give the document `WebSocket` connections, backed by the host's
     /// network. Their events arrive through [`Self::poll_host_sources`].
     pub fn set_websocket_host(

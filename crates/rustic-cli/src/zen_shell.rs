@@ -921,3 +921,309 @@ pub fn render_settings_page_html(
     );
     html
 }
+
+/// Expanded Zen sidebar width in CSS pixels (§5: 240–260 px).
+pub const LIVE_SIDEBAR_EXPANDED_WIDTH: f64 = 248.0;
+/// Collapsed Zen sidebar width in CSS pixels (§5: 58–68 px).
+pub const LIVE_SIDEBAR_COLLAPSED_WIDTH: f64 = 62.0;
+
+/// Names and short badges for the 5 built-in Zen workspaces.
+pub const LIVE_WORKSPACES: [(&str, &str); 5] = [
+    ("Personal", "P"),
+    ("Work", "W"),
+    ("Dev", "D"),
+    ("Research", "R"),
+    ("Media", "M"),
+];
+
+/// Essential pinned websites shown beneath the workspace bar.
+pub const LIVE_ESSENTIALS: [(&str, &str, &str); 3] = [
+    ("Google", "G", "https://www.google.com/"),
+    ("YouTube", "Y", "https://www.youtube.com/"),
+    ("GitHub", "GH", "https://github.com/"),
+];
+
+/// One open tab rendered inside the live vertical sidebar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveSidebarTab {
+    /// Tab index in the browser's open tab list.
+    pub index: usize,
+    /// Tab title (or host/label fallback).
+    pub title: String,
+    /// Whether this tab is currently active.
+    pub active: bool,
+}
+
+/// Interactive state for the live Zen vertical sidebar in `rustic view`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveSidebarState {
+    /// Whether the live vertical sidebar is enabled for this window.
+    pub enabled: bool,
+    /// Whether the sidebar is collapsed (`62 px`) instead of expanded (`248 px`).
+    pub collapsed: bool,
+    /// Whether compact mode is active (hides sidebar to maximize viewport).
+    pub compact_mode: bool,
+    /// Selected workspace index (`0..LIVE_WORKSPACES.len()`).
+    pub workspace_index: usize,
+    /// Whether split-view mode is toggled on.
+    pub split_view: bool,
+}
+
+impl Default for LiveSidebarState {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            collapsed: false,
+            compact_mode: false,
+            workspace_index: 0,
+            split_view: false,
+        }
+    }
+}
+
+impl LiveSidebarState {
+    /// Current sidebar width in CSS pixels (`0.0` when disabled or compact).
+    pub fn width_css(&self) -> f64 {
+        if !self.enabled || self.compact_mode {
+            0.0
+        } else if self.collapsed {
+            LIVE_SIDEBAR_COLLAPSED_WIDTH
+        } else {
+            LIVE_SIDEBAR_EXPANDED_WIDTH
+        }
+    }
+}
+
+/// User action produced by clicking inside the live Zen vertical sidebar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LiveSidebarAction {
+    /// Toggle between expanded (`248 px`) and collapsed (`62 px`) sidebar.
+    ToggleCollapse,
+    /// Switch to workspace `0..5`.
+    SelectWorkspace(usize),
+    /// Navigate the active tab to a pinned essential site URL.
+    NavigateEssential(&'static str),
+    /// Switch to open tab at index `i`.
+    SelectTab(usize),
+    /// Open a new tab.
+    NewTab,
+    /// Open the internal Bookmarks view.
+    OpenBookmarks,
+    /// Open the internal History view.
+    OpenHistory,
+    /// Open the internal Downloads view.
+    OpenDownloads,
+    /// Open the internal Settings view.
+    OpenSettings,
+}
+
+/// Render the live trusted Zen vertical sidebar HTML for `rustic-shell`.
+///
+/// Uses exact deterministic row geometry so [`hit_test_live_sidebar`] matches
+/// the painted pixels 1:1.
+pub fn render_live_sidebar_html(
+    theme: &UiTheme,
+    state: &LiveSidebarState,
+    tabs: &[LiveSidebarTab],
+    height_css: u32,
+) -> String {
+    let p = &theme.palette;
+    let width = state.width_css().round() as u32;
+    let ws_name = LIVE_WORKSPACES
+        .get(state.workspace_index)
+        .map_or("Personal", |(name, _)| *name);
+    let mut html = String::with_capacity(4096);
+    let _ = write!(
+        html,
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>\
+         *{{box-sizing:border-box;margin:0;padding:0;}}\
+         html,body{{width:{w}px;height:{h}px;overflow:hidden;background:{sb_bg};color:{fg};\
+         font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;font-size:13px;\
+         border-right:1px solid {border};}}\
+         .sb{{position:relative;width:{w}px;height:{h}px;background:{sb_bg};}}\
+         .hdr{{position:absolute;top:8px;left:8px;right:8px;height:32px;display:flex;\
+         align-items:center;justify-content:space-between;padding:0 6px;border-radius:8px;\
+         background:{sec};}}\
+         .ws-title{{font-weight:600;color:{fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}\
+         .collapse-btn{{color:{muted};font-weight:600;padding:2px 6px;border-radius:6px;}}\
+         .ws-row{{position:absolute;top:46px;left:8px;right:8px;height:28px;display:flex;gap:4px;}}\
+         .ws-btn{{flex:1;height:28px;line-height:28px;text-align:center;border-radius:6px;\
+         font-size:11px;color:{sec_fg};background:transparent;}}\
+         .ws-btn.active{{background:{active_bg};color:{fg};border-bottom:2px solid {accent};}}\
+         .ess-row{{position:absolute;top:82px;left:8px;right:8px;height:34px;display:flex;gap:4px;}}\
+         .ess-btn{{flex:1;height:34px;line-height:34px;text-align:center;border-radius:8px;\
+         font-size:12px;font-weight:600;color:{fg};background:{elev};border:1px solid {border};}}\
+         .tabs{{position:absolute;top:124px;left:8px;right:8px;bottom:48px;overflow:hidden;}}\
+         .tab{{height:36px;line-height:36px;padding:0 10px;margin-bottom:2px;border-radius:8px;\
+         color:{sec_fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}\
+         .tab.active{{background:{active_bg};color:{fg};font-weight:500;}}\
+         .new-tab{{height:36px;line-height:36px;padding:0 10px;border-radius:8px;color:{muted};}}\
+         .bottom{{position:absolute;left:8px;right:8px;bottom:8px;height:34px;display:flex;gap:4px;\
+         border-top:1px solid {border};padding-top:6px;}}\
+         .bot-btn{{flex:1;height:28px;line-height:28px;text-align:center;border-radius:6px;\
+         font-size:11px;color:{sec_fg};}}\
+         </style></head><body><div class=\"sb\">",
+        w = width,
+        h = height_css,
+        sb_bg = p.sidebar_bg,
+        sec = p.secondary_surface,
+        elev = p.elevated_surface,
+        active_bg = p.active_tab_bg,
+        fg = p.primary_text,
+        sec_fg = p.secondary_text,
+        muted = p.muted_text,
+        border = p.subtle_border,
+        accent = p.focus_indicator,
+    );
+
+    // Header + collapse toggle (y: 8..40)
+    if state.collapsed {
+        html.push_str(
+            "<div class=\"hdr\"><span class=\"collapse-btn\" title=\"Expand sidebar\">»</span></div>",
+        );
+    } else {
+        let _ = write!(
+            html,
+            "<div class=\"hdr\"><span class=\"ws-title\">{}</span>\
+             <span class=\"collapse-btn\" title=\"Collapse sidebar\">«</span></div>",
+            escape_html(ws_name),
+        );
+    }
+
+    // Workspaces row (y: 46..74)
+    html.push_str("<div class=\"ws-row\">");
+    if state.collapsed {
+        let badge = LIVE_WORKSPACES
+            .get(state.workspace_index)
+            .map_or("P", |(_, b)| *b);
+        let _ = write!(html, "<div class=\"ws-btn active\">{badge}</div>");
+    } else {
+        for (idx, (_, badge)) in LIVE_WORKSPACES.iter().enumerate() {
+            let cls = if idx == state.workspace_index {
+                "ws-btn active"
+            } else {
+                "ws-btn"
+            };
+            let _ = write!(html, "<div class=\"{cls}\">{badge}</div>");
+        }
+    }
+    html.push_str("</div>");
+
+    // Essential pinned tabs row (y: 82..116)
+    html.push_str("<div class=\"ess-row\">");
+    if state.collapsed {
+        html.push_str("<div class=\"ess-btn\">G</div>");
+    } else {
+        for (name, badge, _) in LIVE_ESSENTIALS {
+            let _ = write!(
+                html,
+                "<div class=\"ess-btn\" title=\"{}\">{badge}</div>",
+                escape_html(name)
+            );
+        }
+    }
+    html.push_str("</div>");
+
+    // Open vertical tabs (y: 124.., each 38px incl. 2px margin)
+    html.push_str("<div class=\"tabs\">");
+    for tab in tabs {
+        let cls = if tab.active { "tab active" } else { "tab" };
+        let label = if state.collapsed {
+            tab.title
+                .chars()
+                .next()
+                .map_or_else(|| "T".to_owned(), |c| c.to_uppercase().to_string())
+        } else {
+            tab.title.clone()
+        };
+        let _ = write!(html, "<div class=\"{cls}\">{}</div>", escape_html(&label));
+    }
+    if state.collapsed {
+        html.push_str("<div class=\"new-tab\">+</div>");
+    } else {
+        html.push_str("<div class=\"new-tab\">+ New Tab</div>");
+    }
+    html.push_str("</div>");
+
+    // Bottom navigation controls (y: height - 42 .. height - 8)
+    html.push_str("<div class=\"bottom\">");
+    if state.collapsed {
+        html.push_str("<div class=\"bot-btn\" title=\"Settings\">S</div>");
+    } else {
+        html.push_str("<div class=\"bot-btn\">BM</div>");
+        html.push_str("<div class=\"bot-btn\">Hist</div>");
+        html.push_str("<div class=\"bot-btn\">DL</div>");
+        html.push_str("<div class=\"bot-btn\">Set</div>");
+    }
+    html.push_str("</div></div></body></html>");
+    html
+}
+
+/// Map a CSS-pixel click `(x, y)` inside the live Zen vertical sidebar to its
+/// corresponding [`LiveSidebarAction`].
+pub fn hit_test_live_sidebar(
+    state: &LiveSidebarState,
+    tab_count: usize,
+    x: f64,
+    y: f64,
+    height_css: f64,
+) -> Option<LiveSidebarAction> {
+    let width = state.width_css();
+    if width <= 0.0 || x < 0.0 || x > width || y < 0.0 || y > height_css {
+        return None;
+    }
+    // Header collapse toggle (y: 8..40)
+    if (8.0..=40.0).contains(&y) {
+        return Some(LiveSidebarAction::ToggleCollapse);
+    }
+    // Workspaces row (y: 46..74)
+    if (46.0..=74.0).contains(&y) {
+        if state.collapsed {
+            let next = (state.workspace_index + 1) % LIVE_WORKSPACES.len();
+            return Some(LiveSidebarAction::SelectWorkspace(next));
+        }
+        let inner_w = (width - 16.0).max(1.0);
+        let rel_x = (x - 8.0).clamp(0.0, inner_w - 0.1);
+        let idx = ((rel_x / inner_w) * LIVE_WORKSPACES.len() as f64) as usize;
+        return Some(LiveSidebarAction::SelectWorkspace(
+            idx.min(LIVE_WORKSPACES.len() - 1),
+        ));
+    }
+    // Essential pinned tabs row (y: 82..116)
+    if (82.0..=116.0).contains(&y) {
+        if state.collapsed {
+            return Some(LiveSidebarAction::NavigateEssential(LIVE_ESSENTIALS[0].2));
+        }
+        let inner_w = (width - 16.0).max(1.0);
+        let rel_x = (x - 8.0).clamp(0.0, inner_w - 0.1);
+        let idx = ((rel_x / inner_w) * LIVE_ESSENTIALS.len() as f64) as usize;
+        let (_, _, url) = LIVE_ESSENTIALS[idx.min(LIVE_ESSENTIALS.len() - 1)];
+        return Some(LiveSidebarAction::NavigateEssential(url));
+    }
+    // Bottom controls (y: height - 44 .. height - 6)
+    if y >= (height_css - 44.0).max(124.0) {
+        if state.collapsed {
+            return Some(LiveSidebarAction::OpenSettings);
+        }
+        let inner_w = (width - 16.0).max(1.0);
+        let rel_x = (x - 8.0).clamp(0.0, inner_w - 0.1);
+        let slot = ((rel_x / inner_w) * 4.0) as usize;
+        return Some(match slot {
+            0 => LiveSidebarAction::OpenBookmarks,
+            1 => LiveSidebarAction::OpenHistory,
+            2 => LiveSidebarAction::OpenDownloads,
+            _ => LiveSidebarAction::OpenSettings,
+        });
+    }
+    // Open vertical tabs + New Tab row (y: 124.., 38px per row)
+    if y >= 124.0 {
+        let row = ((y - 124.0) / 38.0) as usize;
+        if row < tab_count {
+            return Some(LiveSidebarAction::SelectTab(row));
+        }
+        if row == tab_count {
+            return Some(LiveSidebarAction::NewTab);
+        }
+    }
+    None
+}

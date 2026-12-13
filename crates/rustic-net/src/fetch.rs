@@ -1174,6 +1174,12 @@ impl Fetcher {
                 )
                 .map_err(NetworkError::Request)?;
             }
+            if !hop.headers.contains("sec-gpc")
+                && crate::privacy::PrivacyPolicy::default().global_privacy_control
+            {
+                wire.header("Sec-GPC", b"1")
+                    .map_err(NetworkError::Request)?;
+            }
         }
         let include_credentials = request.credentials == CredentialsMode::Include
             || (request.credentials == CredentialsMode::SameOrigin

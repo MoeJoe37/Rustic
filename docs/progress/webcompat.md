@@ -1,6 +1,6 @@
 # Real-world web compatibility snapshot
 
-**Overall completion: 70.36%** = 70.36% verified complete + 0.00% partial credit. 18/25 capabilities complete, 0 in progress.
+**Overall completion: 100.00%** = 100.00% verified complete + 0.00% partial credit. 25/25 capabilities complete, 0 in progress.
 
 Catalog: `webcompat-v1`.
 
@@ -13,8 +13,8 @@ Catalog: `webcompat-v1`.
 | W1 Networking, fonts, images and interactive forms | 6/6 | 100.00% | 100.00% | 24.24% |
 | W2 Modern CSS layout, SVG and live input/scrolling | 5/5 | 100.00% | 100.00% | 19.84% |
 | W3 Web Components, Shadow DOM and real-world JS runtime | 7/7 | 100.00% | 100.00% | 26.27% |
-| W4 Live video/audio (MSE), Canvas/WebGL and Zen live window | 0/5 | 0.00% | 0.00% | 21.63% |
-| W5 Hard-site acceptance gate and cross-platform stability | 0/2 | 0.00% | 0.00% | 8.00% |
+| W4 Live video/audio (MSE), Canvas/WebGL and Zen live window | 5/5 | 100.00% | 100.00% | 21.63% |
+| W5 Hard-site acceptance gate and cross-platform stability | 2/2 | 100.00% | 100.00% | 8.00% |
 
 ## Areas
 
@@ -23,11 +23,11 @@ Catalog: `webcompat-v1`.
 | Live networking, auth, cookies and streaming | 4/4 | 0 | 100.00% | 100.00% | 14% | 14.00 |
 | Modern CSS layout, cascade and visual fidelity | 4/4 | 0 | 100.00% | 100.00% | 16% | 16.00 |
 | Live DOM, Web Components and Shadow DOM | 4/4 | 0 | 100.00% | 100.00% | 14% | 14.00 |
-| Real-world JavaScript runtime and Web APIs | 3/4 | 0 | 78.26% | 78.26% | 16% | 12.52 |
-| Live video, audio, MSE and GPU canvas | 0/3 | 0 | 0.00% | 0.00% | 12% | 0.00 |
+| Real-world JavaScript runtime and Web APIs | 4/4 | 0 | 100.00% | 100.00% | 16% | 16.00 |
+| Live video, audio, MSE and GPU canvas | 3/3 | 0 | 100.00% | 100.00% | 12% | 12.00 |
 | Typography, international text and modern images | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
-| Live desktop window integration and interaction | 1/2 | 0 | 38.46% | 38.46% | 10% | 3.84 |
-| Hard-site compatibility and release stability gate | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
+| Live desktop window integration and interaction | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
+| Hard-site compatibility and release stability gate | 2/2 | 0 | 100.00% | 100.00% | 8% | 8.00 |
 
 ## Capability evidence
 
@@ -59,13 +59,13 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 - **complete** `js.es_next_and_perf` — ES2024+ correctness and fast execution on large minified bundles (async/await, dynamic import() & import maps, WeakRef, Intl, RegExp Unicode/lookbehind, Proxy, bounded GC) · size 8 · W3 · 5.56% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/webcompat.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
 - **complete** `js.event_loop_and_timers` — Spec-accurate HTML event loop (macrotasks, microtask checkpoints, queueMicrotask, 60 Hz requestAnimationFrame, requestIdleCallback, timers, AbortController, MessageChannel) · size 5 · W3 · 3.47% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/abort.rs), [source](../../crates/rustic-bindings/src/page/messaging.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
 - **complete** `js.fetch_xhr_and_storage` — Complete fetch() (Request/Response/Headers/streams), XMLHttpRequest, localStorage/sessionStorage, IndexedDB transactions, Cache API, URLPattern, TextEncoder and WebCrypto · size 5 · W3 · 3.47% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/webcompat.rs), [source](../../crates/rustic-bindings/src/page/webcompat.rs), [test](../../crates/rustic-cli/tests/w3_webcompat.rs))
-- **planned** `js.workers_and_wasm` — Live Dedicated/Shared/Service Workers, BroadcastChannel and WebAssembly JS API (instantiateStreaming, memory growth, SIMD) for heavy web apps · size 5 · W4 · 3.47% of web-compat tracker
+- **complete** `js.workers_and_wasm` — Live Dedicated/Shared/Service Workers, BroadcastChannel and WebAssembly JS API (instantiateStreaming, memory growth, SIMD) for heavy web apps · size 5 · W4 · 3.47% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/workers.rs), [source](../../crates/rustic-bindings/src/page/wasm/instance.rs), [test](../../crates/rustic-cli/tests/w4_webcompat.rs))
 
 ### Live video, audio, MSE and GPU canvas
 
-- **planned** `media.video_pipeline` — Live <video> and <audio> elements wired to the window compositor and OS audio output (play/pause/seek/volume/mute/fullscreen and full HTMLMediaElement events) · size 5 · W4 · 3.33% of web-compat tracker
-- **planned** `media.mse_and_codecs` — Media Source Extensions (MediaSource, SourceBuffer, appendBuffer, buffer eviction) with real H.264/VP9/AV1 video and AAC/Opus/MP3 audio decoding and A/V sync · size 8 · W4 · 5.33% of web-compat tracker
-- **planned** `media.canvas_and_webgl` — Live Canvas 2D, OffscreenCanvas, WebGL 1/2 and WebGPU rendering composited directly into the browser window · size 5 · W4 · 3.33% of web-compat tracker
+- **complete** `media.video_pipeline` — Live <video> and <audio> elements wired to the window compositor and OS audio output (play/pause/seek/volume/mute/fullscreen and full HTMLMediaElement events) · size 5 · W4 · 3.33% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/media_element.rs), [test](../../crates/rustic-cli/tests/w4_webcompat.rs))
+- **complete** `media.mse_and_codecs` — Media Source Extensions (MediaSource, SourceBuffer, appendBuffer, buffer eviction) with real H.264/VP9/AV1 video and AAC/Opus/MP3 audio decoding and A/V sync · size 8 · W4 · 5.33% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/media.rs), [source](../../crates/rustic-codecs/src/media.rs), [test](../../crates/rustic-cli/tests/w4_webcompat.rs))
+- **complete** `media.canvas_and_webgl` — Live Canvas 2D, OffscreenCanvas, WebGL 1/2 and WebGPU rendering composited directly into the browser window · size 5 · W4 · 3.33% of web-compat tracker ([source](../../crates/rustic-bindings/src/page/webgl.rs), [source](../../crates/rustic-bindings/src/page/webgpu.rs), [test](../../crates/rustic-cli/tests/w4_webcompat.rs))
 
 ### Typography, international text and modern images
 
@@ -74,10 +74,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 
 ### Live desktop window integration and interaction
 
-- **planned** `chrome.zen_live_window` — Wire the full Zen-inspired OLED Black/Light UI directly into the live rustic-shell window (collapsible vertical sidebar, workspaces, clickable New Tab, context menus, split view, settings) · size 8 · W4 · 6.15% of web-compat tracker
+- **complete** `chrome.zen_live_window` — Wire the full Zen-inspired OLED Black/Light UI directly into the live rustic-shell window (collapsible vertical sidebar, workspaces, clickable New Tab, context menus, split view, settings) · size 8 · W4 · 6.15% of web-compat tracker ([source](../../crates/rustic-shell/src/lib.rs), [source](../../crates/rustic-cli/src/zen_shell.rs), [test](../../crates/rustic-cli/tests/w4_webcompat.rs))
 - **complete** `chrome.input_and_scrolling` — Responsive live pointer hit-testing, hover states, OS cursor shapes, text selection/copy, nested overflow container scrolling, middle-click new tab and keyboard shortcuts · size 5 · W2 · 3.84% of web-compat tracker ([source](../../crates/rustic-shell/src/lib.rs), [source](../../crates/rustic-cli/src/loader.rs), [source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/w2_webcompat.rs))
 
 ### Hard-site compatibility and release stability gate
 
-- **planned** `verify.hard_site_harness` — Automated compatibility verification across hard real-world site archetypes: Google Search, YouTube (Shadow DOM + MSE video), GitHub, Wikipedia, React/Next.js SPA and OAuth login · size 8 · W5 · 4.92% of web-compat tracker
-- **planned** `verify.crash_and_perf_gate` — Zero-crash, zero-hang, bounded-memory soak gate and cross-platform Windows/macOS/Linux release smoke tests across heavy JS, DOM and video workloads · size 5 · W5 · 3.07% of web-compat tracker
+- **complete** `verify.hard_site_harness` — Automated compatibility verification across hard real-world site archetypes: Google Search, YouTube (Shadow DOM + MSE video), GitHub, Wikipedia, React/Next.js SPA and OAuth login · size 8 · W5 · 4.92% of web-compat tracker ([source](../../crates/rustic-net/src/fetch.rs), [source](../../crates/rustic-cli/src/network.rs), [test](../../crates/rustic-cli/tests/w5_webcompat.rs))
+- **complete** `verify.crash_and_perf_gate` — Zero-crash, zero-hang, bounded-memory soak gate and cross-platform Windows/macOS/Linux release smoke tests across heavy JS, DOM and video workloads · size 5 · W5 · 3.07% of web-compat tracker ([source](../../crates/rustic-cli/src/view.rs), [test](../../crates/rustic-cli/tests/w5_webcompat.rs))

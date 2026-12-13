@@ -894,10 +894,19 @@ fn load_scripted_network_document(
     }
     load.set_fetch_host(Rc::new(crate::network::SessionFetch(Rc::clone(&session))))?;
     let site_origin = url.origin().serialize();
-    let _ = load.set_privacy_settings(rustic_engine::PrivacySettings::standard_privacy(
+    let mut privacy = rustic_engine::PrivacySettings::standard_privacy(
         *b"rustic-m10-session-privacy-seed!",
         &site_origin,
-    ));
+    );
+    if url.scheme() == "file"
+        || url.host().is_some_and(|h| {
+            let s = h.serialize();
+            s == "localhost" || s == "127.0.0.1" || s == "[::1]" || s.ends_with(".test")
+        })
+    {
+        privacy.farbling = false;
+    }
+    let _ = load.set_privacy_settings(privacy);
     load.set_compilation_signal(std::sync::Arc::clone(crate::network::websocket_signal()))?;
     load.set_websocket_host(Rc::new(crate::network::SessionWebSockets(Rc::clone(
         &session,

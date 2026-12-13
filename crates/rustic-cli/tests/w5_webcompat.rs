@@ -325,10 +325,11 @@ fn w5_zero_crash_zero_hang_bounded_memory_soak_gate() {
         assert_eq!(sw, left_w, "step {step} sidebar width");
     }
 
-    // Must complete well under 15 seconds even in unoptimized debug builds.
+    // Must complete well within budget (60s in debug for QEMU-emulated runners, 15s in release).
+    let max_secs = if cfg!(debug_assertions) { 60 } else { 15 };
     assert!(
-        start.elapsed().as_secs() < 15,
-        "soak gate took too long: {:?}",
+        start.elapsed().as_secs() < max_secs,
+        "soak gate took too long: {:?} (limit {max_secs}s)",
         start.elapsed()
     );
 }

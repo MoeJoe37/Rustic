@@ -371,8 +371,8 @@ fn stylesheet_diagnostics_drop_only_the_broken_parts() {
     let source = "@namespace svg url(http://www.w3.org/2000/svg);\n\
                   p:user-invalid { color: red }\n\
                   svg|rect, p { color: blue; colour: red; width: -1px }\n\
-                  @supports (color: red) { p { color: green } }\n\
-                  div { & p { color: red } @supports (x) { p { color: red } } height: 1px }\n\
+                  @document url(x) { p { color: green } }\n\
+                  div { & p { color: red } @document url(x) { p { color: red } } height: 1px }\n\
                   @namespace late url(x);";
     let (sheet, diagnostics) = StyleSheet::parse(&parser, source, Origin::Author).unwrap();
     let kinds: Vec<_> = diagnostics.iter().map(|d| d.kind).collect();

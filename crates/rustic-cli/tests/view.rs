@@ -264,7 +264,7 @@ fn the_browser_shell_drives_tabs_history_find_and_zoom() {
     let script = format!(
         "key mod+f; text beta; key Enter; key Enter; key Escape; \
          key mod+l; text {second}; key Enter; key mod+[; key mod+]; \
-         key mod+t; text no such thing; key Enter; key Escape; key mod+w; \
+         key mod+t; text javascript:alert(1); key Enter; key Escape; key mod+w; \
          key mod+=; key mod+=; key mod+0; key mod+-; key F5"
     );
     let (output, lines) = scripted(&script, &first, &[]);
@@ -294,7 +294,7 @@ fn the_browser_shell_drives_tabs_history_find_and_zoom() {
     // A new tab; a refused entry says why; closing returns to the first.
     assert!(has("tabs=2 active=1 focus=address"), "{states:#?}");
     assert!(
-        has("notice=[\"no such thing\" is not an address"),
+        has("notice=[javascript: addresses cannot be opened here"),
         "{states:#?}"
     );
     // Zoom in twice, reset, out once; reload settles again.

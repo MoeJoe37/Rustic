@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
   "catalog_version": "webcompat-v1",
-  "percent": "24.24",
-  "verified_percent": "24.24",
+  "percent": "44.08",
+  "verified_percent": "44.08",
   "partial_percent": "0.00",
-  "completed": 6,
+  "completed": 11,
   "in_progress": 0,
   "total": 25,
   "fully_complete": false,
@@ -24,10 +24,10 @@
       "id": "W2",
       "label": "Modern CSS layout, SVG and live input/scrolling",
       "share": "19.84",
-      "completed": 0,
+      "completed": 5,
       "total": 5,
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -167,9 +167,25 @@
           "label": "Full @layer cascade layers, CSS nesting, :is()/:where()/:has()/:not(), @container queries, @supports, custom properties (--*, var(), @property) and calc()/min()/max()/clamp()",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/sheet.rs",
+              "marker": "pub fn eval_supports_condition("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "rustic_style::style_tree_with_sizes("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_css_cascade_layers_nesting_has_container_vars_and_math()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.47"
         },
         {
@@ -177,9 +193,20 @@
           "label": "Production Flexbox, CSS Grid and Subgrid (intrinsic min/max/fit-content sizing, aspect-ratio, gap, alignment, absolute/fixed/sticky positioning inside flex/grid)",
           "size": 8,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow/grid.rs",
+              "marker": "fn declares_subgrid("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_flex_grid_subgrid_aspect_ratio_and_positioning()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "5.56"
         },
         {
@@ -187,9 +214,20 @@
           "label": "2D/3D transforms, opacity, filter/backdrop-filter, box-shadow/text-shadow, linear/radial/conic gradients, clip-path/mask, border-radius clipping, object-fit and stacking contexts",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/display.rs",
+              "marker": "fn background_images_for("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_visual_effects_transforms_opacity_gradients_shadows_and_clip()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.47"
         },
         {
@@ -197,19 +235,35 @@
           "label": "Full inline <svg> and external SVG image rendering (<path>, <use>, <defs>, gradients, clipPath, viewBox, currentColor, CSS-styled SVG icons)",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/svg.rs",
+              "marker": "attribute(element, \"viewBox\")"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/svg_image.rs",
+              "marker": "pub(crate) fn render("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_inline_and_external_svg_icons_viewbox_use_defs_and_currentcolor()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.47"
         }
       ],
       "points": 23,
-      "completed": 0,
+      "completed": 4,
       "in_progress": 0,
       "total": 4,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "16.00",
+      "percent": "100.00",
+      "verified_percent": "100.00",
       "partial_percent": "0.00"
     },
     {
@@ -470,19 +524,40 @@
           "label": "Responsive live pointer hit-testing, hover states, OS cursor shapes, text selection/copy, nested overflow container scrolling, middle-click new tab and keyboard shortcuts",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": [],
-          "credit": "0.00",
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-shell/src/lib.rs",
+              "marker": "pub enum CursorShape"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub fn resolve_link_href("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub fn scroll_nested_container("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_live_link_resolution_nested_scroll_and_cursor_shapes()"
+            }
+          ],
+          "credit": "100.00",
           "engine_share": "3.84"
         }
       ],
       "points": 13,
-      "completed": 0,
+      "completed": 1,
       "in_progress": 0,
       "total": 2,
-      "contribution": "0.00",
-      "percent": "0.00",
-      "verified_percent": "0.00",
+      "contribution": "3.84",
+      "percent": "38.46",
+      "verified_percent": "38.46",
       "partial_percent": "0.00"
     },
     {

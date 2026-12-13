@@ -743,6 +743,20 @@ impl Builder {
                     let media = frame.media.clone();
                     self.nested_scope_rule(at, &selectors, layer, media, scope.clone());
                 }
+                BlockItem::Rule(Rule::At(at)) if at.name.eq_ignore_ascii_case("supports") => {
+                    if let Some(block) = at.block {
+                        if eval_supports_condition(&at.prelude, &self.namespaces, self.quirks, 0) {
+                            frame.flush(&mut self.sheet.rules, layer, &scope);
+                            let mut child = NestingFrame::new(
+                                Arc::clone(&frame.selectors),
+                                frame.media.clone(),
+                                &block,
+                            );
+                            child.emitted = true;
+                            stack.push(child);
+                        }
+                    }
+                }
                 BlockItem::Rule(rule) => {
                     self.diagnose(StyleDiagnosticKind::UnsupportedNestedRule, rule_span(&rule));
                 }
@@ -1101,6 +1115,27 @@ impl StyleSheet {
                         stack.push(frame);
                     }
                 }
+                Rule::At(at) if at.name.eq_ignore_ascii_case("supports") => {
+                    builder.namespaces_allowed = false;
+                    if let Some(block) = at.block {
+                        if eval_supports_condition(
+                            &at.prelude,
+                            &builder.namespaces,
+                            builder.quirks,
+                            0,
+                        ) {
+                            let next = Frame::new(
+                                &block,
+                                frame.layer,
+                                frame.media.clone(),
+                                frame.scope.clone(),
+                            );
+                            stack.push(next);
+                        }
+                    } else {
+                        builder.diagnose(StyleDiagnosticKind::UnsupportedAtRule, at.span);
+                    }
+                }
                 Rule::At(at)
                     if at.name.eq_ignore_ascii_case("keyframes")
                         || at.name.eq_ignore_ascii_case("-webkit-keyframes")
@@ -1406,4 +1441,128 @@ pub fn resolve_declaration_urls(declarations: &mut [PropertyDeclaration], base: 
             DeclaredValue::CssWide(_) | DeclaredValue::Custom(_) => {}
         }
     }
+}
+
+/// Maximum nesting depth for `@supports` boolean conditions.
+const MAX_SUPPORTS_DEPTH: usize = 32;
+
+/// Evaluate a CSS Conditional Rules Level 3/4 `@supports` condition
+/// (`not`, `and`, `or`, parenthesized conditions, `(property: value)`, and
+/// `selector(...)`) using Rustic's own declaration and selector parsers.
+pub fn eval_supports_condition(
+    values: &[Value],
+    namespaces: &NamespaceMap,
+    quirks: bool,
+    depth: usize,
+) -> bool {
+    if depth >= MAX_SUPPORTS_DEPTH {
+        return false;
+    }
+    let items: Vec<&Value> = values.iter().filter(|v| !v.is_whitespace()).collect();
+    if items.is_empty() {
+        return false;
+    }
+    // `not <supports-in-parens>`
+    if matches!(items[0].token(), Some(Token::Ident(w)) if w.eq_ignore_ascii_case("not")) {
+        if items.len() != 2 {
+            return false;
+        }
+        return !eval_supports_in_parens(items[1], namespaces, quirks, depth + 1);
+    }
+    // Single `<supports-in-parens>`
+    if items.len() == 1 {
+        return eval_supports_in_parens(items[0], namespaces, quirks, depth + 1);
+    }
+    // `<supports-in-parens> (and <supports-in-parens>)+` or `or`
+    // (CSS Conditional Rules §3 forbids mixing unparenthesized `and` and `or`).
+    let mut op: Option<bool> = None; // Some(true) = and, Some(false) = or
+    let mut acc = eval_supports_in_parens(items[0], namespaces, quirks, depth + 1);
+    let mut i = 1;
+    while i + 1 < items.len() {
+        let Some(Token::Ident(kw)) = items[i].token() else {
+            return false;
+        };
+        let is_and = if kw.eq_ignore_ascii_case("and") {
+            true
+        } else if kw.eq_ignore_ascii_case("or") {
+            false
+        } else {
+            return false;
+        };
+        if let Some(prev) = op {
+            if prev != is_and {
+                return false;
+            }
+        } else {
+            op = Some(is_and);
+        }
+        let rhs = eval_supports_in_parens(items[i + 1], namespaces, quirks, depth + 1);
+        acc = if is_and { acc && rhs } else { acc || rhs };
+        i += 2;
+    }
+    if i != items.len() {
+        return false;
+    }
+    acc
+}
+
+fn eval_supports_in_parens(
+    value: &Value,
+    namespaces: &NamespaceMap,
+    quirks: bool,
+    depth: usize,
+) -> bool {
+    match &value.value {
+        ComponentValue::Block {
+            kind: rustic_css::BlockKind::Paren,
+            contents,
+        } => {
+            let trimmed = trim_whitespace(contents);
+            if trimmed.is_empty() {
+                return false;
+            }
+            // Check for `(property: value)` declaration first if it starts with `Ident :`.
+            let non_ws: Vec<&Value> = trimmed.iter().filter(|v| !v.is_whitespace()).collect();
+            if non_ws.len() >= 2
+                && matches!(non_ws[0].token(), Some(Token::Ident(_)))
+                && matches!(non_ws[1].token(), Some(Token::Colon))
+            {
+                return eval_supports_declaration(trimmed, quirks);
+            }
+            eval_supports_condition(trimmed, namespaces, quirks, depth + 1)
+        }
+        ComponentValue::Function { name, arguments } if name.eq_ignore_ascii_case("selector") => {
+            parse_selector_list(arguments, namespaces).is_ok()
+        }
+        _ => false,
+    }
+}
+
+fn eval_supports_declaration(values: &[Value], quirks: bool) -> bool {
+    let mut iter = values.iter().skip_while(|v| v.is_whitespace());
+    let Some(first) = iter.next() else {
+        return false;
+    };
+    let Some(Token::Ident(name)) = first.token() else {
+        return false;
+    };
+    let mut iter = iter.skip_while(|v| v.is_whitespace());
+    if !matches!(iter.next().and_then(Value::token), Some(Token::Colon)) {
+        return false;
+    }
+    let val_slice: Vec<Value> = iter.cloned().collect();
+    let val_trimmed = trim_whitespace(&val_slice);
+    if val_trimmed.is_empty() {
+        return false;
+    }
+    if name.starts_with("--") {
+        return true;
+    }
+    let decl = Declaration {
+        name: name.clone(),
+        value: val_trimmed.to_vec(),
+        important: false,
+        span: first.span,
+    };
+    parse_declaration_quirks(&decl, quirks).is_ok()
 }

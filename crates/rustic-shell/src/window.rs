@@ -88,6 +88,8 @@ struct Shell<C: Content> {
     wait: Option<Wait>,
     /// Whether the current step needs a settled frame before the next.
     awaiting_frame: bool,
+    /// Native cursor shape last applied to the OS window.
+    cursor_shape: crate::CursorShape,
 }
 
 /// The modifier state winit reports, as the shell's own.
@@ -338,6 +340,16 @@ impl<C: Content> Shell<C> {
             window
                 .set_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)));
         }
+        let cursor_shape = self.content.cursor();
+        if cursor_shape != self.cursor_shape {
+            self.cursor_shape = cursor_shape;
+            let icon = match cursor_shape {
+                crate::CursorShape::Default => winit::window::CursorIcon::Default,
+                crate::CursorShape::Pointer => winit::window::CursorIcon::Pointer,
+                crate::CursorShape::Text => winit::window::CursorIcon::Text,
+            };
+            window.set_cursor(icon);
+        }
         let entry = self.content.text_entry();
         if entry.is_some() != self.ime_allowed {
             self.ime_allowed = entry.is_some();
@@ -517,6 +529,31 @@ impl<C: Content> Shell<C> {
         };
         self.deliver(event_loop, &input);
     }
+
+    fn middle_click(&mut self, event_loop: &ActiveEventLoop) {
+        let (x, y) = self.cursor;
+        if y < f64::from(self.strip) {
+            return;
+        }
+        let scale = self.scale();
+        let input = Input::PageMiddleClick(
+            x / scale,
+            (y - f64::from(self.strip)) / scale,
+            self.modifiers,
+        );
+        self.deliver(event_loop, &input);
+    }
+
+    fn pointer_moved(&mut self, event_loop: &ActiveEventLoop) {
+        let (x, y) = self.cursor;
+        if y < f64::from(self.strip) {
+            self.sync_window_state();
+            return;
+        }
+        let scale = self.scale();
+        let input = Input::PageHover(x / scale, (y - f64::from(self.strip)) / scale);
+        self.deliver(event_loop, &input);
+    }
 }
 
 impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
@@ -643,12 +680,20 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
             }
             WindowEvent::RedrawRequested => self.redraw(event_loop),
             WindowEvent::ModifiersChanged(state) => self.modifiers = modifiers_of(state.state()),
-            WindowEvent::CursorMoved { position, .. } => self.cursor = (position.x, position.y),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = (position.x, position.y);
+                self.pointer_moved(event_loop);
+            }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
             } => self.click(event_loop),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Middle,
+                ..
+            } => self.middle_click(event_loop),
             WindowEvent::MouseWheel { delta, .. } => {
                 let scroll = match delta {
                     MouseScrollDelta::LineDelta(x, y) => {
@@ -771,6 +816,7 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
         step: 0,
         wait: None,
         awaiting_frame: false,
+        cursor_shape: crate::CursorShape::Default,
     };
     event_loop
         .run_app(&mut shell)

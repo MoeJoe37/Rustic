@@ -1700,7 +1700,9 @@ impl Browser {
                     },
                 )
             }
-            Input::Scroll(_) => (Response::UNHANDLED, Effect::default()),
+            Input::Scroll(_) | Input::PageMiddleClick(..) | Input::PageHover(..) => {
+                (Response::UNHANDLED, Effect::default())
+            }
         }
     }
 

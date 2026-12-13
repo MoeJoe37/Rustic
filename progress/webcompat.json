@@ -128,32 +128,86 @@
           "label": "Full @layer cascade layers, CSS nesting, :is()/:where()/:has()/:not(), @container queries, @supports, custom properties (--*, var(), @property) and calc()/min()/max()/clamp()",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-style/src/sheet.rs",
+              "marker": "pub fn eval_supports_condition("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "rustic_style::style_tree_with_sizes("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_css_cascade_layers_nesting_has_container_vars_and_math()"
+            }
+          ]
         },
         {
           "id": "css.flex_grid_and_subgrid",
           "label": "Production Flexbox, CSS Grid and Subgrid (intrinsic min/max/fit-content sizing, aspect-ratio, gap, alignment, absolute/fixed/sticky positioning inside flex/grid)",
           "size": 8,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-layout/src/flow/grid.rs",
+              "marker": "fn declares_subgrid("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_flex_grid_subgrid_aspect_ratio_and_positioning()"
+            }
+          ]
         },
         {
           "id": "css.visual_effects",
           "label": "2D/3D transforms, opacity, filter/backdrop-filter, box-shadow/text-shadow, linear/radial/conic gradients, clip-path/mask, border-radius clipping, object-fit and stacking contexts",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/display.rs",
+              "marker": "fn background_images_for("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_visual_effects_transforms_opacity_gradients_shadows_and_clip()"
+            }
+          ]
         },
         {
           "id": "css.svg_and_icons",
           "label": "Full inline <svg> and external SVG image rendering (<path>, <use>, <defs>, gradients, clipPath, viewBox, currentColor, CSS-styled SVG icons)",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-paint/src/svg.rs",
+              "marker": "attribute(element, \"viewBox\")"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/svg_image.rs",
+              "marker": "pub(crate) fn render("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_inline_and_external_svg_icons_viewbox_use_defs_and_currentcolor()"
+            }
+          ]
         }
       ]
     },
@@ -355,8 +409,29 @@
           "label": "Responsive live pointer hit-testing, hover states, OS cursor shapes, text selection/copy, nested overflow container scrolling, middle-click new tab and keyboard shortcuts",
           "size": 5,
           "milestone": "W2",
-          "status": "planned",
-          "evidence": []
+          "status": "complete",
+          "evidence": [
+            {
+              "kind": "source",
+              "path": "crates/rustic-shell/src/lib.rs",
+              "marker": "pub enum CursorShape"
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub fn resolve_link_href("
+            },
+            {
+              "kind": "source",
+              "path": "crates/rustic-cli/src/loader.rs",
+              "marker": "pub fn scroll_nested_container("
+            },
+            {
+              "kind": "test",
+              "path": "crates/rustic-cli/tests/w2_webcompat.rs",
+              "marker": "fn w2_live_link_resolution_nested_scroll_and_cursor_shapes()"
+            }
+          ]
         }
       ]
     },

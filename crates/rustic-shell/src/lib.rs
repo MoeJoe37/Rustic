@@ -160,6 +160,18 @@ pub enum Ime {
     Disabled,
 }
 
+/// Native OS cursor shape requested by the browser content.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CursorShape {
+    /// Standard arrow cursor.
+    #[default]
+    Default,
+    /// Hand/pointer cursor over links and clickable controls.
+    Pointer,
+    /// I-beam cursor over text fields and selectable text.
+    Text,
+}
+
 /// One user input, in the order the platform reported it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
@@ -175,6 +187,12 @@ pub enum Input {
     /// A primary click on the page, in CSS pixels from the page area's
     /// top-left corner (below the strip).
     PageClick(f64, f64, Modifiers),
+    /// A middle-button click on the page (for example opening a link in a new
+    /// tab), in CSS pixels from the page area's top-left corner.
+    PageMiddleClick(f64, f64, Modifiers),
+    /// Pointer movement inside the page area, in CSS pixels from its top-left
+    /// corner (drives hover states and OS cursor shapes).
+    PageHover(f64, f64),
     /// A scroll request (wheel, touchpad, or a scrolling key the content
     /// did not use).
     Scroll(ScrollInput),
@@ -311,6 +329,11 @@ pub trait Content {
     /// Whether the window should fill the screen without decorations.
     fn fullscreen(&self) -> bool {
         false
+    }
+
+    /// Native OS cursor shape for the current pointer position.
+    fn cursor(&self) -> CursorShape {
+        CursorShape::Default
     }
 
     /// The trusted strip as assistive technology sees it: its tabs,

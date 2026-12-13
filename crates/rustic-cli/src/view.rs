@@ -573,6 +573,8 @@ pub struct ViewPage {
     restored: u64,
     /// The system's memory pressure (ADR 0119).
     pressure: rustic_base::PressureMonitor,
+    /// Last pointer coordinates in CSS pixels of the page area.
+    hover: Option<(f64, f64)>,
     /// A fixed level instead of the system's (`RUSTIC_TEST_MEMORY_PRESSURE`).
     forced_pressure: Option<rustic_base::MemoryPressure>,
     /// The memory pressure level last acted on.
@@ -1704,6 +1706,19 @@ impl rustic_shell::Content for ViewPage {
                     modifiers: modifier_bits(*modifiers),
                 });
             }
+            Input::PageMiddleClick(x, y, modifiers) => {
+                // Middle-clicking a link opens it in a new tab (same as Ctrl+Click).
+                let mut m = *modifiers;
+                m.ctrl = true;
+                self.send_to_page(Job::Click {
+                    x: *x,
+                    y: *y,
+                    modifiers: modifier_bits(m),
+                });
+            }
+            Input::PageHover(x, y) => {
+                self.hover = Some((*x, *y));
+            }
             Input::Key(key, modifiers) => {
                 if let Some((key, code)) = dom_key(key, *modifiers) {
                     self.send_to_page(Job::Key {
@@ -1727,6 +1742,48 @@ impl rustic_shell::Content for ViewPage {
             _ => {}
         }
         response
+    }
+
+    fn cursor(&self) -> rustic_shell::CursorShape {
+        let Some((hx, hy)) = self.hover else {
+            return rustic_shell::CursorShape::Default;
+        };
+        let Some(slot) = self.active() else {
+            return rustic_shell::CursorShape::Default;
+        };
+        if let Some((x, y, w, h)) = slot.editing {
+            if hx >= x && hx <= x + w && hy >= y && hy <= y + h {
+                return rustic_shell::CursorShape::Text;
+            }
+        }
+        if let Some(tree) = &slot.tree {
+            for node in tree.nodes.iter().rev() {
+                let Some(bounds) = node.bounds else {
+                    continue;
+                };
+                if hx >= bounds.x
+                    && hx <= bounds.x + bounds.width
+                    && hy >= bounds.y
+                    && hy <= bounds.y + bounds.height
+                {
+                    match node.role {
+                        rustic_a11y::Role::Link
+                        | rustic_a11y::Role::Button
+                        | rustic_a11y::Role::CheckBox
+                        | rustic_a11y::Role::RadioButton => {
+                            return rustic_shell::CursorShape::Pointer;
+                        }
+                        rustic_a11y::Role::TextInput
+                        | rustic_a11y::Role::SearchBox
+                        | rustic_a11y::Role::ComboBox => {
+                            return rustic_shell::CursorShape::Text;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        rustic_shell::CursorShape::Default
     }
 
     fn lifecycle(&mut self, event: Lifecycle) -> bool {
@@ -2087,6 +2144,7 @@ pub fn view_command(args: &[OsString]) -> u8 {
         bfcache: bfcache.then(BackForwardCache::default),
         restored: 0,
         pressure: rustic_base::PressureMonitor::default(),
+        hover: None,
         forced_pressure: forced_pressure(),
         pressure_level: rustic_base::MemoryPressure::Normal,
         discarded: 0,

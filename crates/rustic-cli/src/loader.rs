@@ -38,7 +38,7 @@ use rustic_html::{
 };
 use rustic_style::{
     ComputeContext, ComputedStyle, FetchError, MatchContext, NoFetch, SheetStatus, StyleLoadLimits,
-    StyleLoader, StylesheetFetcher, document_cascade_with, dump_computed_styles, style_tree,
+    StyleLoader, StylesheetFetcher, document_cascade_with, dump_computed_styles,
 };
 
 use crate::network::{InlinePolicy, NetworkLoadError, ResourceKind, Session, SessionDocument};
@@ -1332,6 +1332,7 @@ fn live_page(
     };
     let (crash_at, hang_at) = (fault_at("crash-on-frame:"), fault_at("hang-on-frame:"));
     let mut frames = 0usize;
+    let mut pending_navigate: Option<String> = None;
     let frame_layout = RelayoutCache::default();
     let result = (|| -> Result<(), LoadError> {
         loop {
@@ -1375,14 +1376,35 @@ fn live_page(
                         .and_then(|x| Ok((x, rustic_layout::CssPx::new(y)?)))
                         .map(|(x, y)| rustic_layout::CssPoint { x, y });
                     if let Some(hit) = point.ok().and_then(|point| list.hit_test(point)) {
+                        let mods = modifiers(bits);
                         let event = rustic_engine::InputEvent::Click {
                             client_x: x as i32,
                             client_y: y as i32,
-                            modifiers: modifiers(bits),
+                            modifiers: mods,
                         };
                         // A node the page removed meanwhile takes nothing.
                         if document.queue_input(hit.node, event).is_ok() {
                             run(&mut document)?;
+                        }
+                        let engine_document = document.document();
+                        let doc_url = source.network.as_ref().map(|s| s.document_url());
+                        if let Some((url, blank_target)) = resolve_link_href(
+                            engine_document.parsed().document(),
+                            hit.node,
+                            doc_url,
+                        ) {
+                            let new_tab = mods.control || mods.meta || blank_target;
+                            if new_tab {
+                                if let Some(session) = &source.network {
+                                    let _ = session.open_popup(&rustic_engine::PopupRequest {
+                                        url,
+                                        noopener: true,
+                                        noreferrer: false,
+                                    });
+                                }
+                            } else {
+                                pending_navigate = Some(url.serialize());
+                            }
                         }
                     }
                     handled().map_err(LoadError::Broker)?;
@@ -1577,7 +1599,7 @@ fn live_page(
                             );
                         }
                     }
-                    let mut navigate: Option<String> = None;
+                    let mut navigate: Option<String> = pending_navigate.take();
                     let form_submissions = document.take_form_submissions();
                     if let Some(session) = &source.network {
                         for submission in form_submissions.submissions {
@@ -1726,6 +1748,107 @@ fn live_page(
         Ok(()) => LoadError::Cancelled,
         Err(error) => error,
     }
+}
+
+/// Walk from `node` up through its DOM ancestors to find the nearest HTML
+/// `<a>` or `<area>` with a non-empty `href`, resolving it against the
+/// document's `<base href>` or `document_url`.
+///
+/// Returns `(resolved_url, opens_in_new_tab)` for `http:`/`https:` targets.
+pub fn resolve_link_href(
+    document: &Document,
+    node: rustic_dom::NodeId,
+    document_url: Option<&rustic_url::Url>,
+) -> Option<(rustic_url::Url, bool)> {
+    let mut base = document_url.cloned();
+    if let Ok(walk) = document.walk(document.root()) {
+        for (id, _) in walk {
+            if let Some(el) = rustic_style::DomElement::new(document, id) {
+                if crate::reftest::is_html(el, "base") {
+                    if let Some(href) = crate::reftest::attribute(el, "href") {
+                        if let Ok(parsed) = rustic_url::Url::parse(&href, document_url) {
+                            base = Some(parsed);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut current = Some(node);
+    let mut steps = 0usize;
+    while let Some(id) = current {
+        steps += 1;
+        if steps > 1024 {
+            break;
+        }
+        if let Some(el) = rustic_style::DomElement::new(document, id) {
+            if crate::reftest::is_html(el, "a") || crate::reftest::is_html(el, "area") {
+                if let Some(href) = crate::reftest::attribute(el, "href") {
+                    let trimmed = href.trim();
+                    if !trimmed.is_empty() {
+                        let parsed = rustic_url::Url::parse(trimmed, base.as_ref()).ok()?;
+                        if matches!(parsed.scheme(), "http" | "https") {
+                            let blank = crate::reftest::attribute(el, "target")
+                                .is_some_and(|t| t.eq_ignore_ascii_case("_blank"));
+                            return Some((parsed, blank));
+                        }
+                        return None;
+                    }
+                }
+            }
+        }
+        current = document.node(id).ok().and_then(|n| n.parent());
+    }
+    None
+}
+
+/// Scroll the deepest nested overflow scroll container under `point` by
+/// `delta` (in CSS pixels) before chaining to the viewport.
+///
+/// Returns `true` when an element scroll container absorbed part or all of
+/// `delta`, updating `scroll.elements` in place.
+pub fn scroll_nested_container(
+    tree: &rustic_layout::BoxTree,
+    layout: &rustic_layout::BlockLayout,
+    point: rustic_layout::CssPoint,
+    delta: (f64, f64),
+    scroll: &mut rustic_engine::ScrollState,
+) -> bool {
+    if !delta.0.is_finite() || !delta.1.is_finite() {
+        return false;
+    }
+    // Walk fragments in reverse paint order (deepest/topmost first) to find
+    // the innermost scrollable box containing `point`.
+    for (index, fragment) in layout.fragments().iter().enumerate().rev() {
+        let Some(range) = layout.scroll_range(index) else {
+            continue;
+        };
+        if range.max == range.min {
+            continue;
+        }
+        let rect = fragment.border();
+        let px = point.x.get();
+        let py = point.y.get();
+        let left = rect.origin().x.get();
+        let top = rect.origin().y.get();
+        let right = left + rect.size().width().get();
+        let bottom = top + rect.size().height().get();
+        if px < left || px > right || py < top || py > bottom {
+            continue;
+        }
+        let Some(layout_box) = tree.boxes().get(fragment.source_box()) else {
+            continue;
+        };
+        let node = layout_box.node();
+        let current = scroll.elements.get(&node).copied().unwrap_or((0.0, 0.0));
+        let next = range.clamp((current.0 + delta.0, current.1 + delta.1));
+        if (next.0 - current.0).abs() > 1e-6 || (next.1 - current.1).abs() > 1e-6 {
+            scroll.elements.insert(node, next);
+            return true;
+        }
+    }
+    false
 }
 
 /// The loaded page as an automation session drives it, within the
@@ -2839,6 +2962,8 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     };
     let mut cx = MatchContext::html();
     cx.quirks = mode == DocumentMode::Quirks;
+    let empty_sizes = HashMap::new();
+    let container_sizes = input.container_sizes.unwrap_or(&empty_sizes);
     let styles = match input.animations {
         Some(animations) => rustic_style::style_tree_animated(
             document,
@@ -2847,10 +2972,18 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
             &parser,
             &cx,
             &compute,
-            &HashMap::new(),
+            container_sizes,
             &mut animations.borrow_mut(),
         ),
-        None => style_tree(document, document.root(), &cascade, &parser, &cx, &compute),
+        None => rustic_style::style_tree_with_sizes(
+            document,
+            document.root(),
+            &cascade,
+            &parser,
+            &cx,
+            &compute,
+            container_sizes,
+        ),
     }
     .map_err(node_error)?;
     check_cancelled(cancellation)?;
@@ -3163,6 +3296,8 @@ struct LayoutInput<'a> {
     canvas_images: Option<&'a HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>>,
     /// The previous layout of this document, updated incrementally.
     relayout: Option<&'a RelayoutCache>,
+    /// Laid-out content-box sizes of `@container` query containers.
+    container_sizes: Option<&'a HashMap<rustic_dom::NodeId, rustic_style::ContainerSize>>,
 }
 
 /// A document's layout kept between flushes or frames: the next layout
@@ -3278,6 +3413,7 @@ impl<'a> LayoutInput<'a> {
             script_fonts: &[],
             canvas_images: None,
             relayout: None,
+            container_sizes: None,
         }
     }
 }
@@ -3434,6 +3570,7 @@ impl LocalLayout {
             // Layout reads from script see `@font-face` faces only (TD-213).
             script_fonts: &[],
             canvas_images: None,
+            container_sizes: None,
         })
         .map_err(|_| LayoutReadError::Unavailable)?;
         // Public block fragments omit anonymous wrappers and include atomic
@@ -3701,6 +3838,39 @@ fn block_layout(input: LayoutInput<'_>) -> Result<Laidout, LoadError> {
         images = load(&tree, &deferred);
     }
     let layout = layout.expect("at least one round");
+    if input.container_sizes.is_none() {
+        let query_containers: HashSet<rustic_dom::NodeId> = styles
+            .iter()
+            .filter(|style| {
+                !matches!(
+                    style.computed.get(rustic_css::PropertyId::ContainerType),
+                    rustic_css::PropertyValue::ContainerType(rustic_css::ContainerType::Normal)
+                )
+            })
+            .map(|style| style.node)
+            .collect();
+        if !query_containers.is_empty() {
+            let mut sizes: HashMap<rustic_dom::NodeId, rustic_style::ContainerSize> =
+                HashMap::new();
+            for fragment in layout.fragments() {
+                if query_containers.contains(&fragment.node()) {
+                    let content = fragment.content();
+                    sizes
+                        .entry(fragment.node())
+                        .or_insert(rustic_style::ContainerSize {
+                            width: content.size().width().get(),
+                            height: content.size().height().get(),
+                        });
+                }
+            }
+            if !sizes.is_empty() {
+                return block_layout(LayoutInput {
+                    container_sizes: Some(&sizes),
+                    ..input
+                });
+            }
+        }
+    }
     images.svg_styles = styles
         .iter()
         .filter(|style| {

@@ -1,6 +1,6 @@
 # Real-world web compatibility snapshot
 
-**Overall completion: 24.24%** = 24.24% verified complete + 0.00% partial credit. 6/25 capabilities complete, 0 in progress.
+**Overall completion: 44.08%** = 44.08% verified complete + 0.00% partial credit. 11/25 capabilities complete, 0 in progress.
 
 Catalog: `webcompat-v1`.
 
@@ -11,7 +11,7 @@ Catalog: `webcompat-v1`.
 | Wave | Capabilities complete | Progress | Verified | Share of web-compat tracker |
 | --- | --- | --- | --- | --- |
 | W1 Networking, fonts, images and interactive forms | 6/6 | 100.00% | 100.00% | 24.24% |
-| W2 Modern CSS layout, SVG and live input/scrolling | 0/5 | 0.00% | 0.00% | 19.84% |
+| W2 Modern CSS layout, SVG and live input/scrolling | 5/5 | 100.00% | 100.00% | 19.84% |
 | W3 Web Components, Shadow DOM and real-world JS runtime | 0/7 | 0.00% | 0.00% | 26.27% |
 | W4 Live video/audio (MSE), Canvas/WebGL and Zen live window | 0/5 | 0.00% | 0.00% | 21.63% |
 | W5 Hard-site acceptance gate and cross-platform stability | 0/2 | 0.00% | 0.00% | 8.00% |
@@ -21,12 +21,12 @@ Catalog: `webcompat-v1`.
 | Area | Completed | In progress | Progress | Verified | Weight | Points |
 | --- | --- | --- | --- | --- | --- | --- |
 | Live networking, auth, cookies and streaming | 3/4 | 0 | 80.00% | 80.00% | 14% | 11.20 |
-| Modern CSS layout, cascade and visual fidelity | 0/4 | 0 | 0.00% | 0.00% | 16% | 0.00 |
+| Modern CSS layout, cascade and visual fidelity | 4/4 | 0 | 100.00% | 100.00% | 16% | 16.00 |
 | Live DOM, Web Components and Shadow DOM | 1/4 | 0 | 21.73% | 21.73% | 14% | 3.04 |
 | Real-world JavaScript runtime and Web APIs | 0/4 | 0 | 0.00% | 0.00% | 16% | 0.00 |
 | Live video, audio, MSE and GPU canvas | 0/3 | 0 | 0.00% | 0.00% | 12% | 0.00 |
 | Typography, international text and modern images | 2/2 | 0 | 100.00% | 100.00% | 10% | 10.00 |
-| Live desktop window integration and interaction | 0/2 | 0 | 0.00% | 0.00% | 10% | 0.00 |
+| Live desktop window integration and interaction | 1/2 | 0 | 38.46% | 38.46% | 10% | 3.84 |
 | Hard-site compatibility and release stability gate | 0/2 | 0 | 0.00% | 0.00% | 8% | 0.00 |
 
 ## Capability evidence
@@ -42,10 +42,10 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 
 ### Modern CSS layout, cascade and visual fidelity
 
-- **planned** `css.cascade_and_selectors` — Full @layer cascade layers, CSS nesting, :is()/:where()/:has()/:not(), @container queries, @supports, custom properties (--*, var(), @property) and calc()/min()/max()/clamp() · size 5 · W2 · 3.47% of web-compat tracker
-- **planned** `css.flex_grid_and_subgrid` — Production Flexbox, CSS Grid and Subgrid (intrinsic min/max/fit-content sizing, aspect-ratio, gap, alignment, absolute/fixed/sticky positioning inside flex/grid) · size 8 · W2 · 5.56% of web-compat tracker
-- **planned** `css.visual_effects` — 2D/3D transforms, opacity, filter/backdrop-filter, box-shadow/text-shadow, linear/radial/conic gradients, clip-path/mask, border-radius clipping, object-fit and stacking contexts · size 5 · W2 · 3.47% of web-compat tracker
-- **planned** `css.svg_and_icons` — Full inline <svg> and external SVG image rendering (<path>, <use>, <defs>, gradients, clipPath, viewBox, currentColor, CSS-styled SVG icons) · size 5 · W2 · 3.47% of web-compat tracker
+- **complete** `css.cascade_and_selectors` — Full @layer cascade layers, CSS nesting, :is()/:where()/:has()/:not(), @container queries, @supports, custom properties (--*, var(), @property) and calc()/min()/max()/clamp() · size 5 · W2 · 3.47% of web-compat tracker ([source](../../crates/rustic-style/src/sheet.rs), [source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/w2_webcompat.rs))
+- **complete** `css.flex_grid_and_subgrid` — Production Flexbox, CSS Grid and Subgrid (intrinsic min/max/fit-content sizing, aspect-ratio, gap, alignment, absolute/fixed/sticky positioning inside flex/grid) · size 8 · W2 · 5.56% of web-compat tracker ([source](../../crates/rustic-layout/src/flow/grid.rs), [test](../../crates/rustic-cli/tests/w2_webcompat.rs))
+- **complete** `css.visual_effects` — 2D/3D transforms, opacity, filter/backdrop-filter, box-shadow/text-shadow, linear/radial/conic gradients, clip-path/mask, border-radius clipping, object-fit and stacking contexts · size 5 · W2 · 3.47% of web-compat tracker ([source](../../crates/rustic-paint/src/display.rs), [test](../../crates/rustic-cli/tests/w2_webcompat.rs))
+- **complete** `css.svg_and_icons` — Full inline <svg> and external SVG image rendering (<path>, <use>, <defs>, gradients, clipPath, viewBox, currentColor, CSS-styled SVG icons) · size 5 · W2 · 3.47% of web-compat tracker ([source](../../crates/rustic-paint/src/svg.rs), [source](../../crates/rustic-cli/src/svg_image.rs), [test](../../crates/rustic-cli/tests/w2_webcompat.rs))
 
 ### Live DOM, Web Components and Shadow DOM
 
@@ -75,7 +75,7 @@ Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wav
 ### Live desktop window integration and interaction
 
 - **planned** `chrome.zen_live_window` — Wire the full Zen-inspired OLED Black/Light UI directly into the live rustic-shell window (collapsible vertical sidebar, workspaces, clickable New Tab, context menus, split view, settings) · size 8 · W4 · 6.15% of web-compat tracker
-- **planned** `chrome.input_and_scrolling` — Responsive live pointer hit-testing, hover states, OS cursor shapes, text selection/copy, nested overflow container scrolling, middle-click new tab and keyboard shortcuts · size 5 · W2 · 3.84% of web-compat tracker
+- **complete** `chrome.input_and_scrolling` — Responsive live pointer hit-testing, hover states, OS cursor shapes, text selection/copy, nested overflow container scrolling, middle-click new tab and keyboard shortcuts · size 5 · W2 · 3.84% of web-compat tracker ([source](../../crates/rustic-shell/src/lib.rs), [source](../../crates/rustic-cli/src/loader.rs), [source](../../crates/rustic-cli/src/loader.rs), [test](../../crates/rustic-cli/tests/w2_webcompat.rs))
 
 ### Hard-site compatibility and release stability gate
 

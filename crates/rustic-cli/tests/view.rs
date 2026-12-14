@@ -10,7 +10,17 @@
 
 use std::process::{Command, Output};
 
+/// Serialize native window tests so concurrent `rustic view` processes do not
+/// contend over the single display server / WindowServer session (fullscreen
+/// spaces, occlusion, focus, and minimize/restore).
+fn window_guard() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn rustic(args: &[&str], display: bool) -> Output {
+    let _guard = (args.first() == Some(&"view")).then(window_guard);
     let mut command = Command::new(env!("CARGO_BIN_EXE_rustic"));
     command.args(args);
     if !display {
@@ -140,6 +150,7 @@ fn has_window_system() -> bool {
 }
 
 fn scripted(script: &str, page: &str, env: &[(&str, &str)]) -> (Output, Vec<String>) {
+    let _guard = window_guard();
     let mut command = Command::new(env!("CARGO_BIN_EXE_rustic"));
     command
         .args(["view", "--window", "320x240", page])
@@ -484,6 +495,7 @@ fn the_curated_site_corpus_runs_in_the_desktop_window() {
     ];
     let scratch = std::env::temp_dir().join(format!("rustic-corpus-{}", std::process::id()));
     let mut failures = Vec::new();
+    let _guard = window_guard();
     for (name, script) in pages {
         let capture = scratch.join(name);
         std::fs::create_dir_all(&capture).unwrap();
@@ -541,6 +553,7 @@ fn back_and_forth(
 ) -> (Output, Vec<String>, [u8; 4]) {
     std::fs::create_dir_all(capture).unwrap();
     let grant = format!("http://a.test={}", server.address());
+    let _guard = window_guard();
     let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
         .args([
             "view",
@@ -782,6 +795,7 @@ fn speculation_rules_prefetch_answers_the_next_navigation() {
     ])
     .unwrap();
     let grant = format!("http://a.test={}", server.address());
+    let _guard = window_guard();
     let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
         .args([
             "view",
@@ -845,6 +859,7 @@ fn settings_persist_across_restarts_and_policy_locks_them() {
         (x + w / 2.0).round(),
         (y + h / 2.0 + 77.0).round()
     );
+    let _guard = window_guard();
     let run = |script: &str, policy: Option<&std::path::Path>| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rustic"));
         command
@@ -925,6 +940,7 @@ fn downloads_are_listed_marked_and_kept() {
     std::fs::create_dir_all(&saved).unwrap();
     let profile = dir.join("profile");
     let grant = format!("http://a.test={}", server.address());
+    let _guard = window_guard();
     let run = |target: &str, script: &str| {
         let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
             .args([
@@ -1016,6 +1032,7 @@ fn a_killed_session_is_restored_and_private_windows_write_nothing() {
     std::fs::write(&a, "<!doctype html><p>a").unwrap();
     std::fs::write(&b, "<!doctype html><p>b").unwrap();
     let profile = dir.join("profile");
+    let _guard = window_guard();
     let run = |args: &[&std::ffi::OsStr], script: &str| {
         let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
             .args(["view", "--window", "480x320"])
@@ -1099,6 +1116,7 @@ fn page_tools_zoom_source_reader_print_and_save() {
     let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/corpus/article_reader.html");
     let profile = dir.join("profile");
+    let _guard = window_guard();
     let run = |script: &str| {
         let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
             .args(["view", "--window", "640x480", "--download-dir"])
@@ -1206,6 +1224,7 @@ fn shields_count_blocked_requests_and_full_screen_toggles() {
         "frame; frame; frame; click 580,56; frame; click 596,131; frame; key {fullscreen}; frame; \
          key Escape; frame"
     );
+    let _guard = window_guard();
     let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
         .args([
             "view",

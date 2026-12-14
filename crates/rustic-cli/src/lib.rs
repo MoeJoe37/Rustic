@@ -290,7 +290,12 @@ Stylesheet options for styled dump commands (exceeding one skips the sheet, neve
 Image options for layout and paint commands (exceeding one breaks the image, never fatal):
   --max-images N                 <img> files read (default 256)
   --max-image-bytes N            total bytes of those files (default 33554432)
-  --max-image-decoded-bytes N    total decoded RGBA bytes (default 268435456)";
+  --max-image-decoded-bytes N    total decoded RGBA bytes (default 268435456)
+
+Updates: verify-update --manifest PATH --artifact PATH --pubkey HEX
+  [--key-id ID] [--channel stable|beta|nightly] [--target TRIPLE]
+  [--installed-sequence N] [--installed-version VER] [--now-unix SECS]
+verifies a signed update manifest and artifact before staging.";
 
 pub use broker::{HostedRenderer, run_hosted};
 
@@ -407,6 +412,9 @@ fn run_main() -> ExitCode {
     }
     if args[0] == "drive" {
         return ExitCode::from(live::drive_command(&args[1..]));
+    }
+    if args[0] == "verify-update" {
+        return ExitCode::from(verify_update_command(&args[1..]));
     }
     if broker::splits(&args[0]) && !broker::single_process() {
         return ExitCode::from(broker::run(&args[0].to_string_lossy(), &args[1..]));
@@ -1216,4 +1224,284 @@ pub(crate) fn parse_dump_args(args: &[OsString]) -> Result<(LoaderLimits, OsStri
     }
     path.map(|path| (limits, path))
         .ok_or_else(|| "missing file path".into())
+}
+
+const fn default_update_target() -> &'static str {
+    if cfg!(all(target_arch = "x86_64", target_os = "linux")) {
+        "x86_64-unknown-linux-gnu"
+    } else if cfg!(all(target_arch = "aarch64", target_os = "linux")) {
+        "aarch64-unknown-linux-gnu"
+    } else if cfg!(all(target_arch = "x86_64", target_os = "windows")) {
+        "x86_64-pc-windows-msvc"
+    } else if cfg!(all(target_arch = "aarch64", target_os = "windows")) {
+        "aarch64-pc-windows-msvc"
+    } else if cfg!(all(target_arch = "x86_64", target_os = "macos")) {
+        "x86_64-apple-darwin"
+    } else if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+        "aarch64-apple-darwin"
+    } else {
+        "unknown-unknown-unknown"
+    }
+}
+
+fn read_bounded_update_file(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+
+    let meta = std::fs::metadata(path).map_err(|error| {
+        format!(
+            "cannot stat {label} {}: {error}",
+            EscapedText(&path.to_string_lossy())
+        )
+    })?;
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "{label} {} exceeds maximum size ({} > {max_bytes} bytes)",
+            EscapedText(&path.to_string_lossy()),
+            meta.len()
+        ));
+    }
+    let file = std::fs::File::open(path).map_err(|error| {
+        format!(
+            "cannot open {label} {}: {error}",
+            EscapedText(&path.to_string_lossy())
+        )
+    })?;
+    let mut bytes = Vec::new();
+    let limit = max_bytes.saturating_add(1);
+    file.take(limit).read_to_end(&mut bytes).map_err(|error| {
+        format!(
+            "cannot read {label} {}: {error}",
+            EscapedText(&path.to_string_lossy())
+        )
+    })?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_bytes {
+        return Err(format!(
+            "{label} {} exceeds maximum size ({max_bytes} bytes)",
+            EscapedText(&path.to_string_lossy())
+        ));
+    }
+    Ok(bytes)
+}
+
+fn verify_update_command(args: &[OsString]) -> u8 {
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use crate::updates::{
+        MAX_UPDATE_ARTIFACT_BYTES, MAX_UPDATE_MANIFEST_BYTES, TrustStore, UpdateChannel,
+        UpdateManifest, UpdateState, verify_update,
+    };
+
+    const VERIFY_USAGE: &str = "usage: rustic verify-update --manifest PATH --artifact PATH --pubkey HEX \
+         [--key-id ID] [--channel stable|beta|nightly] [--target TRIPLE] \
+         [--installed-sequence N] [--installed-version VER] [--now-unix SECS]";
+
+    let mut manifest_path: Option<PathBuf> = None;
+    let mut artifact_path: Option<PathBuf> = None;
+    let mut pubkey_hex: Option<String> = None;
+    let mut key_id: Option<String> = None;
+    let mut channel: Option<UpdateChannel> = None;
+    let mut target: Option<String> = None;
+    let mut installed_sequence: Option<u64> = None;
+    let mut installed_version: Option<String> = None;
+    let mut now_unix: Option<u64> = None;
+
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let Some(flag) = arg.to_str() else {
+            eprintln!("rustic: verify-update: invalid non-UTF-8 argument");
+            return 2;
+        };
+        if flag == "-h" || flag == "--help" {
+            println!("{VERIFY_USAGE}");
+            return 0;
+        }
+        let next_str =
+            |name: &str, iter: &mut std::slice::Iter<'_, OsString>| -> Result<String, String> {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| format!("{name} requires a value"))?;
+                value
+                    .to_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("{name} value must be valid UTF-8"))
+            };
+        let parsed = match flag {
+            "--manifest" => {
+                if manifest_path.is_some() {
+                    Err("duplicate --manifest option".to_owned())
+                } else {
+                    let Some(val) = iter.next() else {
+                        eprintln!("rustic: verify-update: --manifest requires a path");
+                        return 2;
+                    };
+                    manifest_path = Some(PathBuf::from(val));
+                    Ok(())
+                }
+            }
+            "--artifact" => {
+                if artifact_path.is_some() {
+                    Err("duplicate --artifact option".to_owned())
+                } else {
+                    let Some(val) = iter.next() else {
+                        eprintln!("rustic: verify-update: --artifact requires a path");
+                        return 2;
+                    };
+                    artifact_path = Some(PathBuf::from(val));
+                    Ok(())
+                }
+            }
+            "--pubkey" => next_str("--pubkey", &mut iter).and_then(|val| {
+                if pubkey_hex.replace(val).is_some() {
+                    Err("duplicate --pubkey option".to_owned())
+                } else {
+                    Ok(())
+                }
+            }),
+            "--key-id" => next_str("--key-id", &mut iter).and_then(|val| {
+                if key_id.replace(val).is_some() {
+                    Err("duplicate --key-id option".to_owned())
+                } else {
+                    Ok(())
+                }
+            }),
+            "--channel" => next_str("--channel", &mut iter).and_then(|val| {
+                let parsed = UpdateChannel::parse(&val)
+                    .ok_or_else(|| format!("unknown channel {}", EscapedText(&val)))?;
+                if channel.replace(parsed).is_some() {
+                    Err("duplicate --channel option".to_owned())
+                } else {
+                    Ok(())
+                }
+            }),
+            "--target" => next_str("--target", &mut iter).and_then(|val| {
+                if target.replace(val).is_some() {
+                    Err("duplicate --target option".to_owned())
+                } else {
+                    Ok(())
+                }
+            }),
+            "--installed-sequence" => next_str("--installed-sequence", &mut iter).and_then(|val| {
+                let seq = val
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --installed-sequence {}", EscapedText(&val)))?;
+                if installed_sequence.replace(seq).is_some() {
+                    Err("duplicate --installed-sequence option".to_owned())
+                } else {
+                    Ok(())
+                }
+            }),
+            "--installed-version" => next_str("--installed-version", &mut iter).and_then(|val| {
+                if installed_version.replace(val).is_some() {
+                    Err("duplicate --installed-version option".to_owned())
+                } else {
+                    Ok(())
+                }
+            }),
+            "--now-unix" => next_str("--now-unix", &mut iter).and_then(|val| {
+                let ts = val
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --now-unix {}", EscapedText(&val)))?;
+                if now_unix.replace(ts).is_some() {
+                    Err("duplicate --now-unix option".to_owned())
+                } else {
+                    Ok(())
+                }
+            }),
+            other => Err(format!("unknown argument {}", EscapedText(other))),
+        };
+        if let Err(err) = parsed {
+            eprintln!("rustic: verify-update: {err}");
+            return 2;
+        }
+    }
+
+    let (Some(manifest_path), Some(artifact_path), Some(pubkey_hex)) =
+        (manifest_path, artifact_path, pubkey_hex)
+    else {
+        eprintln!("rustic: verify-update: --manifest, --artifact, and --pubkey are required");
+        eprintln!("{VERIFY_USAGE}");
+        return 2;
+    };
+
+    let Some(pubkey) = rustic_net::crypto::parse_hex::<32>(&pubkey_hex) else {
+        eprintln!(
+            "rustic: verify-update: --pubkey must be 64 hex characters (32-byte Ed25519 key)"
+        );
+        return 2;
+    };
+
+    let manifest_limit = u64::try_from(MAX_UPDATE_MANIFEST_BYTES).unwrap_or(u64::MAX);
+    let manifest_bytes = match read_bounded_update_file(&manifest_path, manifest_limit, "manifest")
+    {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("rustic: verify-update: {err}");
+            return 1;
+        }
+    };
+    let manifest_text = match String::from_utf8(manifest_bytes) {
+        Ok(text) => text,
+        Err(err) => {
+            eprintln!("rustic: verify-update: manifest is not valid UTF-8: {err}");
+            return 1;
+        }
+    };
+    let manifest = match UpdateManifest::parse(&manifest_text) {
+        Ok(manifest) => manifest,
+        Err(err) => {
+            eprintln!("rustic: verify-update: {err}");
+            return 1;
+        }
+    };
+
+    let artifact_bytes =
+        match read_bounded_update_file(&artifact_path, MAX_UPDATE_ARTIFACT_BYTES, "artifact") {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                eprintln!("rustic: verify-update: {err}");
+                return 1;
+            }
+        };
+
+    let mut trust_store = TrustStore::new();
+    let registered_key_id = key_id.unwrap_or_else(|| manifest.key_id.clone());
+    if let Err(err) = trust_store.add_active_key(registered_key_id, pubkey) {
+        eprintln!("rustic: verify-update: {err}");
+        return 1;
+    }
+
+    let state = UpdateState {
+        installed_version: installed_version.unwrap_or_else(|| "0.0.0".to_owned()),
+        installed_sequence: installed_sequence.unwrap_or(0),
+        channel: channel.unwrap_or(UpdateChannel::Stable),
+        target: target.unwrap_or_else(|| default_update_target().to_owned()),
+    };
+    let now_unix = now_unix.unwrap_or_else(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs())
+    });
+
+    match verify_update(&manifest, &artifact_bytes, &trust_store, &state, now_unix) {
+        Ok(verified) => {
+            let chan = match verified.manifest().channel {
+                UpdateChannel::Stable => "stable",
+                UpdateChannel::Beta => "beta",
+                UpdateChannel::Nightly => "nightly",
+            };
+            println!(
+                "verified update {} (sequence {}, channel {chan}, target {}, sha256 {})",
+                verified.manifest().version,
+                verified.manifest().sequence,
+                verified.manifest().target,
+                rustic_net::crypto::hex(verified.artifact_sha256()),
+            );
+            0
+        }
+        Err(err) => {
+            eprintln!("rustic: verify-update: {err}");
+            1
+        }
+    }
 }

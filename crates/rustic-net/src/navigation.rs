@@ -626,12 +626,32 @@ impl Navigation {
                 Origin::opaque()
             });
         }
+        if self.request.container.is_none() && self.url_list.len() == 1 {
+            let initial_origin = match initiator {
+                Some(init) if !init.origin.is_opaque() => init.origin.serialize(),
+                _ => url.origin().serialize(),
+            };
+            fetcher
+                .bounce_tracker_mut()
+                .begin_navigation(&initial_origin);
+        }
         let response = fetcher.fetch(fetch).map_err(NavigationError::Network)?;
         if self.cancel.is_cancelled() {
             return Err(NavigationError::Cancelled);
         }
         if response.response_type() == ResponseType::OpaqueRedirect {
             let internal = response.into_internal();
+            if self.request.container.is_none() {
+                let wrote_state = internal
+                    .head
+                    .headers()
+                    .get_all("set-cookie")
+                    .next()
+                    .is_some();
+                fetcher
+                    .bounce_tracker_mut()
+                    .note_redirect_hop(&url.origin().serialize(), wrote_state);
+            }
             let location = location_url(&internal.head, &url)
                 .map_err(|error| NavigationError::Network(NetworkError::Redirect(error)))?
                 .expect("an opaque redirect has a location");
@@ -677,6 +697,11 @@ impl Navigation {
         let status = internal.head.status();
         if matches!(status, 204 | 205) {
             return Ok(NavigationStep::Finished(NavigationOutcome::NoContent));
+        }
+        if self.request.container.is_none() {
+            fetcher
+                .bounce_tracker_mut()
+                .commit_navigation(&url.origin().serialize(), std::time::Instant::now());
         }
         let headers = internal.head.headers().clone();
         let nosniff = headers

@@ -468,6 +468,25 @@ pub(crate) fn save_cookies(bytes: Vec<u8>) -> Result<(), ProfileError> {
     flush()
 }
 
+/// The profile record holding cached HTTP/3 `Alt-Svc` alternatives (TD-262).
+const ALT_SVC_RECORD: &str = "alt_svc";
+
+/// The saved `Alt-Svc` persistence snapshot, if any.
+pub(crate) fn saved_alt_svc() -> Result<Option<Vec<u8>>, ProfileError> {
+    let profile = profile()?;
+    let saved = locked(&profile).record(ALT_SVC_RECORD).map(<[u8]>::to_vec);
+    Ok(saved)
+}
+
+/// Keep the `Alt-Svc` cache snapshot in the profile, then flush it (TD-262).
+pub(crate) fn save_alt_svc(bytes: Vec<u8>) -> Result<(), ProfileError> {
+    let profile = profile()?;
+    if locked(&profile).set_record(ALT_SVC_RECORD, bytes).is_err() {
+        eprintln!("rustic: profile: the Alt-Svc cache is over the profile quota; not saved");
+    }
+    flush()
+}
+
 /// Close the run's profile: once no page holds it, its lock is released.
 /// A later use opens it again.
 pub fn close() {

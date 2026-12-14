@@ -333,3 +333,291 @@ fn w5_zero_crash_zero_hang_bounded_memory_soak_gate() {
         start.elapsed()
     );
 }
+
+#[test]
+fn w5_m10_live_wiring_alt_svc_bounce_tracker_and_verify_update() {
+    use std::fs;
+    use std::process::Command;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use rustic_cli::updates::{UPDATE_MANIFEST_FORMAT_VERSION, UpdateChannel, UpdateManifest};
+    use rustic_net::cookie::{CookieContext, CookieJar, CookieLimits};
+    use rustic_net::crypto::{SigningKey, hex, sha256};
+    use rustic_net::fetch::{FetchRequest, Fetcher};
+    use rustic_net::fixture::{FixtureServer, H3Options, Reply};
+    use rustic_net::navigation::{Navigation, NavigationOutcome};
+    use rustic_net::site::PublicSuffixList;
+    use rustic_net::tls::TlsConfig;
+    use rustic_net::{HttpVersion, NetworkPolicy, Transport, TransportLimits};
+
+    // 1. Fetcher Alt-Svc snapshot export/import round-trip (TD-262) + corruption rejection.
+    let tls_dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../rustic-net/tests/fixtures/tls/"
+    );
+    let cert = fs::read(format!("{tls_dir}good.pem")).expect("read tls cert");
+    let key = fs::read(format!("{tls_dir}good.key")).expect("read tls key");
+    let ca = fs::read(format!("{tls_dir}ca.pem")).expect("read tls ca");
+
+    let h3_server = FixtureServer::start_h3(
+        [(
+            "/ping",
+            Reply::response(200, &[("Content-Type", "text/plain")], b"pong"),
+        )],
+        &cert,
+        &key,
+        H3Options::default(),
+    )
+    .expect("start h3 fixture");
+    let h3_origin = format!("https://a.test:{}", h3_server.address().port());
+    let h3_url = Url::parse(&format!("{h3_origin}/ping"), None).expect("h3 url");
+    let h3_origin_url = Url::parse(&h3_origin, None).expect("h3 origin url");
+
+    let make_h3_fetcher = |policy_url: &Url, addr| {
+        let mut policy = NetworkPolicy::deny_all();
+        policy.allow(policy_url, addr).expect("allow origin");
+        let transport = Transport::new(policy, TransportLimits::default())
+            .expect("transport")
+            .with_tls(TlsConfig::with_roots_pem(&ca).expect("tls"));
+        let jar = CookieJar::new(PublicSuffixList::bundled(), CookieLimits::default());
+        Fetcher::new(transport, jar, Duration::from_secs(5))
+    };
+
+    let mut fetcher1 = make_h3_fetcher(&h3_origin_url, h3_server.address());
+    let res1 = fetcher1
+        .fetch(FetchRequest::new(h3_url.clone(), h3_origin_url.origin()))
+        .expect("initial h2 fetch")
+        .into_internal();
+    assert_eq!(res1.head.version(), HttpVersion::Http2);
+    drop(res1.exchange);
+
+    let now_instant = Instant::now();
+    let now_unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(1_900_000_000, |d| d.as_secs());
+    let mut snapshot = fetcher1.export_alt_svc_snapshot(now_instant, now_unix);
+    assert!(!snapshot.is_empty());
+
+    let mut fetcher2 = make_h3_fetcher(&h3_origin_url, h3_server.address());
+    let loaded = fetcher2
+        .import_alt_svc_snapshot(&snapshot, now_instant, now_unix)
+        .expect("import valid alt-svc snapshot");
+    assert_eq!(loaded, 1);
+
+    let res2 = fetcher2
+        .fetch(FetchRequest::new(h3_url.clone(), h3_origin_url.origin()))
+        .expect("restored h3 upgrade fetch")
+        .into_internal();
+    assert_eq!(res2.head.version(), HttpVersion::Http3);
+    drop(res2.exchange);
+
+    // Corrupting any byte of the snapshot must fail validation cleanly.
+    snapshot[0] ^= 0xff;
+    assert!(
+        fetcher2
+            .import_alt_svc_snapshot(&snapshot, now_instant, now_unix)
+            .is_err()
+    );
+
+    // 2. BounceTracker wired across Navigation::run + Fetcher::purge_due_bounce_trackers.
+    let dest_server = FixtureServer::start([(
+        "/landing",
+        Reply::response(
+            200,
+            &[
+                ("Content-Type", "text/html"),
+                ("Set-Cookie", "dest=ok; Path=/; Max-Age=3600"),
+            ],
+            b"<!doctype html><p>landed</p>",
+        ),
+    )])
+    .expect("start dest server");
+    let dest_url_str = format!("http://dest.test:{}/landing", dest_server.address().port());
+
+    let tracker_server = FixtureServer::start([(
+        "/bounce",
+        Reply::response(
+            302,
+            &[
+                ("Location", dest_url_str.as_str()),
+                ("Set-Cookie", "bt=tracked; Path=/; Max-Age=3600"),
+            ],
+            b"",
+        ),
+    )])
+    .expect("start tracker server");
+    let tracker_url_str = format!(
+        "http://tracker.test:{}/bounce",
+        tracker_server.address().port()
+    );
+
+    let start_server = FixtureServer::start([(
+        "/go",
+        Reply::response(302, &[("Location", tracker_url_str.as_str())], b""),
+    )])
+    .expect("start start server");
+
+    let start_url = Url::parse(
+        &format!("http://start.test:{}/go", start_server.address().port()),
+        None,
+    )
+    .expect("start url");
+    let tracker_url = Url::parse(&tracker_url_str, None).expect("tracker url");
+    let dest_url = Url::parse(&dest_url_str, None).expect("dest url");
+
+    let mut bounce_policy = NetworkPolicy::deny_all();
+    bounce_policy
+        .allow(&start_url, start_server.address())
+        .expect("allow start");
+    bounce_policy
+        .allow(&tracker_url, tracker_server.address())
+        .expect("allow tracker");
+    bounce_policy
+        .allow(&dest_url, dest_server.address())
+        .expect("allow dest");
+
+    let bounce_transport =
+        Transport::new(bounce_policy, TransportLimits::default()).expect("bounce transport");
+    let bounce_jar = CookieJar::new(PublicSuffixList::bundled(), CookieLimits::default());
+    let mut bounce_fetcher = Fetcher::new(bounce_transport, bounce_jar, Duration::from_secs(5));
+
+    let outcome = Navigation::new(
+        NavigationRequest::browser(start_url),
+        Duration::from_secs(5),
+    )
+    .run(&mut bounce_fetcher)
+    .expect("bounce navigation");
+    assert!(matches!(outcome, NavigationOutcome::Commit(_)));
+    assert_eq!(bounce_fetcher.bounce_tracker().pending_count(), 1);
+
+    let now_cookie_secs = i64::try_from(now_unix).unwrap_or(1_900_000_000);
+    assert_eq!(
+        bounce_fetcher
+            .cookies_mut()
+            .cookie_header(
+                &CookieContext::navigation(&tracker_url, None),
+                now_cookie_secs
+            )
+            .as_deref(),
+        Some("bt=tracked")
+    );
+    assert_eq!(
+        bounce_fetcher
+            .cookies_mut()
+            .cookie_header(&CookieContext::navigation(&dest_url, None), now_cookie_secs)
+            .as_deref(),
+        Some("dest=ok")
+    );
+
+    // Grace period not elapsed: nothing purged yet.
+    assert_eq!(bounce_fetcher.purge_due_bounce_trackers(Instant::now()), 0);
+    // Past grace period: bounce-tracker cookies cleared, destination cookies preserved.
+    let grace = bounce_fetcher.bounce_tracker().grace_period();
+    let purged =
+        bounce_fetcher.purge_due_bounce_trackers(Instant::now() + grace + Duration::from_secs(1));
+    assert_eq!(purged, 1);
+    assert_eq!(bounce_fetcher.bounce_tracker().pending_count(), 0);
+    assert_eq!(
+        bounce_fetcher.cookies_mut().cookie_header(
+            &CookieContext::navigation(&tracker_url, None),
+            now_cookie_secs
+        ),
+        None
+    );
+    assert_eq!(
+        bounce_fetcher
+            .cookies_mut()
+            .cookie_header(&CookieContext::navigation(&dest_url, None), now_cookie_secs)
+            .as_deref(),
+        Some("dest=ok")
+    );
+
+    // 3. `rustic verify-update` CLI verification (valid signature passes; tampered fails).
+    let temp_dir = std::env::temp_dir().join(format!(
+        "rustic-w5-verify-update-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+    let artifact_bytes = b"rustic-v0.2.0-signed-binary-payload";
+    let signing_key = SigningKey::from_seed(&[0x5a; 32]).expect("signing key");
+    let pubkey_hex = hex(&signing_key.public_key());
+
+    let mut manifest = UpdateManifest {
+        format_version: UPDATE_MANIFEST_FORMAT_VERSION,
+        version: "0.2.0".to_owned(),
+        sequence: 7,
+        channel: UpdateChannel::Stable,
+        target: "x86_64-unknown-linux-gnu".to_owned(),
+        artifact_url: "https://releases.rustic.example/v0.2.0/rustic.tar.gz".to_owned(),
+        artifact_sha256: sha256(artifact_bytes),
+        artifact_bytes: u64::try_from(artifact_bytes.len()).expect("artifact len"),
+        expires_unix: 2_500_000_000,
+        release_notes_url: "https://releases.rustic.example/v0.2.0/notes".to_owned(),
+        key_id: "release-2026".to_owned(),
+        signature: [0; 64],
+    };
+    manifest.sign_with(&signing_key);
+
+    let manifest_path = temp_dir.join("manifest.txt");
+    let artifact_path = temp_dir.join("rustic.bin");
+    fs::write(&manifest_path, manifest.to_canonical_string()).expect("write manifest");
+    fs::write(&artifact_path, artifact_bytes).expect("write artifact");
+
+    let valid_out = Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .args([
+            "verify-update",
+            "--manifest",
+            manifest_path.to_str().expect("manifest path utf8"),
+            "--artifact",
+            artifact_path.to_str().expect("artifact path utf8"),
+            "--pubkey",
+            &pubkey_hex,
+            "--target",
+            "x86_64-unknown-linux-gnu",
+            "--now-unix",
+            "1900000000",
+        ])
+        .output()
+        .expect("run rustic verify-update");
+    assert!(
+        valid_out.status.success(),
+        "verify-update should succeed: stderr={}",
+        String::from_utf8_lossy(&valid_out.stderr)
+    );
+    let stdout_str = String::from_utf8_lossy(&valid_out.stdout);
+    assert!(
+        stdout_str.contains("verified update 0.2.0"),
+        "unexpected stdout: {stdout_str}"
+    );
+
+    // Flip 1 byte in the artifact -> verification must reject cleanly.
+    let mut tampered = artifact_bytes.to_vec();
+    tampered[0] ^= 0xff;
+    fs::write(&artifact_path, &tampered).expect("write tampered artifact");
+
+    let tampered_out = Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .args([
+            "verify-update",
+            "--manifest",
+            manifest_path.to_str().expect("manifest path utf8"),
+            "--artifact",
+            artifact_path.to_str().expect("artifact path utf8"),
+            "--pubkey",
+            &pubkey_hex,
+            "--target",
+            "x86_64-unknown-linux-gnu",
+            "--now-unix",
+            "1900000000",
+        ])
+        .output()
+        .expect("run rustic verify-update on tampered artifact");
+    assert!(
+        !tampered_out.status.success(),
+        "tampered artifact must be rejected"
+    );
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}

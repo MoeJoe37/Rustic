@@ -1231,6 +1231,7 @@ fn navigate_with_policy(
     cancellation: CancellationToken,
 ) -> Result<NetworkDocument, NetworkLoadError> {
     let url = Url::parse(url, None).map_err(|_| NetworkLoadError::InvalidUrl)?;
+    let url = rustic_net::privacy::strip_tracking_parameters(&url);
     access.allows_navigation(&url)?;
     let mut fetcher = build_fetcher_with_policy(access, config, max_bytes)?;
     // A persistent profile's cookies outlive the run.
@@ -1243,6 +1244,20 @@ fn navigate_with_policy(
             .is_none()
         {
             eprintln!("rustic: profile: the saved cookies are malformed; ignored");
+        }
+    }
+    let saved_alt_svc =
+        crate::storage::saved_alt_svc().map_err(|e| NetworkLoadError::Profile(e.to_string()))?;
+    if let Some(saved_alt_svc) = saved_alt_svc {
+        if fetcher
+            .import_alt_svc_snapshot(
+                &saved_alt_svc,
+                std::time::Instant::now(),
+                u64::try_from(now()).unwrap_or(0),
+            )
+            .is_err()
+        {
+            eprintln!("rustic: profile: the saved Alt-Svc cache is malformed; ignored");
         }
     }
     // A speculation-rules prefetch of this URL answers it (ADR 0118).
@@ -1349,6 +1364,20 @@ pub fn navigate_request(
             .is_none()
         {
             eprintln!("rustic: profile: the saved cookies are malformed; ignored");
+        }
+    }
+    let saved_alt_svc =
+        crate::storage::saved_alt_svc().map_err(|e| NetworkLoadError::Profile(e.to_string()))?;
+    if let Some(saved_alt_svc) = saved_alt_svc {
+        if fetcher
+            .import_alt_svc_snapshot(
+                &saved_alt_svc,
+                std::time::Instant::now(),
+                u64::try_from(now()).unwrap_or(0),
+            )
+            .is_err()
+        {
+            eprintln!("rustic: profile: the saved Alt-Svc cache is malformed; ignored");
         }
     }
     let navigation = Navigation::new(request, NETWORK_TIMEOUT);
@@ -2155,10 +2184,21 @@ impl NetworkSession {
         })
     }
 
-    /// Save the jar's persistent cookies in the profile.
+    /// Purge due bounce-tracker origins and save persistent cookies and the
+    /// `Alt-Svc` cache in the profile.
     pub(crate) fn save_cookies(&self) -> Result<(), rustic_storage::ProfileError> {
-        let bytes = self.fetcher.borrow().cookies().export_persistent(now());
-        crate::storage::save_cookies(bytes)
+        let now_unix = now();
+        let now_instant = std::time::Instant::now();
+        let (cookie_bytes, alt_svc_bytes) = {
+            let mut fetcher = self.fetcher.borrow_mut();
+            let _ = fetcher.purge_due_bounce_trackers(now_instant);
+            let cookies = fetcher.cookies().export_persistent(now_unix);
+            let alt_svc =
+                fetcher.export_alt_svc_snapshot(now_instant, u64::try_from(now_unix).unwrap_or(0));
+            (cookies, alt_svc)
+        };
+        crate::storage::save_alt_svc(alt_svc_bytes)?;
+        crate::storage::save_cookies(cookie_bytes)
     }
 
     /// Fetch one subresource of the document, at most `max_bytes`. A

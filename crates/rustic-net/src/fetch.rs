@@ -432,6 +432,8 @@ pub struct Fetcher {
     fills: Arc<Mutex<Vec<CompletedFill>>>,
     /// The broker's content filters and extension hooks (ADR 0102).
     interceptor: Option<Arc<dyn RequestInterceptor>>,
+    /// Bounce-tracking mitigation detector and clearance scheduler (M10).
+    bounce_tracker: crate::privacy::BounceTracker,
 }
 
 /// A storable response whose body has been read to the end.
@@ -525,6 +527,7 @@ impl Fetcher {
             user_agent: default_user_agent().to_owned(),
             fills: Arc::default(),
             interceptor: None,
+            bounce_tracker: crate::privacy::BounceTracker::default(),
         }
     }
 
@@ -605,6 +608,53 @@ impl Fetcher {
     /// The CORS-preflight cache.
     pub fn preflight_cache(&self) -> &PreflightCache {
         &self.preflight
+    }
+
+    /// Export an `Alt-Svc` persistence snapshot from the transport pool
+    /// (TD-262).
+    pub fn export_alt_svc_snapshot(&self, now_instant: Instant, now_unix_secs: u64) -> Vec<u8> {
+        self.transport
+            .pool()
+            .encode_alt_svc_snapshot(now_instant, now_unix_secs)
+    }
+
+    /// Restore a previously exported `Alt-Svc` persistence snapshot into the
+    /// transport pool (TD-262).
+    pub fn import_alt_svc_snapshot(
+        &self,
+        bytes: &[u8],
+        now_instant: Instant,
+        now_unix_secs: u64,
+    ) -> Result<usize, String> {
+        self.transport
+            .pool()
+            .decode_alt_svc_snapshot(bytes, now_instant, now_unix_secs)
+    }
+
+    /// This fetcher's bounce-tracking detector and clearance scheduler.
+    pub fn bounce_tracker(&self) -> &crate::privacy::BounceTracker {
+        &self.bounce_tracker
+    }
+
+    /// Mutable access to this fetcher's bounce-tracking detector and
+    /// clearance scheduler.
+    pub fn bounce_tracker_mut(&mut self) -> &mut crate::privacy::BounceTracker {
+        &mut self.bounce_tracker
+    }
+
+    /// Drain all bounce-tracking origins whose grace period has elapsed by
+    /// `now` and clear their cookies from the jar, returning the count cleared.
+    pub fn purge_due_bounce_trackers(&mut self, now: Instant) -> usize {
+        let due = self.bounce_tracker.drain_due_for_clearance(now);
+        let cleared = due.len();
+        for origin in &due {
+            if let Ok(url) = Url::parse(origin, None) {
+                if let Some(host) = url.host() {
+                    self.cookies.clear_site(host);
+                }
+            }
+        }
+        cleared
     }
 
     fn suffixes(&self) -> &PublicSuffixList {
@@ -742,6 +792,14 @@ impl Fetcher {
         allow: impl Into<Allow<'a>>,
     ) -> Result<PendingFetch<'a>, NetworkError> {
         self.store_fills();
+        if request.mode == RequestMode::Navigate && request.redirect == RedirectMode::Follow {
+            let initial_origin = if request.origin.is_opaque() {
+                request.url.origin().serialize()
+            } else {
+                request.origin.serialize()
+            };
+            self.bounce_tracker.begin_navigation(&initial_origin);
+        }
         let method = normalize_method(&request.method);
         if is_forbidden_method(&method) {
             return Err(NetworkError::ForbiddenMethod);
@@ -923,6 +981,10 @@ impl Fetcher {
         }
         let location = location_url(&head, current).map_err(NetworkError::Redirect)?;
         let Some(location) = location else {
+            if request.mode == RequestMode::Navigate && request.redirect == RedirectMode::Follow {
+                self.bounce_tracker
+                    .commit_navigation(&current.origin().serialize(), Instant::now());
+            }
             let hop = pending.hop.take().expect("a running fetch");
             return Ok(Some(self.filtered(request, hop, head, exchange, false)));
         };
@@ -937,6 +999,11 @@ impl Fetcher {
             RedirectMode::Follow => {}
         }
         drop(exchange);
+        if request.mode == RequestMode::Navigate {
+            let wrote_state = head.headers().get_all("set-cookie").next().is_some();
+            self.bounce_tracker
+                .note_redirect_hop(&current.origin().serialize(), wrote_state);
+        }
         let hop = pending.hop.as_mut().expect("a running fetch");
         // Referrer Policy §8.2 "set request's referrer policy on redirect".
         if let Some(policy) = ReferrerPolicy::from_headers(head.headers()) {

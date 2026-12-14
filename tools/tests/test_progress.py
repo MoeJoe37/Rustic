@@ -290,6 +290,30 @@ class ProgressTests(unittest.TestCase):
         ET.fromstring(outputs[self.root / progress.UI_OUTPUTS[0]])
         self.assertIn("| Area |", outputs[self.root / progress.UI_OUTPUTS[2]])
 
+    def test_the_repository_webcompat_tracker_is_valid_and_generates(self):
+        catalog = json.loads((ROOT / "progress/webcompat.json").read_text())
+        progress.validate(catalog, ROOT, progress.WEBCOMPAT)
+        data = progress.measure(catalog, None)
+        self.assertNotIn("source_fingerprint", data)
+        self.assertTrue(set(catalog["gates"]) <= {f["id"] for g in catalog["groups"] for f in g["features"]})
+
+        (self.root / "progress").mkdir()
+        (self.root / "progress/catalog.json").write_text(json.dumps(self.catalog))
+        planned_wc = copy.deepcopy(catalog)
+        for group in planned_wc["groups"]:
+            for feature in group["features"]:
+                feature["status"] = "planned"
+                feature["evidence"] = []
+        (self.root / progress.WEBCOMPAT_CATALOG).write_text(json.dumps(planned_wc))
+        (self.root / "README.md").write_text("# Test engine\n\n" + progress.START + "\n" + progress.END + "\n\n"
+                                             + progress.WEBCOMPAT_START + "\nold\n" + progress.WEBCOMPAT_END + "\n")
+        _, outputs = progress.generate(self.root)
+        readme = outputs[self.root / "README.md"]
+        self.assertIn("**Real-world web compatibility: 0.00%**", readme)
+        self.assertIn("Rustic · real-world web compatibility", outputs[self.root / progress.WEBCOMPAT_OUTPUTS[0]])
+        ET.fromstring(outputs[self.root / progress.WEBCOMPAT_OUTPUTS[0]])
+        self.assertIn("| Area |", outputs[self.root / progress.WEBCOMPAT_OUTPUTS[2]])
+
 
 if __name__ == "__main__":
     unittest.main()

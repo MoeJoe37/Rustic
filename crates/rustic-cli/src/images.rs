@@ -77,6 +77,8 @@ pub struct LoadedImages {
     pub sources: HashMap<NodeId, String>,
     /// Computed styles of SVG content for paint.
     pub svg_styles: HashMap<NodeId, Arc<rustic_style::ComputedStyle>>,
+    /// Decoded CSS `background-image: url(...)` assets keyed by computed URL string.
+    pub background_images: HashMap<String, Arc<Image>>,
 }
 
 /// Read at most `max` bytes of `path` in `chunk`-sized reads; `None` if the
@@ -248,7 +250,8 @@ pub(crate) fn load_applied(
         // Snapshot keys use the resolved URL before filesystem inspection.
         // If a previously applied file is replaced or removed, that change
         // cannot leak into a later DOM-triggered layout recomputation.
-        let file = if applied.is_none() {
+        let is_data_url = url.scheme() == "data";
+        let file = if applied.is_none() && !is_data_url {
             let Ok(path) = resolve(&src, base.as_ref(), root) else {
                 continue;
             };
@@ -283,7 +286,11 @@ pub(crate) fn load_applied(
                     break;
                 }
                 let remaining = limits.max_file_bytes - stats.encoded_bytes;
-                let bytes = if let Some(applied) = applied {
+                let bytes = if is_data_url {
+                    rustic_net::data_url::process_data_url(&url)
+                        .filter(|data| data.body.len() <= remaining)
+                        .map(|data| data.body)
+                } else if let Some(applied) = applied {
                     applied
                         .read(&url, remaining, || {
                             if let Some(session) = network {
@@ -371,6 +378,129 @@ pub(crate) fn load_applied(
             .sizes
             .push((node, NaturalSize::from_dimensions(w, h)));
         loaded.images.insert(node, image);
+    }
+
+    // Load CSS `background-image: url(...)` assets referenced by boxes in the
+    // tree, sharing the same budgets, store and SVG cache as `<img>`.
+    let mut seen_bg = std::collections::HashSet::new();
+    for b in tree.boxes() {
+        let Some(style) = b.style() else {
+            continue;
+        };
+        let rustic_css::PropertyValue::BackgroundImage(layers) =
+            style.get(rustic_css::PropertyId::BackgroundImage)
+        else {
+            continue;
+        };
+        for layer in layers {
+            let rustic_css::Image::Url(raw_url) = layer else {
+                continue;
+            };
+            if !seen_bg.insert(raw_url.clone()) {
+                continue;
+            }
+            if cancellation.check().is_err() {
+                break;
+            }
+            let Ok(url) = url_parser.parse(raw_url, base.as_ref()) else {
+                continue;
+            };
+            let is_data_url = url.scheme() == "data";
+            let file = if applied.is_none() && !is_data_url {
+                let Ok(path) = resolve(raw_url, base.as_ref(), root) else {
+                    continue;
+                };
+                Some(path)
+            } else {
+                None
+            };
+            let key = file.as_ref().map_or_else(
+                || url.serialize(),
+                |file| file.to_string_lossy().into_owned(),
+            );
+            if let Some(image) = svg_images.get(&key) {
+                if let Some(image) = image.clone() {
+                    loaded.background_images.insert(raw_url.clone(), image);
+                }
+                continue;
+            }
+            let id = match store.lookup(&key) {
+                Some(id) => id,
+                None => {
+                    let stats = store.stats();
+                    if stats.entries >= limits.max_images {
+                        break;
+                    }
+                    let remaining = limits.max_file_bytes - stats.encoded_bytes;
+                    let bytes = if is_data_url {
+                        rustic_net::data_url::process_data_url(&url)
+                            .filter(|data| data.body.len() <= remaining)
+                            .map(|data| data.body)
+                    } else if let Some(applied) = applied {
+                        applied
+                            .read(&url, remaining, || {
+                                if let Some(session) = network {
+                                    return session.fetch(
+                                        &url,
+                                        &crate::network::ResourceKind::Image,
+                                        remaining,
+                                    );
+                                }
+                                let file = resolve(raw_url, base.as_ref(), root)
+                                    .map_err(|_| FetchError::Blocked)?;
+                                read_bounded(&file, remaining, chunk_bytes)
+                                    .ok_or(FetchError::Failed)
+                            })
+                            .ok()
+                            .map(|bytes| bytes.to_vec())
+                    } else {
+                        file.as_deref()
+                            .and_then(|path| read_bounded(path, remaining, chunk_bytes))
+                    };
+                    let Some(bytes) = bytes else {
+                        continue;
+                    };
+                    if crate::svg_image::sniff(&bytes) {
+                        let image = svg_images.entry(key.clone()).or_insert_with(|| {
+                            let image = crate::svg_image::render(
+                                &bytes,
+                                crate::fonts::database(),
+                                cancellation,
+                            )?;
+                            let size = image.width() as usize * image.height() as usize * 4;
+                            if size > limits.max_decoded_bytes - decoded_bytes {
+                                return None;
+                            }
+                            decoded_bytes += size;
+                            Some(Arc::new(image))
+                        });
+                        if let Some(image) = image.clone() {
+                            loaded.background_images.insert(raw_url.clone(), image);
+                        }
+                        continue;
+                    }
+                    let Ok(id) = store.insert(&key, bytes) else {
+                        continue;
+                    };
+                    id
+                }
+            };
+            let image = decoded.entry(id).or_insert_with(|| {
+                let animation = store.decode(id, cancellation).ok()?;
+                store.evict(id);
+                let animation = Arc::try_unwrap(animation).unwrap_or_else(|a| (*a).clone());
+                let first = animation.frames.into_iter().next()?.image;
+                let bytes = first.pixels.len();
+                if bytes > limits.max_decoded_bytes - decoded_bytes {
+                    return None;
+                }
+                decoded_bytes += bytes;
+                Image::new(first.width, first.height, first.pixels).map(Arc::new)
+            });
+            if let Some(image) = image.clone() {
+                loaded.background_images.insert(raw_url.clone(), image);
+            }
+        }
     }
     loaded
 }

@@ -180,9 +180,25 @@ css__css-text__line-breaking__line-breaking-atomic-009.html	line breaking: rende
 css__css-text__line-breaking__line-breaking-ic-001.html	line breaking: renders differently from its reference
 css__css-text__line-breaking__line-breaking-ic-002.html	line breaking: renders differently from its reference
 css__css-text__line-breaking__line-breaking-ic-003.html	line breaking: renders differently from its reference
-css__css-text__line-breaking__line-breaking-replaced-002.html	line breaking: renders differently from its reference
-css__css-text__line-breaking__line-breaking-replaced-003.html	line breaking: renders differently from its reference
+css__css-text__line-breaking__line-breaking-replaced-001.html	line breaking: data: URL replaced image now decoded (W1), differs from reference
 css__css-text__line-breaking__line-breaking-replaced-006.html	line breaking: renders differently from its reference
+css__css-fonts__font-feature-settings-descriptor-binary.html	css-fonts: @supports now evaluated (W2); binary font-feature-settings descriptor differs from reference
+css__css-fonts__font-synthesis-01.html	css-fonts: @supports now evaluated (W2); font-synthesis rendering differs from reference
+css__css-fonts__font-synthesis-02.html	css-fonts: @supports now evaluated (W2); font-synthesis rendering differs from reference
+css__css-fonts__font-synthesis-03.html	css-fonts: @supports now evaluated (W2); font-synthesis rendering differs from reference
+css__css-fonts__font-synthesis-04.html	css-fonts: @supports now evaluated (W2); font-synthesis rendering differs from reference
+css__css-fonts__font-synthesis-05.html	css-fonts: @supports now evaluated (W2); font-synthesis rendering differs from reference
+css__css-fonts__font-synthesis-position-001.html	css-fonts: @supports now evaluated (W2); font-synthesis-position rendering differs from reference
+css__css-fonts__font-synthesis-small-caps-first-letter.html	css-fonts: @supports now evaluated (W2); font-synthesis-small-caps rendering differs from reference
+css__css-fonts__font-synthesis-small-caps-first-line.html	css-fonts: @supports now evaluated (W2); font-synthesis-small-caps rendering differs from reference
+css__css-fonts__font-synthesis-small-caps-not-applied.html	css-fonts: @supports now evaluated (W2); font-synthesis-small-caps rendering differs from reference
+css__css-fonts__font-synthesis-small-caps.html	css-fonts: @supports now evaluated (W2); font-synthesis-small-caps rendering differs from reference
+css__css-fonts__font-synthesis-style-first-letter.html	css-fonts: @supports now evaluated (W2); font-synthesis-style rendering differs from reference
+css__css-fonts__font-synthesis-style-first-line.html	css-fonts: @supports now evaluated (W2); font-synthesis-style rendering differs from reference
+css__css-fonts__font-synthesis-style.html	css-fonts: @supports now evaluated (W2); font-synthesis-style rendering differs from reference
+css__css-fonts__font-synthesis-weight-first-letter.html	css-fonts: @supports now evaluated (W2); font-synthesis-weight rendering differs from reference
+css__css-fonts__font-synthesis-weight-first-line.html	css-fonts: @supports now evaluated (W2); font-synthesis-weight rendering differs from reference
+css__css-fonts__font-synthesis-weight.html	css-fonts: @supports now evaluated (W2); font-synthesis-weight rendering differs from reference
 css__css-text__line-breaking__line-breaking-text-001.html	line breaking: renders differently from its reference
 css__css-text__line-breaking__segment-break-transformation-currency-001.html	line breaking: renders differently from its reference
 css__css-text__line-breaking__segment-break-transformation-ignorable-1.html	line breaking: renders differently from its reference

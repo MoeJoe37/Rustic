@@ -131,6 +131,8 @@ pub enum ImageFormat {
     Gif,
     /// WebP (`image/webp`).
     WebP,
+    /// Windows Icon (`image/x-icon`).
+    Ico,
 }
 
 impl ImageFormat {
@@ -141,6 +143,7 @@ impl ImageFormat {
             Self::Jpeg => "image/jpeg",
             Self::Gif => "image/gif",
             Self::WebP => "image/webp",
+            Self::Ico => "image/x-icon",
         }
     }
 }
@@ -157,6 +160,9 @@ pub fn sniff(bytes: &[u8]) -> Option<ImageFormat> {
         Some(ImageFormat::Gif)
     } else if bytes.len() >= 14 && &bytes[..4] == b"RIFF" && &bytes[8..14] == b"WEBPVP" {
         Some(ImageFormat::WebP)
+    } else if bytes.len() >= 6 && &bytes[..4] == b"\x00\x00\x01\x00" {
+        let count = u16::from_le_bytes([bytes[4], bytes[5]]);
+        (count > 0).then_some(ImageFormat::Ico)
     } else {
         None
     }
@@ -277,7 +283,158 @@ pub fn decode_image(
             };
             first(crate::webp::decode_webp(bytes, limits, cancellation)?)
         }
+        ImageFormat::Ico => decode_ico(bytes, limits, cancellation),
     }
+}
+
+/// Decode a Windows `.ico` file, choosing the largest valid entry (PNG-in-ICO
+/// or uncompressed 24/32-bit DIB BMP-in-ICO) within `limits`.
+fn decode_ico(
+    bytes: &[u8],
+    limits: DecodeLimits,
+    cancellation: &CancellationToken,
+) -> Result<DecodedImage, ImageError> {
+    cancellation.check().map_err(|_| ImageError::Cancelled)?;
+    if bytes.len() < 6 || &bytes[..4] != b"\x00\x00\x01\x00" {
+        return Err(ImageError::Signature);
+    }
+    let count = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
+    if count == 0 || count > 256 {
+        return Err(ImageError::Invalid);
+    }
+    let dir_end = 6usize
+        .checked_add(count.checked_mul(16).ok_or(ImageError::Invalid)?)
+        .ok_or(ImageError::Invalid)?;
+    if bytes.len() < dir_end {
+        return Err(ImageError::Truncated);
+    }
+    let mut entries: Vec<(u64, u32, u32, usize, usize)> = Vec::with_capacity(count);
+    for i in 0..count {
+        let off = 6 + i * 16;
+        let w = match bytes[off] {
+            0 => 256u32,
+            n => u32::from(n),
+        };
+        let h = match bytes[off + 1] {
+            0 => 256u32,
+            n => u32::from(n),
+        };
+        let size = u32::from_le_bytes([
+            bytes[off + 8],
+            bytes[off + 9],
+            bytes[off + 10],
+            bytes[off + 11],
+        ]) as usize;
+        let data_off = u32::from_le_bytes([
+            bytes[off + 12],
+            bytes[off + 13],
+            bytes[off + 14],
+            bytes[off + 15],
+        ]) as usize;
+        entries.push((u64::from(w) * u64::from(h), w, h, data_off, size));
+    }
+    entries.sort_by_key(|a| std::cmp::Reverse(a.0));
+    for (_, dir_w, dir_h, data_off, size) in entries {
+        cancellation.check().map_err(|_| ImageError::Cancelled)?;
+        let Some(end) = data_off.checked_add(size) else {
+            continue;
+        };
+        let Some(slice) = bytes.get(data_off..end) else {
+            continue;
+        };
+        if slice.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Ok(decode_png(slice, png_limits(limits), cancellation)?);
+        }
+        if let Ok(decoded) = decode_ico_dib(slice, dir_w, dir_h, limits, cancellation) {
+            return Ok(decoded);
+        }
+    }
+    Err(ImageError::Invalid)
+}
+
+fn decode_ico_dib(
+    slice: &[u8],
+    dir_w: u32,
+    dir_h: u32,
+    limits: DecodeLimits,
+    cancellation: &CancellationToken,
+) -> Result<DecodedImage, ImageError> {
+    if slice.len() < 40 {
+        return Err(ImageError::Truncated);
+    }
+    let header_size = u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]) as usize;
+    if header_size < 40 || slice.len() < header_size {
+        return Err(ImageError::Invalid);
+    }
+    let bmp_w = i32::from_le_bytes([slice[4], slice[5], slice[6], slice[7]]);
+    let bmp_h = i32::from_le_bytes([slice[8], slice[9], slice[10], slice[11]]);
+    let bpp = u16::from_le_bytes([slice[14], slice[15]]);
+    let compression = u32::from_le_bytes([slice[16], slice[17], slice[18], slice[19]]);
+    if compression != 0 || !matches!(bpp, 24 | 32) {
+        return Err(ImageError::Unsupported);
+    }
+    let width = u32::try_from(bmp_w)
+        .ok()
+        .filter(|&v| v > 0)
+        .unwrap_or(dir_w);
+    let height = bmp_h
+        .checked_abs()
+        .and_then(|v| u32::try_from(v / 2).ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(dir_h);
+    if width > limits.max_width || height > limits.max_height {
+        return Err(ImageError::Limit);
+    }
+    let pixel_bytes = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|p| p.checked_mul(4))
+        .ok_or(ImageError::Limit)?;
+    if pixel_bytes > limits.max_bytes {
+        return Err(ImageError::Limit);
+    }
+    let bytes_per_pixel = usize::from(bpp / 8);
+    let stride = (width as usize)
+        .checked_mul(bytes_per_pixel)
+        .and_then(|n| n.checked_add(3))
+        .map(|n| n & !3)
+        .ok_or(ImageError::Limit)?;
+    let xor_len = stride
+        .checked_mul(height as usize)
+        .ok_or(ImageError::Limit)?;
+    let xor_data = slice
+        .get(
+            header_size
+                ..header_size
+                    .checked_add(xor_len)
+                    .ok_or(ImageError::Truncated)?,
+        )
+        .ok_or(ImageError::Truncated)?;
+    let top_down = bmp_h < 0;
+    let mut pixels = vec![0u8; pixel_bytes];
+    for y in 0..height as usize {
+        cancellation.check().map_err(|_| ImageError::Cancelled)?;
+        let src_row = if top_down {
+            y
+        } else {
+            (height as usize) - 1 - y
+        };
+        let row =
+            &xor_data[src_row * stride..src_row * stride + (width as usize) * bytes_per_pixel];
+        let dst = &mut pixels[y * (width as usize) * 4..(y + 1) * (width as usize) * 4];
+        for x in 0..width as usize {
+            let s = x * bytes_per_pixel;
+            let d = x * 4;
+            dst[d] = row[s + 2];
+            dst[d + 1] = row[s + 1];
+            dst[d + 2] = row[s];
+            dst[d + 3] = if bpp == 32 { row[s + 3] } else { 255 };
+        }
+    }
+    Ok(DecodedImage {
+        width,
+        height,
+        pixels,
+    })
 }
 
 /// Decode every frame of a GIF, WebP, or APNG animation (up to

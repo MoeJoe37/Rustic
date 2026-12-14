@@ -139,9 +139,9 @@ fn corpus_page_loads_meet_full_pipeline_budget() {
 
         assert_eq!(surface.width(), 1280);
         assert_eq!(surface.height(), 720);
-        // Generous debug-build cap so debug CI never flakes; release is <20 ms.
+        // Generous debug-build cap so QEMU-emulated debug CI never flakes; release is <20 ms.
         let budget_ms = if cfg!(debug_assertions) {
-            2_500.0
+            15_000.0
         } else {
             250.0
         };

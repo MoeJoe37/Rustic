@@ -196,7 +196,10 @@ def run_case(binary: Path, name: str, directory: Path, support: list[str] = (),
         status = STATUS[number]
         record = {"name": item["name"], "status": status}
         if status != "PASS":
-            record["message"] = item["message"]
+            msg = item["message"]
+            if isinstance(msg, str):
+                msg = msg.replace(directory.as_uri(), "file:///rustic-wpt")
+            record["message"] = msg
         records.append(record)
     return records
 

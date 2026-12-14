@@ -435,6 +435,7 @@ pub fn probe(bytes: &[u8]) -> Result<ImageInfo, ImageError> {
             }
         }
         ImageFormat::Jpeg => jpeg_size(bytes)?,
+        ImageFormat::Ico => ico_size(bytes)?,
     };
     if width == 0 || height == 0 {
         return Err(ImageError::Invalid);
@@ -444,6 +445,41 @@ pub fn probe(bytes: &[u8]) -> Result<ImageInfo, ImageError> {
         width,
         height,
     })
+}
+
+fn ico_size(bytes: &[u8]) -> Result<(u32, u32), ImageError> {
+    if bytes.len() < 6 || &bytes[..4] != b"\x00\x00\x01\x00" {
+        return Err(ImageError::Signature);
+    }
+    let count = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
+    if count == 0 {
+        return Err(ImageError::Invalid);
+    }
+    let dir_end = 6usize
+        .checked_add(count.checked_mul(16).ok_or(ImageError::Invalid)?)
+        .ok_or(ImageError::Invalid)?;
+    if bytes.len() < dir_end {
+        return Err(ImageError::Truncated);
+    }
+    let mut best = (0u32, 0u32);
+    for i in 0..count {
+        let off = 6 + i * 16;
+        let w = match bytes[off] {
+            0 => 256u32,
+            n => u32::from(n),
+        };
+        let h = match bytes[off + 1] {
+            0 => 256u32,
+            n => u32::from(n),
+        };
+        if u64::from(w) * u64::from(h) > u64::from(best.0) * u64::from(best.1) {
+            best = (w, h);
+        }
+    }
+    if best.0 == 0 || best.1 == 0 {
+        return Err(ImageError::Invalid);
+    }
+    Ok(best)
 }
 
 /// Walk JPEG segments to the frame header, noting EXIF orientation.

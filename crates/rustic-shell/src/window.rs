@@ -14,7 +14,7 @@ use winit::window::{Window, WindowId};
 use crate::accessibility;
 use crate::{
     Content, Fallback, Ime, Input, Key, Lifecycle, Modifiers, Response, ScrollInput, Step,
-    WindowConfig, fallback, present, strip_rows, usable_scale,
+    WindowConfig, fallback, present_with_sidebar, strip_rows, usable_scale,
 };
 
 /// How often pending content work is checked.
@@ -62,6 +62,8 @@ struct Shell<C: Content> {
     cursor: (f64, f64),
     /// The trusted strip's height in device pixels at the last frame.
     strip: u32,
+    /// The trusted left vertical sidebar's width in device pixels at the last frame.
+    sidebar: u32,
     /// The platform accessibility bridge (ADR 0073).
     adapter: Option<accesskit_winit::Adapter>,
     proxy: EventLoopProxy<accesskit_winit::Event>,
@@ -88,6 +90,8 @@ struct Shell<C: Content> {
     wait: Option<Wait>,
     /// Whether the current step needs a settled frame before the next.
     awaiting_frame: bool,
+    /// Native cursor shape last applied to the OS window.
+    cursor_shape: crate::CursorShape,
 }
 
 /// The modifier state winit reports, as the shell's own.
@@ -217,20 +221,29 @@ impl<C: Content> Shell<C> {
             let error = format!("cannot size the window buffer: {error}");
             return self.surface_lost(event_loop, error);
         }
-        // The page gets the rows below the trusted strip; the strip is
-        // drawn after the page, so it shows the document just committed.
+        // The page gets the area below the trusted top strip and to the right
+        // of the trusted left vertical sidebar; both chrome and sidebar are
+        // drawn by the host after the page, so page pixels never cover them.
         let scale = usable_scale(window.scale_factor());
         let top = strip_rows(self.content.chrome_height(), scale, size.height);
-        let painted = match self
-            .content
-            .paint((size.width, (size.height - top).max(1)), scale)
-        {
+        let left = strip_rows(self.content.sidebar_width(), scale, size.width);
+        let page_width = (size.width - left).max(1);
+        let page_height = (size.height - top).max(1);
+        let painted = match self.content.paint((page_width, page_height), scale) {
             Ok(painted) => painted,
             Err(error) => return self.fail(event_loop, error),
         };
         let chrome = match self.content.chrome(size.width, scale) {
             Ok(chrome) => chrome,
             Err(error) => return self.fail(event_loop, error),
+        };
+        let sidebar = if left > 0 {
+            match self.content.sidebar(left, page_height, scale) {
+                Ok(sidebar) => sidebar,
+                Err(error) => return self.fail(event_loop, error),
+            }
+        } else {
+            None
         };
         let Some(surface) = self.surface.as_mut() else {
             return;
@@ -242,13 +255,16 @@ impl<C: Content> Shell<C> {
                 return self.surface_lost(event_loop, error);
             }
         };
-        self.strip = present(
+        let (strip_h, sidebar_w) = present_with_sidebar(
             &painted.surface,
             chrome.as_ref(),
+            sidebar.as_ref(),
             size.width,
             size.height,
             &mut buffer,
         );
+        self.strip = strip_h;
+        self.sidebar = sidebar_w;
         let capture = match (&self.config.capture, painted.settled) {
             (Some(dir), true) => {
                 crate::buffer_surface(&buffer, size.width, size.height).map(|surface| {
@@ -337,6 +353,16 @@ impl<C: Content> Shell<C> {
             self.fullscreen = fullscreen;
             window
                 .set_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)));
+        }
+        let cursor_shape = self.content.cursor();
+        if cursor_shape != self.cursor_shape {
+            self.cursor_shape = cursor_shape;
+            let icon = match cursor_shape {
+                crate::CursorShape::Default => winit::window::CursorIcon::Default,
+                crate::CursorShape::Pointer => winit::window::CursorIcon::Pointer,
+                crate::CursorShape::Text => winit::window::CursorIcon::Text,
+            };
+            window.set_cursor(icon);
         }
         let entry = self.content.text_entry();
         if entry.is_some() != self.ime_allowed {
@@ -502,19 +528,49 @@ impl<C: Content> Shell<C> {
     }
 
     fn click(&mut self, event_loop: &ActiveEventLoop) {
-        // Only real clicks inside the strip reach it; the page never sees
-        // them and cannot synthesize them.
+        // Only real clicks inside the strip or sidebar reach them; the page
+        // never sees them and cannot synthesize them.
         let (x, y) = self.cursor;
         let scale = self.scale();
         let input = if (0.0..f64::from(self.strip)).contains(&y) {
             Input::ChromeClick(x / scale, y / scale)
+        } else if (0.0..f64::from(self.sidebar)).contains(&x) {
+            Input::SidebarClick(x / scale, (y - f64::from(self.strip)) / scale)
         } else {
             Input::PageClick(
-                x / scale,
+                (x - f64::from(self.sidebar)) / scale,
                 (y - f64::from(self.strip)) / scale,
                 self.modifiers,
             )
         };
+        self.deliver(event_loop, &input);
+    }
+
+    fn middle_click(&mut self, event_loop: &ActiveEventLoop) {
+        let (x, y) = self.cursor;
+        if y < f64::from(self.strip) || x < f64::from(self.sidebar) {
+            return;
+        }
+        let scale = self.scale();
+        let input = Input::PageMiddleClick(
+            (x - f64::from(self.sidebar)) / scale,
+            (y - f64::from(self.strip)) / scale,
+            self.modifiers,
+        );
+        self.deliver(event_loop, &input);
+    }
+
+    fn pointer_moved(&mut self, event_loop: &ActiveEventLoop) {
+        let (x, y) = self.cursor;
+        if y < f64::from(self.strip) || x < f64::from(self.sidebar) {
+            self.sync_window_state();
+            return;
+        }
+        let scale = self.scale();
+        let input = Input::PageHover(
+            (x - f64::from(self.sidebar)) / scale,
+            (y - f64::from(self.strip)) / scale,
+        );
         self.deliver(event_loop, &input);
     }
 }
@@ -643,12 +699,20 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
             }
             WindowEvent::RedrawRequested => self.redraw(event_loop),
             WindowEvent::ModifiersChanged(state) => self.modifiers = modifiers_of(state.state()),
-            WindowEvent::CursorMoved { position, .. } => self.cursor = (position.x, position.y),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = (position.x, position.y);
+                self.pointer_moved(event_loop);
+            }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
             } => self.click(event_loop),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Middle,
+                ..
+            } => self.middle_click(event_loop),
             WindowEvent::MouseWheel { delta, .. } => {
                 let scroll = match delta {
                     MouseScrollDelta::LineDelta(x, y) => {
@@ -761,6 +825,7 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
         error: None,
         cursor: (0.0, 0.0),
         strip: 0,
+        sidebar: 0,
         modifiers: Modifiers::default(),
         occluded: false,
         visible: false,
@@ -771,6 +836,7 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
         step: 0,
         wait: None,
         awaiting_frame: false,
+        cursor_shape: crate::CursorShape::Default,
     };
     event_loop
         .run_app(&mut shell)

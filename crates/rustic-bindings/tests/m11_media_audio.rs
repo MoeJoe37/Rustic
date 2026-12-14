@@ -442,12 +442,16 @@ fn webcodecs_frames_audio_data_codecs_and_media_capabilities() {
         const av1Support = await VideoDecoder.isConfigSupported({ codec: 'av01.0.04M.08' });
         eq(av1Support.supported, true);
         const h264Support = await VideoDecoder.isConfigSupported({ codec: 'avc1.42E01E' });
-        eq(h264Support.supported, false);
+        eq(h264Support.supported, true);
+        const hevcSupport = await VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L93.B0' });
+        eq(hevcSupport.supported, false);
 
         const opusSupport = await AudioDecoder.isConfigSupported({ codec: 'opus' });
         eq(opusSupport.supported, true);
         const aacSupport = await AudioDecoder.isConfigSupported({ codec: 'mp4a.40.2' });
-        eq(aacSupport.supported, false);
+        eq(aacSupport.supported, true);
+        const ac3Support = await AudioDecoder.isConfigSupported({ codec: 'ac-3' });
+        eq(ac3Support.supported, false);
 
         const decodedFrames = [];
         const vdec = new VideoDecoder({
@@ -515,7 +519,7 @@ fn webcodecs_frames_audio_data_codecs_and_media_capabilities() {
 
         const propDec = await navigator.mediaCapabilities.decodingInfo({
             type: 'media-source',
-            video: { contentType: 'video/mp4; codecs="avc1.42E01E"' },
+            video: { contentType: 'video/mp4; codecs="hev1.1.6.L93.B0"' },
         });
         eq(propDec.supported, false);
         eq(propDec.smooth, false);
@@ -542,7 +546,8 @@ fn mse_and_clearkey_eme_surfaces() {
         eq(MediaSource.isTypeSupported('video/webm; codecs="vp09.00.10.08, opus"'), true);
         eq(MediaSource.isTypeSupported('video/mp4; codecs="av01.0.04M.08"'), true);
         eq(MediaSource.isTypeSupported('audio/webm; codecs="opus"'), true);
-        eq(MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'), false);
+        eq(MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'), true);
+        eq(MediaSource.isTypeSupported('video/mp4; codecs="hev1.1.6.L93.B0"'), false);
         eq(MediaSource.isTypeSupported('video/x-unknown'), false);
 
         // 2. MediaSource + SourceBuffer + TimeRanges + quota/unsupported rejection.

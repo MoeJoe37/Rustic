@@ -389,6 +389,34 @@ pub fn read_all(exchange: &Exchange, timeout: Duration) -> Result<Vec<u8>, Netwo
     }
 }
 
+/// Platform-aware standards-compliant browser `User-Agent` header value so
+/// CDNs and real-world sites serve full desktop pages rather than stripped
+/// bot fallbacks.
+pub fn default_user_agent() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Rustic/0.1"
+    } else if cfg!(target_os = "macos") {
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Rustic/0.1"
+    } else {
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Rustic/0.1"
+    }
+}
+
+/// Default `Sec-CH-UA` brand list header sent on potentially trustworthy URLs.
+pub const DEFAULT_SEC_CH_UA: &str =
+    "\"Rustic\";v=\"0.1\", \"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"";
+
+/// Platform-aware `Sec-CH-UA-Platform` structured string.
+pub fn default_sec_ch_ua_platform() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "\"Windows\""
+    } else if cfg!(target_os = "macos") {
+        "\"macOS\""
+    } else {
+        "\"Linux\""
+    }
+}
+
 /// Runs Fetch requests for one profile.
 pub struct Fetcher {
     transport: Transport,
@@ -398,11 +426,14 @@ pub struct Fetcher {
     head_timeout: Duration,
     clock: Box<dyn Fn() -> i64 + Send>,
     accept_language: String,
+    user_agent: String,
     /// Bodies that finished streaming to their consumer, for the HTTP
     /// cache to store at the next chance (TD-165).
     fills: Arc<Mutex<Vec<CompletedFill>>>,
     /// The broker's content filters and extension hooks (ADR 0102).
     interceptor: Option<Arc<dyn RequestInterceptor>>,
+    /// Bounce-tracking mitigation detector and clearance scheduler (M10).
+    bounce_tracker: crate::privacy::BounceTracker,
 }
 
 /// A storable response whose body has been read to the end.
@@ -493,8 +524,10 @@ impl Fetcher {
             head_timeout,
             clock: Box::new(system_seconds),
             accept_language: "en-US,en".to_owned(),
+            user_agent: default_user_agent().to_owned(),
             fills: Arc::default(),
             interceptor: None,
+            bounce_tracker: crate::privacy::BounceTracker::default(),
         }
     }
 
@@ -534,6 +567,16 @@ impl Fetcher {
         value.clone_into(&mut self.accept_language);
     }
 
+    /// Replace the default `User-Agent` header value.
+    pub fn set_user_agent(&mut self, value: impl Into<String>) {
+        self.user_agent = value.into();
+    }
+
+    /// The `User-Agent` header sent on requests that do not specify one.
+    pub fn user_agent(&self) -> &str {
+        &self.user_agent
+    }
+
     /// Replace the wall clock used for cookie expiry (Unix seconds).
     pub fn set_clock(&mut self, clock: impl Fn() -> i64 + Send + 'static) {
         self.clock = Box::new(clock);
@@ -565,6 +608,53 @@ impl Fetcher {
     /// The CORS-preflight cache.
     pub fn preflight_cache(&self) -> &PreflightCache {
         &self.preflight
+    }
+
+    /// Export an `Alt-Svc` persistence snapshot from the transport pool
+    /// (TD-262).
+    pub fn export_alt_svc_snapshot(&self, now_instant: Instant, now_unix_secs: u64) -> Vec<u8> {
+        self.transport
+            .pool()
+            .encode_alt_svc_snapshot(now_instant, now_unix_secs)
+    }
+
+    /// Restore a previously exported `Alt-Svc` persistence snapshot into the
+    /// transport pool (TD-262).
+    pub fn import_alt_svc_snapshot(
+        &self,
+        bytes: &[u8],
+        now_instant: Instant,
+        now_unix_secs: u64,
+    ) -> Result<usize, String> {
+        self.transport
+            .pool()
+            .decode_alt_svc_snapshot(bytes, now_instant, now_unix_secs)
+    }
+
+    /// This fetcher's bounce-tracking detector and clearance scheduler.
+    pub fn bounce_tracker(&self) -> &crate::privacy::BounceTracker {
+        &self.bounce_tracker
+    }
+
+    /// Mutable access to this fetcher's bounce-tracking detector and
+    /// clearance scheduler.
+    pub fn bounce_tracker_mut(&mut self) -> &mut crate::privacy::BounceTracker {
+        &mut self.bounce_tracker
+    }
+
+    /// Drain all bounce-tracking origins whose grace period has elapsed by
+    /// `now` and clear their cookies from the jar, returning the count cleared.
+    pub fn purge_due_bounce_trackers(&mut self, now: Instant) -> usize {
+        let due = self.bounce_tracker.drain_due_for_clearance(now);
+        let cleared = due.len();
+        for origin in &due {
+            if let Ok(url) = Url::parse(origin, None) {
+                if let Some(host) = url.host() {
+                    self.cookies.clear_site(host);
+                }
+            }
+        }
+        cleared
     }
 
     fn suffixes(&self) -> &PublicSuffixList {
@@ -702,6 +792,14 @@ impl Fetcher {
         allow: impl Into<Allow<'a>>,
     ) -> Result<PendingFetch<'a>, NetworkError> {
         self.store_fills();
+        if request.mode == RequestMode::Navigate && request.redirect == RedirectMode::Follow {
+            let initial_origin = if request.origin.is_opaque() {
+                request.url.origin().serialize()
+            } else {
+                request.origin.serialize()
+            };
+            self.bounce_tracker.begin_navigation(&initial_origin);
+        }
         let method = normalize_method(&request.method);
         if is_forbidden_method(&method) {
             return Err(NetworkError::ForbiddenMethod);
@@ -883,6 +981,10 @@ impl Fetcher {
         }
         let location = location_url(&head, current).map_err(NetworkError::Redirect)?;
         let Some(location) = location else {
+            if request.mode == RequestMode::Navigate && request.redirect == RedirectMode::Follow {
+                self.bounce_tracker
+                    .commit_navigation(&current.origin().serialize(), Instant::now());
+            }
             let hop = pending.hop.take().expect("a running fetch");
             return Ok(Some(self.filtered(request, hop, head, exchange, false)));
         };
@@ -897,6 +999,11 @@ impl Fetcher {
             RedirectMode::Follow => {}
         }
         drop(exchange);
+        if request.mode == RequestMode::Navigate {
+            let wrote_state = head.headers().get_all("set-cookie").next().is_some();
+            self.bounce_tracker
+                .note_redirect_hop(&current.origin().serialize(), wrote_state);
+        }
         let hop = pending.hop.as_mut().expect("a running fetch");
         // Referrer Policy §8.2 "set request's referrer policy on redirect".
         if let Some(policy) = ReferrerPolicy::from_headers(head.headers()) {
@@ -1071,13 +1178,31 @@ impl Fetcher {
             wire.header(name, value).map_err(NetworkError::Request)?;
         }
         wire.set_body(hop.body.clone());
+        if !hop.headers.contains("user-agent") && !self.user_agent.is_empty() {
+            wire.header("User-Agent", self.user_agent.as_bytes())
+                .map_err(NetworkError::Request)?;
+        }
         if !hop.headers.contains("accept") {
-            let accept: &[u8] = if request.mode == RequestMode::Navigate {
-                b"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            let accept: &[u8] = if request.mode == RequestMode::Navigate
+                || matches!(
+                    request.destination,
+                    Destination::Document | Destination::Iframe
+                ) {
+                b"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
+            } else if request.destination == Destination::Style {
+                b"text/css,*/*;q=0.1"
+            } else if request.destination == Destination::Image {
+                b"image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
             } else {
                 b"*/*"
             };
             wire.header("Accept", accept)
+                .map_err(NetworkError::Request)?;
+        }
+        if request.mode == RequestMode::Navigate
+            && !hop.headers.contains("upgrade-insecure-requests")
+        {
+            wire.header("Upgrade-Insecure-Requests", b"1")
                 .map_err(NetworkError::Request)?;
         }
         if let Some(origin) = origin_header(request, hop, current, serialized_origin) {
@@ -1099,6 +1224,27 @@ impl Fetcher {
         if is_potentially_trustworthy_url(current) {
             for (name, value) in self.fetch_metadata(request, hop) {
                 wire.header(name, value.as_bytes())
+                    .map_err(NetworkError::Request)?;
+            }
+            if !hop.headers.contains("sec-ch-ua") {
+                wire.header("Sec-CH-UA", DEFAULT_SEC_CH_UA.as_bytes())
+                    .map_err(NetworkError::Request)?;
+            }
+            if !hop.headers.contains("sec-ch-ua-mobile") {
+                wire.header("Sec-CH-UA-Mobile", b"?0")
+                    .map_err(NetworkError::Request)?;
+            }
+            if !hop.headers.contains("sec-ch-ua-platform") {
+                wire.header(
+                    "Sec-CH-UA-Platform",
+                    default_sec_ch_ua_platform().as_bytes(),
+                )
+                .map_err(NetworkError::Request)?;
+            }
+            if !hop.headers.contains("sec-gpc")
+                && crate::privacy::PrivacyPolicy::default().global_privacy_control
+            {
+                wire.header("Sec-GPC", b"1")
                     .map_err(NetworkError::Request)?;
             }
         }

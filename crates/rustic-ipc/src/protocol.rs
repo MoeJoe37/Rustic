@@ -304,6 +304,9 @@ pub struct Painted {
     /// ADR 0119). Untrusted: a renderer can only make itself harder to
     /// discard, never another tab easier.
     pub blockers: u8,
+    /// Optional top-level navigation URL produced by a validated form
+    /// submission on this turn (validated by the broker before navigating).
+    pub navigate: Option<String>,
 }
 
 /// What a resource request is for (decides the broker's policy checks).
@@ -1655,6 +1658,13 @@ impl Message for RendererMessage {
                     }
                     None => writer.u8(0),
                 }
+                match &painted.navigate {
+                    Some(url) => {
+                        writer.u8(1);
+                        writer.str(url);
+                    }
+                    None => writer.u8(0),
+                }
                 writer.u8(painted.blockers);
             }
             Self::Popup {
@@ -1814,6 +1824,17 @@ impl Message for RendererMessage {
                         get_f64(reader)?,
                         get_f64(reader)?,
                     )),
+                    _ => return Err(DecodeError::InvalidFlag),
+                },
+                navigate: match reader.u8()? {
+                    0 => None,
+                    1 => {
+                        let url = reader.string()?;
+                        if url.len() > 64 * 1024 {
+                            return Err(DecodeError::OutOfRange);
+                        }
+                        Some(url)
+                    }
                     _ => return Err(DecodeError::InvalidFlag),
                 },
                 blockers: {

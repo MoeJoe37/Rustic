@@ -1231,6 +1231,7 @@ fn navigate_with_policy(
     cancellation: CancellationToken,
 ) -> Result<NetworkDocument, NetworkLoadError> {
     let url = Url::parse(url, None).map_err(|_| NetworkLoadError::InvalidUrl)?;
+    let url = rustic_net::privacy::strip_tracking_parameters(&url);
     access.allows_navigation(&url)?;
     let mut fetcher = build_fetcher_with_policy(access, config, max_bytes)?;
     // A persistent profile's cookies outlive the run.
@@ -1243,6 +1244,20 @@ fn navigate_with_policy(
             .is_none()
         {
             eprintln!("rustic: profile: the saved cookies are malformed; ignored");
+        }
+    }
+    let saved_alt_svc =
+        crate::storage::saved_alt_svc().map_err(|e| NetworkLoadError::Profile(e.to_string()))?;
+    if let Some(saved_alt_svc) = saved_alt_svc {
+        if fetcher
+            .import_alt_svc_snapshot(
+                &saved_alt_svc,
+                std::time::Instant::now(),
+                u64::try_from(now()).unwrap_or(0),
+            )
+            .is_err()
+        {
+            eprintln!("rustic: profile: the saved Alt-Svc cache is malformed; ignored");
         }
     }
     // A speculation-rules prefetch of this URL answers it (ADR 0118).
@@ -1294,6 +1309,9 @@ fn navigate_with_policy(
     let mut session = NetworkSession::new(fetcher, document_url, origin, &policy, cancellation);
     session.isolation = isolation;
     session.no_store = no_store;
+    // Persist cookies set by the document or its redirect chain immediately so
+    // concurrent tabs, OAuth/SSO hops and later navigations observe them.
+    let _ = session.save_cookies();
     let streamed = rest.is_some();
     session.document_rest = RefCell::new(rest.map(|exchange| DocumentRest {
         exchange,
@@ -1316,6 +1334,100 @@ fn navigate_with_policy(
             }
         }
     }
+    Ok(NetworkDocument {
+        session: Rc::new(session),
+        bytes,
+        transport_encoding,
+        policy,
+    })
+}
+
+/// Navigate using a constructed [`NavigationRequest`] (for example a `GET` or
+/// `POST` form submission with `application/x-www-form-urlencoded` or
+/// `multipart/form-data` body).
+pub fn navigate_request(
+    mut request: NavigationRequest,
+    max_bytes: usize,
+    cancellation: CancellationToken,
+) -> Result<NetworkDocument, NetworkLoadError> {
+    request.url = rustic_net::privacy::strip_tracking_parameters(&request.url);
+    let config = CONFIG.get_or_init(NetworkConfig::default);
+    let access = effective_policy(config);
+    access.allows_navigation(&request.url)?;
+    let mut fetcher = build_fetcher_with_policy(&access, config, max_bytes)?;
+    let saved =
+        crate::storage::saved_cookies().map_err(|e| NetworkLoadError::Profile(e.to_string()))?;
+    if let Some(saved) = saved {
+        if fetcher
+            .cookies_mut()
+            .import_persistent(&saved, now())
+            .is_none()
+        {
+            eprintln!("rustic: profile: the saved cookies are malformed; ignored");
+        }
+    }
+    let saved_alt_svc =
+        crate::storage::saved_alt_svc().map_err(|e| NetworkLoadError::Profile(e.to_string()))?;
+    if let Some(saved_alt_svc) = saved_alt_svc {
+        if fetcher
+            .import_alt_svc_snapshot(
+                &saved_alt_svc,
+                std::time::Instant::now(),
+                u64::try_from(now()).unwrap_or(0),
+            )
+            .is_err()
+        {
+            eprintln!("rustic: profile: the saved Alt-Svc cache is malformed; ignored");
+        }
+    }
+    let navigation = Navigation::new(request, NETWORK_TIMEOUT);
+    let outcome = navigation
+        .run(&mut fetcher)
+        .map_err(NetworkLoadError::Navigation)?;
+    let committed = match outcome {
+        NavigationOutcome::Commit(committed) => committed,
+        NavigationOutcome::Download(download) => {
+            let name = download.sanitized_filename();
+            let Some(dir) = &config.download_dir else {
+                return Err(NetworkLoadError::Download(name));
+            };
+            return Err(match save_download(*download, dir, max_bytes) {
+                Ok(path) => NetworkLoadError::Saved(path.to_string_lossy().into_owned()),
+                Err(error) => NetworkLoadError::DownloadFailed(error.to_string()),
+            });
+        }
+        NavigationOutcome::NoContent => return Err(NetworkLoadError::NoContent),
+    };
+    if committed.kind != DocumentKind::Html {
+        return Err(NetworkLoadError::NotHtml(committed.mime.essence()));
+    }
+    let document_url = committed.url().clone();
+    let transport_encoding = committed.encoding;
+    let policy = committed.policy.clone();
+    let origin = committed.origin.clone();
+    let isolation = rustic_net::isolation::IsolationPolicy::from_headers(
+        &committed.headers,
+        mixed_content::is_secure_context(&origin, None),
+    );
+    let (bytes, rest) = match committed.body {
+        rustic_net::navigation::DocumentBody::Bytes(bytes) => (bytes, None),
+        rustic_net::navigation::DocumentBody::Network { prefix, exchange } => {
+            (prefix, Some(exchange))
+        }
+    };
+    if bytes.len() > max_bytes {
+        return Err(NetworkLoadError::TooLarge(max_bytes));
+    }
+    let no_store = has_no_store(&committed.headers);
+    let mut session = NetworkSession::new(fetcher, document_url, origin, &policy, cancellation);
+    session.isolation = isolation;
+    session.no_store = no_store;
+    let _ = session.save_cookies();
+    session.document_rest = RefCell::new(rest.map(|exchange| DocumentRest {
+        exchange,
+        left: max_bytes - bytes.len(),
+        max_bytes,
+    }));
     Ok(NetworkDocument {
         session: Rc::new(session),
         bytes,
@@ -2072,10 +2184,21 @@ impl NetworkSession {
         })
     }
 
-    /// Save the jar's persistent cookies in the profile.
+    /// Purge due bounce-tracker origins and save persistent cookies and the
+    /// `Alt-Svc` cache in the profile.
     pub(crate) fn save_cookies(&self) -> Result<(), rustic_storage::ProfileError> {
-        let bytes = self.fetcher.borrow().cookies().export_persistent(now());
-        crate::storage::save_cookies(bytes)
+        let now_unix = now();
+        let now_instant = std::time::Instant::now();
+        let (cookie_bytes, alt_svc_bytes) = {
+            let mut fetcher = self.fetcher.borrow_mut();
+            let _ = fetcher.purge_due_bounce_trackers(now_instant);
+            let cookies = fetcher.cookies().export_persistent(now_unix);
+            let alt_svc =
+                fetcher.export_alt_svc_snapshot(now_instant, u64::try_from(now_unix).unwrap_or(0));
+            (cookies, alt_svc)
+        };
+        crate::storage::save_alt_svc(alt_svc_bytes)?;
+        crate::storage::save_cookies(cookie_bytes)
     }
 
     /// Fetch one subresource of the document, at most `max_bytes`. A

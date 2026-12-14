@@ -361,7 +361,6 @@ impl AltSvcCache {
     /// Monotonic `Instant` deadlines are converted to Unix timestamps using
     /// `(now_instant, now_unix_secs)` and capped to [`MAX_AGE_CAP`] /
     /// [`BROKEN_CAP`]. Output order is deterministic (sorted by key).
-    #[allow(dead_code, reason = "profile persistence hook (TD-262)")]
     pub(crate) fn encode_snapshot(&self, now_instant: Instant, now_unix_secs: u64) -> Vec<u8> {
         let state = self.lock();
 
@@ -447,7 +446,6 @@ impl AltSvcCache {
     /// header, length, UTF-8, port, count-bound, or CRC32 check fails, this
     /// cache is left untouched and an error is returned. Returns the number of
     /// live known alternatives loaded.
-    #[allow(dead_code, reason = "profile persistence hook (TD-262)")]
     pub(crate) fn decode_snapshot(
         &self,
         bytes: &[u8],
@@ -560,7 +558,6 @@ const MAX_KEY_BYTES: usize = 2048;
 const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
 
 /// Why an `Alt-Svc` persistence snapshot could not be decoded.
-#[allow(dead_code, reason = "profile persistence error type (TD-262)")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SnapshotError {
     /// Truncated, malformed, non-UTF-8, or trailing-garbage payload.

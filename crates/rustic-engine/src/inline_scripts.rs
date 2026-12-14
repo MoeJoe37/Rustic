@@ -379,6 +379,18 @@ impl<C: Clock> ClassicScriptLoad<C> {
         })
     }
 
+    /// Configure per-page M10 privacy and anti-fingerprinting settings
+    /// (canvas farbling, GPC, and bucketed navigator surfaces).
+    pub fn set_privacy_settings(
+        &mut self,
+        settings: crate::PrivacySettings,
+    ) -> Result<(), ScriptLoadError> {
+        self.inner.with_pending(|pending| {
+            pending.document.set_privacy_settings(settings)?;
+            Ok(())
+        })
+    }
+
     /// Give the document `WebSocket` connections; call before feeding HTML.
     pub fn set_websocket_host(
         &mut self,

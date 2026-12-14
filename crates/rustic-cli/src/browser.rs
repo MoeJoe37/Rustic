@@ -1240,12 +1240,6 @@ impl Browser {
         true
     }
 
-    /// The tabs.
-    #[cfg(test)]
-    pub fn tabs(&self) -> &[Tab] {
-        &self.tabs
-    }
-
     /// The active tab's index.
     #[cfg(test)]
     pub fn active(&self) -> usize {
@@ -1255,6 +1249,16 @@ impl Browser {
     /// The active tab.
     pub fn tab(&self) -> &Tab {
         &self.tabs[self.active]
+    }
+
+    /// All open tabs in this browser window.
+    pub fn tabs(&self) -> &[Tab] {
+        &self.tabs
+    }
+
+    /// Index of the currently active tab.
+    pub fn active_index(&self) -> usize {
+        self.active
     }
 
     /// The active tab, mutably.
@@ -1700,7 +1704,10 @@ impl Browser {
                     },
                 )
             }
-            Input::Scroll(_) => (Response::UNHANDLED, Effect::default()),
+            Input::Scroll(_)
+            | Input::PageMiddleClick(..)
+            | Input::PageHover(..)
+            | Input::SidebarClick(..) => (Response::UNHANDLED, Effect::default()),
         }
     }
 

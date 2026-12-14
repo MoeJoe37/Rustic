@@ -556,6 +556,21 @@ pub(crate) fn load_session_web_fonts(
                         continue;
                     }
 
+                    if url.scheme() == "data" {
+                        if let Some(decoded) = rustic_net::data_url::process_data_url(url) {
+                            let bytes = decoded.body;
+                            if bytes.len() <= limits.max_bytes.saturating_sub(spent) {
+                                if let Some(face) = parse(bytes.clone(), &font_limits) {
+                                    spent = spent.saturating_add(bytes.len());
+                                    chosen_bytes = bytes.len();
+                                    chosen_face = Some(face);
+                                    break;
+                                }
+                            }
+                        }
+                        continue;
+                    }
+
                     if let Some(cached) = fetched.get(&key) {
                         cors_blocked |= cached.cors_blocked;
                         if let Some(face) = &cached.face {

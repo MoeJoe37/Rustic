@@ -19,6 +19,8 @@ DEBT_START = "<!-- rustic-debt:start -->"
 DEBT_END = "<!-- rustic-debt:end -->"
 UI_START = "<!-- rustic-ui:start -->"
 UI_END = "<!-- rustic-ui:end -->"
+WEBCOMPAT_START = "<!-- rustic-webcompat:start -->"
+WEBCOMPAT_END = "<!-- rustic-webcompat:end -->"
 OUTPUTS = ("docs/progress/engine.svg", "docs/progress/data.json", "docs/progress/summary.md")
 # The technical-debt payoff tracker ("debt-v1"): optional, so a
 # tree with only the engine catalog still generates.
@@ -27,6 +29,9 @@ DEBT_OUTPUTS = ("docs/progress/debt.svg", "docs/progress/debt-data.json", "docs/
 # The Zen-inspired OLED desktop browser UI/UX tracker ("ui-v1"): optional.
 UI_CATALOG = "progress/ui.json"
 UI_OUTPUTS = ("docs/progress/ui.svg", "docs/progress/ui-data.json", "docs/progress/ui.md")
+# Real-world web compatibility tracker ("webcompat-v1"): optional.
+WEBCOMPAT_CATALOG = "progress/webcompat.json"
+WEBCOMPAT_OUTPUTS = ("docs/progress/webcompat.svg", "docs/progress/webcompat-data.json", "docs/progress/webcompat.md")
 IGNORED = {".git", "target", "artifacts", "__pycache__", "checkouts", ".idea", ".vscode"}
 GROUPS = {"base", "url", "dom", "html", "css", "text", "layout", "paint", "js", "wasm", "web", "media", "graphics", "devices", "network", "storage", "security", "compositor", "platform", "a11y", "devtools", "extensions", "filtering", "perf", "harness", "release"}
 SIZES = {1, 2, 3, 5, 8}
@@ -73,6 +78,19 @@ UI = {
     "legend": "Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires every UI/UX capability and the design validation gate in docs/UI_UX_SPEC.md.",
     "meaning": "100% means the browser harness implements the Zen-inspired, system-aware OLED Black, minimalist desktop UI/UX specification ([UI_UX_SPEC.md](../UI_UX_SPEC.md)), verified by interaction, accessibility and restraint-audit tests.",
 }
+WEBCOMPAT = {
+    "version": r"webcompat-v[1-9][0-9]*", "milestone": "W", "groups": None, "required": None,
+    "title": "Rustic real-world web compatibility", "heading": "Rustic · real-world web compatibility", "caption": "weighted live-website compatibility",
+    "summary": "Real-world web compatibility snapshot", "groups_title": "Areas", "whole": "web-compat tracker",
+    "desc": "Weighted real-world web compatibility",
+    "scope_note": "block width = share of the web-compat tracker · fill = area progress",
+    "phases_title": "Compatibility waves", "phases_heading": "Waves", "phase_word": "Wave",
+    "phase_note": "share = portion of the web-compat tracker scheduled in that wave",
+    "group_word": "Area", "weight_word": "Weight", "points_word": "Points",
+    "evidence": "Each line shows status, scope size (1, 2, 3, 5 or 8 points within its area), wave and share of the web-compat tracker.",
+    "legend": "Points: an area's weight × its done fraction; all points sum to the overall percentage. 100% requires running hard live websites (Google, YouTube, GitHub, SPAs) end-to-end.",
+    "meaning": "100% means Rustic accurately renders and runs any live website — including hard modern apps like google.com and youtube.com — verified by automated compatibility, media, and stability gates ([WEB_COMPAT_PLAN.md](../WEB_COMPAT_PLAN.md)).",
+}
 
 
 def percent(value: Fraction) -> str:
@@ -95,6 +113,8 @@ def normalize_readme(text: str) -> str:
         text = strip_block(text, DEBT_START, DEBT_END)
     if UI_START in text or UI_END in text:
         text = strip_block(text, UI_START, UI_END)
+    if WEBCOMPAT_START in text or WEBCOMPAT_END in text:
+        text = strip_block(text, WEBCOMPAT_START, WEBCOMPAT_END)
     return text
 
 
@@ -196,7 +216,7 @@ def source_fingerprint(root: Path) -> str:
         files.extend(Path(directory) / name for name in names if name not in {".DS_Store", ".git"})
     for path in sorted(files):
         relative = path.relative_to(root).as_posix()
-        if relative in OUTPUTS or relative in DEBT_OUTPUTS or relative in UI_OUTPUTS:
+        if relative in OUTPUTS or relative in DEBT_OUTPUTS or relative in UI_OUTPUTS or relative in WEBCOMPAT_OUTPUTS:
             continue
         if path.is_symlink():
             raise ValueError(f"source snapshot does not follow symlinks: {relative}")
@@ -452,6 +472,17 @@ def ui_block(data: dict) -> str:
         UI_END])
 
 
+def webcompat_block(data: dict) -> str:
+    current = next((milestone for milestone in data["milestones"] if milestone["completed"] < milestone["total"]), None)
+    focus = f" Current wave: **{current['id']} {current['label']}**, {current['percent']}% done." if current else ""
+    return "\n".join([WEBCOMPAT_START, "", "## Real-world web compatibility", "",
+        "[![Rustic real-world web compatibility map](docs/progress/webcompat.svg)](docs/progress/webcompat.md)", "",
+        f"**Real-world web compatibility: {data['percent']}%** ({data['verified_percent']}% verified complete + {data['partial_percent']}% partial credit) — "
+        f"{data['completed']}/{data['total']} capabilities complete and {data['in_progress']} in progress across {len(data['groups'])} areas.{focus}", "",
+        "This tracker measures making Rustic accurately render and run any live website — including hard modern apps like google.com and youtube.com — as planned in [docs/WEB_COMPAT_PLAN.md](docs/WEB_COMPAT_PLAN.md).", "",
+        WEBCOMPAT_END])
+
+
 def replace_block(text: str, start: str, end: str, block: str) -> str:
     before, rest = text.split(start)
     _, after = rest.split(end)
@@ -487,6 +518,16 @@ def generate(root: Path) -> tuple[dict, dict[Path, str]]:
                         root / UI_OUTPUTS[2]: summary(measured_ui, UI)})
         if UI_START in readme:
             readme = replace_block(readme, UI_START, UI_END, ui_block(measured_ui))
+    webcompat_path = root / WEBCOMPAT_CATALOG
+    if webcompat_path.is_file():
+        webcompat = json.loads(webcompat_path.read_text(encoding="utf-8"))
+        validate(webcompat, root, WEBCOMPAT)
+        measured_wc = measure(webcompat, None)
+        outputs.update({root / WEBCOMPAT_OUTPUTS[0]: render_svg(measured_wc, WEBCOMPAT),
+                        root / WEBCOMPAT_OUTPUTS[1]: json.dumps(measured_wc, indent=2) + "\n",
+                        root / WEBCOMPAT_OUTPUTS[2]: summary(measured_wc, WEBCOMPAT)})
+        if WEBCOMPAT_START in readme:
+            readme = replace_block(readme, WEBCOMPAT_START, WEBCOMPAT_END, webcompat_block(measured_wc))
     outputs[root / "README.md"] = readme
     return data, outputs
 

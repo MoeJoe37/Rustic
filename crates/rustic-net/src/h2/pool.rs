@@ -136,6 +136,24 @@ impl std::fmt::Debug for Pool {
 }
 
 impl Pool {
+    /// Export an `Alt-Svc` persistence snapshot for profile storage (TD-262).
+    pub fn encode_alt_svc_snapshot(&self, now_instant: Instant, now_unix_secs: u64) -> Vec<u8> {
+        self.alternatives
+            .encode_snapshot(now_instant, now_unix_secs)
+    }
+
+    /// Restore an `Alt-Svc` persistence snapshot loaded from profile storage (TD-262).
+    pub fn decode_alt_svc_snapshot(
+        &self,
+        data: &[u8],
+        now_instant: Instant,
+        now_unix_secs: u64,
+    ) -> Result<usize, String> {
+        self.alternatives
+            .decode_snapshot(data, now_instant, now_unix_secs)
+            .map_err(|error| format!("{error:?}"))
+    }
+
     /// Record a response's `Alt-Svc` fields for the origin and partition
     /// of `key` (an `https` exchange).
     pub(crate) fn note_alt_svc(

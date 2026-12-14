@@ -160,6 +160,18 @@ pub enum Ime {
     Disabled,
 }
 
+/// Native OS cursor shape requested by the browser content.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CursorShape {
+    /// Standard arrow cursor.
+    #[default]
+    Default,
+    /// Hand/pointer cursor over links and clickable controls.
+    Pointer,
+    /// I-beam cursor over text fields and selectable text.
+    Text,
+}
+
 /// One user input, in the order the platform reported it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
@@ -172,9 +184,18 @@ pub enum Input {
     /// A primary click inside the trusted strip, in CSS pixels from its
     /// top-left corner.
     ChromeClick(f64, f64),
+    /// A primary click inside the trusted left vertical sidebar, in CSS pixels
+    /// from the sidebar's top-left corner (below the strip).
+    SidebarClick(f64, f64),
     /// A primary click on the page, in CSS pixels from the page area's
-    /// top-left corner (below the strip).
+    /// top-left corner (below the strip and to the right of the sidebar).
     PageClick(f64, f64, Modifiers),
+    /// A middle-button click on the page (for example opening a link in a new
+    /// tab), in CSS pixels from the page area's top-left corner.
+    PageMiddleClick(f64, f64, Modifiers),
+    /// Pointer movement inside the page area, in CSS pixels from its top-left
+    /// corner (drives hover states and OS cursor shapes).
+    PageHover(f64, f64),
     /// A scroll request (wheel, touchpad, or a scrolling key the content
     /// did not use).
     Scroll(ScrollInput),
@@ -248,6 +269,23 @@ pub trait Content {
         Ok(None)
     }
 
+    /// The trusted left vertical sidebar's width in CSS pixels (`0.0` when
+    /// hidden or in compact mode).
+    fn sidebar_width(&self) -> f64 {
+        0.0
+    }
+
+    /// The trusted left vertical sidebar at `width × height` device pixels
+    /// below the top strip, drawn by the host, never by the page.
+    fn sidebar(
+        &mut self,
+        _width: u32,
+        _height: u32,
+        _scale: f64,
+    ) -> Result<Option<Surface>, String> {
+        Ok(None)
+    }
+
     /// One user input. Unhandled keys fall back to scrolling (arrows, Page
     /// Up/Down, space, Home, End, which arrive again as [`Input::Scroll`])
     /// and closing (Escape).
@@ -311,6 +349,11 @@ pub trait Content {
     /// Whether the window should fill the screen without decorations.
     fn fullscreen(&self) -> bool {
         false
+    }
+
+    /// Native OS cursor shape for the current pointer position.
+    fn cursor(&self) -> CursorShape {
+        CursorShape::Default
     }
 
     /// The trusted strip as assistive technology sees it: its tabs,
@@ -380,15 +423,75 @@ pub fn present(
     height: u32,
     buffer: &mut [u32],
 ) -> u32 {
+    present_with_sidebar(page, chrome, None, width, height, buffer).0
+}
+
+/// Write a frame into a window buffer of `width × height` 0RGB pixels: the
+/// `chrome` strip at the top, the optional trusted `sidebar` along the left
+/// below `chrome`, and `page` in the remaining viewport. Page pixels never
+/// reach either the top strip or the left sidebar. Returns `(strip_height,
+/// sidebar_width)` in device pixels.
+pub fn present_with_sidebar(
+    page: &Surface,
+    chrome: Option<&Surface>,
+    sidebar: Option<&Surface>,
+    width: u32,
+    height: u32,
+    buffer: &mut [u32],
+) -> (u32, u32) {
     let top = chrome.map_or(0, |chrome| chrome.height().min(height));
-    let start = (top as usize)
-        .saturating_mul(width as usize)
-        .min(buffer.len());
-    present_over_white(page, width, height - top, &mut buffer[start..]);
+    let left = sidebar.map_or(0, |sb| sb.width().min(width));
     if let Some(chrome) = chrome {
+        let start = (top as usize)
+            .saturating_mul(width as usize)
+            .min(buffer.len());
         present_over_white(chrome, width, top, &mut buffer[..start]);
     }
-    top
+    if left == 0 {
+        let start = (top as usize)
+            .saturating_mul(width as usize)
+            .min(buffer.len());
+        present_over_white(page, width, height - top, &mut buffer[start..]);
+        return (top, 0);
+    }
+    let page_pixels = page.premultiplied();
+    let sb_pixels = sidebar.map(Surface::premultiplied);
+    for y in top..height {
+        let local_y = y - top;
+        let row_offset = (y as usize).saturating_mul(width as usize);
+        for x in 0..width {
+            let Some(slot) = buffer.get_mut(row_offset + x as usize) else {
+                return (top, left);
+            };
+            if x < left {
+                *slot = if let (Some(sb), Some(px)) = (sidebar, sb_pixels) {
+                    if x < sb.width() && local_y < sb.height() {
+                        let i = ((local_y * sb.width() + x) * 4) as usize;
+                        let bg = 255 - u32::from(px[i + 3]);
+                        let ch = |c: u8| (u32::from(c) + bg).min(255);
+                        (ch(px[i]) << 16) | (ch(px[i + 1]) << 8) | ch(px[i + 2])
+                    } else {
+                        0x0005_0505
+                    }
+                } else {
+                    0x0005_0505
+                };
+            } else {
+                let px_x = x - left;
+                *slot = if px_x < page.width() && local_y < page.height() {
+                    let i = ((local_y * page.width() + px_x) * 4) as usize;
+                    let white = 255 - u32::from(page_pixels[i + 3]);
+                    let ch = |c: u8| (u32::from(c) + white).min(255);
+                    (ch(page_pixels[i]) << 16)
+                        | (ch(page_pixels[i + 1]) << 8)
+                        | ch(page_pixels[i + 2])
+                } else {
+                    0x00FF_FFFF
+                };
+            }
+        }
+    }
+    (top, left)
 }
 
 /// Write `surface` into a window buffer of `width × height` 0RGB pixels,

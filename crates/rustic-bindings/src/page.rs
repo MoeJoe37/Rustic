@@ -50,6 +50,7 @@ mod html_collections;
 mod indexeddb;
 mod inline_style;
 mod media;
+mod media_element;
 mod media_queries;
 mod messaging;
 mod mixins;
@@ -79,6 +80,7 @@ mod url;
 mod view_transitions;
 mod wasm;
 mod web_storage;
+mod webcompat;
 mod webgl;
 mod webgpu;
 mod websocket;
@@ -458,6 +460,8 @@ struct Page {
     webgpu: webgpu::WebGpuState,
     /// Per-page Web Audio, WebCodecs, Media Capabilities, MSE, and EME state.
     media: media::MediaState,
+    /// Per-element `<video>` and `<audio>` (`HTMLMediaElement`) playback state.
+    media_elements: media_element::MediaElements,
     /// Per-page Device & App APIs state.
     devices: devices::DevicesState,
     /// Per-page Modern Web / SPA APIs state.
@@ -910,8 +914,10 @@ fn install_page(
     filesystem::install(agent)?;
     webgpu::install(agent)?;
     media::install(agent)?;
+    media_element::install(agent)?;
     devices::install(agent)?;
     modern_web::install(agent)?;
+    webcompat::install(agent)?;
     let modern_web = modern_web::ModernWebState::new(agent)?;
     let privacy = privacy::install(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
@@ -982,6 +988,7 @@ fn install_page(
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
+        media_elements: media_element::MediaElements::default(),
         devices: devices::DevicesState::default(),
         modern_web,
     }))?;
@@ -1086,6 +1093,7 @@ pub(super) fn install_worker_page(
     workers::install(agent)?;
     let performance = performance::PerformanceState::new(agent, "about:blank")?;
     modern_web::install_worker(agent)?;
+    webcompat::install_worker(agent)?;
     let modern_web = modern_web::ModernWebState::new_worker(agent)?;
     let privacy = privacy::install_worker(agent)?;
 
@@ -1190,6 +1198,7 @@ pub(super) fn install_worker_page(
         filesystem: filesystem::FilesystemState::default(),
         webgpu: webgpu::WebGpuState::default(),
         media: media::MediaState::default(),
+        media_elements: media_element::MediaElements::default(),
         devices: devices::DevicesState::default(),
         modern_web,
     }))

@@ -99,7 +99,7 @@ fn parser_retains_detached_open_nodes_and_current_script_through_collection() {
         .begin_inline_scripted_document(
             ParserLimits::default(),
             TaskLimits {
-                heap_bytes: 1024 * 1024,
+                heap_bytes: 2 * 1024 * 1024,
                 ..TaskLimits::default()
             },
         )

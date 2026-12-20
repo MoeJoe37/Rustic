@@ -233,6 +233,7 @@ pub(crate) fn granted_local_document(
             local: true,
             storage: false,
             charsets: RefCell::new(HashMap::new()),
+            cookies: RefCell::default(),
             streamed: std::cell::Cell::new(false),
         }),
         bytes: RefCell::new(bytes),
@@ -456,6 +457,7 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
         local: document.local,
         storage: document.storage,
         charsets: RefCell::new(HashMap::new()),
+        cookies: RefCell::default(),
         streamed: std::cell::Cell::new(document.streamed),
     });
     let transport_encoding = document
@@ -883,6 +885,7 @@ struct BrokeredSession {
     local: bool,
     storage: bool,
     charsets: RefCell<HashMap<String, String>>,
+    cookies: RefCell<rustic_net::cookie::CookieJar>,
     /// The broker still has more of the document body (TD-165).
     streamed: std::cell::Cell<bool>,
 }
@@ -1122,6 +1125,48 @@ impl Session for BrokeredSession {
                 link: Rc::clone(&self.link),
             }) as Rc<dyn StorageHost>
         }))
+    }
+
+    fn cookie_header_for_script(&self) -> String {
+        use rustic_net::cookie::CookieContext;
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let context = CookieContext {
+            url: &self.url,
+            same_site: true,
+            top_level_navigation: false,
+            safe_method: true,
+            http_api: false,
+            top_level_site: None,
+        };
+        let mut jar = self.cookies.borrow_mut();
+        jar.cookies_for(&context, now_unix)
+            .into_iter()
+            .map(|c| format!("{}={}", c.name(), c.value()))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    fn set_cookie_from_script(&self, raw: &str) {
+        use rustic_net::cookie::CookieContext;
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let context = CookieContext {
+            url: &self.url,
+            same_site: true,
+            top_level_navigation: false,
+            safe_method: true,
+            http_api: false,
+            top_level_site: None,
+        };
+        let _ = self
+            .cookies
+            .borrow_mut()
+            .set_cookie(raw, &context, now_unix);
     }
 
     fn finish(&self) -> Result<(), String> {

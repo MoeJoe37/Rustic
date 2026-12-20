@@ -23,6 +23,7 @@ mod animations;
 mod attributes;
 mod blob;
 mod blob_url;
+mod browser_compat;
 mod cache_api;
 mod canvas;
 mod character_data;
@@ -145,6 +146,17 @@ pub struct BoxSizes {
     pub border: [f64; 2],
     /// Left and top padding: the content box's offset in the padding box.
     pub padding: [f64; 2],
+}
+
+/// Rounded integer box metrics for `offset*`, `client*`, and `scrollWidth`/`scrollHeight`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ElementMetrics {
+    /// `[offsetLeft, offsetTop, offsetWidth, offsetHeight]` in CSS pixels.
+    pub offset: [i32; 4],
+    /// `[clientLeft, clientTop, clientWidth, clientHeight]` in CSS pixels.
+    pub client: [i32; 4],
+    /// `[scrollWidth, scrollHeight]` in CSS pixels.
+    pub scroll: [i32; 2],
 }
 
 /// What the host's last image load knows about an `img` element's current
@@ -302,6 +314,18 @@ pub trait PageTree: Debug {
     /// The untransformed rounded border-fragment width in CSS pixels.
     fn offset_width(&self, _node: NodeId) -> Result<i32, LayoutReadError> {
         Ok(0)
+    }
+    /// Rounded integer layout metrics for `offset*`, `client*`, and `scroll*`.
+    fn element_metrics(&self, _node: NodeId) -> Result<ElementMetrics, LayoutReadError> {
+        Ok(ElementMetrics::default())
+    }
+    /// Topmost element at viewport coordinates `(x, y)` CSS pixels (`elementFromPoint`).
+    fn element_from_point(&self, _x: f64, _y: f64) -> Result<Option<NodeId>, LayoutReadError> {
+        Ok(None)
+    }
+    /// Elements in reverse paint order at viewport coordinates `(x, y)` (`elementsFromPoint`).
+    fn elements_from_point(&self, _x: f64, _y: f64) -> Result<Vec<NodeId>, LayoutReadError> {
+        Ok(Vec::new())
     }
     /// The transformed border-fragment bounds as `[x, y, width, height]`.
     fn client_rect(&self, _node: NodeId) -> Result<[f64; 4], LayoutReadError> {
@@ -466,6 +490,10 @@ struct Page {
     devices: devices::DevicesState,
     /// Per-page Modern Web / SPA APIs state.
     modern_web: modern_web::ModernWebState,
+    /// Host cookie jar access for `document.cookie`.
+    cookies: RefCell<Option<Rc<dyn CookieHost>>>,
+    /// Broad web compatibility APIs and dynamic script activation state.
+    compat: browser_compat::CompatState,
 }
 
 impl ExecutionHost for Page {
@@ -920,6 +948,8 @@ fn install_page(
     webcompat::install(agent)?;
     let modern_web = modern_web::ModernWebState::new(agent)?;
     let privacy = privacy::install(agent)?;
+    browser_compat::install(agent)?;
+    let compat = browser_compat::CompatState::new(agent)?;
     let mut animations = animations::Animations::new(agent, tree.animations())?;
     let document_timeline = animations::create_document_timeline(agent)?;
     animations.set_document_timeline(document_timeline);
@@ -991,6 +1021,8 @@ fn install_page(
         media_elements: media_element::MediaElements::default(),
         devices: devices::DevicesState::default(),
         modern_web,
+        cookies: RefCell::new(None),
+        compat,
     }))?;
     events::register_target(agent, navigation_object)?;
     animations::register_document_timeline(agent, document_timeline)
@@ -1096,6 +1128,7 @@ pub(super) fn install_worker_page(
     webcompat::install_worker(agent)?;
     let modern_web = modern_web::ModernWebState::new_worker(agent)?;
     let privacy = privacy::install_worker(agent)?;
+    let compat = browser_compat::CompatState::new_worker(agent)?;
 
     // Remove Window-only globals so workers do not expose `Window`, `Document`, `HTMLElement`, `customElements`, `navigation`, or Window `postMessage`.
     let global = agent.intrinsics.global;
@@ -1201,6 +1234,8 @@ pub(super) fn install_worker_page(
         media_elements: media_element::MediaElements::default(),
         devices: devices::DevicesState::default(),
         modern_web,
+        cookies: RefCell::new(None),
+        compat,
     }))
 }
 
@@ -1418,6 +1453,40 @@ pub fn attach_profile(
         *page.profile.borrow_mut() = Some((profile, storage_key));
         Ok(())
     })
+}
+
+/// Host cookie jar access for `document.cookie`.
+pub trait CookieHost: Debug {
+    /// Serialized non-HttpOnly `name=value; ...` pairs for the document URL.
+    fn cookie_string(&self) -> String;
+    /// Parse and store a `document.cookie = ...` assignment.
+    fn set_cookie(&self, raw: &str);
+}
+
+/// Attach the host's cookie jar for `document.cookie`.
+pub fn attach_cookies(agent: &mut Agent, host: Rc<dyn CookieHost>) -> JsResult<()> {
+    with_page(agent, |_, page| {
+        *page.cookies.borrow_mut() = Some(host);
+        Ok(())
+    })
+}
+
+/// Collect active `adoptedStyleSheets` CSS texts for the main document (`None`)
+/// and each shadow root (`Some(id)`).
+pub fn adopted_stylesheets(agent: &mut Agent) -> Vec<(Option<NodeId>, String)> {
+    browser_compat::adopted_stylesheets(agent)
+}
+
+/// Current document URL as observed by `document.URL` / `window.location`.
+pub fn document_url(agent: &Agent) -> rustic_url::Url {
+    agent
+        .execution_host()
+        .as_ref()
+        .and_then(|host| host.as_any().downcast_ref::<Page>())
+        .map_or_else(
+            || rustic_url::Url::parse("about:blank", None).expect("about:blank is valid"),
+            |page| page.modern_web.current_url(),
+        )
 }
 
 pub(super) fn page_profile(
@@ -1817,6 +1886,15 @@ fn wrap(
         {
             custom_elements::builtins::wrapper(element.name().local())
         }
+        NodeKind::Element(element)
+            if element.name().namespace() == Some(rustic_dom::SVG_NAMESPACE) =>
+        {
+            if element.name().local() == "svg" {
+                "SVGSVGElement"
+            } else {
+                "SVGElement"
+            }
+        }
         NodeKind::Element(_) => "Element",
         NodeKind::Text(_) => "Text",
         NodeKind::Comment(_) => "Comment",
@@ -2139,8 +2217,22 @@ fn insert_child(
     value: Value,
     before: Value,
 ) -> JsResult<Value> {
-    with_mut_tree(agent, receiver, |agent, target, wrappers, parent| {
+    let mut activated = Vec::new();
+    let result = with_mut_tree(agent, receiver, |agent, target, wrappers, parent| {
         let child = identity(agent, wrappers, value, WrapperKind::Node)?;
+        let collect_diff = child.document() != parent.document()
+            || matches!(
+                target.node(child).map(Node::kind),
+                Ok(NodeKind::DocumentFragment)
+            );
+        let prev_children = if collect_diff {
+            target
+                .children(parent)
+                .map(|c| c.collect::<std::collections::HashSet<_>>())
+                .unwrap_or_default()
+        } else {
+            std::collections::HashSet::new()
+        };
         let before = if before.is_nullish() {
             None
         } else {
@@ -2154,8 +2246,21 @@ fn insert_child(
             Some(node)
         };
         insert_node(agent, target, wrappers, child, parent, before)?;
+        if collect_diff {
+            if let Ok(children) = target.children(parent) {
+                for id in children {
+                    if !prev_children.contains(&id) {
+                        activated.push(id);
+                    }
+                }
+            }
+        } else {
+            activated.push(child);
+        }
         Ok(value)
-    })
+    })?;
+    browser_compat::maybe_activate_nodes(agent, &activated)?;
+    Ok(result)
 }
 
 fn insert_node(

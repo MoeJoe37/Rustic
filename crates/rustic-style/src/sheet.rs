@@ -2,15 +2,16 @@
 //! and typed declarations, the cascade layers they belong to, plus the
 //! diagnostics for everything dropped.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use rustic_base::SourceSpan;
 use rustic_css::{
-    AtRule, BlockItem, ComponentValue, ContainerQueryList, CssError, CssParser, CustomValue,
-    Declaration, DeclaredValue, MediaQueryList, NamespaceMap, PropertyDeclaration, PropertyError,
-    PropertySyntax, Rule, SelectorErrorKind, SelectorList, Token, UnparsedValue, Value,
-    parse_block_contents, parse_container_query_list, parse_declaration_quirks,
+    AtRule, BlockItem, ComponentValue, ContainerQueryList, CssError, CssLimits, CssParser,
+    CustomValue, Declaration, DeclaredValue, MediaQueryList, NamespaceMap, PropertyDeclaration,
+    PropertyError, PropertySyntax, Rule, SelectorErrorKind, SelectorList, Token, UnparsedValue,
+    Value, parse_block_contents, parse_container_query_list, parse_declaration_quirks,
     parse_media_query_list, parse_nested_selector_list, parse_scoped_selector_list,
     parse_selector_list,
 };
@@ -1004,6 +1005,78 @@ impl StyleSheet {
         collect_imports: bool,
         quirks: bool,
     ) -> Result<(Self, Vec<ImportRule>, Vec<StyleDiagnostic>), CssError> {
+        const MIN_CACHE_BYTES: usize = 16 * 1024;
+        const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
+        const MAX_CACHE_ENTRIES: usize = 16;
+
+        #[derive(Clone, Copy, Eq, PartialEq)]
+        struct CacheKey {
+            origin: Origin,
+            collect_imports: bool,
+            quirks: bool,
+            len: usize,
+            hash: u64,
+        }
+
+        struct CacheEntry {
+            key: CacheKey,
+            source: String,
+            sheet: StyleSheet,
+            imports: Vec<ImportRule>,
+            diagnostics: Vec<StyleDiagnostic>,
+        }
+
+        #[derive(Default)]
+        struct SheetCache {
+            entries: VecDeque<CacheEntry>,
+            total_bytes: usize,
+        }
+
+        fn fnv1a_64(bytes: &[u8]) -> u64 {
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for &b in bytes {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            h
+        }
+
+        thread_local! {
+            static SHEET_CACHE: RefCell<SheetCache> = RefCell::new(SheetCache::default());
+        }
+
+        let cache_key =
+            if source.len() >= MIN_CACHE_BYTES && parser.limits() == CssLimits::default() {
+                parser.check_cancelled()?;
+                let key = CacheKey {
+                    origin,
+                    collect_imports,
+                    quirks,
+                    len: source.len(),
+                    hash: fnv1a_64(source.as_bytes()),
+                };
+                if let Some(hit) = SHEET_CACHE.with(|cache| {
+                    let mut cache = cache.borrow_mut();
+                    let pos = cache
+                        .entries
+                        .iter()
+                        .position(|e| e.key == key && e.source == source)?;
+                    let entry = cache.entries.remove(pos)?;
+                    let cloned = (
+                        entry.sheet.clone(),
+                        entry.imports.clone(),
+                        entry.diagnostics.clone(),
+                    );
+                    cache.entries.push_back(entry);
+                    Some(cloned)
+                }) {
+                    return Ok(hit);
+                }
+                Some(key)
+            } else {
+                None
+            };
+
         let sheet = parser.stylesheet(source)?.value;
         let mut builder = Builder {
             sheet: StyleSheet {
@@ -1200,6 +1273,27 @@ impl StyleSheet {
             }
         }
         let imports = builder.imports.unwrap_or_default();
+        if let Some(key) = cache_key.filter(|_| source.len() <= MAX_CACHE_BYTES) {
+            SHEET_CACHE.with(|cache| {
+                let mut cache = cache.borrow_mut();
+                while cache.entries.len() >= MAX_CACHE_ENTRIES
+                    || cache.total_bytes.saturating_add(source.len()) > MAX_CACHE_BYTES
+                {
+                    let Some(old) = cache.entries.pop_front() else {
+                        break;
+                    };
+                    cache.total_bytes = cache.total_bytes.saturating_sub(old.source.len());
+                }
+                cache.total_bytes = cache.total_bytes.saturating_add(source.len());
+                cache.entries.push_back(CacheEntry {
+                    key,
+                    source: source.to_owned(),
+                    sheet: builder.sheet.clone(),
+                    imports: imports.clone(),
+                    diagnostics: builder.diagnostics.clone(),
+                });
+            });
+        }
         Ok((builder.sheet, imports, builder.diagnostics))
     }
 

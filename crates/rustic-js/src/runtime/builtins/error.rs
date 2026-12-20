@@ -122,11 +122,14 @@ fn stack_getter(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> 
     };
     let name = text(agent, PropertyKey::String(agent.names.name), "Error");
     let message = text(agent, PropertyKey::String(agent.names.message), "");
-    let header = match (name.is_empty(), message.is_empty()) {
+    let mut header = match (name.is_empty(), message.is_empty()) {
         (_, true) => name,
         (true, false) => message,
         (false, false) => format!("{name}: {message}"),
     };
+    if let Some(trace) = agent.error_stack_trace(o) {
+        header.push_str(trace);
+    }
     agent.string(&header)
 }
 
@@ -194,6 +197,7 @@ pub(crate) fn new_aggregate_error(agent: &mut Agent, errors: Value) -> JsResult<
     let o = agent
         .heap
         .alloc_object(Object::new(Class::Error, Some(prototype)))?;
+    agent.record_error_stack(o);
     let errors_key = agent.heap.key("errors")?;
     agent.define_property_or_throw(
         o,
@@ -226,6 +230,7 @@ fn construct_error(agent: &mut Agent, default: ObjectId, args: &[Value]) -> JsRe
     let o = agent
         .heap
         .alloc_object(Object::new(Class::Error, Some(prototype)))?;
+    agent.record_error_stack(o);
     let message = arg(args, 0);
     if message != Value::UNDEFINED {
         let text = agent.to_string(message)?;

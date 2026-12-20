@@ -207,7 +207,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
         agent,
         "CSSStyleSheet",
         Some("StyleSheet"),
-        illegal_constructor,
+        super::browser_compat::construct_css_style_sheet,
         0,
         &[
             ("cssRules", "get cssRules", slot::<SHEET_RULES>),
@@ -381,6 +381,47 @@ fn new_record(agent: &mut Agent, object: Value, slots: &[Value]) -> JsResult<Pri
         agent.weak_map_set(page.cssom.records, object, record.value())
     })?;
     Ok(record)
+}
+
+pub(super) fn sheet_slot_rules(agent: &mut Agent, this: Value) -> JsResult<Value> {
+    slot::<SHEET_RULES>(agent, this, &[])
+}
+
+pub(super) fn sheet_owner_node(agent: &mut Agent, this: Value) -> JsResult<Value> {
+    slot::<SHEET_OWNER>(agent, this, &[])
+}
+
+pub(super) fn sheet_media_list(agent: &mut Agent, text: &str) -> JsResult<Value> {
+    media_list(agent, text)
+}
+
+pub(super) fn register_sheet_slots(
+    agent: &mut Agent,
+    sheet: Value,
+    owner: Value,
+    media: Value,
+    rules: Value,
+    source: Value,
+) -> JsResult<()> {
+    new_record(agent, sheet, &[owner, rules, media, source]).map(drop)
+}
+
+pub(super) fn sheet_rules_from_css(agent: &mut Agent, sheet: Value, css: &str) -> JsResult<Value> {
+    let parsed = CssomSheet::parse(css);
+    let mut vals = Vec::with_capacity(parsed.rules.len());
+    for rule in &parsed.rules {
+        vals.push(rule_object(agent, rule, Value::NULL, sheet)?);
+    }
+    new_list(agent, "CSSRuleList", &vals, None)
+}
+
+pub(super) fn style_element_sheet(
+    agent: &mut Agent,
+    owner: Value,
+    text: &str,
+    media: &str,
+) -> JsResult<Value> {
+    sheet_for(agent, owner, text, media)
 }
 
 /// A list object of `interface` holding `items`, readable by index.

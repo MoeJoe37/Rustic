@@ -1794,6 +1794,7 @@ pub fn resolve_prefixed_property_name(name: &str) -> &str {
         "-webkit-filter" => "filter",
         "-webkit-backdrop-filter" => "backdrop-filter",
         "-webkit-clip-path" => "clip-path",
+        "-webkit-mask" => "mask",
         "-webkit-mask-image" => "mask-image",
         "-webkit-mask-mode" => "mask-mode",
         "-webkit-flex" => "flex",
@@ -2032,6 +2033,7 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
         P::BackgroundOrigin,
         P::BackgroundClip,
     ];
+    const MASK: &[P] = &[P::MaskImage, P::MaskMode];
     if let Some(longhands) = crate::logical::shorthand_longhands(name) {
         return Some(longhands);
     }
@@ -2071,6 +2073,7 @@ pub fn longhands_of(name: &str) -> Option<&'static [PropertyId]> {
         "border-radius" => BORDER_RADIUS,
         "font" => FONT,
         "background" => BACKGROUND,
+        "mask" => MASK,
         "transition" => crate::animation::TRANSITION,
         "animation" => crate::animation::ANIMATION,
         "animation-range" => &[P::AnimationRangeStart, P::AnimationRangeEnd],
@@ -3417,6 +3420,7 @@ pub(crate) fn shorthand_quirks(
             Some(vec![PropertyValue::Gap(row), PropertyValue::Gap(column)])
         }
         "background" => background::shorthand_quirks(parts, quirks),
+        "mask" => background::mask_shorthand(parts),
         "grid-row" | "grid-column" => crate::grid::line_shorthand(parts),
         "grid-area" => crate::grid::area_shorthand(parts),
         "grid-template" => crate::grid::template_shorthand(parts),
@@ -3687,5 +3691,66 @@ impl fmt::Display for PropertyDeclaration {
             f.write_str(" !important")?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod mask_shorthand_tests {
+    use super::*;
+    use crate::{CssParser, Image, MaskMode};
+
+    #[test]
+    fn mask_and_webkit_mask_shorthands_expand_to_mask_longhands() {
+        let parser = CssParser::default();
+        let sheet = parser
+            .stylesheet(
+                r#".a { mask: url("icon.svg") no-repeat; }
+                   .b { -webkit-mask: url("a.svg") alpha center / contain no-repeat; }"#,
+            )
+            .expect("stylesheet")
+            .value;
+        assert_eq!(sheet.rules.len(), 2);
+
+        let decls = |idx: usize| -> Vec<PropertyDeclaration> {
+            let crate::Rule::Qualified(q) = &sheet.rules[idx] else {
+                panic!("expected qualified rule");
+            };
+            let parsed = crate::parse_block_contents(&q.block, 32).value;
+            let mut out = Vec::new();
+            for item in parsed {
+                if let crate::BlockItem::Declaration(d) = item {
+                    out.extend(parse_declaration(&d).expect("mask decl"));
+                }
+            }
+            out
+        };
+
+        let a = decls(0);
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0].property, PropertyId::MaskImage);
+        assert_eq!(
+            a[0].value,
+            DeclaredValue::Value(PropertyValue::MaskImage(vec![Image::Url(
+                "icon.svg".to_owned()
+            )]))
+        );
+        assert_eq!(
+            a[1].value,
+            DeclaredValue::Value(PropertyValue::MaskMode(vec![MaskMode::MatchSource]))
+        );
+
+        let b = decls(1);
+        assert_eq!(b.len(), 2);
+        assert_eq!(b[0].property, PropertyId::MaskImage);
+        assert_eq!(
+            b[0].value,
+            DeclaredValue::Value(PropertyValue::MaskImage(vec![Image::Url(
+                "a.svg".to_owned()
+            )]))
+        );
+        assert_eq!(
+            b[1].value,
+            DeclaredValue::Value(PropertyValue::MaskMode(vec![MaskMode::Alpha]))
+        );
     }
 }

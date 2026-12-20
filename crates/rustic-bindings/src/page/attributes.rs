@@ -174,6 +174,7 @@ fn set_attribute(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult
         .filter(|name| !name.is_empty() && !name.chars().any(|c| c == '=' || excluded_name_char(c)))
         .ok_or_else(|| invalid_name(agent))?;
 
+    let lower_name = name.to_ascii_lowercase();
     let watched = elements::watch_attribute(agent, id, false, &name)?;
     with_mut_tree(agent, receiver, |agent, document, _, id| {
         let node = document
@@ -194,6 +195,9 @@ fn set_attribute(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult
         Ok(())
     })?;
     elements::attribute_changed(agent, receiver, watched)?;
+    if matches!(lower_name.as_str(), "src" | "href" | "rel") {
+        super::browser_compat::maybe_activate_nodes(agent, &[id])?;
+    }
     Ok(Value::UNDEFINED)
 }
 

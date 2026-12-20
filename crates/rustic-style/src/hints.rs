@@ -26,6 +26,7 @@ use crate::ElementView;
 
 const HTML: &str = "http://www.w3.org/1999/xhtml";
 const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+const SVG: &str = "http://www.w3.org/2000/svg";
 
 /// MathML children styled by their position among their siblings
 /// (MathML Core §3, approximated with CSS: TD-221): the fraction rule
@@ -373,11 +374,78 @@ fn table_border<E: ElementView>(table: &E) -> Option<u32> {
     attribute(table, "border").map(|v| non_negative_integer(&v).unwrap_or(1))
 }
 
+/// Validate and normalize an SVG `width` or `height` presentation attribute
+/// into a safe CSS length/percentage/`auto` string (SVG 2 §5.1.2).
+fn svg_length_hint(value: &str) -> Option<String> {
+    let trimmed = value.trim_matches(is_space);
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.eq_ignore_ascii_case("auto") {
+        return Some("auto".to_owned());
+    }
+    let integer: String = trimmed.chars().take_while(char::is_ascii_digit).collect();
+    let (n, rest) = if !integer.is_empty() {
+        let mut n: f64 = integer.parse().ok()?;
+        let mut rest = &trimmed[integer.len()..];
+        if let Some(fraction) = rest.strip_prefix('.') {
+            let digits: String = fraction.chars().take_while(char::is_ascii_digit).collect();
+            if digits.is_empty() {
+                return None;
+            }
+            n += format!("0.{digits}").parse::<f64>().ok()?;
+            rest = &fraction[digits.len()..];
+        }
+        (n, rest)
+    } else {
+        let fraction = trimmed.strip_prefix('.')?;
+        let digits: String = fraction.chars().take_while(char::is_ascii_digit).collect();
+        if digits.is_empty() {
+            return None;
+        }
+        let n: f64 = format!("0.{digits}").parse().ok()?;
+        (n, &fraction[digits.len()..])
+    };
+    if !n.is_finite() || n < 0.0 || n > 1e7 {
+        return None;
+    }
+    let unit = rest.trim_matches(is_space).to_ascii_lowercase();
+    let css_unit = match unit.as_str() {
+        "" | "px" => "px",
+        "%" | "em" | "rem" | "ex" | "ch" | "pt" | "pc" | "in" | "cm" | "mm" | "q" | "vw" | "vh"
+        | "vmin" | "vmax" => unit.as_str(),
+        _ => return None,
+    };
+    Some(format!("{}{css_unit}", number(n)))
+}
+
+fn svg_presentational_hints<E: ElementView>(element: &E) -> String {
+    if element.local_name() != "svg" {
+        return String::new();
+    }
+    let mut css = String::new();
+    for prop in ["width", "height"] {
+        if let Some(val) = attribute(element, prop)
+            .as_deref()
+            .and_then(svg_length_hint)
+        {
+            css.push_str(prop);
+            css.push_str(": ");
+            css.push_str(&val);
+            css.push_str("; ");
+        }
+    }
+    css
+}
+
 /// CSS declarations for `element`'s presentational hints, or an empty
 /// string.
 pub(crate) fn presentational_hints<E: ElementView>(element: &E) -> String {
     if element.namespace() == Some(MATHML) {
         return mathml_position_hints(element);
+    }
+    if element.namespace() == Some(SVG) {
+        return svg_presentational_hints(element);
     }
     if !is_html(element) {
         return String::new();

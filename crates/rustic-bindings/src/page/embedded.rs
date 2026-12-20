@@ -294,6 +294,7 @@ fn set<const I: usize>(agent: &mut Agent, this: Value, args: &[Value]) -> JsResu
         Kind::Cors if arg == Value::NULL => None,
         _ => Some(to_dom_string(agent, arg, DomStringConversion::Default)?),
     };
+    let target_id = super::traversal::node_of(agent, this)?;
     with_mut_tree(agent, this, |agent, document, _, id| {
         let result = match value {
             Some(value) => {
@@ -305,6 +306,9 @@ fn set<const I: usize>(agent: &mut Agent, this: Value, args: &[Value]) -> JsResu
         };
         result.map_err(|error| dom_exception::from_dom_error(agent, error))
     })?;
+    if matches!(attribute, "src" | "href" | "rel") {
+        super::browser_compat::maybe_activate_nodes(agent, &[target_id])?;
+    }
     Ok(Value::UNDEFINED)
 }
 

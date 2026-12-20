@@ -147,7 +147,13 @@ fn setup(url: &str, fetch: Option<Rc<MockFetchHost>>) -> (Agent, Rc<TestTree>) {
 }
 
 fn eval_text(agent: &mut Agent, source: &str) -> String {
-    let value = agent.evaluate(source).expect("js eval");
+    let value = match agent.evaluate(source) {
+        Ok(v) => v,
+        Err(rustic_js::EvalError::Throw(err)) => {
+            panic!("js eval threw: {}", agent.describe_value(err));
+        }
+        Err(other) => panic!("js eval failed: {other:?}"),
+    };
     let id = agent.to_string(value).expect("to_string");
     agent.heap.string(id).to_text()
 }
@@ -424,5 +430,97 @@ fn storage_access_api_enforces_activation_and_secure_context() {
     assert_eq!(
         eval_text(&mut agent, "saaActivated.join('|')"),
         "rsa:ok|rsafor:ok"
+    );
+}
+
+#[test]
+fn browser_compat_title_events_svg_and_worker_isolation() {
+    let (mut agent, _tree) = setup("https://app.example/page", None);
+    let out = eval_text(
+        &mut agent,
+        r#"
+        const html = document.createElement('html');
+        const head = document.createElement('head');
+        const body = document.createElement('body');
+        html.appendChild(head);
+        html.appendChild(body);
+        document.appendChild(html);
+
+        document.title = '  Hello \n\t  Rustic  ';
+        const title = document.title;
+
+        const host = document.createElement('div');
+        body.appendChild(host);
+        const sr = host.attachShadow({ mode: 'open' });
+        const st = document.createElement('style');
+        st.textContent = 'p { color: red; }';
+        sr.appendChild(st);
+        const sheetCount = sr.styleSheets.length;
+        const cs = new CSSStyleSheet();
+        cs.replaceSync('div { display: block; }');
+        document.adoptedStyleSheets = [cs];
+        const adoptedCount = document.adoptedStyleSheets.length;
+
+        let gotWheel = false;
+        host.addEventListener('wheel', (e) => {
+            gotWheel = e instanceof WheelEvent
+                && e instanceof MouseEvent
+                && e instanceof UIEvent
+                && e instanceof Event
+                && e.deltaY === 120
+                && e.deltaMode === WheelEvent.DOM_DELTA_PIXEL
+                && e.getModifierState('Shift') === true
+                && typeof e.pageX === 'number'
+                && typeof e.which === 'number';
+        });
+        host.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120, shiftKey: true, button: 0 }));
+
+        const eventsOk = (new ClipboardEvent('copy') instanceof Event)
+            && (new StorageEvent('storage', { key: 'k', newValue: 'v' }).key === 'k')
+            && (new BeforeUnloadEvent('beforeunload') instanceof Event)
+            && (new SecurityPolicyViolationEvent('securitypolicyviolation', { statusCode: 200 }).statusCode === 200)
+            && (new FormDataEvent('formdata') instanceof Event)
+            && (new KeyboardEvent('keydown', { ctrlKey: true }).keyCode === 0)
+            && (new KeyboardEvent('keydown', { ctrlKey: true }).getModifierState('Control') === true);
+
+        const svgOk = (SVGAElement.prototype instanceof SVGElement)
+            && (SVGPathElement.prototype instanceof SVGElement);
+
+        document.cookie = 'a=1';
+        host.dataset.fooBar = 'baz';
+        host.hidden = true;
+        const apisOk = document.cookie.includes('a=1')
+            && host.getAttribute('data-foo-bar') === 'baz'
+            && host.hidden === true
+            && typeof window.visualViewport === 'object'
+            && typeof window.screen === 'object'
+            && typeof window.trustedTypes === 'object'
+            && (new Image() instanceof Element)
+            && (new Option('lbl', 'val').textContent === 'lbl')
+            && typeof new XMLSerializer().serializeToString === 'function'
+            && typeof performance.timing === 'object';
+
+        [title, sheetCount, adoptedCount, gotWheel, eventsOk, svgOk, apisOk].join('|');
+        "#,
+    );
+    assert_eq!(out, "Hello Rustic|1|1|true|true|true|true");
+
+    // Verify Window-only compat constructors are not leaked into worker globals.
+    let _ = eval_text(
+        &mut agent,
+        r#"
+        globalThis.workerCompatCheck = null;
+        const wBlob = new Blob([
+            'self.postMessage([typeof WheelEvent, typeof SVGAElement, typeof CSSStyleSheet, typeof XMLSerializer].join("|"));'
+        ], { type: 'application/javascript' });
+        const w = new Worker(URL.createObjectURL(wBlob));
+        w.onmessage = (e) => { globalThis.workerCompatCheck = e.data; };
+        'started';
+        "#,
+    );
+    page::pump_workers_with_time(&mut agent, 10).expect("pump worker");
+    assert_eq!(
+        eval_text(&mut agent, "globalThis.workerCompatCheck"),
+        "undefined|undefined|undefined|undefined"
     );
 }

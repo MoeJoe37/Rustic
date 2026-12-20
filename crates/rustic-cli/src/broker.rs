@@ -593,7 +593,7 @@ fn prepare(command: &str, args: &[OsString]) -> Result<Prepared, u8> {
 pub const MAX_LIVE_RESTARTS: u32 = 3;
 /// Longest a live page may take to answer input or a frame once loaded
 /// (the load itself gets the renderer timeout).
-const LIVE_ANSWER_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+const LIVE_ANSWER_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// One frame of a live page, composited and checked by the broker.
 #[derive(Debug)]

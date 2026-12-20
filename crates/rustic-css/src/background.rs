@@ -1317,6 +1317,106 @@ pub(crate) fn shorthand_quirks(parts: &[&Value], quirks: bool) -> Option<Vec<Pro
     ])
 }
 
+/// Expand the `mask` / `-webkit-mask` shorthand into the currently supported
+/// mask longhands (`MaskImage` and `MaskMode`), accepting and skipping
+/// position/size, repeat, origin/clip, and composite keywords per layer.
+pub(crate) fn mask_shorthand(parts: &[&Value]) -> Option<Vec<PropertyValue>> {
+    let pieces = layers(parts)?;
+    let count = pieces.len();
+    let mut images = Vec::with_capacity(count);
+    let mut modes = Vec::with_capacity(count);
+    for piece in pieces {
+        let mut img: Option<Image> = None;
+        let mut mode: Option<crate::MaskMode> = None;
+        let mut has_position = false;
+        let mut has_repeat = false;
+        let mut box_count = 0usize;
+        let mut has_composite = false;
+        let mut i = 0;
+        'next: while i < piece.len() {
+            let rest = &piece[i..];
+            if img.is_none() {
+                if let Some(parsed) = image(rest[0]) {
+                    img = Some(parsed);
+                    i += 1;
+                    continue;
+                }
+            }
+            if mode.is_none() {
+                if let Some(m) = ident(rest[0]).and_then(crate::MaskMode::from_name) {
+                    mode = Some(m);
+                    i += 1;
+                    continue;
+                }
+            }
+            if !has_position {
+                for n in (1..=rest.len().min(4)).rev() {
+                    if position(&rest[..n]).is_none() {
+                        continue;
+                    }
+                    has_position = true;
+                    i += n;
+                    if piece.get(i).and_then(|v| v.token()) == Some(&Token::Delim('/')) {
+                        let after = &piece[i + 1..];
+                        let used = [2, 1]
+                            .into_iter()
+                            .filter(|&n| n <= after.len())
+                            .find_map(|n| size(&after[..n]).map(|_| n))?;
+                        i += 1 + used;
+                    }
+                    continue 'next;
+                }
+            }
+            if !has_repeat {
+                for n in [2, 1] {
+                    if rest.get(..n).and_then(repeat).is_some() {
+                        has_repeat = true;
+                        i += n;
+                        continue 'next;
+                    }
+                }
+            }
+            if !has_composite {
+                if let Some(name) = ident(rest[0]) {
+                    if matches!(
+                        name.to_ascii_lowercase().as_str(),
+                        "add" | "subtract" | "intersect" | "exclude"
+                    ) {
+                        has_composite = true;
+                        i += 1;
+                        continue;
+                    }
+                }
+            }
+            if let Some(name) = ident(rest[0]) {
+                let lower = name.to_ascii_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    "border-box"
+                        | "padding-box"
+                        | "content-box"
+                        | "fill-box"
+                        | "stroke-box"
+                        | "view-box"
+                        | "no-clip"
+                ) && box_count < 2
+                {
+                    box_count += 1;
+                    i += 1;
+                    continue;
+                }
+            }
+            return None;
+        }
+        images.push(img.unwrap_or(Image::None));
+        modes.push(mode.unwrap_or(crate::MaskMode::MatchSource));
+    }
+    Some(vec![
+        PropertyValue::MaskImage(images),
+        PropertyValue::MaskMode(modes),
+    ])
+}
+
 /// Write `items` separated by `, `.
 pub(crate) fn write_list<T: fmt::Display>(f: &mut fmt::Formatter<'_>, items: &[T]) -> fmt::Result {
     for (i, item) in items.iter().enumerate() {

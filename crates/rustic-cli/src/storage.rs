@@ -503,6 +503,18 @@ pub fn flush() -> Result<(), ProfileError> {
     }
 }
 
+/// Partitioned storage key for `origin` under `top_level_site`, or `None` when opaque.
+pub(crate) fn storage_key_for_origin(
+    origin: &rustic_url::Origin,
+    top_level_site: Option<&rustic_net::site::Site>,
+) -> Option<StorageKey> {
+    let site = match top_level_site {
+        Some(site) => site.serialize(),
+        None => PublicSuffixList::bundled().site(origin).serialize(),
+    };
+    StorageKey::new(&origin.serialize(), &site).ok()
+}
+
 /// The Web Storage host for a document with `origin` embedded under
 /// `top_level_site` (or its own site when `top_level_site` is `None`), or
 /// `None` when the origin or top-level site is opaque.
@@ -510,11 +522,7 @@ pub(crate) fn host_for_partition(
     origin: &rustic_url::Origin,
     top_level_site: Option<&rustic_net::site::Site>,
 ) -> Result<Option<Rc<dyn StorageHost>>, ProfileError> {
-    let site = match top_level_site {
-        Some(site) => site.serialize(),
-        None => PublicSuffixList::bundled().site(origin).serialize(),
-    };
-    let Ok(key) = StorageKey::new(&origin.serialize(), &site) else {
+    let Some(key) = storage_key_for_origin(origin, top_level_site) else {
         return Ok(None);
     };
     let profile = profile()?;

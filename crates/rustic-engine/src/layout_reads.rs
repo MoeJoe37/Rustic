@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Debug;
 use std::rc::Rc;
 
-use rustic_bindings::page::{BoxSizes, ComputedStyleSnapshot, LayoutReadError};
+use rustic_bindings::page::{BoxSizes, ComputedStyleSnapshot, ElementMetrics, LayoutReadError};
 use rustic_dom::{Document, NodeId};
 use rustic_html::DocumentMode;
 use rustic_style::AnimationController;
@@ -54,6 +54,10 @@ pub struct LayoutGeometry {
     /// Content and border box sizes of elements with block or atomic boxes,
     /// for ResizeObserver. Elements without an entry report zero.
     pub box_sizes: HashMap<NodeId, BoxSizes>,
+    /// Rounded integer `offset*`, `client*`, and `scrollWidth`/`scrollHeight` metrics.
+    pub element_metrics: HashMap<NodeId, ElementMetrics>,
+    /// Paint-ordered element border boxes `(node, [x, y, width, height])` for hit testing.
+    pub hit_rects: Vec<(NodeId, [f64; 4])>,
     /// Scroll containers' position ranges `[min x, min y, max x, max y]`
     /// (ADR 0064). Elements without an entry do not scroll.
     pub scroll_ranges: HashMap<NodeId, [f64; 4]>,

@@ -309,6 +309,7 @@ pub struct LoadedDocument {
     controls: ControlStates,
     /// The binary `FontFace`s the page's scripts added (TD-213).
     script_fonts: Vec<rustic_engine::ScriptFontFace>,
+    adopted_stylesheets: Vec<(Option<rustic_dom::NodeId>, String)>,
     /// Active `<canvas>` 2D backing stores painted by script.
     canvas_images: HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>,
 }
@@ -351,6 +352,7 @@ impl LoadedDocument {
             scroll: Some(&self.scroll),
             controls: Some(&self.controls),
             script_fonts: &self.script_fonts,
+            adopted_stylesheets: &self.adopted_stylesheets,
             canvas_images: Some(&self.canvas_images),
             ..LayoutInput::new(
                 &self.document,
@@ -410,6 +412,7 @@ pub fn load_document(
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
         script_fonts: Vec::new(),
+        adopted_stylesheets: Vec::new(),
         canvas_images: HashMap::new(),
         frames: Vec::new(),
     })
@@ -582,6 +585,7 @@ fn load_unscripted_network_document(
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
         script_fonts: Vec::new(),
+        adopted_stylesheets: Vec::new(),
         canvas_images: HashMap::new(),
         frames: Vec::new(),
     };
@@ -881,9 +885,19 @@ fn load_scripted_network_document(
     } else {
         engine.begin_network_scripted_document_with_clock(
             parser_limits,
-            TaskLimits::default(),
+            TaskLimits {
+                pending_scripts: 2048,
+                pending_source_units: 32 * 1024 * 1024,
+                steps_per_turn: 200_000_000,
+                jobs_per_checkpoint: 65_536,
+                ..TaskLimits::default()
+            },
             url.clone(),
-            ClassicScriptLimits::default(),
+            ClassicScriptLimits {
+                max_requests: 512,
+                max_response_bytes: 32 * 1024 * 1024,
+                max_total_bytes: 128 * 1024 * 1024,
+            },
             ManualClock::default(),
         )?
     };
@@ -913,6 +927,17 @@ fn load_scripted_network_document(
     ))))?;
     if let Some(storage) = session.storage_host().map_err(LoadError::Broker)? {
         load.set_storage_host(storage)?;
+    }
+    load.set_cookie_host(Rc::new(crate::network::SessionCookies(Rc::clone(&session))))?;
+    if let Some(key) =
+        crate::storage::storage_key_for_origin(&session.document_url().origin(), None)
+    {
+        load.set_profile(
+            Rc::new(RefCell::new(rustic_storage::Profile::ephemeral(
+                rustic_storage::Quotas::default(),
+            ))),
+            key,
+        )?;
     }
     let cancellation = load.cancellation().expect("admitted load").clone();
     let fetch = LocalStylesheetFetcher::for_network(
@@ -1063,8 +1088,8 @@ fn run_scripted_load(
     // Tasks already queued without a deadline (such as unhandled-rejection
     // notifications) run before the clock advances, under their own bound.
     let mut queued_turns = 0usize;
-    // A frame sequence lets timers advance with its clock instead.
-    let animated = limits.frames > 1 || limits.live;
+    // A frame sequence (or DevTools session) lets timers advance via its own clock.
+    let animated = limits.frames > 1 || limits.live || limits.devtools.is_some();
     let settle_now = |document: &mut rustic_engine::ScriptedDocument<ManualClock>,
                       queued: &mut usize,
                       turns: &mut usize| {
@@ -1088,9 +1113,13 @@ fn run_scripted_load(
     for &(x, y) in limits.clicks.iter().flatten() {
         let state = document.scroll_state();
         let animations = document.animations();
+        let controls = control_states(&document.accessibility_state());
+        let adopted_stylesheets = document.adopted_stylesheets();
         let list = display_list(LayoutInput {
             scroll: Some(&state),
             animations: Some(&*animations),
+            controls: Some(&controls),
+            adopted_stylesheets: &adopted_stylesheets,
             ..LayoutInput::new(
                 &document.document(),
                 &source.path,
@@ -1121,7 +1150,7 @@ fn run_scripted_load(
     // A static load takes its one rendering opportunity (animation frame
     // callbacks, resize observations) before the automation session reads
     // the page, so the session sees what the dump would.
-    if !animated {
+    if limits.frames <= 1 && !limits.live {
         document.offer_rendering_opportunity()?;
         document.run_next_with_render(|_, _| ())?;
     }
@@ -1203,6 +1232,7 @@ fn run_scripted_load(
             let animations = document.animations();
             let controls = control_states(&document.accessibility_state());
             let script_fonts = document.script_fonts();
+            let adopted_stylesheets = document.adopted_stylesheets();
             let canvas_images = document.canvas_images();
             let engine_document = document.document();
             let input = LayoutInput {
@@ -1210,6 +1240,7 @@ fn run_scripted_load(
                 animations: Some(&*animations),
                 controls: Some(&controls),
                 script_fonts: &script_fonts,
+                adopted_stylesheets: &adopted_stylesheets,
                 canvas_images: Some(&canvas_images),
                 relayout: Some(&frame_layout),
                 ..LayoutInput::new(
@@ -1259,6 +1290,7 @@ fn run_scripted_load(
     let scroll = document.scroll_state();
     let live = document.accessibility_state();
     let script_fonts = document.script_fonts();
+    let adopted_stylesheets = document.adopted_stylesheets();
     let canvas_images = document.canvas_images();
     Ok(LoadedDocument {
         document: document.into_document(),
@@ -1269,6 +1301,7 @@ fn run_scripted_load(
         controls: control_states(&live),
         live,
         script_fonts,
+        adopted_stylesheets,
         canvas_images,
     })
 }
@@ -1372,10 +1405,12 @@ fn live_page(
                     let (x, y) = (x / zoom, y / zoom);
                     let state = document.scroll_state();
                     let animations = document.animations();
+                    let adopted_stylesheets = document.adopted_stylesheets();
                     let engine_document = document.document();
                     let list = display_list(LayoutInput {
                         scroll: Some(&state),
                         animations: Some(&*animations),
+                        adopted_stylesheets: &adopted_stylesheets,
                         ..LayoutInput::new(
                             &engine_document,
                             &source.path,
@@ -1539,11 +1574,13 @@ fn live_page(
                     let live = document.accessibility_state();
                     let state = document.scroll_state();
                     let animations = document.animations();
+                    let adopted_stylesheets = document.adopted_stylesheets();
                     let engine_document = document.document();
                     let tree = tree_of(
                         LayoutInput {
                             scroll: Some(&state),
                             animations: Some(&*animations),
+                            adopted_stylesheets: &adopted_stylesheets,
                             ..LayoutInput::new(
                                 &engine_document,
                                 &source.path,
@@ -1643,6 +1680,7 @@ fn live_page(
                     let live = document.accessibility_state();
                     let controls = control_states(&live);
                     let script_fonts = document.script_fonts();
+                    let adopted_stylesheets = document.adopted_stylesheets();
                     let canvas_images = document.canvas_images();
                     let engine_document = document.document();
                     let input = LayoutInput {
@@ -1650,6 +1688,7 @@ fn live_page(
                         animations: Some(&*animations),
                         controls: Some(&controls),
                         script_fonts: &script_fonts,
+                        adopted_stylesheets: &adopted_stylesheets,
                         canvas_images: Some(&canvas_images),
                         relayout: Some(&frame_layout),
                         ..LayoutInput::new(
@@ -1878,14 +1917,22 @@ struct SessionPage<'a> {
 impl SessionPage<'_> {
     fn list(
         &self,
-        document: &rustic_engine::ScriptedDocument<ManualClock>,
+        document: &mut rustic_engine::ScriptedDocument<ManualClock>,
     ) -> Result<rustic_paint::DisplayList, LoadError> {
         let state = document.scroll_state();
         let animations = document.animations();
+        let controls = control_states(&document.accessibility_state());
+        let script_fonts = document.script_fonts();
+        let adopted_stylesheets = document.adopted_stylesheets();
+        let canvas_images = document.canvas_images();
         let engine_document = document.document();
         display_list(LayoutInput {
             scroll: Some(&state),
             animations: Some(&*animations),
+            controls: Some(&controls),
+            script_fonts: &script_fonts,
+            adopted_stylesheets: &adopted_stylesheets,
+            canvas_images: Some(&canvas_images),
             ..LayoutInput::new(
                 &engine_document,
                 &self.source.path,
@@ -1913,7 +1960,7 @@ impl SessionPage<'_> {
 impl crate::devtools::PageHost for SessionPage<'_> {
     fn hit_test(
         &self,
-        document: &rustic_engine::ScriptedDocument<ManualClock>,
+        document: &mut rustic_engine::ScriptedDocument<ManualClock>,
         x: f64,
         y: f64,
     ) -> Result<Option<rustic_dom::NodeId>, LoadError> {
@@ -1929,14 +1976,22 @@ impl crate::devtools::PageHost for SessionPage<'_> {
 
     fn screenshot(
         &self,
-        document: &rustic_engine::ScriptedDocument<ManualClock>,
+        document: &mut rustic_engine::ScriptedDocument<ManualClock>,
     ) -> Result<(u32, u32, Vec<u8>), LoadError> {
         let state = document.scroll_state();
         let animations = document.animations();
+        let controls = control_states(&document.accessibility_state());
+        let script_fonts = document.script_fonts();
+        let adopted_stylesheets = document.adopted_stylesheets();
+        let canvas_images = document.canvas_images();
         let engine_document = document.document();
         let (_, surface) = rasterize_list(LayoutInput {
             scroll: Some(&state),
             animations: Some(&*animations),
+            controls: Some(&controls),
+            script_fonts: &script_fonts,
+            adopted_stylesheets: &adopted_stylesheets,
+            canvas_images: Some(&canvas_images),
             ..LayoutInput::new(
                 &engine_document,
                 &self.source.path,
@@ -2859,6 +2914,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         cancellation,
         applied_files,
         network,
+        adopted_stylesheets,
         ..
     } = input;
     let node_error = |error| LoadError::Dump(DumpError::Node(error));
@@ -2913,6 +2969,21 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     let (mut cascade, sheets) =
         document_cascade_with(document, &parser, document_url.as_ref(), &mut loader)
             .map_err(node_error)?;
+    for (owner, css) in adopted_stylesheets {
+        if let Ok((mut sheet, _)) = rustic_style::StyleSheet::parse_quirks(
+            &parser,
+            css,
+            rustic_style::Origin::Author,
+            mode == DocumentMode::Quirks,
+        ) {
+            sheet.set_base_url(document_url.clone());
+            let ctx = owner.map_or(
+                rustic_style::TreeContext::DOCUMENT,
+                rustic_style::shadow_tree_context,
+            );
+            cascade.push_in(sheet, ctx);
+        }
+    }
     let fetched_displays = local
         .as_mut()
         .map(LocalStylesheetFetcher::take_font_displays)
@@ -2935,7 +3006,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         viewport_height: height,
         ..ComputeContext::with_fonts(base_fonts)
     };
-    let mut environment = media_environment(view, limits.print);
+    let mut environment = media_environment(view, limits.print, limits.run_scripts);
     // Font-relative units in media queries use the same granted fonts.
     environment.initial_font = base_compute.initial_font_ratios();
     cascade.set_environment(environment);
@@ -3306,6 +3377,8 @@ struct LayoutInput<'a> {
     controls: Option<&'a ControlStates>,
     /// Binary `FontFace`s the page's scripts added to `document.fonts`.
     script_fonts: &'a [rustic_engine::ScriptFontFace],
+    /// Script-adopted stylesheets attached to the document or shadow roots.
+    adopted_stylesheets: &'a [(Option<rustic_dom::NodeId>, String)],
     /// Active `<canvas>` 2D backing stores painted by script.
     canvas_images: Option<&'a HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>>,
     /// The previous layout of this document, updated incrementally.
@@ -3425,6 +3498,7 @@ impl<'a> LayoutInput<'a> {
             animations: None,
             controls: None,
             script_fonts: &[],
+            adopted_stylesheets: &[],
             canvas_images: None,
             relayout: None,
             container_sizes: None,
@@ -3521,13 +3595,14 @@ fn cssom_value(
 
 /// The media features of `view`: its layout viewport, scale and media
 /// type, shared by the cascade and `matchMedia()`.
-fn media_environment(view: rustic_layout::View, print: bool) -> MediaEnvironment {
+fn media_environment(view: rustic_layout::View, print: bool, scripting: bool) -> MediaEnvironment {
     let viewport = view.viewport();
     let mut environment = MediaEnvironment::screen(viewport.width().get(), viewport.height().get());
     if print {
         environment.media_type = rustic_css::MediaType::Print;
     }
     environment.resolution = view.scale().get();
+    environment.scripting = if scripting { "enabled" } else { "none" };
     environment
 }
 
@@ -3550,7 +3625,11 @@ impl LayoutSource for LocalLayout {
     }
 
     fn media_environment(&self) -> Option<MediaEnvironment> {
-        let mut environment = media_environment(self.limits.script_view, self.limits.print);
+        let mut environment = media_environment(
+            self.limits.script_view,
+            self.limits.print,
+            self.limits.run_scripts,
+        );
         environment.initial_font = crate::fonts::explicit()
             .map_or_else(ComputeContext::default, |fonts| {
                 ComputeContext::with_fonts(fonts)
@@ -3583,18 +3662,38 @@ impl LocalLayout {
             controls: None,
             // Layout reads from script see `@font-face` faces only (TD-213).
             script_fonts: &[],
+            adopted_stylesheets: &[],
             canvas_images: None,
             container_sizes: None,
         })
         .map_err(|_| LayoutReadError::Unavailable)?;
-        // Public block fragments omit anonymous wrappers and include atomic
-        // inlines. Ordinary inline fragments retain their computed values.
-        let fragments: HashMap<_, _> = layout
-            .fragments()
+        let all_fragments = layout.fragments();
+        let fragments: HashMap<_, _> = all_fragments
             .iter()
             .map(|fragment| (fragment.node(), fragment))
             .collect();
+        let style_by_node: HashMap<_, _> = styles
+            .iter()
+            .map(|style| (style.node, &style.computed))
+            .collect();
+        let (scroll_ranges, viewport_scroll_range, scroll_chains) =
+            scroll_geometry(&layout, viewport);
+        let root_element = document.children(document.root()).ok().and_then(|mut c| {
+            c.find(|&child| {
+                document
+                    .node(child)
+                    .is_ok_and(|n| matches!(n.kind(), rustic_dom::NodeKind::Element(_)))
+            })
+        });
+        let round_i32 = |v: f64| -> i32 {
+            if !v.is_finite() {
+                0
+            } else {
+                v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+            }
+        };
         let mut box_sizes = HashMap::new();
+        let mut element_metrics = HashMap::new();
         for style in &styles {
             self.cancellation
                 .check()
@@ -3606,19 +3705,94 @@ impl LocalLayout {
                 .resolved_edges(&style.computed)
                 .map_err(|_| LayoutReadError::Unavailable)?;
             let size = |size: rustic_layout::CssSize| [size.width().get(), size.height().get()];
+            let content = fragment.content();
+            let padding_rect = fragment.padding();
+            let border = fragment.border();
             box_sizes.insert(
                 style.node,
                 rustic_engine::BoxSizes {
-                    content: size(fragment.content().size()),
-                    border: size(fragment.border().size()),
+                    content: size(content.size()),
+                    border: size(border.size()),
                     padding: [padding.left.get(), padding.top.get()],
                 },
             );
+            let (cb_x, cb_y) = fragment
+                .containing_block()
+                .and_then(|idx| all_fragments.get(idx))
+                .map_or((0.0, 0.0), |cb| {
+                    let o = cb.border().origin();
+                    (o.x.get(), o.y.get())
+                });
+            let bx = border.origin().x.get();
+            let by = border.origin().y.get();
+            let bw = border.size().width().get();
+            let bh = border.size().height().get();
+            let px = padding_rect.origin().x.get();
+            let py = padding_rect.origin().y.get();
+            let pw = padding_rect.size().width().get();
+            let ph = padding_rect.size().height().get();
+            let cw = round_i32(pw);
+            let ch = round_i32(ph);
+            let [sw, sh] = if Some(style.node) == root_element {
+                let vw = viewport.width().get();
+                let vh = viewport.height().get();
+                [
+                    round_i32(
+                        (vw + (viewport_scroll_range[2] - viewport_scroll_range[0]).max(0.0))
+                            .max(f64::from(cw)),
+                    ),
+                    round_i32(
+                        (vh + (viewport_scroll_range[3] - viewport_scroll_range[1]).max(0.0))
+                            .max(f64::from(ch)),
+                    ),
+                ]
+            } else if let Some(&[min_x, min_y, max_x, max_y]) = scroll_ranges.get(&style.node) {
+                [
+                    round_i32(pw + (max_x - min_x).max(0.0)).max(cw),
+                    round_i32(ph + (max_y - min_y).max(0.0)).max(ch),
+                ]
+            } else {
+                [cw, ch]
+            };
+            element_metrics.insert(
+                style.node,
+                rustic_engine::ElementMetrics {
+                    offset: [
+                        round_i32(bx - cb_x),
+                        round_i32(by - cb_y),
+                        round_i32(bw),
+                        round_i32(bh),
+                    ],
+                    client: [round_i32(px - bx), round_i32(py - by), cw, ch],
+                    scroll: [sw, sh],
+                },
+            );
         }
-        let (scroll_ranges, viewport_scroll_range, scroll_chains) =
-            scroll_geometry(&layout, viewport);
+        let mut hit_rects = Vec::with_capacity(all_fragments.len());
+        for fragment in all_fragments {
+            self.cancellation
+                .check()
+                .map_err(|_| LayoutReadError::Unavailable)?;
+            if style_by_node.get(&fragment.node()).is_some_and(|style| {
+                !matches!(
+                    style.get(PropertyId::Visibility),
+                    PropertyValue::Visibility(rustic_css::Visibility::Visible)
+                )
+            }) {
+                continue;
+            }
+            let b = fragment.border();
+            let o = b.origin();
+            let s = b.size();
+            hit_rects.push((
+                fragment.node(),
+                [o.x.get(), o.y.get(), s.width().get(), s.height().get()],
+            ));
+        }
         Ok(LayoutGeometry {
             box_sizes,
+            element_metrics,
+            hit_rects,
             offset_widths: layout
                 .offset_widths(&tree, &self.cancellation)
                 .map_err(|_| LayoutReadError::Unavailable)?,

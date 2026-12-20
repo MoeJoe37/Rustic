@@ -224,6 +224,16 @@ impl CssParser {
         let values = self.values(source, &mut d)?;
         Ok(Self::finish(values, d))
     }
+
+    /// Return the parser's configured limits.
+    pub fn limits(&self) -> CssLimits {
+        self.limits
+    }
+
+    /// Fail with [`CssError::Cancelled`] if the parser's token is cancelled.
+    pub fn check_cancelled(&self) -> Result<(), CssError> {
+        self.cancellation.check().map_err(|_| CssError::Cancelled)
+    }
 }
 
 /// Read a rule's raw `{}` block as block contents, after the fact.

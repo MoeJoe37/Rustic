@@ -204,6 +204,7 @@ impl Speculation {
                 media,
                 image_srcset,
                 image_sizes,
+                nonce,
                 ..
             } => {
                 if !media_matches_view(media) {
@@ -219,7 +220,7 @@ impl Speculation {
                     "script" => (
                         url,
                         ResourceKind::Script {
-                            nonce: None,
+                            nonce: nonce.clone(),
                             parser_inserted: true,
                             module: false,
                         },

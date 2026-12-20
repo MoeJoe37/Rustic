@@ -34,11 +34,11 @@ pub use layout_reads::{LayoutGeometry, LayoutSource, MAX_LAYOUT_FLUSHES_PER_TURN
 pub use lifecycle::{DocumentLoad, DocumentStartError, Engine, EngineDocument};
 pub use rustic_bindings::page::{
     AssistiveAction, BoxSizes, Composition, ComputedStyleRecord, ComputedStyleSnapshot,
-    ConsoleLevel, ConsoleLog, ConsoleMessage, DetachedBodyReader, FetchHost, FormSubmission,
-    FormSubmissions, ImageState, InputEvent, KeyInput, LayoutReadError, Modifiers, NetworkFailure,
-    POPUP_CAPACITY, PopupRequest, PrivacySettings, QuotaExceeded, ScriptBodyReader, ScriptFontFace,
-    ScriptRequest, ScriptResponse, ScriptWebSocket, StorageHost, StorageKind, WebSocketHost,
-    read_script_body,
+    ConsoleLevel, ConsoleLog, ConsoleMessage, CookieHost, DetachedBodyReader, ElementMetrics,
+    FetchHost, FormSubmission, FormSubmissions, ImageState, InputEvent, KeyInput, LayoutReadError,
+    Modifiers, NetworkFailure, POPUP_CAPACITY, PopupRequest, PrivacySettings, QuotaExceeded,
+    ScriptBodyReader, ScriptFontFace, ScriptRequest, ScriptResponse, ScriptWebSocket, StorageHost,
+    StorageKind, WebSocketHost, read_script_body,
 };
 pub use scripting::{
     DocumentTurn, ImportMap, ImportMapError, ImportMapLimits, NodeLayout, ScriptFailure,

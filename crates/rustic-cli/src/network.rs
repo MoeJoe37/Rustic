@@ -54,7 +54,7 @@ const MAX_ORIGIN_GRANTS: usize = 64;
 /// Largest `--ca-file` accepted.
 const MAX_CA_FILE_BYTES: u64 = 1024 * 1024;
 /// How long to wait for a response head, and for each piece of a body.
-pub(crate) const NETWORK_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const NETWORK_TIMEOUT: Duration = Duration::from_secs(25);
 pub(crate) const MAX_STREAMED_FETCH_BODIES: usize = 16;
 /// Most distinct stylesheet charsets remembered per document.
 const MAX_REMEMBERED_CHARSETS: usize = 4096;
@@ -1058,9 +1058,7 @@ pub(crate) trait Session: fmt::Debug {
     }
     /// Whether the document may compile strings (`'unsafe-eval'`).
     fn allows_eval(&self) -> bool {
-        let verdict = self.csp().check_eval();
-        report(&verdict);
-        verdict.allowed()
+        self.csp().check_eval().allowed()
     }
     /// Fetch one subresource, at most `max_bytes`.
     fn fetch(
@@ -1091,6 +1089,12 @@ pub(crate) trait Session: fmt::Debug {
     }
     /// The document's Web Storage, or `None` for an opaque origin.
     fn storage_host(&self) -> Result<Option<Rc<dyn rustic_engine::StorageHost>>, String>;
+    /// Semicolon-joined non-HttpOnly `document.cookie` string for the document.
+    fn cookie_header_for_script(&self) -> String {
+        String::new()
+    }
+    /// Apply a `document.cookie = ...` assignment to the session cookie jar.
+    fn set_cookie_from_script(&self, _raw: &str) {}
     /// Persist what the load changed (cookies, the profile).
     fn finish(&self) -> Result<(), String>;
     /// The next piece of the document body, `None` at its end (TD-165):
@@ -1165,8 +1169,62 @@ impl Session for NetworkSession {
             .map_err(|error| error.to_string())
     }
 
+    fn cookie_header_for_script(&self) -> String {
+        use rustic_net::cookie::CookieContext;
+        let same_site = self.frame.as_ref().is_none_or(|(_, c)| !c.is_opaque());
+        let top_level_site = self.frame.as_ref().map(|(s, _)| s.clone());
+        let context = CookieContext {
+            url: &self.document_url,
+            same_site,
+            top_level_navigation: false,
+            safe_method: true,
+            http_api: false,
+            top_level_site,
+        };
+        let mut fetcher = self.fetcher.borrow_mut();
+        let cookies = fetcher.cookies_mut().cookies_for(&context, now());
+        cookies
+            .into_iter()
+            .map(|c| format!("{}={}", c.name(), c.value()))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    fn set_cookie_from_script(&self, raw: &str) {
+        use rustic_net::cookie::CookieContext;
+        let same_site = self.frame.as_ref().is_none_or(|(_, c)| !c.is_opaque());
+        let top_level_site = self.frame.as_ref().map(|(s, _)| s.clone());
+        let context = CookieContext {
+            url: &self.document_url,
+            same_site,
+            top_level_navigation: false,
+            safe_method: true,
+            http_api: false,
+            top_level_site,
+        };
+        let _ = self
+            .fetcher
+            .borrow_mut()
+            .cookies_mut()
+            .set_cookie(raw, &context, now());
+    }
+
     fn finish(&self) -> Result<(), String> {
         self.save_cookies().map_err(|error| error.to_string())
+    }
+}
+
+/// Exposes a [`Session`]'s cookie jar to script `document.cookie`.
+#[derive(Debug)]
+pub(crate) struct SessionCookies(pub(crate) Rc<dyn Session>);
+
+impl rustic_engine::CookieHost for SessionCookies {
+    fn cookie_string(&self) -> String {
+        self.0.cookie_header_for_script()
+    }
+
+    fn set_cookie(&self, raw: &str) {
+        self.0.set_cookie_from_script(raw);
     }
 }
 
@@ -1796,8 +1854,13 @@ fn build_fetcher_with_policy(
         return Err(NetworkLoadError::Offline);
     }
     let policy = access.to_network_policy()?;
+    let transport_max = if max_bytes >= crate::loader::DEFAULT_MAX_FILE_BYTES {
+        max_bytes.max(32 * 1024 * 1024)
+    } else {
+        max_bytes
+    };
     let limits = TransportLimits {
-        max_body_bytes: u64::try_from(max_bytes).unwrap_or(u64::MAX),
+        max_body_bytes: u64::try_from(transport_max).unwrap_or(u64::MAX),
         ..TransportLimits::default()
     };
     let jar = CookieJar::new(PublicSuffixList::bundled(), CookieLimits::default());
@@ -2250,6 +2313,17 @@ impl NetworkSession {
                     Err(NetworkError::Transport(rustic_net::TransportError::NetworkProcess)) => {
                         let (mut request, mut allow) = self.resource_request(url, kind, true)?;
                         maybe_set_priority_header(&mut request, started.priority);
+                        let mut fetcher = self
+                            .fetcher
+                            .try_borrow_mut()
+                            .map_err(|_| FetchError::Failed)?;
+                        (fetcher.fetch_checked(request, &mut *allow), false)
+                    }
+                    Err(NetworkError::BlockedByClientPolicy | NetworkError::BlockedByClient) => {
+                        let (mut request, mut allow) = self.resource_request(url, kind, true)?;
+                        if speculative_loading() {
+                            maybe_set_priority_header(&mut request, started.priority);
+                        }
                         let mut fetcher = self
                             .fetcher
                             .try_borrow_mut()
@@ -2997,6 +3071,25 @@ impl rustic_engine::FetchHost for SessionFetch {
         request: rustic_engine::ScriptRequest,
     ) -> Result<rustic_engine::ScriptResponse, rustic_engine::NetworkFailure> {
         self.0.script_fetch(request)
+    }
+
+    fn fetch_script(
+        &self,
+        url: &Url,
+        module: bool,
+        nonce: Option<&str>,
+    ) -> Result<Vec<u8>, rustic_engine::NetworkFailure> {
+        self.0
+            .fetch(
+                url,
+                &ResourceKind::Script {
+                    nonce: nonce.map(str::to_owned),
+                    parser_inserted: false,
+                    module,
+                },
+                32 * 1024 * 1024,
+            )
+            .map_err(|_| rustic_engine::NetworkFailure)
     }
 }
 

@@ -21,7 +21,7 @@ use std::rc::Rc;
 use rustic_base::Clock;
 use rustic_bindings::dom_exception;
 use rustic_bindings::page::{
-    self, BoxSizes, ComputedStyleSnapshot, ImageState, LayoutReadError, PageTree,
+    self, BoxSizes, ComputedStyleSnapshot, ElementMetrics, ImageState, LayoutReadError, PageTree,
 };
 use rustic_dom::{Document, NodeId};
 use rustic_js::runtime::{Agent, JsResult, OutOfMemory};
@@ -64,6 +64,15 @@ impl PageTree for WorldTree {
     }
     fn offset_width(&self, node: NodeId) -> Result<i32, LayoutReadError> {
         self.tree.offset_width(node)
+    }
+    fn element_metrics(&self, node: NodeId) -> Result<ElementMetrics, LayoutReadError> {
+        self.tree.element_metrics(node)
+    }
+    fn element_from_point(&self, x: f64, y: f64) -> Result<Option<NodeId>, LayoutReadError> {
+        self.tree.element_from_point(x, y)
+    }
+    fn elements_from_point(&self, x: f64, y: f64) -> Result<Vec<NodeId>, LayoutReadError> {
+        self.tree.elements_from_point(x, y)
     }
     fn client_rect(&self, node: NodeId) -> Result<[f64; 4], LayoutReadError> {
         self.tree.client_rect(node)

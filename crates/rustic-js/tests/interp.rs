@@ -4461,3 +4461,17 @@ mod named_host {
         }
     }
 }
+
+#[test]
+fn optional_chain_delete_and_error_stack_frames() {
+    check(
+        "var o = { x: 1 }; (delete o?.x) + ':' + ('x' in o) + ':' + (delete null?.x) + ':' + (delete undefined?.x)",
+        "true:false:true:true",
+    );
+    check(
+        "function outer() { return (function inner() { return new TypeError('boom').stack; })(); } \
+         var s = outer(); \
+         (s.indexOf('TypeError: boom') === 0) + ':' + (s.indexOf('at inner') > 0) + ':' + (s.indexOf('at outer') > 0)",
+        "true:true:true",
+    );
+}

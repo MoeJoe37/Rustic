@@ -11,7 +11,7 @@ use rustic_html::DocumentMode;
 use rustic_style::AnimationController;
 
 /// The maximum number of dirty layout snapshots a script turn can build.
-pub const MAX_LAYOUT_FLUSHES_PER_TURN: usize = 8;
+pub const MAX_LAYOUT_FLUSHES_PER_TURN: usize = 64;
 
 /// Bounded layout inputs supplied by a host, using its normal renderer's pipeline.
 pub trait LayoutSource: Debug {

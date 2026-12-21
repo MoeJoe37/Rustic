@@ -1114,7 +1114,7 @@ fn run_scripted_load(
         if animated {
             run_ready(document, queued)
         } else if remote_devtools {
-            settle_bounded(document, queued, turns, Duration::from_secs(2))
+            settle_bounded(document, queued, turns, Duration::from_secs(5))
         } else {
             settle(document, queued, turns)
         }
@@ -1179,8 +1179,7 @@ fn run_scripted_load(
     // the page, so the session sees what the dump would.
     if limits.frames <= 1 && !limits.live {
         let t_phase = std::time::Instant::now();
-        document.offer_rendering_opportunity()?;
-        document.run_next_with_render(|_, _| ())?;
+        pump_animation_frame(&mut document)?;
         if phase_timing {
             eprintln!(
                 "rustic-timing: render_opportunity={}ms",
@@ -2092,10 +2091,38 @@ const HELPER_POLL: Duration = Duration::from_millis(20);
 const MAX_HOST_SOURCE_WAIT: Duration = Duration::from_secs(30);
 
 /// Maximum wall-clock duration for a remote DevTools bounded initial settle.
-const MAX_REMOTE_SETTLE_WALL: Duration = Duration::from_secs(15);
+const MAX_REMOTE_SETTLE_WALL: Duration = Duration::from_secs(45);
 
-/// Run queued tasks and due timers up to `max_virtual_delay` and
-/// `MAX_SCRIPT_TIMER_TURNS`, returning cleanly when either bound is reached.
+/// Maximum number of `requestAnimationFrame` frames pumped during a remote
+/// DevTools bounded initial settle.
+const MAX_REMOTE_SETTLE_FRAMES: usize = 120;
+
+/// Maximum queued task/timer turns allowed during a remote DevTools bounded
+/// initial settle (far above the 256-turn static-dump cap).
+const MAX_REMOTE_SETTLE_TURNS: usize = 4_096;
+
+/// Maximum number of tasks/timers run before yielding a rendering opportunity
+/// to pending `requestAnimationFrame` callbacks in `settle_bounded`.
+const MAX_TASKS_PER_SETTLE_FRAME: usize = 64;
+
+/// Offer one rendering opportunity and run it, retrying once if the scheduler
+/// alternated a ready script turn ahead of the frame.
+fn pump_animation_frame(
+    document: &mut rustic_engine::ScriptedDocument<ManualClock>,
+) -> Result<(), LoadError> {
+    document.offer_rendering_opportunity()?;
+    if matches!(
+        document.run_next_with_render(|_, _| ())?,
+        Some(rustic_engine::DocumentTurn::Script(_))
+    ) {
+        document.run_next_with_render(|_, _| ())?;
+    }
+    Ok(())
+}
+
+/// Run queued tasks, due timers, and pending animation frames up to
+/// `max_virtual_delay`, `MAX_REMOTE_SETTLE_FRAMES`, `MAX_REMOTE_SETTLE_WALL`,
+/// and `MAX_REMOTE_SETTLE_TURNS`, returning cleanly when any bound is reached.
 fn settle_bounded(
     document: &mut rustic_engine::ScriptedDocument<ManualClock>,
     queued_turns: &mut usize,
@@ -2106,18 +2133,65 @@ fn settle_bounded(
     let wall_deadline = std::time::Instant::now() + MAX_REMOTE_SETTLE_WALL;
     let waiting_until = wall_deadline.min(std::time::Instant::now() + MAX_HOST_SOURCE_WAIT);
     let mut remaining = max_virtual_delay;
+    let mut frames_pumped = 0usize;
+    let mut since_last_frame = Duration::ZERO;
+    let mut tasks_since_frame = 0usize;
     loop {
-        if *queued_turns >= MAX_SCRIPT_TIMER_TURNS || std::time::Instant::now() >= wall_deadline {
+        if *queued_turns >= MAX_REMOTE_SETTLE_TURNS || std::time::Instant::now() >= wall_deadline {
             return Ok(());
+        }
+        if document.has_pending_animation_frames()
+            && frames_pumped < MAX_REMOTE_SETTLE_FRAMES
+            && (since_last_frame >= FRAME_INTERVAL
+                || tasks_since_frame >= MAX_TASKS_PER_SETTLE_FRAME)
+        {
+            pump_animation_frame(document)?;
+            since_last_frame = Duration::ZERO;
+            tasks_since_frame = 0;
+            frames_pumped += 1;
+            continue;
         }
         let seen = signal.count();
         document.poll_host_sources()?;
         if document.run_next()?.is_some() {
             *queued_turns += 1;
+            tasks_since_frame += 1;
             continue;
         }
-        if let Some(delay) = document.time_until_next_timer()? {
-            if delay > remaining || *turns >= MAX_SCRIPT_TIMER_TURNS {
+        let next_timer = document.time_until_next_timer()?;
+        if document.has_pending_animation_frames() && frames_pumped < MAX_REMOTE_SETTLE_FRAMES {
+            let until_frame = FRAME_INTERVAL.saturating_sub(since_last_frame);
+            if let Some(delay) = next_timer {
+                if delay < until_frame && delay <= remaining && *turns < MAX_REMOTE_SETTLE_TURNS {
+                    document
+                        .clock()
+                        .advance(delay)
+                        .map_err(LoadError::ScriptClock)?;
+                    remaining -= delay;
+                    since_last_frame = since_last_frame.saturating_add(delay);
+                    *turns += 1;
+                    tasks_since_frame += 1;
+                    document.run_next()?;
+                    continue;
+                }
+            }
+            if until_frame <= remaining {
+                if !until_frame.is_zero() {
+                    document
+                        .clock()
+                        .advance(until_frame)
+                        .map_err(LoadError::ScriptClock)?;
+                    remaining -= until_frame;
+                }
+                pump_animation_frame(document)?;
+                since_last_frame = Duration::ZERO;
+                tasks_since_frame = 0;
+                frames_pumped += 1;
+                continue;
+            }
+        }
+        if let Some(delay) = next_timer {
+            if delay > remaining || *turns >= MAX_REMOTE_SETTLE_TURNS {
                 return Ok(());
             }
             document
@@ -2125,7 +2199,9 @@ fn settle_bounded(
                 .advance(delay)
                 .map_err(LoadError::ScriptClock)?;
             remaining -= delay;
+            since_last_frame = since_last_frame.saturating_add(delay);
             *turns += 1;
+            tasks_since_frame += 1;
             document.run_next()?;
             continue;
         }
@@ -6438,5 +6514,109 @@ mod tests {
             load_document(&mut engine, Path::new("never-open-this-path"), limits),
             Err(LoadError::Engine(DocumentStartError::Shutdown))
         ));
+    }
+
+    #[test]
+    fn settle_bounded_pumps_raf_despite_repeating_short_timer() {
+        use rustic_engine::TaskLimits;
+
+        let html = b"<!doctype html><html><body></body></html>";
+        let file = TempFile::new(html);
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let mut loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        let src = r#"
+            let frames = 0;
+            let ticks = 0;
+            function timerTick() {
+                ticks += 1;
+                document.body.setAttribute("data-ticks", String(ticks));
+                if (ticks < 200) setTimeout(timerTick, 4);
+            }
+            function frame() {
+                frames += 1;
+                document.body.setAttribute("data-frames", String(frames));
+                if (frames < 5) requestAnimationFrame(frame);
+            }
+            setTimeout(timerTick, 4);
+            requestAnimationFrame(frame);
+        "#;
+        scripted
+            .schedule_script(
+                Duration::ZERO,
+                rustic_js::Source::from_str_limited(src, src.len()).unwrap(),
+            )
+            .unwrap();
+        let mut queued = 0usize;
+        let mut turns = 0usize;
+        settle_bounded(
+            &mut scripted,
+            &mut queued,
+            &mut turns,
+            Duration::from_secs(2),
+        )
+        .expect("settle_bounded");
+        loaded.document = scripted.into_document();
+        let tree = dump_dom(&loaded, &file.0, limits).unwrap();
+        assert!(
+            tree.contains("local=\"data-frames\" value=\"5\""),
+            "repeating 4ms timer must not starve requestAnimationFrame: {tree}"
+        );
+    }
+
+    #[test]
+    fn settle_bounded_exceeds_static_256_turn_cap() {
+        use rustic_engine::TaskLimits;
+
+        let html = b"<!doctype html><html><body></body></html>";
+        let file = TempFile::new(html);
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let mut loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        let src = r#"
+            let count = 0;
+            function step() {
+                count += 1;
+                if (count < 300) {
+                    setTimeout(step, 0);
+                } else {
+                    document.body.setAttribute("data-count", String(count));
+                }
+            }
+            step();
+        "#;
+        scripted
+            .schedule_script(
+                Duration::ZERO,
+                rustic_js::Source::from_str_limited(src, src.len()).unwrap(),
+            )
+            .unwrap();
+        let mut queued = 0usize;
+        let mut turns = 0usize;
+        settle_bounded(
+            &mut scripted,
+            &mut queued,
+            &mut turns,
+            Duration::from_secs(5),
+        )
+        .expect("settle_bounded");
+        assert!(
+            turns > MAX_SCRIPT_TIMER_TURNS && turns + queued >= 299,
+            "expected > {MAX_SCRIPT_TIMER_TURNS} timer turns and >= 299 total turns, got turns={turns} queued={queued}"
+        );
+        loaded.document = scripted.into_document();
+        let tree = dump_dom(&loaded, &file.0, limits).unwrap();
+        assert!(
+            tree.contains("local=\"data-count\" value=\"300\""),
+            "settle_bounded must exceed the 256-turn static cap: {tree}"
+        );
     }
 }

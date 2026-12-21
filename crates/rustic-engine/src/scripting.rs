@@ -1658,6 +1658,12 @@ impl<C: Clock> ScriptedDocument<C> {
         Ok(())
     }
 
+    /// Whether any `requestAnimationFrame` callbacks are queued for the next
+    /// rendering opportunity.
+    pub fn has_pending_animation_frames(&self) -> bool {
+        self.pending.queue.borrow().has_frames()
+    }
+
     /// Pump one script, timer, input, resource completion or rendering turn.
     ///
     /// A ready task and an offered frame alternate when both can

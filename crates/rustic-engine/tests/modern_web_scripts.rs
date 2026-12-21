@@ -256,3 +256,34 @@ fn dynamic_import_resolves_via_fetch_script_caches_and_rejects_on_failure() {
         "if (window.out.join('|') !== 'm1:42|same:true|rejected') throw new Error(window.out.join('|'));",
     );
 }
+
+#[test]
+fn has_pending_animation_frames_tracks_nested_raf() {
+    let mut engine = Engine::new(1);
+    let mut load = begin_local(&mut engine);
+    load.feed(b"<!DOCTYPE html><body></body>").expect("feed");
+    load.close_input().expect("close");
+    let mut document = load.take_document().expect("take").expect("doc");
+
+    assert!(!document.has_pending_animation_frames());
+    eval_check(
+        &mut document,
+        "window.rafLog = []; requestAnimationFrame(() => { window.rafLog.push(1); requestAnimationFrame(() => { window.rafLog.push(2); }); });",
+    );
+    assert!(document.has_pending_animation_frames());
+
+    document.offer_rendering_opportunity().expect("offer 1");
+    document.run_next_with_render(|_, _| ()).expect("render 1");
+    assert!(
+        document.has_pending_animation_frames(),
+        "nested rAF should remain queued after first frame"
+    );
+
+    document.offer_rendering_opportunity().expect("offer 2");
+    document.run_next_with_render(|_, _| ()).expect("render 2");
+    assert!(!document.has_pending_animation_frames());
+    eval_check(
+        &mut document,
+        "if (window.rafLog.join(',') !== '1,2') throw new Error(window.rafLog.join(','));",
+    );
+}

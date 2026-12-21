@@ -245,6 +245,13 @@ fn install_document_extensions(agent: &mut Agent) -> JsResult<()> {
     define_method(agent, doc, "getElementsByName", doc_get_elements_by_name, 1)?;
     define_method(agent, doc, "elementFromPoint", element_from_point, 2)?;
     define_method(agent, doc, "elementsFromPoint", elements_from_point, 2)?;
+    define_method(
+        agent,
+        doc,
+        "createAttribute",
+        super::attributes::create_attribute,
+        1,
+    )?;
 
     let shadow = prototype(agent, "ShadowRoot")?;
     define_accessor(agent, shadow, "styleSheets", shadow_style_sheets, None)?;

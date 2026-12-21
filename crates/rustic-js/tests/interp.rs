@@ -4475,3 +4475,24 @@ fn optional_chain_delete_and_error_stack_frames() {
         "true:true:true",
     );
 }
+
+#[test]
+fn class_to_string_and_proxy_reflect_construct() {
+    check(r"/\bclass\b/.test((class {}).toString())", "true");
+    check("(class {}).toString()", "class { [native code] }");
+    check("(class Foo {}).toString()", "class Foo { [native code] }");
+    check(
+        "class Base { constructor() { this.base = 1; } } \
+         class Sub extends Base { constructor() { super(); this.sub = 2; } } \
+         var target = {}; \
+         function W() {} \
+         W.prototype = new Proxy(target, { \
+             get(q, k) { var v = k in q ? q[k] : Sub.prototype[k]; return v instanceof Function && !Object.prototype.hasOwnProperty.call(q, k) ? v.bind(q) : v; }, \
+             set(q, k, v) { q[k] = v; return true; }, \
+             has(q, k) { return k in q || k in Sub.prototype; } \
+         }); \
+         Reflect.construct(Sub, [], W); \
+         target.base + ',' + target.sub",
+        "1,2",
+    );
+}

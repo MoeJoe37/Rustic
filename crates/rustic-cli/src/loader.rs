@@ -952,6 +952,8 @@ fn load_scripted_network_document(
     };
     let mut selected = Selected::Certain;
     let ahead = RefCell::new(ReadAhead::default());
+    let phase_timing = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
+    let t_doc = std::time::Instant::now();
     let document = run_scripted_load(
         load,
         fetch,
@@ -972,6 +974,12 @@ fn load_scripted_network_document(
         // While the parser waits for a script, the scanner reads ahead.
         &|| read_ahead(network, limits, &ahead),
     )?;
+    if phase_timing {
+        eprintln!(
+            "rustic-timing: network_doc={}ms",
+            t_doc.elapsed().as_millis()
+        );
+    }
     Ok((document, selected))
 }
 
@@ -1072,8 +1080,10 @@ fn run_scripted_load(
             eprintln!("rustic: extension content script: {error}");
         }
     }
+    let phase_timing = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
     // The parser is now complete. Local resource discovery and delivery
     // happen in bounded host turns without a second pending-byte buffer.
+    let t_phase = std::time::Instant::now();
     queue_discovered_local_resources(
         &mut document,
         &source.url,
@@ -1083,23 +1093,40 @@ fn run_scripted_load(
         &cancellation,
         &mut turns,
     )?;
+    if phase_timing {
+        eprintln!(
+            "rustic-timing: resources={}ms",
+            t_phase.elapsed().as_millis()
+        );
+    }
     // The resource helper already delivered each accepted completion.
     // Retain the original bounded timer loop, including zero-delay timers.
     // Tasks already queued without a deadline (such as unhandled-rejection
     // notifications) run before the clock advances, under their own bound.
     let mut queued_turns = 0usize;
-    // A frame sequence (or DevTools session) lets timers advance via its own clock.
-    let animated = limits.frames > 1 || limits.live || limits.devtools.is_some();
+    // A frame sequence (or live session) lets timers advance via its own clock.
+    let animated = limits.frames > 1 || limits.live;
+    let remote_devtools =
+        limits.devtools.is_some() && matches!(source.url.scheme(), "http" | "https");
     let settle_now = |document: &mut rustic_engine::ScriptedDocument<ManualClock>,
                       queued: &mut usize,
                       turns: &mut usize| {
         if animated {
             run_ready(document, queued)
+        } else if remote_devtools {
+            settle_bounded(document, queued, turns, Duration::from_secs(2))
         } else {
             settle(document, queued, turns)
         }
     };
+    let t_phase = std::time::Instant::now();
     settle_now(&mut document, &mut queued_turns, &mut turns)?;
+    if phase_timing {
+        eprintln!(
+            "rustic-timing: settle={}ms queued_turns={queued_turns} timer_turns={turns}",
+            t_phase.elapsed().as_millis()
+        );
+    }
     if let Err(error) = rustic_extensions::host::apply_content_scripts(
         &mut document,
         &mut ext_worlds,
@@ -1151,11 +1178,19 @@ fn run_scripted_load(
     // callbacks, resize observations) before the automation session reads
     // the page, so the session sees what the dump would.
     if limits.frames <= 1 && !limits.live {
+        let t_phase = std::time::Instant::now();
         document.offer_rendering_opportunity()?;
         document.run_next_with_render(|_, _| ())?;
+        if phase_timing {
+            eprintln!(
+                "rustic-timing: render_opportunity={}ms",
+                t_phase.elapsed().as_millis()
+            );
+        }
     }
     // The automation session drives the settled page until it closes.
     if let Some(session) = &devtools {
+        let t_phase = std::time::Instant::now();
         session.loaded(&mut document);
         let host = SessionPage {
             source: &source,
@@ -1165,6 +1200,12 @@ fn run_scripted_load(
             turns: std::cell::Cell::new(turns),
         };
         session.serve(&mut document, &host);
+        if phase_timing {
+            eprintln!(
+                "rustic-timing: devtools_serve={}ms",
+                t_phase.elapsed().as_millis()
+            );
+        }
     }
     // Popups open in renderers of their own, through the broker (ADR 0062).
     for popup in document.take_popups() {
@@ -2049,6 +2090,56 @@ const HELPER_POLL: Duration = Duration::from_millis(20);
 
 /// How long one settle waits, in real time, for open WebSockets' events.
 const MAX_HOST_SOURCE_WAIT: Duration = Duration::from_secs(30);
+
+/// Maximum wall-clock duration for a remote DevTools bounded initial settle.
+const MAX_REMOTE_SETTLE_WALL: Duration = Duration::from_secs(15);
+
+/// Run queued tasks and due timers up to `max_virtual_delay` and
+/// `MAX_SCRIPT_TIMER_TURNS`, returning cleanly when either bound is reached.
+fn settle_bounded(
+    document: &mut rustic_engine::ScriptedDocument<ManualClock>,
+    queued_turns: &mut usize,
+    turns: &mut usize,
+    max_virtual_delay: Duration,
+) -> Result<(), LoadError> {
+    let signal = crate::network::websocket_signal();
+    let wall_deadline = std::time::Instant::now() + MAX_REMOTE_SETTLE_WALL;
+    let waiting_until = wall_deadline.min(std::time::Instant::now() + MAX_HOST_SOURCE_WAIT);
+    let mut remaining = max_virtual_delay;
+    loop {
+        if *queued_turns >= MAX_SCRIPT_TIMER_TURNS || std::time::Instant::now() >= wall_deadline {
+            return Ok(());
+        }
+        let seen = signal.count();
+        document.poll_host_sources()?;
+        if document.run_next()?.is_some() {
+            *queued_turns += 1;
+            continue;
+        }
+        if let Some(delay) = document.time_until_next_timer()? {
+            if delay > remaining || *turns >= MAX_SCRIPT_TIMER_TURNS {
+                return Ok(());
+            }
+            document
+                .clock()
+                .advance(delay)
+                .map_err(LoadError::ScriptClock)?;
+            remaining -= delay;
+            *turns += 1;
+            document.run_next()?;
+            continue;
+        }
+        if document.has_pending_compilations()? {
+            let slice = std::time::Instant::now() + HELPER_POLL;
+            if std::time::Instant::now() >= waiting_until {
+                return Ok(());
+            }
+            signal.wait(seen, slice.min(waiting_until));
+            continue;
+        }
+        return Ok(());
+    }
+}
 
 /// Run queued tasks and due timers until none remain, within the load's
 /// task and timer-turn budgets.

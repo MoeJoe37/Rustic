@@ -524,3 +524,107 @@ fn browser_compat_title_events_svg_and_worker_isolation() {
         "undefined|undefined|undefined|undefined"
     );
 }
+
+#[test]
+fn named_node_map_attr_and_attribute_helpers() {
+    let (mut agent, _tree) = setup("https://app.example/page", None);
+    let out = eval_text(
+        &mut agent,
+        r#"
+        const el = document.createElement('div');
+        const emptyCheck = el.hasAttributes() === false && el.attributes.length === 0;
+        el.setAttribute('id', 'hero');
+        el.setAttribute('data-x', '42');
+        const attrs = el.attributes;
+        const lenOk = el.hasAttributes() === true
+            && attrs instanceof NamedNodeMap
+            && attrs.length === 2
+            && attrs[0] instanceof Attr
+            && attrs[0] instanceof Node
+            && attrs[0].nodeType === 2
+            && attrs[0].name === 'id'
+            && attrs[0].value === 'hero'
+            && attrs[0].ownerElement === el
+            && attrs[0].specified === true
+            && attrs['data-x'].value === '42'
+            && attrs.item(1).name === 'data-x'
+            && attrs.getNamedItem('data-x').value === '42';
+        const spread = [...el.attributes].map(a => a.name + '=' + a.value).join(',');
+        attrs[1].value = '99';
+        const liveWrite = el.getAttribute('data-x') === '99';
+        const removed = attrs.removeNamedItem('id');
+        const removeOk = removed.name === 'id'
+            && removed.value === 'hero'
+            && removed.ownerElement === null
+            && !el.hasAttribute('id')
+            && attrs.length === 1;
+        const t1 = el.toggleAttribute('disabled') === true && el.hasAttribute('disabled');
+        const t2 = el.toggleAttribute('disabled', true) === true && el.hasAttribute('disabled');
+        const t3 = el.toggleAttribute('disabled', false) === false && !el.hasAttribute('disabled');
+        const t4 = el.toggleAttribute('disabled') === true && el.toggleAttribute('disabled') === false;
+        const created = document.createAttribute('FOO');
+        created.value = 'bar';
+        const replaced = el.setAttributeNode(created);
+        const createOk = created.name === 'foo'
+            && created.ownerElement === el
+            && replaced === null
+            && el.getAttribute('foo') === 'bar';
+        [emptyCheck, lenOk, spread, liveWrite, removeOk, t1 && t2 && t3 && t4, createOk].join('|');
+        "#,
+    );
+    assert_eq!(out, "true|true|id=hero,data-x=42|true|true|true|true");
+}
+
+#[test]
+fn html_hyperlink_element_utils() {
+    let (mut agent, _tree) = setup("https://app.example/page", None);
+    let out = eval_text(
+        &mut agent,
+        r#"
+        const emptyA = document.createElement('a');
+        const emptyOk = emptyA.href === ''
+            && emptyA.origin === ''
+            && emptyA.protocol === ''
+            && emptyA.host === ''
+            && emptyA.hostname === ''
+            && emptyA.port === ''
+            && emptyA.pathname === ''
+            && emptyA.search === ''
+            && emptyA.hash === ''
+            && emptyA.toString() === '';
+
+        const a = document.createElement('a');
+        a.href = '/watch?v=abc#t=10';
+        const readOk = a.href === 'https://app.example/watch?v=abc#t=10'
+            && a.origin === 'https://app.example'
+            && a.protocol === 'https:'
+            && a.host === 'app.example'
+            && a.hostname === 'app.example'
+            && a.port === ''
+            && a.pathname === '/watch'
+            && a.search === '?v=abc'
+            && a.hash === '#t=10'
+            && a.toString() === a.href;
+
+        a.pathname = '/results';
+        a.search = '?q=rust';
+        a.hash = '#top';
+        const writeOk = a.href === 'https://app.example/results?q=rust#top'
+            && a.getAttribute('href') === 'https://app.example/results?q=rust#top'
+            && a.pathname === '/results';
+
+        const area = document.createElement('area');
+        area.href = 'https://other.example:8443/p?x=1#h';
+        const areaOk = area.origin === 'https://other.example:8443'
+            && area.host === 'other.example:8443'
+            && area.port === '8443'
+            && area.pathname === '/p'
+            && area.search === '?x=1'
+            && area.hash === '#h'
+            && area.toString() === area.href;
+
+        [emptyOk, readOk, writeOk, areaOk].join('|');
+        "#,
+    );
+    assert_eq!(out, "true|true|true|true");
+}

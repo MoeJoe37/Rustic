@@ -268,6 +268,18 @@ fn to_string(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
         .map(|s| agent.heap.string(s).to_text())
         .filter(|n| is_identifier_like(n))
         .unwrap_or_default();
+    let is_class = agent
+        .heap
+        .closure(o)
+        .is_some_and(|c| agent.heap.code(c.code).kind.is_class_constructor());
+    if is_class {
+        let text = if name.is_empty() {
+            "class { [native code] }".to_owned()
+        } else {
+            format!("class {name} {{ [native code] }}")
+        };
+        return agent.string(&text);
+    }
     agent.string(&format!("function {name}() {{ [native code] }}"))
 }
 

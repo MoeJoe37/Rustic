@@ -628,3 +628,26 @@ fn html_hyperlink_element_utils() {
     );
     assert_eq!(out, "true|true|true|true");
 }
+
+#[test]
+fn url_create_object_url_accepts_media_source() {
+    let (mut agent, _tree) = setup("https://app.example/watch", None);
+    let out = eval_text(
+        &mut agent,
+        r#"
+        const ms = new MediaSource();
+        const msUrl = URL.createObjectURL(ms);
+        const isBlobUrl = typeof msUrl === 'string' && msUrl.startsWith('blob:null/');
+        URL.revokeObjectURL(msUrl);
+
+        let threw = false;
+        try {
+            URL.createObjectURL({});
+        } catch (e) {
+            threw = e instanceof TypeError;
+        }
+        [isBlobUrl, threw].join('|');
+        "#,
+    );
+    assert_eq!(out, "true|true");
+}

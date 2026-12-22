@@ -87,6 +87,7 @@ pub(super) struct Observers {
     notify: Value,
     invoke: Value,
     active: Cell<bool>,
+    character_data: Cell<bool>,
     queued: Cell<bool>,
     flushing: Cell<bool>,
     next_serial: Cell<u32>,
@@ -127,6 +128,7 @@ impl Observers {
             notify,
             invoke,
             active: Cell::new(false),
+            character_data: Cell::new(false),
             queued: Cell::new(false),
             flushing: Cell::new(false),
             next_serial: Cell::new(0),
@@ -433,6 +435,9 @@ fn observe(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<Value
     };
     with_root(agent, filter, |agent| {
         with_page(agent, |agent, page| {
+            if options.bits & CHARACTER_DATA != 0 {
+                page.observers.character_data.set(true);
+            }
             activate(agent, page)?;
             let Ok(mut wrappers) = page.wrappers.try_borrow_mut() else {
                 return agent.type_error("DOM bindings are busy");
@@ -607,10 +612,12 @@ fn activate(agent: &mut Agent, page: &Page) -> JsResult<()> {
 }
 
 pub(super) fn enable_journals(agent: &mut Agent, page: &Page) -> JsResult<()> {
+    let character_data = page.observers.character_data.get();
     let Some(mut main) = page.tree.write() else {
         return agent.type_error("document is busy");
     };
     main.set_mutation_journal(true);
+    main.set_mutation_journal_character_data(character_data);
     drop(main);
     let Ok(documents) = page.additional.try_borrow() else {
         return agent.type_error("document registry is busy");
@@ -620,6 +627,7 @@ pub(super) fn enable_journals(agent: &mut Agent, page: &Page) -> JsResult<()> {
             return agent.type_error("document is busy");
         };
         document.set_mutation_journal(true);
+        document.set_mutation_journal_character_data(character_data);
     }
     Ok(())
 }
@@ -660,6 +668,7 @@ pub(super) fn flush(agent: &mut Agent, page: &Page) -> JsResult<()> {
 /// Every document's entries, main document first, or `None` while any
 /// document is borrowed.
 fn take_entries(page: &Page) -> Result<Option<Vec<MutationEntry>>, OutOfMemory> {
+    let character_data = page.observers.character_data.get();
     let Some(mut main) = page.tree.write() else {
         return Ok(None);
     };
@@ -679,9 +688,11 @@ fn take_entries(page: &Page) -> Result<Option<Vec<MutationEntry>>, OutOfMemory> 
     // A cross-document move logs into one journal, so per-document order is
     // enough; documents created since the last flush start recording now.
     main.set_mutation_journal(true);
+    main.set_mutation_journal_character_data(character_data);
     let mut entries = main.take_mutation_entries();
     for document in &mut borrowed {
         document.set_mutation_journal(true);
+        document.set_mutation_journal_character_data(character_data);
         let more = document.take_mutation_entries();
         entries.try_reserve(more.len()).map_err(|_| OutOfMemory)?;
         entries.extend(more);

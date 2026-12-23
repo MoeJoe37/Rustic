@@ -1,7 +1,7 @@
 //! The Window custom-element registry and reactions for autonomous elements.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use rustic_dom::{
@@ -88,6 +88,8 @@ pub(super) struct Registry {
     stack: RefCell<Vec<Construction>>,
     active: Cell<bool>,
     has_form_callbacks: Cell<bool>,
+    defined_names: RefCell<HashSet<String>>,
+    form_associated: RefCell<Vec<NodeId>>,
     internals_targets: ObjectId,
     attached: ObjectId,
     form_data: ObjectId,
@@ -170,6 +172,8 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<Registry> {
         stack: RefCell::new(Vec::new()),
         active: Cell::new(false),
         has_form_callbacks: Cell::new(false),
+        defined_names: RefCell::new(HashSet::new()),
+        form_associated: RefCell::new(Vec::new()),
         internals_targets,
         attached,
         form_data,
@@ -285,6 +289,7 @@ fn define(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
             .definitions
             .borrow_mut()
             .insert(name.clone(), definition);
+        registry.defined_names.borrow_mut().insert(name.clone());
         registry.active.set(true);
         let waiting = definitions.waiting.borrow_mut().remove(&name);
         if let Some((promise, index)) = waiting {
@@ -516,6 +521,11 @@ fn construct_element(agent: &mut Agent, interface: &'static str) -> JsResult<Val
                 record_upgrade(agent, registry, element, scope, constructor)?;
                 if definition.forms.is_some() {
                     internals::mark_associated(agent, element)?;
+                    let id = node_of(agent, element)?;
+                    let mut list = registry.form_associated.borrow_mut();
+                    if !list.contains(&id) {
+                        list.push(id);
+                    }
                 }
                 if definition.adopted != Value::UNDEFINED {
                     let owner = owner_document(agent, element)?;
@@ -560,7 +570,12 @@ fn definition_name(element: &rustic_dom::Element) -> Option<std::borrow::Cow<'_,
         .map(std::borrow::Cow::Owned)
 }
 
-fn candidates(agent: &mut Agent, root: NodeId) -> JsResult<Vec<NodeId>> {
+fn candidates(
+    agent: &mut Agent,
+    root: NodeId,
+    only: Option<&str>,
+    defined: Option<&HashSet<String>>,
+) -> JsResult<Vec<NodeId>> {
     with_page(agent, |agent, page| {
         page.read(agent, root.document(), |agent, doc| {
             let mut result = Vec::new();
@@ -579,7 +594,13 @@ fn candidates(agent: &mut Agent, root: NodeId) -> JsResult<Vec<NodeId>> {
                         pending.try_reserve(1).map_err(|_| Abrupt::OutOfMemory)?;
                         pending.push(root);
                     }
-                    if definition_name(element).is_some() {
+                    if let Some(def_name) = definition_name(element) {
+                        if only.is_some_and(|o| o != def_name.as_ref()) {
+                            continue;
+                        }
+                        if defined.is_some_and(|set| !set.contains(def_name.as_ref())) {
+                            continue;
+                        }
                         result.try_reserve(1).map_err(|_| Abrupt::OutOfMemory)?;
                         result.push(id);
                     }
@@ -591,7 +612,14 @@ fn candidates(agent: &mut Agent, root: NodeId) -> JsResult<Vec<NodeId>> {
 }
 
 fn upgrade_tree(agent: &mut Agent, root: NodeId, name: Option<&str>, scope: Value) -> JsResult<()> {
-    let candidates = candidates(agent, root)?;
+    let candidates = with_page(agent, |agent, page| {
+        if name.is_some() {
+            candidates(agent, root, name, None)
+        } else {
+            let defined = page.custom_elements.defined_names.borrow();
+            candidates(agent, root, None, Some(&defined))
+        }
+    })?;
     with_page(agent, |agent, page| {
         for id in candidates {
             try_upgrade(agent, page, id, name, Some(scope))?;
@@ -691,6 +719,10 @@ fn try_upgrade(
         record_upgrade(agent, registry, target, scope, def.constructor)?;
         if def.forms.is_some() {
             internals::mark_associated(agent, target)?;
+            let mut list = registry.form_associated.borrow_mut();
+            if !list.contains(&id) {
+                list.push(id);
+            }
         }
         if def.adopted != Value::UNDEFINED {
             let owner = owner_document(agent, target)?;
@@ -851,8 +883,20 @@ pub(super) fn adopted(agent: &mut Agent, value: Value) -> JsResult<()> {
         let registry = &page.custom_elements;
         if registry.active() {
             let root = node_of(agent, value)?;
-            for id in candidates(agent, root)? {
-                let target = wrap_node(agent, id)?;
+            let ids = {
+                let defined = registry.defined_names.borrow();
+                candidates(agent, root, None, Some(&defined))?
+            };
+            for id in ids {
+                let Some(wrapper) = page
+                    .wrappers
+                    .try_borrow()
+                    .ok()
+                    .and_then(|wrappers| wrappers.existing_wrapper(id))
+                else {
+                    continue;
+                };
+                let target = Value::object(wrapper);
                 if let Some(def) = upgraded(agent, registry, target) {
                     run_adopted(agent, registry, target, &def)?;
                     internals::refresh(agent, target, &def)?;
@@ -885,11 +929,23 @@ pub(super) fn react(agent: &mut Agent, page: &Page, entries: &[MutationEntry]) -
                     .map(|id| (id, false))
                     .chain(added.iter().map(|id| (id, true)))
                 {
-                    for id in candidates(agent, node)? {
+                    let ids = {
+                        let defined = registry.defined_names.borrow();
+                        candidates(agent, node, None, Some(&defined))?
+                    };
+                    for id in ids {
                         if connecting && try_upgrade(agent, page, id, None, None)? {
                             continue;
                         }
-                        let target = wrap_node(agent, id)?;
+                        let Some(wrapper) = page
+                            .wrappers
+                            .try_borrow()
+                            .ok()
+                            .and_then(|wrappers| wrappers.existing_wrapper(id))
+                        else {
+                            continue;
+                        };
+                        let target = Value::object(wrapper);
                         if let Some(def) = upgraded(agent, registry, target) {
                             if connecting {
                                 run_adopted(agent, registry, target, &def)?;
@@ -933,8 +989,6 @@ pub(super) fn react(agent: &mut Agent, page: &Page, entries: &[MutationEntry]) -
         }
     }
     if registry.has_form_callbacks.get() && !entries.is_empty() {
-        // External form owners and disabled fieldsets can affect elements
-        // outside the immediate mutation target.
         let mut documents = Vec::new();
         for entry in entries {
             let id = entry.target().document();
@@ -943,14 +997,35 @@ pub(super) fn react(agent: &mut Agent, page: &Page, entries: &[MutationEntry]) -
                 documents.push(id);
             }
         }
-        for document in documents {
-            let root = page.read(agent, document, |_, doc| Ok(doc.root()))?;
-            for id in candidates(agent, root)? {
-                let target = wrap_node(agent, id)?;
-                if let Some(def) = upgraded(agent, registry, target) {
-                    internals::refresh(agent, target, &def)?;
-                }
+        let tracked = registry.form_associated.borrow().clone();
+        let mut dead = Vec::new();
+        for id in tracked {
+            if !documents.contains(&id.document()) {
+                continue;
             }
+            let alive = page.read(agent, id.document(), |_, doc| Ok(doc.node(id).is_ok()))?;
+            if !alive {
+                dead.push(id);
+                continue;
+            }
+            let Some(wrapper) = page
+                .wrappers
+                .try_borrow()
+                .ok()
+                .and_then(|wrappers| wrappers.existing_wrapper(id))
+            else {
+                continue;
+            };
+            let target = Value::object(wrapper);
+            if let Some(def) = upgraded(agent, registry, target) {
+                internals::refresh(agent, target, &def)?;
+            }
+        }
+        if !dead.is_empty() {
+            registry
+                .form_associated
+                .borrow_mut()
+                .retain(|id| !dead.contains(id));
         }
     }
     Ok(())

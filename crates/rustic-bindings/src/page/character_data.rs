@@ -59,10 +59,10 @@ fn text_content(agent: &mut Agent, receiver: Value, _: &[Value]) -> JsResult<Val
 }
 
 fn set_text_content(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<Value> {
-    require_receiver(agent, receiver, |_| true, "expected a Node receiver")?;
+    let target = require_receiver(agent, receiver, |_| true, "expected a Node receiver")?;
     let value = args.first().copied().unwrap_or(Value::UNDEFINED);
     let value = to_nullable_dom_string(agent, value)?.unwrap_or_default();
-    mutate(agent, receiver, |document, id| {
+    let result = mutate(agent, receiver, |document, id| {
         match document.node(id)?.kind() {
             NodeKind::Element(_) | NodeKind::DocumentFragment => {
                 document.replace_children_with_text(id, value)
@@ -70,7 +70,9 @@ fn set_text_content(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsRes
             NodeKind::Document | NodeKind::DocumentType(_) => Ok(()),
             _ => document.set_character_data(id, value).map(drop),
         }
-    })
+    })?;
+    super::browser_compat::maybe_activate_nodes(agent, &[target])?;
+    Ok(result)
 }
 
 pub(super) fn install(agent: &mut Agent) -> JsResult<()> {

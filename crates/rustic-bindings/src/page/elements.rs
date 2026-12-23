@@ -109,6 +109,7 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
         reflect_bool::<1>,
         Some(set_bool::<1>),
     )?;
+    accessor(agent, html, "hidden", hidden_attr, Some(set_hidden_attr))?;
     define_method(agent, html, "showPopover", show_popover, 0)?;
     define_method(agent, html, "hidePopover", hide_popover, 0)?;
     define_method(agent, html, "togglePopover", toggle_popover, 0)
@@ -268,6 +269,36 @@ fn set_bool<const N: usize>(agent: &mut Agent, this: Value, args: &[Value]) -> J
     html_element(agent, this)?;
     let on = args.first().is_some_and(|&v| agent.to_boolean(v));
     set_attribute(agent, this, BOOLEANS[N], on.then_some(""))?;
+    Ok(Value::UNDEFINED)
+}
+
+fn hidden_attr(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
+    let (id, _) = html_element(agent, this)?;
+    match attribute(agent, id, "hidden")? {
+        None => Ok(Value::FALSE),
+        Some(v) if v.eq_ignore_ascii_case("until-found") => text(agent, "until-found"),
+        Some(_) => Ok(Value::TRUE),
+    }
+}
+
+fn set_hidden_attr(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
+    html_element(agent, this)?;
+    let raw = args.first().copied().unwrap_or(Value::UNDEFINED);
+    if raw.as_string().is_some() {
+        let s = string_arg(agent, raw)?;
+        if s.eq_ignore_ascii_case("until-found") {
+            set_attribute(agent, this, "hidden", Some("until-found"))?;
+            return Ok(Value::UNDEFINED);
+        }
+        if s.is_empty() {
+            set_attribute(agent, this, "hidden", None)?;
+            return Ok(Value::UNDEFINED);
+        }
+        set_attribute(agent, this, "hidden", Some(""))?;
+        return Ok(Value::UNDEFINED);
+    }
+    let on = agent.to_boolean(raw);
+    set_attribute(agent, this, "hidden", on.then_some(""))?;
     Ok(Value::UNDEFINED)
 }
 

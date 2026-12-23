@@ -57,6 +57,7 @@ mod layer;
 mod loading;
 mod matching;
 pub mod parallel;
+mod rule_index;
 mod scope;
 mod sharing;
 mod sheet;

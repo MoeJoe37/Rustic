@@ -1225,8 +1225,7 @@
     },
     {
       "name": "changing attribute's value via `Attr` gotten from `Element.attribute`.",
-      "status": "FAIL",
-      "message": "cannot access a property of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "add id attribute via innerHTML",
@@ -1366,13 +1365,11 @@
     },
     {
       "name": "attributes Element.attributes.value: update mutation",
-      "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "attributes Element.attributes.value: same id mutation",
-      "status": "FAIL",
-      "message": "cannot access a property of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "attributes Element.setAttribute: id mutation",
@@ -1931,8 +1928,7 @@
     },
     {
       "name": "attributes should be compared on reference",
-      "status": "FAIL",
-      "message": "value is not a function"
+      "status": "PASS"
     }
   ],
   "dom/nodes/Node-mutation-adoptNode.html": [
@@ -1943,7 +1939,7 @@
     {
       "name": "Adopting an element into a different document update's the element's owner doc as well as the owner docs of it's attributes",
       "status": "FAIL",
-      "message": "cannot access a property of undefined or null"
+      "message": "invalid DOM receiver or node argument"
     }
   ],
   "dom/nodes/Node-nodeName.html": [
@@ -2018,7 +2014,7 @@
     {
       "name": "Non-text nodes with empty textContent values.",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_array_equals: lengths differ, expected array [Text node \"a\", ProcessingInstruction node with target \"pi\" and data \"\", Text node \"b\", Node object of unknown type, Text node \"c\", Comment node <!---->, Text node \"d\", Element node <el></el>, Text node \"e\"] length 9, got object \"[object NodeList]\" length 10"
     }
   ],
   "dom/nodes/Node-parentElement.html": [
@@ -2258,8 +2254,7 @@
     },
     {
       "name": "Range 15 [document.head, 1, document.head, 1]",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 16 [document.body, 4, document.body, 5]",
@@ -2375,8 +2370,7 @@
     },
     {
       "name": "Range 44 [foreignDoc.head, 1, foreignDoc.head, 1]",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 45 [foreignDoc.body, 0, foreignDoc.body, 0]",
@@ -2630,18 +2624,15 @@
     },
     {
       "name": "Range 15 [document.head, 1, document.head, 1], toStart true",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 15 [document.head, 1, document.head, 1], toStart false",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 15 [document.head, 1, document.head, 1], toStart omitted",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 16 [document.body, 4, document.body, 5], toStart true",
@@ -2981,18 +2972,15 @@
     },
     {
       "name": "Range 44 [foreignDoc.head, 1, foreignDoc.head, 1], toStart true",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 44 [foreignDoc.head, 1, foreignDoc.head, 1], toStart false",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 44 [foreignDoc.head, 1, foreignDoc.head, 1], toStart omitted",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "Range 45 [foreignDoc.body, 0, foreignDoc.body, 0], toStart true",
@@ -3292,8 +3280,7 @@
     },
     {
       "name": "16: range [document.head, 1, document.head, 1]",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "17: range [document.body, 4, document.body, 5]",
@@ -3409,8 +3396,7 @@
     },
     {
       "name": "45: range [foreignDoc.head, 1, foreignDoc.head, 1]",
-      "status": "FAIL",
-      "message": "cannot access property nodeType of undefined or null"
+      "status": "PASS"
     },
     {
       "name": "46: range [foreignDoc.body, 0, foreignDoc.body, 0]",
@@ -16079,7 +16065,7 @@
     {
       "name": "Throw on DocumentType or Attr container",
       "status": "FAIL",
-      "message": "assert_throws_dom: throw a InvalidNodeTypeError when a Attr is passed as a startContainer or endContainer function \"function () { [native code] }\" threw object \"TypeError: value is not a function\" that is not a DOMException INVALID_NODE_TYPE_ERR: property \"code\" is equal to undefined, expected 24"
+      "message": "assert_throws_dom: throw a InvalidNodeTypeError when a Attr is passed as a startContainer or endContainer function \"function () { [native code] }\" threw object \"TypeError: invalid DOM receiver or node argument\" that is not a DOMException INVALID_NODE_TYPE_ERR: property \"code\" is equal to undefined, expected 24"
     },
     {
       "name": "Throw on missing or invalid arguments",
@@ -16100,7 +16086,7 @@
     {
       "name": "Removing the accepted node during its own filtering retargets the reference and returns the filtered node",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: referenceNode retargeted to a expected Element node <a-el></a-el> but got Element node <b-el></b-el>"
     },
     {
       "name": "Removing an already-visited subtree during filtering does not disrupt forward traversal",
@@ -16113,14 +16099,14 @@
     {
       "name": "Removing an ancestor of the in-flight position during filtering, pointer before it, with no following node within root",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: reference retargeted to a1, not detached b1 expected Element node <a1-el></a1-el> but got Element node <b1-el></b1-el>"
     }
   ],
   "dom/traversal/NodeIterator-removal.html": [
     {
       "name": "Test removing node paras[0]",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: .referenceNode of document.createNodeIterator(paras[0].firstChild) advanced 0 times expected Text node \"A\u0308b\u0308c\u0308d\u0308e\u0308f\u0308g\u0308h\u0308\n\" but got Element node <div id=\"test\"><p id=\"b\" style=\"display:none\">Ijklmnop\n</..."
     },
     {
       "name": "Test removing node paras[0].firstChild",
@@ -16137,7 +16123,7 @@
     {
       "name": "Test removing node foreignPara1",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: .referenceNode of document.createNodeIterator(foreignPara1.firstChild) advanced 0 times expected Text node \"Efghijkl\" but got Element node <body><p>Mnopqrst</p>I admit that I harbor doubts about w..."
     },
     {
       "name": "Test removing node foreignPara1.firstChild",
@@ -16146,7 +16132,7 @@
     {
       "name": "Test removing node detachedPara1",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: .referenceNode of document.createNodeIterator(detachedPara1.firstChild) advanced 0 times expected Text node \"Opqrstuv\" but got Element node <div><p>Wxyzabcd</p></div>"
     },
     {
       "name": "Test removing node detachedPara1.firstChild",
@@ -16184,12 +16170,12 @@
     {
       "name": "Test removing node paras[1]",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: .referenceNode of document.createNodeIterator(paras[1].firstChild) advanced 0 times expected Text node \"Ijklmnop\n\" but got Element node <div id=\"test\"><p id=\"c\">Qrstuvwx</p><p id=\"d\" style=\"dis..."
     },
     {
       "name": "Test removing node detachedPara2",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: .referenceNode of document.createNodeIterator(detachedPara2.firstChild) advanced 0 times expected Text node \"Wxyzabcd\" but got Element node <div></div>"
     },
     {
       "name": "Test removing node detachedPara2.firstChild",
@@ -16198,7 +16184,7 @@
     {
       "name": "Test removing node testDiv",
       "status": "FAIL",
-      "message": "cannot access property length of undefined or null"
+      "message": "assert_equals: .referenceNode of document.createNodeIterator(paras[5].firstChild) advanced 0 times expected Node object of unknown type but got Element node <body><div id=\"log\"></div>\n<script src=\"testharness.js\"><..."
     },
     {
       "name": "Test removing node xmlTextNode",
@@ -25307,7 +25293,7 @@
       "message": "assert_equals: second arg expected \"file:///rustic-wpt/case.html\" but got \"\""
     },
     {
-      "name": "undefined (column)",
+      "name": "window.onerror - compile error in <script> (column)",
       "status": "PASS"
     }
   ],
@@ -25318,7 +25304,7 @@
       "message": "assert_equals: second arg expected \"file:///rustic-wpt/case.html\" but got \"\""
     },
     {
-      "name": "undefined (column)",
+      "name": "window.onerror - runtime error in setTimeout (column)",
       "status": "PASS"
     }
   ],
@@ -25335,7 +25321,7 @@
       "message": "assert_equals: second arg expected \"file:///rustic-wpt/case.html\" but got \"\""
     },
     {
-      "name": "undefined (column)",
+      "name": "window.onerror - runtime error in <script> (column)",
       "status": "PASS"
     }
   ],

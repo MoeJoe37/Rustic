@@ -1339,6 +1339,30 @@ fn control_text(
                 },
             })
         }
+        "textarea" => {
+            let value = match live_value {
+                Some(live) => Some(live.to_vec()).filter(|v| !v.is_empty()),
+                None => {
+                    let mut initial = Vec::new();
+                    if let Ok(children) = document.children(id) {
+                        for child in children {
+                            if let Ok(NodeKind::Text(data)) = document.node(child).map(|n| n.kind())
+                            {
+                                initial.extend_from_slice(data.as_units());
+                            }
+                        }
+                    }
+                    (!initial.is_empty()).then_some(initial)
+                }
+            };
+            Some(match value {
+                Some(v) => Some((v, false)),
+                None => attribute(element, "placeholder")
+                    .filter(|p| !p.is_empty())
+                    .map(|p| (p, true))
+                    .or(Some((STRUT.to_vec(), false))),
+            })
+        }
         "select" => {
             // The first selected option, else the first option (a list box
             // with `multiple` or `size` shows the same, TD-219).

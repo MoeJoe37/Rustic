@@ -317,7 +317,7 @@ fn pending_detached_scripts_keep_current_script_during_evaluation() {
         .begin_local_scripted_document(
             ParserLimits::default(),
             TaskLimits {
-                heap_bytes: 1024 * 1024,
+                heap_bytes: 2 * 1024 * 1024,
                 ..TaskLimits::default()
             },
             Url::parse("file:///index.html", None).unwrap(),

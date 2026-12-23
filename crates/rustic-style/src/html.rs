@@ -172,6 +172,9 @@ meter { inline-size: 5em; block-size: 1em; vertical-align: -0.2em;
   background-color: #efefef; border-radius: 2px }
 progress { inline-size: 10em; block-size: 1em; vertical-align: -0.2em;
   background-color: #efefef; border-radius: 2px }
+@media (scripting: enabled) {
+  noscript { display: none !important }
+}
 "#;
 
 /// The parsed [`HTML_USER_AGENT_STYLESHEET`].
@@ -677,4 +680,70 @@ pub fn dump_computed_styles(
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod compat_style_tests {
+    use super::*;
+    use crate::{ComputeContext, MatchContext, style_tree};
+    use rustic_base::CancellationToken;
+    use rustic_css::{Display, MediaEnvironment, PropertyId, PropertyValue};
+    use rustic_html::{HtmlDocumentParser, ParserLimits, Scripting};
+
+    #[test]
+    fn scripting_enabled_hides_noscript_against_author_block_and_svg_size_hints_apply() {
+        let mut parser = HtmlDocumentParser::new_with_scripting(
+            ParserLimits::default(),
+            CancellationToken::default(),
+            Scripting::Disabled,
+        )
+        .expect("parser");
+        parser
+            .feed(
+                br#"<!doctype html><html><head><style>noscript { display: block; }</style></head>
+                <body><noscript>fallback</noscript><svg width="24" height="16"></svg></body></html>"#,
+            )
+            .expect("feed");
+        let parsed = parser.finish().expect("finish");
+        let doc = parsed.document();
+        let css = CssParser::default();
+        let (mut cascade, _) = document_cascade(doc, &css).expect("cascade");
+
+        let mut env = MediaEnvironment::screen(800.0, 600.0);
+        env.scripting = "enabled";
+        cascade.set_environment(env);
+        let context = MatchContext::html();
+        let styles = style_tree(
+            doc,
+            doc.root(),
+            &cascade,
+            &css,
+            &context,
+            &ComputeContext::default(),
+        )
+        .expect("style tree");
+        let find = |tag: &str| {
+            styles
+                .iter()
+                .find(|s| {
+                    matches!(
+                        doc.node(s.node).map(|n| n.kind()),
+                        Ok(rustic_dom::NodeKind::Element(el)) if el.name().local() == tag
+                    )
+                })
+                .expect("element style")
+        };
+        assert_eq!(
+            find("noscript").computed.get(PropertyId::Display),
+            &PropertyValue::Display(Display::None)
+        );
+        assert_eq!(
+            find("svg").computed.get(PropertyId::Width).to_string(),
+            "24px"
+        );
+        assert_eq!(
+            find("svg").computed.get(PropertyId::Height).to_string(),
+            "16px"
+        );
+    }
 }

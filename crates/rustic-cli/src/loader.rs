@@ -309,6 +309,7 @@ pub struct LoadedDocument {
     controls: ControlStates,
     /// The binary `FontFace`s the page's scripts added (TD-213).
     script_fonts: Vec<rustic_engine::ScriptFontFace>,
+    adopted_stylesheets: Vec<(Option<rustic_dom::NodeId>, String)>,
     /// Active `<canvas>` 2D backing stores painted by script.
     canvas_images: HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>,
 }
@@ -351,6 +352,7 @@ impl LoadedDocument {
             scroll: Some(&self.scroll),
             controls: Some(&self.controls),
             script_fonts: &self.script_fonts,
+            adopted_stylesheets: &self.adopted_stylesheets,
             canvas_images: Some(&self.canvas_images),
             ..LayoutInput::new(
                 &self.document,
@@ -410,6 +412,7 @@ pub fn load_document(
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
         script_fonts: Vec::new(),
+        adopted_stylesheets: Vec::new(),
         canvas_images: HashMap::new(),
         frames: Vec::new(),
     })
@@ -582,6 +585,7 @@ fn load_unscripted_network_document(
         live: rustic_a11y::LiveState::default(),
         controls: ControlStates::new(),
         script_fonts: Vec::new(),
+        adopted_stylesheets: Vec::new(),
         canvas_images: HashMap::new(),
         frames: Vec::new(),
     };
@@ -881,9 +885,19 @@ fn load_scripted_network_document(
     } else {
         engine.begin_network_scripted_document_with_clock(
             parser_limits,
-            TaskLimits::default(),
+            TaskLimits {
+                pending_scripts: 2048,
+                pending_source_units: 32 * 1024 * 1024,
+                steps_per_turn: 200_000_000,
+                jobs_per_checkpoint: 65_536,
+                ..TaskLimits::default()
+            },
             url.clone(),
-            ClassicScriptLimits::default(),
+            ClassicScriptLimits {
+                max_requests: 512,
+                max_response_bytes: 32 * 1024 * 1024,
+                max_total_bytes: 128 * 1024 * 1024,
+            },
             ManualClock::default(),
         )?
     };
@@ -914,6 +928,17 @@ fn load_scripted_network_document(
     if let Some(storage) = session.storage_host().map_err(LoadError::Broker)? {
         load.set_storage_host(storage)?;
     }
+    load.set_cookie_host(Rc::new(crate::network::SessionCookies(Rc::clone(&session))))?;
+    if let Some(key) =
+        crate::storage::storage_key_for_origin(&session.document_url().origin(), None)
+    {
+        load.set_profile(
+            Rc::new(RefCell::new(rustic_storage::Profile::ephemeral(
+                rustic_storage::Quotas::default(),
+            ))),
+            key,
+        )?;
+    }
     let cancellation = load.cancellation().expect("admitted load").clone();
     let fetch = LocalStylesheetFetcher::for_network(
         Rc::clone(&session),
@@ -927,6 +952,8 @@ fn load_scripted_network_document(
     };
     let mut selected = Selected::Certain;
     let ahead = RefCell::new(ReadAhead::default());
+    let phase_timing = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
+    let t_doc = std::time::Instant::now();
     let document = run_scripted_load(
         load,
         fetch,
@@ -947,6 +974,12 @@ fn load_scripted_network_document(
         // While the parser waits for a script, the scanner reads ahead.
         &|| read_ahead(network, limits, &ahead),
     )?;
+    if phase_timing {
+        eprintln!(
+            "rustic-timing: network_doc={}ms",
+            t_doc.elapsed().as_millis()
+        );
+    }
     Ok((document, selected))
 }
 
@@ -1047,8 +1080,10 @@ fn run_scripted_load(
             eprintln!("rustic: extension content script: {error}");
         }
     }
+    let phase_timing = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
     // The parser is now complete. Local resource discovery and delivery
     // happen in bounded host turns without a second pending-byte buffer.
+    let t_phase = std::time::Instant::now();
     queue_discovered_local_resources(
         &mut document,
         &source.url,
@@ -1058,23 +1093,40 @@ fn run_scripted_load(
         &cancellation,
         &mut turns,
     )?;
+    if phase_timing {
+        eprintln!(
+            "rustic-timing: resources={}ms",
+            t_phase.elapsed().as_millis()
+        );
+    }
     // The resource helper already delivered each accepted completion.
     // Retain the original bounded timer loop, including zero-delay timers.
     // Tasks already queued without a deadline (such as unhandled-rejection
     // notifications) run before the clock advances, under their own bound.
     let mut queued_turns = 0usize;
-    // A frame sequence lets timers advance with its clock instead.
+    // A frame sequence (or live session) lets timers advance via its own clock.
     let animated = limits.frames > 1 || limits.live;
+    let remote_devtools =
+        limits.devtools.is_some() && matches!(source.url.scheme(), "http" | "https");
     let settle_now = |document: &mut rustic_engine::ScriptedDocument<ManualClock>,
                       queued: &mut usize,
                       turns: &mut usize| {
         if animated {
             run_ready(document, queued)
+        } else if remote_devtools {
+            settle_bounded(document, queued, turns, Duration::from_secs(5))
         } else {
             settle(document, queued, turns)
         }
     };
+    let t_phase = std::time::Instant::now();
     settle_now(&mut document, &mut queued_turns, &mut turns)?;
+    if phase_timing {
+        eprintln!(
+            "rustic-timing: settle={}ms queued_turns={queued_turns} timer_turns={turns}",
+            t_phase.elapsed().as_millis()
+        );
+    }
     if let Err(error) = rustic_extensions::host::apply_content_scripts(
         &mut document,
         &mut ext_worlds,
@@ -1088,9 +1140,13 @@ fn run_scripted_load(
     for &(x, y) in limits.clicks.iter().flatten() {
         let state = document.scroll_state();
         let animations = document.animations();
+        let controls = control_states(&document.accessibility_state());
+        let adopted_stylesheets = document.adopted_stylesheets();
         let list = display_list(LayoutInput {
             scroll: Some(&state),
             animations: Some(&*animations),
+            controls: Some(&controls),
+            adopted_stylesheets: &adopted_stylesheets,
             ..LayoutInput::new(
                 &document.document(),
                 &source.path,
@@ -1121,12 +1177,19 @@ fn run_scripted_load(
     // A static load takes its one rendering opportunity (animation frame
     // callbacks, resize observations) before the automation session reads
     // the page, so the session sees what the dump would.
-    if !animated {
-        document.offer_rendering_opportunity()?;
-        document.run_next_with_render(|_, _| ())?;
+    if limits.frames <= 1 && !limits.live {
+        let t_phase = std::time::Instant::now();
+        pump_animation_frame(&mut document)?;
+        if phase_timing {
+            eprintln!(
+                "rustic-timing: render_opportunity={}ms",
+                t_phase.elapsed().as_millis()
+            );
+        }
     }
     // The automation session drives the settled page until it closes.
     if let Some(session) = &devtools {
+        let t_phase = std::time::Instant::now();
         session.loaded(&mut document);
         let host = SessionPage {
             source: &source,
@@ -1136,6 +1199,12 @@ fn run_scripted_load(
             turns: std::cell::Cell::new(turns),
         };
         session.serve(&mut document, &host);
+        if phase_timing {
+            eprintln!(
+                "rustic-timing: devtools_serve={}ms",
+                t_phase.elapsed().as_millis()
+            );
+        }
     }
     // Popups open in renderers of their own, through the broker (ADR 0062).
     for popup in document.take_popups() {
@@ -1203,6 +1272,7 @@ fn run_scripted_load(
             let animations = document.animations();
             let controls = control_states(&document.accessibility_state());
             let script_fonts = document.script_fonts();
+            let adopted_stylesheets = document.adopted_stylesheets();
             let canvas_images = document.canvas_images();
             let engine_document = document.document();
             let input = LayoutInput {
@@ -1210,6 +1280,7 @@ fn run_scripted_load(
                 animations: Some(&*animations),
                 controls: Some(&controls),
                 script_fonts: &script_fonts,
+                adopted_stylesheets: &adopted_stylesheets,
                 canvas_images: Some(&canvas_images),
                 relayout: Some(&frame_layout),
                 ..LayoutInput::new(
@@ -1259,6 +1330,7 @@ fn run_scripted_load(
     let scroll = document.scroll_state();
     let live = document.accessibility_state();
     let script_fonts = document.script_fonts();
+    let adopted_stylesheets = document.adopted_stylesheets();
     let canvas_images = document.canvas_images();
     Ok(LoadedDocument {
         document: document.into_document(),
@@ -1269,6 +1341,7 @@ fn run_scripted_load(
         controls: control_states(&live),
         live,
         script_fonts,
+        adopted_stylesheets,
         canvas_images,
     })
 }
@@ -1372,10 +1445,12 @@ fn live_page(
                     let (x, y) = (x / zoom, y / zoom);
                     let state = document.scroll_state();
                     let animations = document.animations();
+                    let adopted_stylesheets = document.adopted_stylesheets();
                     let engine_document = document.document();
                     let list = display_list(LayoutInput {
                         scroll: Some(&state),
                         animations: Some(&*animations),
+                        adopted_stylesheets: &adopted_stylesheets,
                         ..LayoutInput::new(
                             &engine_document,
                             &source.path,
@@ -1539,11 +1614,13 @@ fn live_page(
                     let live = document.accessibility_state();
                     let state = document.scroll_state();
                     let animations = document.animations();
+                    let adopted_stylesheets = document.adopted_stylesheets();
                     let engine_document = document.document();
                     let tree = tree_of(
                         LayoutInput {
                             scroll: Some(&state),
                             animations: Some(&*animations),
+                            adopted_stylesheets: &adopted_stylesheets,
                             ..LayoutInput::new(
                                 &engine_document,
                                 &source.path,
@@ -1643,6 +1720,7 @@ fn live_page(
                     let live = document.accessibility_state();
                     let controls = control_states(&live);
                     let script_fonts = document.script_fonts();
+                    let adopted_stylesheets = document.adopted_stylesheets();
                     let canvas_images = document.canvas_images();
                     let engine_document = document.document();
                     let input = LayoutInput {
@@ -1650,6 +1728,7 @@ fn live_page(
                         animations: Some(&*animations),
                         controls: Some(&controls),
                         script_fonts: &script_fonts,
+                        adopted_stylesheets: &adopted_stylesheets,
                         canvas_images: Some(&canvas_images),
                         relayout: Some(&frame_layout),
                         ..LayoutInput::new(
@@ -1878,14 +1957,22 @@ struct SessionPage<'a> {
 impl SessionPage<'_> {
     fn list(
         &self,
-        document: &rustic_engine::ScriptedDocument<ManualClock>,
+        document: &mut rustic_engine::ScriptedDocument<ManualClock>,
     ) -> Result<rustic_paint::DisplayList, LoadError> {
         let state = document.scroll_state();
         let animations = document.animations();
+        let controls = control_states(&document.accessibility_state());
+        let script_fonts = document.script_fonts();
+        let adopted_stylesheets = document.adopted_stylesheets();
+        let canvas_images = document.canvas_images();
         let engine_document = document.document();
         display_list(LayoutInput {
             scroll: Some(&state),
             animations: Some(&*animations),
+            controls: Some(&controls),
+            script_fonts: &script_fonts,
+            adopted_stylesheets: &adopted_stylesheets,
+            canvas_images: Some(&canvas_images),
             ..LayoutInput::new(
                 &engine_document,
                 &self.source.path,
@@ -1913,7 +2000,7 @@ impl SessionPage<'_> {
 impl crate::devtools::PageHost for SessionPage<'_> {
     fn hit_test(
         &self,
-        document: &rustic_engine::ScriptedDocument<ManualClock>,
+        document: &mut rustic_engine::ScriptedDocument<ManualClock>,
         x: f64,
         y: f64,
     ) -> Result<Option<rustic_dom::NodeId>, LoadError> {
@@ -1929,14 +2016,22 @@ impl crate::devtools::PageHost for SessionPage<'_> {
 
     fn screenshot(
         &self,
-        document: &rustic_engine::ScriptedDocument<ManualClock>,
+        document: &mut rustic_engine::ScriptedDocument<ManualClock>,
     ) -> Result<(u32, u32, Vec<u8>), LoadError> {
         let state = document.scroll_state();
         let animations = document.animations();
+        let controls = control_states(&document.accessibility_state());
+        let script_fonts = document.script_fonts();
+        let adopted_stylesheets = document.adopted_stylesheets();
+        let canvas_images = document.canvas_images();
         let engine_document = document.document();
         let (_, surface) = rasterize_list(LayoutInput {
             scroll: Some(&state),
             animations: Some(&*animations),
+            controls: Some(&controls),
+            script_fonts: &script_fonts,
+            adopted_stylesheets: &adopted_stylesheets,
+            canvas_images: Some(&canvas_images),
             ..LayoutInput::new(
                 &engine_document,
                 &self.source.path,
@@ -1994,6 +2089,133 @@ const HELPER_POLL: Duration = Duration::from_millis(20);
 
 /// How long one settle waits, in real time, for open WebSockets' events.
 const MAX_HOST_SOURCE_WAIT: Duration = Duration::from_secs(30);
+
+/// Maximum wall-clock duration for a remote DevTools bounded initial settle.
+const MAX_REMOTE_SETTLE_WALL: Duration = Duration::from_secs(45);
+
+/// Maximum number of `requestAnimationFrame` frames pumped during a remote
+/// DevTools bounded initial settle.
+const MAX_REMOTE_SETTLE_FRAMES: usize = 120;
+
+/// Maximum queued task/timer turns allowed during a remote DevTools bounded
+/// initial settle (far above the 256-turn static-dump cap).
+const MAX_REMOTE_SETTLE_TURNS: usize = 4_096;
+
+/// Maximum number of tasks/timers run before yielding a rendering opportunity
+/// to pending `requestAnimationFrame` callbacks in `settle_bounded`.
+const MAX_TASKS_PER_SETTLE_FRAME: usize = 64;
+
+/// Offer one rendering opportunity and run it, retrying once if the scheduler
+/// alternated a ready script turn ahead of the frame.
+fn pump_animation_frame(
+    document: &mut rustic_engine::ScriptedDocument<ManualClock>,
+) -> Result<(), LoadError> {
+    document.offer_rendering_opportunity()?;
+    if matches!(
+        document.run_next_with_render(|_, _| ())?,
+        Some(rustic_engine::DocumentTurn::Script(_))
+    ) {
+        document.run_next_with_render(|_, _| ())?;
+    }
+    Ok(())
+}
+
+/// Run queued tasks, due timers, and pending animation frames up to
+/// `max_virtual_delay`, `MAX_REMOTE_SETTLE_FRAMES`, `MAX_REMOTE_SETTLE_WALL`,
+/// and `MAX_REMOTE_SETTLE_TURNS`, returning cleanly when any bound is reached.
+fn settle_bounded(
+    document: &mut rustic_engine::ScriptedDocument<ManualClock>,
+    queued_turns: &mut usize,
+    turns: &mut usize,
+    max_virtual_delay: Duration,
+) -> Result<(), LoadError> {
+    let signal = crate::network::websocket_signal();
+    let wall_deadline = std::time::Instant::now() + MAX_REMOTE_SETTLE_WALL;
+    let waiting_until = wall_deadline.min(std::time::Instant::now() + MAX_HOST_SOURCE_WAIT);
+    let mut remaining = max_virtual_delay;
+    let mut frames_pumped = 0usize;
+    let mut since_last_frame = Duration::ZERO;
+    let mut tasks_since_frame = 0usize;
+    loop {
+        if *queued_turns >= MAX_REMOTE_SETTLE_TURNS || std::time::Instant::now() >= wall_deadline {
+            return Ok(());
+        }
+        if document.has_pending_animation_frames()
+            && frames_pumped < MAX_REMOTE_SETTLE_FRAMES
+            && (since_last_frame >= FRAME_INTERVAL
+                || tasks_since_frame >= MAX_TASKS_PER_SETTLE_FRAME)
+        {
+            pump_animation_frame(document)?;
+            since_last_frame = Duration::ZERO;
+            tasks_since_frame = 0;
+            frames_pumped += 1;
+            continue;
+        }
+        let seen = signal.count();
+        document.poll_host_sources()?;
+        if document.run_next()?.is_some() {
+            *queued_turns += 1;
+            tasks_since_frame += 1;
+            continue;
+        }
+        let next_timer = document.time_until_next_timer()?;
+        if document.has_pending_animation_frames() && frames_pumped < MAX_REMOTE_SETTLE_FRAMES {
+            let until_frame = FRAME_INTERVAL.saturating_sub(since_last_frame);
+            if let Some(delay) = next_timer {
+                if delay < until_frame && delay <= remaining && *turns < MAX_REMOTE_SETTLE_TURNS {
+                    document
+                        .clock()
+                        .advance(delay)
+                        .map_err(LoadError::ScriptClock)?;
+                    remaining -= delay;
+                    since_last_frame = since_last_frame.saturating_add(delay);
+                    *turns += 1;
+                    tasks_since_frame += 1;
+                    document.run_next()?;
+                    continue;
+                }
+            }
+            if until_frame <= remaining {
+                if !until_frame.is_zero() {
+                    document
+                        .clock()
+                        .advance(until_frame)
+                        .map_err(LoadError::ScriptClock)?;
+                    remaining -= until_frame;
+                }
+                pump_animation_frame(document)?;
+                since_last_frame = Duration::ZERO;
+                tasks_since_frame = 0;
+                frames_pumped += 1;
+                continue;
+            }
+        }
+        if let Some(delay) = next_timer {
+            if delay > remaining || *turns >= MAX_REMOTE_SETTLE_TURNS {
+                return Ok(());
+            }
+            document
+                .clock()
+                .advance(delay)
+                .map_err(LoadError::ScriptClock)?;
+            remaining -= delay;
+            since_last_frame = since_last_frame.saturating_add(delay);
+            *turns += 1;
+            tasks_since_frame += 1;
+            document.run_next()?;
+            continue;
+        }
+        if document.has_pending_compilations()? {
+            let slice = std::time::Instant::now() + HELPER_POLL;
+            if std::time::Instant::now() >= waiting_until {
+                return Ok(());
+            }
+            signal.wait(seen, slice.min(waiting_until));
+            continue;
+        }
+        return Ok(());
+    }
+}
 
 /// Run queued tasks and due timers until none remain, within the load's
 /// task and timer-turn budgets.
@@ -2859,6 +3081,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         cancellation,
         applied_files,
         network,
+        adopted_stylesheets,
         ..
     } = input;
     let node_error = |error| LoadError::Dump(DumpError::Node(error));
@@ -2913,6 +3136,21 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     let (mut cascade, sheets) =
         document_cascade_with(document, &parser, document_url.as_ref(), &mut loader)
             .map_err(node_error)?;
+    for (owner, css) in adopted_stylesheets {
+        if let Ok((mut sheet, _)) = rustic_style::StyleSheet::parse_quirks(
+            &parser,
+            css,
+            rustic_style::Origin::Author,
+            mode == DocumentMode::Quirks,
+        ) {
+            sheet.set_base_url(document_url.clone());
+            let ctx = owner.map_or(
+                rustic_style::TreeContext::DOCUMENT,
+                rustic_style::shadow_tree_context,
+            );
+            cascade.push_in(sheet, ctx);
+        }
+    }
     let fetched_displays = local
         .as_mut()
         .map(LocalStylesheetFetcher::take_font_displays)
@@ -2935,7 +3173,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         viewport_height: height,
         ..ComputeContext::with_fonts(base_fonts)
     };
-    let mut environment = media_environment(view, limits.print);
+    let mut environment = media_environment(view, limits.print, limits.run_scripts);
     // Font-relative units in media queries use the same granted fonts.
     environment.initial_font = base_compute.initial_font_ratios();
     cascade.set_environment(environment);
@@ -3306,6 +3544,8 @@ struct LayoutInput<'a> {
     controls: Option<&'a ControlStates>,
     /// Binary `FontFace`s the page's scripts added to `document.fonts`.
     script_fonts: &'a [rustic_engine::ScriptFontFace],
+    /// Script-adopted stylesheets attached to the document or shadow roots.
+    adopted_stylesheets: &'a [(Option<rustic_dom::NodeId>, String)],
     /// Active `<canvas>` 2D backing stores painted by script.
     canvas_images: Option<&'a HashMap<rustic_dom::NodeId, std::sync::Arc<rustic_paint::Image>>>,
     /// The previous layout of this document, updated incrementally.
@@ -3425,6 +3665,7 @@ impl<'a> LayoutInput<'a> {
             animations: None,
             controls: None,
             script_fonts: &[],
+            adopted_stylesheets: &[],
             canvas_images: None,
             relayout: None,
             container_sizes: None,
@@ -3521,13 +3762,14 @@ fn cssom_value(
 
 /// The media features of `view`: its layout viewport, scale and media
 /// type, shared by the cascade and `matchMedia()`.
-fn media_environment(view: rustic_layout::View, print: bool) -> MediaEnvironment {
+fn media_environment(view: rustic_layout::View, print: bool, scripting: bool) -> MediaEnvironment {
     let viewport = view.viewport();
     let mut environment = MediaEnvironment::screen(viewport.width().get(), viewport.height().get());
     if print {
         environment.media_type = rustic_css::MediaType::Print;
     }
     environment.resolution = view.scale().get();
+    environment.scripting = if scripting { "enabled" } else { "none" };
     environment
 }
 
@@ -3550,7 +3792,11 @@ impl LayoutSource for LocalLayout {
     }
 
     fn media_environment(&self) -> Option<MediaEnvironment> {
-        let mut environment = media_environment(self.limits.script_view, self.limits.print);
+        let mut environment = media_environment(
+            self.limits.script_view,
+            self.limits.print,
+            self.limits.run_scripts,
+        );
         environment.initial_font = crate::fonts::explicit()
             .map_or_else(ComputeContext::default, |fonts| {
                 ComputeContext::with_fonts(fonts)
@@ -3583,18 +3829,38 @@ impl LocalLayout {
             controls: None,
             // Layout reads from script see `@font-face` faces only (TD-213).
             script_fonts: &[],
+            adopted_stylesheets: &[],
             canvas_images: None,
             container_sizes: None,
         })
         .map_err(|_| LayoutReadError::Unavailable)?;
-        // Public block fragments omit anonymous wrappers and include atomic
-        // inlines. Ordinary inline fragments retain their computed values.
-        let fragments: HashMap<_, _> = layout
-            .fragments()
+        let all_fragments = layout.fragments();
+        let fragments: HashMap<_, _> = all_fragments
             .iter()
             .map(|fragment| (fragment.node(), fragment))
             .collect();
+        let style_by_node: HashMap<_, _> = styles
+            .iter()
+            .map(|style| (style.node, &style.computed))
+            .collect();
+        let (scroll_ranges, viewport_scroll_range, scroll_chains) =
+            scroll_geometry(&layout, viewport);
+        let root_element = document.children(document.root()).ok().and_then(|mut c| {
+            c.find(|&child| {
+                document
+                    .node(child)
+                    .is_ok_and(|n| matches!(n.kind(), rustic_dom::NodeKind::Element(_)))
+            })
+        });
+        let round_i32 = |v: f64| -> i32 {
+            if !v.is_finite() {
+                0
+            } else {
+                v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+            }
+        };
         let mut box_sizes = HashMap::new();
+        let mut element_metrics = HashMap::new();
         for style in &styles {
             self.cancellation
                 .check()
@@ -3606,19 +3872,94 @@ impl LocalLayout {
                 .resolved_edges(&style.computed)
                 .map_err(|_| LayoutReadError::Unavailable)?;
             let size = |size: rustic_layout::CssSize| [size.width().get(), size.height().get()];
+            let content = fragment.content();
+            let padding_rect = fragment.padding();
+            let border = fragment.border();
             box_sizes.insert(
                 style.node,
                 rustic_engine::BoxSizes {
-                    content: size(fragment.content().size()),
-                    border: size(fragment.border().size()),
+                    content: size(content.size()),
+                    border: size(border.size()),
                     padding: [padding.left.get(), padding.top.get()],
                 },
             );
+            let (cb_x, cb_y) = fragment
+                .containing_block()
+                .and_then(|idx| all_fragments.get(idx))
+                .map_or((0.0, 0.0), |cb| {
+                    let o = cb.border().origin();
+                    (o.x.get(), o.y.get())
+                });
+            let bx = border.origin().x.get();
+            let by = border.origin().y.get();
+            let bw = border.size().width().get();
+            let bh = border.size().height().get();
+            let px = padding_rect.origin().x.get();
+            let py = padding_rect.origin().y.get();
+            let pw = padding_rect.size().width().get();
+            let ph = padding_rect.size().height().get();
+            let cw = round_i32(pw);
+            let ch = round_i32(ph);
+            let [sw, sh] = if Some(style.node) == root_element {
+                let vw = viewport.width().get();
+                let vh = viewport.height().get();
+                [
+                    round_i32(
+                        (vw + (viewport_scroll_range[2] - viewport_scroll_range[0]).max(0.0))
+                            .max(f64::from(cw)),
+                    ),
+                    round_i32(
+                        (vh + (viewport_scroll_range[3] - viewport_scroll_range[1]).max(0.0))
+                            .max(f64::from(ch)),
+                    ),
+                ]
+            } else if let Some(&[min_x, min_y, max_x, max_y]) = scroll_ranges.get(&style.node) {
+                [
+                    round_i32(pw + (max_x - min_x).max(0.0)).max(cw),
+                    round_i32(ph + (max_y - min_y).max(0.0)).max(ch),
+                ]
+            } else {
+                [cw, ch]
+            };
+            element_metrics.insert(
+                style.node,
+                rustic_engine::ElementMetrics {
+                    offset: [
+                        round_i32(bx - cb_x),
+                        round_i32(by - cb_y),
+                        round_i32(bw),
+                        round_i32(bh),
+                    ],
+                    client: [round_i32(px - bx), round_i32(py - by), cw, ch],
+                    scroll: [sw, sh],
+                },
+            );
         }
-        let (scroll_ranges, viewport_scroll_range, scroll_chains) =
-            scroll_geometry(&layout, viewport);
+        let mut hit_rects = Vec::with_capacity(all_fragments.len());
+        for fragment in all_fragments {
+            self.cancellation
+                .check()
+                .map_err(|_| LayoutReadError::Unavailable)?;
+            if style_by_node.get(&fragment.node()).is_some_and(|style| {
+                !matches!(
+                    style.get(PropertyId::Visibility),
+                    PropertyValue::Visibility(rustic_css::Visibility::Visible)
+                )
+            }) {
+                continue;
+            }
+            let b = fragment.border();
+            let o = b.origin();
+            let s = b.size();
+            hit_rects.push((
+                fragment.node(),
+                [o.x.get(), o.y.get(), s.width().get(), s.height().get()],
+            ));
+        }
         Ok(LayoutGeometry {
             box_sizes,
+            element_metrics,
+            hit_rects,
             offset_widths: layout
                 .offset_widths(&tree, &self.cancellation)
                 .map_err(|_| LayoutReadError::Unavailable)?,
@@ -6173,5 +6514,109 @@ mod tests {
             load_document(&mut engine, Path::new("never-open-this-path"), limits),
             Err(LoadError::Engine(DocumentStartError::Shutdown))
         ));
+    }
+
+    #[test]
+    fn settle_bounded_pumps_raf_despite_repeating_short_timer() {
+        use rustic_engine::TaskLimits;
+
+        let html = b"<!doctype html><html><body></body></html>";
+        let file = TempFile::new(html);
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let mut loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        let src = r#"
+            let frames = 0;
+            let ticks = 0;
+            function timerTick() {
+                ticks += 1;
+                document.body.setAttribute("data-ticks", String(ticks));
+                if (ticks < 200) setTimeout(timerTick, 4);
+            }
+            function frame() {
+                frames += 1;
+                document.body.setAttribute("data-frames", String(frames));
+                if (frames < 5) requestAnimationFrame(frame);
+            }
+            setTimeout(timerTick, 4);
+            requestAnimationFrame(frame);
+        "#;
+        scripted
+            .schedule_script(
+                Duration::ZERO,
+                rustic_js::Source::from_str_limited(src, src.len()).unwrap(),
+            )
+            .unwrap();
+        let mut queued = 0usize;
+        let mut turns = 0usize;
+        settle_bounded(
+            &mut scripted,
+            &mut queued,
+            &mut turns,
+            Duration::from_secs(2),
+        )
+        .expect("settle_bounded");
+        loaded.document = scripted.into_document();
+        let tree = dump_dom(&loaded, &file.0, limits).unwrap();
+        assert!(
+            tree.contains("local=\"data-frames\" value=\"5\""),
+            "repeating 4ms timer must not starve requestAnimationFrame: {tree}"
+        );
+    }
+
+    #[test]
+    fn settle_bounded_exceeds_static_256_turn_cap() {
+        use rustic_engine::TaskLimits;
+
+        let html = b"<!doctype html><html><body></body></html>";
+        let file = TempFile::new(html);
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let mut loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        let src = r#"
+            let count = 0;
+            function step() {
+                count += 1;
+                if (count < 300) {
+                    setTimeout(step, 0);
+                } else {
+                    document.body.setAttribute("data-count", String(count));
+                }
+            }
+            step();
+        "#;
+        scripted
+            .schedule_script(
+                Duration::ZERO,
+                rustic_js::Source::from_str_limited(src, src.len()).unwrap(),
+            )
+            .unwrap();
+        let mut queued = 0usize;
+        let mut turns = 0usize;
+        settle_bounded(
+            &mut scripted,
+            &mut queued,
+            &mut turns,
+            Duration::from_secs(5),
+        )
+        .expect("settle_bounded");
+        assert!(
+            turns > MAX_SCRIPT_TIMER_TURNS && turns + queued >= 299,
+            "expected > {MAX_SCRIPT_TIMER_TURNS} timer turns and >= 299 total turns, got turns={turns} queued={queued}"
+        );
+        loaded.document = scripted.into_document();
+        let tree = dump_dom(&loaded, &file.0, limits).unwrap();
+        assert!(
+            tree.contains("local=\"data-count\" value=\"300\""),
+            "settle_bounded must exceed the 256-turn static cap: {tree}"
+        );
     }
 }

@@ -27,6 +27,7 @@ use crate::bloom::{AncestorFilter, SelectorHashes};
 use crate::containers::{ContainerInfo, container_list_matches};
 use crate::layer::{LayerOrder, UNLAYERED};
 use crate::matching::{MatchCache, matches_in_tree};
+use crate::rule_index::{ElementKeys, RuleIndex};
 use crate::text_extras::{ExtraDeclaration, ExtraPropertyId, ExtraValue, TextExtras};
 use crate::values::StyleValues;
 use crate::variables::{
@@ -357,6 +358,8 @@ struct Placement {
     /// Per rule, per selector: the ancestor hashes the selector requires,
     /// for the ancestor Bloom filter ([`crate::bloom`]).
     ancestor_hashes: Vec<Box<[SelectorHashes]>>,
+    /// Rightmost-compound selector buckets for fast candidate lookup.
+    rule_index: RuleIndex,
 }
 
 /// Thread-safe core of [`Cascade`]: stylesheets, placements, media results,
@@ -507,11 +510,13 @@ impl Cascade {
                     .collect()
             })
             .collect();
+        let rule_index = RuleIndex::build(&sheet);
         self.core.sheets.push(sheet);
         self.core.placements.push(Placement {
             context,
             layer_nodes,
             ancestor_hashes,
+            rule_index,
         });
     }
 
@@ -776,6 +781,8 @@ impl CascadeCore {
         let mut candidates: Vec<Candidate<'a>> = Vec::new();
         let mut extra_candidates: Vec<ExtraCandidate<'a>> = Vec::new();
         let mut matched_any = false;
+        let keys = ElementKeys::of(element);
+        let mut sheet_matches: Vec<(usize, Specificity, Reverse<usize>)> = Vec::new();
         let sheets = self
             .sheets
             .iter()
@@ -791,6 +798,13 @@ impl CascadeCore {
             } else {
                 continue;
             };
+            let buckets = match pseudo {
+                None => &placement.rule_index.normal,
+                Some(p) => match placement.rule_index.pseudo(p) {
+                    Some(buckets) => buckets,
+                    None => continue,
+                },
+            };
             let ranks = self
                 .layers
                 .get(&(sheet.origin, placement.context))
@@ -801,69 +815,72 @@ impl CascadeCore {
                 Origin::Author => RevertLevel::Author,
             };
             let use_bloom = tree.0.is_none().then_some(bloom).flatten();
-            for (rule_index, rule) in sheet.rules.iter().enumerate() {
+            sheet_matches.clear();
+            buckets.for_each_candidate(&keys, |entry| {
+                let rule_index = entry.rule_index as usize;
+                let rule = &sheet.rules[rule_index];
                 if !StyleSheet::rule_applies(rule, media) {
-                    continue;
+                    return;
                 }
-                // Hashes exist for every selector of every pushed rule.
-                let rule_bloom = use_bloom.zip(
-                    placement
+                let selector_index = entry.selector_index as usize;
+                let selector = &rule.selectors.selectors()[selector_index];
+                if let Some(filter) = use_bloom {
+                    if let Some(hashes) = placement
                         .ancestor_hashes
                         .get(rule_index)
-                        .filter(|h| h.len() == rule.selectors.selectors().len()),
-                );
-                let matched = if pseudo.is_none() {
-                    if let Some(scope) = &rule.scope {
-                        scope.match_rule(&rule.selectors, element, cx, cache, tree.0)
-                    } else {
-                        rule.selectors
-                            .selectors()
-                            .iter()
-                            .enumerate()
-                            .filter(|(i, s)| {
-                                if s.pseudo_element().is_some() {
-                                    return false;
-                                }
-                                if let Some((filter, hashes)) = rule_bloom {
-                                    if !filter.might_match(&hashes[*i]) {
-                                        if let Some(counter) = bloom_rejections.as_deref_mut() {
-                                            *counter = counter.saturating_add(1);
-                                        }
-                                        return false;
-                                    }
-                                }
-                                matches_in_tree(s, element, cx, cache, tree.0)
-                            })
-                            .map(|(_, s)| s.specificity())
-                            .max()
-                            .map(|specificity| (specificity, UNSCOPED))
+                        .filter(|h| h.len() == rule.selectors.selectors().len())
+                    {
+                        if !filter.might_match(&hashes[selector_index]) {
+                            if let Some(counter) = bloom_rejections.as_deref_mut() {
+                                *counter = counter.saturating_add(1);
+                            }
+                            return;
+                        }
                     }
-                } else {
-                    rule.selectors
-                        .selectors()
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, s)| {
-                            if s.pseudo_element() != pseudo {
-                                return false;
-                            }
-                            if let Some((filter, hashes)) = rule_bloom {
-                                if !filter.might_match(&hashes[*i]) {
-                                    if let Some(counter) = bloom_rejections.as_deref_mut() {
-                                        *counter = counter.saturating_add(1);
-                                    }
-                                    return false;
-                                }
-                            }
-                            matches_in_tree(s, element, cx, cache, tree.0)
-                        })
-                        .map(|(_, s)| s.specificity())
-                        .max()
-                        .map(|specificity| (specificity, UNSCOPED))
-                };
-                let Some((specificity, proximity)) = matched else {
-                    continue;
-                };
+                }
+                if matches_in_tree(selector, element, cx, cache, tree.0) {
+                    sheet_matches.push((rule_index, selector.specificity(), UNSCOPED));
+                }
+            });
+            if pseudo.is_none() {
+                for &ri in &placement.rule_index.scoped {
+                    let rule_index = ri as usize;
+                    let rule = &sheet.rules[rule_index];
+                    if !StyleSheet::rule_applies(rule, media) {
+                        continue;
+                    }
+                    if let Some(scope) = &rule.scope {
+                        if let Some((specificity, proximity)) =
+                            scope.match_rule(&rule.selectors, element, cx, cache, tree.0)
+                        {
+                            sheet_matches.push((rule_index, specificity, proximity));
+                        }
+                    }
+                }
+            }
+            if sheet_matches.is_empty() {
+                continue;
+            }
+            if sheet_matches.len() > 1 {
+                sheet_matches.sort_unstable_by_key(|&(rule_index, _, _)| rule_index);
+                let mut write = 0usize;
+                for read in 1..sheet_matches.len() {
+                    if sheet_matches[read].0 == sheet_matches[write].0 {
+                        let cand = (sheet_matches[read].1, sheet_matches[read].2);
+                        let cur = (sheet_matches[write].1, sheet_matches[write].2);
+                        if cand > cur {
+                            sheet_matches[write].1 = cand.0;
+                            sheet_matches[write].2 = cand.1;
+                        }
+                    } else {
+                        write += 1;
+                        sheet_matches[write] = sheet_matches[read];
+                    }
+                }
+                sheet_matches.truncate(write + 1);
+            }
+            for &(rule_index, specificity, proximity) in &sheet_matches {
+                let rule = &sheet.rules[rule_index];
                 // Container conditions walk the ancestors and may substitute
                 // `var()`, so test them only for rules whose selector matched
                 // (TD-34); both must hold either way.

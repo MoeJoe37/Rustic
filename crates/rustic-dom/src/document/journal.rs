@@ -72,10 +72,24 @@ impl Document {
     /// entries not yet taken. A disabled journal costs one branch per edit.
     pub fn set_mutation_journal(&mut self, enabled: bool) {
         match (enabled, self.journal.is_some()) {
-            (true, false) => self.journal = Some(Vec::new()),
+            (true, false) => {
+                self.journal = Some(Vec::new());
+                self.journal_character_data = true;
+            }
             (false, true) => self.journal = None,
             _ => {}
         }
+    }
+
+    /// Control whether an enabled mutation journal clones previous values for
+    /// `characterData` edits. Defaults to `true` when the journal is turned on.
+    pub fn set_mutation_journal_character_data(&mut self, enabled: bool) {
+        self.journal_character_data = enabled;
+    }
+
+    /// Whether the mutation journal records `characterData` edits when enabled.
+    pub fn mutation_journal_character_data(&self) -> bool {
+        self.journal_character_data
     }
 
     /// Whether mutations are being recorded.
@@ -115,9 +129,9 @@ impl Document {
         }
     }
 
-    /// A previous character-data value, copied only when recording.
+    /// A previous character-data value, copied only when recording character data.
     pub(super) fn journal_old_data(&self, id: NodeId) -> Result<Option<DomString>, DomError> {
-        if self.journal.is_none() {
+        if self.journal.is_none() || !self.journal_character_data {
             return Ok(None);
         }
         copy_string(self.character_data(id)?).map(Some)

@@ -229,6 +229,36 @@ fn character_data_edits_keep_previous_values() {
 }
 
 #[test]
+fn character_data_journal_can_be_disabled_independently() {
+    let mut document = document();
+    document.set_mutation_journal_character_data(false);
+    assert!(!document.mutation_journal_character_data());
+    let parent = element(&mut document, "div");
+    let text = document.create_text("a").unwrap();
+    document.append_child(parent, text).unwrap();
+    let name = QualifiedName::from_parsed(None, None, "class").unwrap();
+    document.set_attribute(parent, name, "x").unwrap();
+    document.append_utf8_character_data(text, "bc").unwrap();
+    document.replace_character_data(text, 0, 1, &[]).unwrap();
+
+    let entries = document.take_mutation_entries();
+    assert_eq!(entries.len(), 2);
+    assert!(matches!(entries[0], MutationEntry::ChildList { .. }));
+    assert!(matches!(entries[1], MutationEntry::Attribute { .. }));
+
+    document.set_mutation_journal_character_data(true);
+    assert!(document.mutation_journal_character_data());
+    document.append_utf8_character_data(text, "d").unwrap();
+    assert_eq!(
+        document.take_mutation_entries(),
+        [MutationEntry::CharacterData {
+            target: text,
+            old_value: DomString::from("bc"),
+        }]
+    );
+}
+
+#[test]
 fn split_text_inserts_before_replacing_data() {
     let mut document = document();
     let parent = element(&mut document, "p");
@@ -261,6 +291,32 @@ fn split_text_inserts_before_replacing_data() {
             target: lone,
             old_value: DomString::from("ab"),
         }]
+    );
+}
+
+#[test]
+fn split_text_records_child_list_when_character_data_journal_disabled() {
+    let mut document = document();
+    document.set_mutation_journal_character_data(false);
+    let parent = element(&mut document, "p");
+    let text = document.create_text("hello").unwrap();
+    let after = element(&mut document, "b");
+    document.append_child(parent, text).unwrap();
+    document.append_child(parent, after).unwrap();
+    document.take_mutation_entries();
+    let new = document
+        .split_text_with_preflight(text, 2, |_, id| Ok(id))
+        .unwrap();
+    assert_eq!(
+        document.take_mutation_entries(),
+        [child_list(
+            parent,
+            &[new],
+            &[],
+            Some(text),
+            Some(after),
+            false
+        )]
     );
 }
 

@@ -26,12 +26,13 @@ const INDEX_MASK: u32 = (BITS as u32) - 1;
 /// rest only makes the test weaker, never wrong.
 const MAX_HASHES: usize = 6;
 
-const TAG_SALT: u32 = 0x5441_4721;
-const ID_SALT: u32 = 0x4944_2321;
-const CLASS_SALT: u32 = 0x434c_2e21;
+pub(crate) const TAG_SALT: u32 = 0x5441_4721;
+pub(crate) const ID_SALT: u32 = 0x4944_2321;
+pub(crate) const CLASS_SALT: u32 = 0x434c_2e21;
+pub(crate) const ATTR_SALT: u32 = 0x4154_5452;
 
 /// FNV-1a over ASCII-lowercased UTF-16 code units, salted by kind.
-fn hash_units(salt: u32, units: impl Iterator<Item = u16>) -> u32 {
+pub(crate) fn hash_units(salt: u32, units: impl Iterator<Item = u16>) -> u32 {
     let mut hash = 0x811c_9dc5_u32 ^ salt;
     for unit in units {
         let folded = if (u16::from(b'A')..=u16::from(b'Z')).contains(&unit) {
@@ -48,7 +49,7 @@ fn hash_units(salt: u32, units: impl Iterator<Item = u16>) -> u32 {
     hash ^ (hash >> 15)
 }
 
-fn hash_str(salt: u32, text: &str) -> u32 {
+pub(crate) fn hash_str(salt: u32, text: &str) -> u32 {
     hash_units(salt, text.encode_utf16())
 }
 

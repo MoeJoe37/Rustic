@@ -425,6 +425,31 @@ impl<C: Clock> ClassicScriptLoad<C> {
         })
     }
 
+    /// Give the document `document.cookie`, backed by the host's cookie jar;
+    /// call before feeding HTML.
+    pub fn set_cookie_host(
+        &mut self,
+        host: std::rc::Rc<dyn crate::CookieHost>,
+    ) -> Result<(), ScriptLoadError> {
+        self.inner.with_pending(|pending| {
+            pending.document.set_cookie_host(host)?;
+            Ok(())
+        })
+    }
+
+    /// Give the document an IndexedDB/Cache Storage profile; call before
+    /// feeding HTML.
+    pub fn set_profile(
+        &mut self,
+        profile: std::rc::Rc<std::cell::RefCell<rustic_storage::Profile>>,
+        key: rustic_storage::StorageKey,
+    ) -> Result<(), ScriptLoadError> {
+        self.inner.with_pending(|pending| {
+            pending.document.set_profile(profile, key)?;
+            Ok(())
+        })
+    }
+
     /// Allow or refuse `eval` and the `Function` constructors (CSP
     /// `'unsafe-eval'`); a refusal throws `EvalError` in script.
     pub fn set_string_compilation_allowed(&mut self, allowed: bool) -> Result<(), ScriptLoadError> {

@@ -14,17 +14,25 @@ use rustic_url::Url;
 
 use super::blob::{self, Data};
 use super::fetch::{ScriptResponse, page_origin};
+use super::media;
 use super::{required_arg, with_page};
 use crate::webidl::to_usv_string;
 
 /// Entries one page may hold; `createObjectURL` past it is a `TypeError`.
 const MAX_ENTRIES: usize = 65_536;
 
+/// An object registered in the page's blob URL store.
+#[derive(Clone, Debug)]
+enum BlobEntry {
+    Blob(Rc<Data>),
+    MediaSource,
+}
+
 /// The page's blob URL store, keyed by the URL serialized without its
 /// fragment.
 #[derive(Debug, Default)]
 pub(super) struct BlobUrls {
-    entries: RefCell<HashMap<String, Rc<Data>>>,
+    entries: RefCell<HashMap<String, BlobEntry>>,
 }
 
 impl std::fmt::Debug for Data {
@@ -70,8 +78,12 @@ fn uuid() -> String {
 /// `URL.createObjectURL(obj)`.
 pub(super) fn create(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let object = required_arg(agent, args, 0)?;
-    let Some(data) = blob::find(agent, object) else {
-        return agent.type_error("createObjectURL needs a Blob");
+    let entry = if let Some(data) = blob::find(agent, object) {
+        BlobEntry::Blob(data)
+    } else if media::is_media_source(agent, object) {
+        BlobEntry::MediaSource
+    } else {
+        return agent.type_error("createObjectURL needs a Blob or MediaSource");
     };
     let origin = page_origin(agent)?;
     let url = format!("blob:{origin}/{}", uuid());
@@ -80,7 +92,7 @@ pub(super) fn create(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Va
         if entries.len() >= MAX_ENTRIES {
             return Ok(false);
         }
-        entries.insert(url.clone(), data);
+        entries.insert(url.clone(), entry);
         Ok(true)
     })?;
     if !stored {
@@ -131,7 +143,7 @@ pub(super) fn fetch(
         return Ok(None);
     }
     let key = key(url);
-    let Some(data) = with_page(agent, |_, page| {
+    let Some(BlobEntry::Blob(data)) = with_page(agent, |_, page| {
         Ok(page.blob_urls.entries.borrow().get(&key).cloned())
     })?
     else {

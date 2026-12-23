@@ -78,14 +78,14 @@ pub(crate) trait PageHost {
     /// The topmost node at a point in CSS pixels.
     fn hit_test(
         &self,
-        document: &ScriptedDocument<rustic_base::ManualClock>,
+        document: &mut ScriptedDocument<rustic_base::ManualClock>,
         x: f64,
         y: f64,
     ) -> Result<Option<NodeId>, LoadError>;
     /// The page as PNG bytes, with its width and height in pixels.
     fn screenshot(
         &self,
-        document: &ScriptedDocument<rustic_base::ManualClock>,
+        document: &mut ScriptedDocument<rustic_base::ManualClock>,
     ) -> Result<(u32, u32, Vec<u8>), LoadError>;
     /// Run ready tasks and due timers (within the load's budgets);
     /// returns the turns run.

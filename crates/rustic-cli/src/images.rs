@@ -380,34 +380,52 @@ pub(crate) fn load_applied(
         loaded.images.insert(node, image);
     }
 
-    // Load CSS `background-image: url(...)` assets referenced by boxes in the
-    // tree, sharing the same budgets, store and SVG cache as `<img>`.
+    // Load CSS `background-image: url(...)`, `mask-image: url(...)`, and
+    // `border-image-source: url(...)` assets referenced by boxes in the tree,
+    // sharing the same budgets, store and SVG cache as `<img>`.
     let mut seen_bg = std::collections::HashSet::new();
     for b in tree.boxes() {
         let Some(style) = b.style() else {
             continue;
         };
-        let rustic_css::PropertyValue::BackgroundImage(layers) =
+        let mut urls: Vec<&str> = Vec::new();
+        if let rustic_css::PropertyValue::BackgroundImage(layers) =
             style.get(rustic_css::PropertyId::BackgroundImage)
-        else {
-            continue;
-        };
-        for layer in layers {
-            let rustic_css::Image::Url(raw_url) = layer else {
-                continue;
-            };
+        {
+            for layer in layers {
+                if let rustic_css::Image::Url(raw_url) = layer {
+                    urls.push(raw_url.as_str());
+                }
+            }
+        }
+        if let rustic_css::PropertyValue::MaskImage(layers) =
+            style.get(rustic_css::PropertyId::MaskImage)
+        {
+            for layer in layers {
+                if let rustic_css::Image::Url(raw_url) = layer {
+                    urls.push(raw_url.as_str());
+                }
+            }
+        }
+        if let rustic_css::PropertyValue::Image(rustic_css::Image::Url(raw_url)) =
+            style.get(rustic_css::PropertyId::BorderImageSource)
+        {
+            urls.push(raw_url.as_str());
+        }
+        for raw_url in urls {
+            let raw_url = raw_url.to_owned();
             if !seen_bg.insert(raw_url.clone()) {
                 continue;
             }
             if cancellation.check().is_err() {
                 break;
             }
-            let Ok(url) = url_parser.parse(raw_url, base.as_ref()) else {
+            let Ok(url) = url_parser.parse(&raw_url, base.as_ref()) else {
                 continue;
             };
             let is_data_url = url.scheme() == "data";
             let file = if applied.is_none() && !is_data_url {
-                let Ok(path) = resolve(raw_url, base.as_ref(), root) else {
+                let Ok(path) = resolve(&raw_url, base.as_ref(), root) else {
                     continue;
                 };
                 Some(path)
@@ -446,7 +464,7 @@ pub(crate) fn load_applied(
                                         remaining,
                                     );
                                 }
-                                let file = resolve(raw_url, base.as_ref(), root)
+                                let file = resolve(&raw_url, base.as_ref(), root)
                                     .map_err(|_| FetchError::Blocked)?;
                                 read_bounded(&file, remaining, chunk_bytes)
                                     .ok_or(FetchError::Failed)

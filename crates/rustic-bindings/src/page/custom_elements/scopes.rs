@@ -349,7 +349,11 @@ pub(in crate::page) fn upgrade_copy(agent: &mut Agent, copy: Value) -> JsResult<
         with_page(agent, |agent, page| {
             if page.custom_elements.active() {
                 let root = super::node_of(agent, copy)?;
-                for node in super::candidates(agent, root)? {
+                let ids = {
+                    let defined = page.custom_elements.defined_names.borrow();
+                    super::candidates(agent, root, None, Some(&defined))?
+                };
+                for node in ids {
                     super::try_upgrade(agent, page, node, None, None)?;
                 }
             }

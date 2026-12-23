@@ -4461,3 +4461,38 @@ mod named_host {
         }
     }
 }
+
+#[test]
+fn optional_chain_delete_and_error_stack_frames() {
+    check(
+        "var o = { x: 1 }; (delete o?.x) + ':' + ('x' in o) + ':' + (delete null?.x) + ':' + (delete undefined?.x)",
+        "true:false:true:true",
+    );
+    check(
+        "function outer() { return (function inner() { return new TypeError('boom').stack; })(); } \
+         var s = outer(); \
+         (s.indexOf('TypeError: boom') === 0) + ':' + (s.indexOf('at inner') > 0) + ':' + (s.indexOf('at outer') > 0)",
+        "true:true:true",
+    );
+}
+
+#[test]
+fn class_to_string_and_proxy_reflect_construct() {
+    check(r"/\bclass\b/.test((class {}).toString())", "true");
+    check("(class {}).toString()", "class { [native code] }");
+    check("(class Foo {}).toString()", "class Foo { [native code] }");
+    check(
+        "class Base { constructor() { this.base = 1; } } \
+         class Sub extends Base { constructor() { super(); this.sub = 2; } } \
+         var target = {}; \
+         function W() {} \
+         W.prototype = new Proxy(target, { \
+             get(q, k) { var v = k in q ? q[k] : Sub.prototype[k]; return v instanceof Function && !Object.prototype.hasOwnProperty.call(q, k) ? v.bind(q) : v; }, \
+             set(q, k, v) { q[k] = v; return true; }, \
+             has(q, k) { return k in q || k in Sub.prototype; } \
+         }); \
+         Reflect.construct(Sub, [], W); \
+         target.base + ',' + target.sub",
+        "1,2",
+    );
+}

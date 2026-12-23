@@ -24,8 +24,8 @@ use crate::vm::bytecode::{CodeId, FunctionCode};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutOfMemory;
 
-/// Default heap budget: 256 MiB.
-pub const DEFAULT_HEAP_BYTES: usize = 256 * 1024 * 1024;
+/// Default heap budget: 512 MiB.
+pub const DEFAULT_HEAP_BYTES: usize = 512 * 1024 * 1024;
 
 /// A symbol: its description, if any.
 #[derive(Clone, Debug)]

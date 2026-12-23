@@ -98,6 +98,8 @@ pub enum PreloadKind {
         image_srcset: Option<String>,
         /// The `imagesizes` attribute.
         image_sizes: Option<String>,
+        /// The `nonce` attribute.
+        nonce: Option<String>,
     },
     /// `<link rel=modulepreload>`.
     ModulePreload,
@@ -485,6 +487,7 @@ impl PreloadScanner {
                 media: owned(tag, "media"),
                 image_srcset: owned(tag, "imagesrcset"),
                 image_sizes: owned(tag, "imagesizes"),
+                nonce: owned(tag, "nonce"),
             });
         }
         if has("preconnect") {
@@ -585,6 +588,24 @@ mod tests {
             matches!(&found[8].kind, PreloadKind::Image { srcset: Some(s), index: 1, .. } if s == "i.png 2x")
         );
         assert_eq!(found[8].url, None);
+    }
+
+    #[test]
+    fn captures_nonce_on_script_preload() {
+        let (found, _) = scan_all(
+            b"<link rel='preload' as='script' href='/app.js' nonce='abc123'>",
+            true,
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].url.as_deref(), Some("/app.js"));
+        assert!(matches!(
+            &found[0].kind,
+            PreloadKind::Preload {
+                destination,
+                nonce: Some(nonce),
+                ..
+            } if destination == "script" && nonce == "abc123"
+        ));
     }
 
     #[test]

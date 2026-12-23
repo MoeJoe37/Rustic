@@ -4835,6 +4835,14 @@ fn require_media_source(agent: &mut Agent, this: Value) -> JsResult<Rc<RefCell<M
     }
 }
 
+pub(super) fn is_media_source(agent: &Agent, value: Value) -> bool {
+    value.as_object().is_some_and(|obj| {
+        agent
+            .host_state::<MediaSourceHandle>(obj, MEDIA_SOURCE)
+            .is_some()
+    })
+}
+
 fn require_source_buffer(
     agent: &mut Agent,
     this: Value,

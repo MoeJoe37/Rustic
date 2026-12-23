@@ -13,7 +13,7 @@
 
 use rustic_dom::{DomString, NodeKind, QualifiedName};
 use rustic_js::runtime::{Abrupt, Agent, JsResult, NativeFn, ObjectId, PropertyDescriptor, Value};
-use rustic_url::Url;
+use rustic_url::{Url, UrlComponent, UrlParser};
 
 use crate::dom_exception;
 use crate::webidl::{DomStringConversion, IntegerConversion, to_dom_string, to_unsigned_long};
@@ -163,7 +163,13 @@ pub(super) fn install(agent: &mut Agent) -> JsResult<()> {
             &[],
             |agent, proto| {
                 define_reflected(agent, proto, local)?;
-                token_list::define_list_accessor(agent, proto, "relList", rel_list, set_rel_list)
+                token_list::define_list_accessor(agent, proto, "relList", rel_list, set_rel_list)?;
+                if local == "a" {
+                    install_hyperlink_utils::<false>(agent, proto)?;
+                } else if local == "area" {
+                    install_hyperlink_utils::<true>(agent, proto)?;
+                }
+                Ok(())
             },
         )?;
     }
@@ -251,13 +257,7 @@ fn get<const I: usize>(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<
             let Some(value) = value else {
                 return agent.string("");
             };
-            let base = with_page(agent, |_, page| {
-                Ok(page
-                    .fetch
-                    .borrow()
-                    .as_ref()
-                    .and_then(|host| host.base_url()))
-            })?;
+            let base = page_base_url(agent)?;
             match Url::parse(&value, base.as_ref()) {
                 Ok(url) => agent.string(&url.serialize()),
                 Err(_) => agent.string(&value),
@@ -294,6 +294,7 @@ fn set<const I: usize>(agent: &mut Agent, this: Value, args: &[Value]) -> JsResu
         Kind::Cors if arg == Value::NULL => None,
         _ => Some(to_dom_string(agent, arg, DomStringConversion::Default)?),
     };
+    let target_id = super::traversal::node_of(agent, this)?;
     with_mut_tree(agent, this, |agent, document, _, id| {
         let result = match value {
             Some(value) => {
@@ -305,6 +306,9 @@ fn set<const I: usize>(agent: &mut Agent, this: Value, args: &[Value]) -> JsResu
         };
         result.map_err(|error| dom_exception::from_dom_error(agent, error))
     })?;
+    if matches!(attribute, "src" | "href" | "rel") {
+        super::browser_compat::maybe_activate_nodes(agent, &[target_id])?;
+    }
     Ok(Value::UNDEFINED)
 }
 
@@ -457,4 +461,205 @@ fn decode(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
         Err(reason) => agent.reject_host_promise(promise, reason),
     }
     Ok(Value::object(promise))
+}
+
+// ============================================================================
+// HTMLHyperlinkElementUtils (HTML §4.6.4) for <a> and <area>
+// ============================================================================
+
+const LINK_ORIGIN: usize = 0;
+const LINK_PROTOCOL: usize = 1;
+const LINK_USERNAME: usize = 2;
+const LINK_PASSWORD: usize = 3;
+const LINK_HOST: usize = 4;
+const LINK_HOSTNAME: usize = 5;
+const LINK_PORT: usize = 6;
+const LINK_PATHNAME: usize = 7;
+const LINK_SEARCH: usize = 8;
+const LINK_HASH: usize = 9;
+
+const LINK_COMPONENTS: [UrlComponent; 9] = [
+    UrlComponent::Protocol,
+    UrlComponent::Username,
+    UrlComponent::Password,
+    UrlComponent::Host,
+    UrlComponent::Hostname,
+    UrlComponent::Port,
+    UrlComponent::Pathname,
+    UrlComponent::Search,
+    UrlComponent::Hash,
+];
+
+fn page_base_url(agent: &mut Agent) -> JsResult<Option<Url>> {
+    with_page(agent, |_, page| {
+        Ok(page
+            .fetch
+            .borrow()
+            .as_ref()
+            .and_then(|host| host.base_url())
+            .or_else(|| Some(page.modern_web.current_url())))
+    })
+}
+
+fn hyperlink_url(agent: &mut Agent, this: Value, local: &str) -> JsResult<Option<Url>> {
+    let Some(raw) = content(agent, this, local, "href")? else {
+        return Ok(None);
+    };
+    let base = page_base_url(agent)?;
+    Ok(Url::parse(&raw, base.as_ref()).ok())
+}
+
+fn hyperlink_prefixed(prefix: char, value: Option<&str>) -> String {
+    value
+        .filter(|v| !v.is_empty())
+        .map_or_else(String::new, |v| format!("{prefix}{v}"))
+}
+
+fn hyperlink_get<const IS_AREA: bool, const COMP: usize>(
+    agent: &mut Agent,
+    this: Value,
+    _: &[Value],
+) -> JsResult<Value> {
+    let local = if IS_AREA { "area" } else { "a" };
+    let Some(url) = hyperlink_url(agent, this, local)? else {
+        return agent.string("");
+    };
+    let value = match COMP {
+        LINK_ORIGIN => url.origin().serialize(),
+        LINK_PROTOCOL => format!("{}:", url.scheme()),
+        LINK_USERNAME => return agent.string(url.username()),
+        LINK_PASSWORD => return agent.string(url.password()),
+        LINK_HOST => match url.port() {
+            Some(port) => format!(
+                "{}:{port}",
+                url.host()
+                    .map_or_else(String::new, rustic_url::Host::serialize)
+            ),
+            None => url
+                .host()
+                .map_or_else(String::new, rustic_url::Host::serialize),
+        },
+        LINK_HOSTNAME => url
+            .host()
+            .map_or_else(String::new, rustic_url::Host::serialize),
+        LINK_PORT => url.port().map_or_else(String::new, |p| p.to_string()),
+        LINK_PATHNAME => url.pathname(),
+        LINK_SEARCH => hyperlink_prefixed('?', url.query()),
+        LINK_HASH => hyperlink_prefixed('#', url.fragment()),
+        _ => return agent.string(""),
+    };
+    agent.string(&value)
+}
+
+fn hyperlink_set<const IS_AREA: bool, const COMP: usize>(
+    agent: &mut Agent,
+    this: Value,
+    args: &[Value],
+) -> JsResult<Value> {
+    let local = if IS_AREA { "area" } else { "a" };
+    // Receiver check before coercion side effects.
+    let current_raw = content(agent, this, local, "href")?;
+    let raw_arg = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let value = to_dom_string(agent, raw_arg, DomStringConversion::Default)?;
+    let Some(existing) = current_raw else {
+        return Ok(Value::UNDEFINED);
+    };
+    let base = page_base_url(agent)?;
+    let Ok(url) = Url::parse(&existing, base.as_ref()) else {
+        return Ok(Value::UNDEFINED);
+    };
+    let input = String::from_utf16_lossy(value.as_units());
+    let component = LINK_COMPONENTS[COMP - LINK_PROTOCOL];
+    if let Ok(updated) = UrlParser::default().with_component(&url, component, &input) {
+        let serialized = updated.serialize();
+        with_mut_tree(agent, this, |agent, document, _, id| {
+            let qualified = QualifiedName::from_parsed(None, None, "href")
+                .map_err(|error| dom_exception::from_dom_error(agent, error))?;
+            document
+                .set_attribute(id, qualified, DomString::from(serialized.as_str()))
+                .map(|_| ())
+                .map_err(|error| dom_exception::from_dom_error(agent, error))
+        })?;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+fn hyperlink_to_string<const IS_AREA: bool>(
+    agent: &mut Agent,
+    this: Value,
+    _: &[Value],
+) -> JsResult<Value> {
+    let local = if IS_AREA { "area" } else { "a" };
+    let Some(raw) = content(agent, this, local, "href")? else {
+        return agent.string("");
+    };
+    let base = page_base_url(agent)?;
+    match Url::parse(&raw, base.as_ref()) {
+        Ok(url) => agent.string(&url.serialize()),
+        Err(_) => agent.string(&raw),
+    }
+}
+
+fn install_hyperlink_utils<const IS_AREA: bool>(
+    agent: &mut Agent,
+    proto: ObjectId,
+) -> JsResult<()> {
+    accessor(
+        agent,
+        proto,
+        "origin",
+        hyperlink_get::<IS_AREA, LINK_ORIGIN>,
+        None,
+    )?;
+    for (name, get, set) in [
+        (
+            "protocol",
+            hyperlink_get::<IS_AREA, LINK_PROTOCOL> as NativeFn,
+            hyperlink_set::<IS_AREA, LINK_PROTOCOL> as NativeFn,
+        ),
+        (
+            "username",
+            hyperlink_get::<IS_AREA, LINK_USERNAME>,
+            hyperlink_set::<IS_AREA, LINK_USERNAME>,
+        ),
+        (
+            "password",
+            hyperlink_get::<IS_AREA, LINK_PASSWORD>,
+            hyperlink_set::<IS_AREA, LINK_PASSWORD>,
+        ),
+        (
+            "host",
+            hyperlink_get::<IS_AREA, LINK_HOST>,
+            hyperlink_set::<IS_AREA, LINK_HOST>,
+        ),
+        (
+            "hostname",
+            hyperlink_get::<IS_AREA, LINK_HOSTNAME>,
+            hyperlink_set::<IS_AREA, LINK_HOSTNAME>,
+        ),
+        (
+            "port",
+            hyperlink_get::<IS_AREA, LINK_PORT>,
+            hyperlink_set::<IS_AREA, LINK_PORT>,
+        ),
+        (
+            "pathname",
+            hyperlink_get::<IS_AREA, LINK_PATHNAME>,
+            hyperlink_set::<IS_AREA, LINK_PATHNAME>,
+        ),
+        (
+            "search",
+            hyperlink_get::<IS_AREA, LINK_SEARCH>,
+            hyperlink_set::<IS_AREA, LINK_SEARCH>,
+        ),
+        (
+            "hash",
+            hyperlink_get::<IS_AREA, LINK_HASH>,
+            hyperlink_set::<IS_AREA, LINK_HASH>,
+        ),
+    ] {
+        accessor(agent, proto, name, get, Some(set))?;
+    }
+    let key = agent.heap.key("toString")?;
+    agent.define_method(proto, key, hyperlink_to_string::<IS_AREA>, "toString", 0)
 }

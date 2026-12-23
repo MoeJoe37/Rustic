@@ -402,6 +402,8 @@ pub struct Agent {
     pub(crate) regexp_legacy: Vec<crate::runtime::builtins::regexp::LegacyStatics>,
     /// The attached debugger (ADR 0072).
     pub(crate) debug: Option<Box<crate::debug::DebugState>>,
+    /// Bounded recent call-stack traces for error objects (up to 64 entries).
+    pub(crate) error_stacks: std::collections::VecDeque<(ObjectId, String)>,
     /// Whether the realm was copied from this thread's realm snapshot
     /// rather than built (TD-267).
     from_snapshot: bool,
@@ -479,6 +481,7 @@ impl Agent {
             regexp_cache: Vec::new(),
             regexp_legacy: self.regexp_legacy.clone(),
             debug: None,
+            error_stacks: std::collections::VecDeque::new(),
             from_snapshot: true,
         }))
     }
@@ -565,6 +568,7 @@ impl Agent {
             regexp_cache: Vec::new(),
             regexp_legacy: Vec::new(),
             debug: None,
+            error_stacks: std::collections::VecDeque::new(),
             from_snapshot: false,
         };
         agent.realms.push(RealmRecord {
@@ -924,6 +928,43 @@ impl Agent {
         )
     }
 
+    /// Record up to 16 active JS call-stack frames for `error` in a bounded buffer.
+    pub(crate) fn record_error_stack(&mut self, error: ObjectId) {
+        let mut trace = String::new();
+        for (code, pc) in self.vm_frames().take(16) {
+            let fn_name = self.heap.string(code.name).to_text();
+            let display = if fn_name.is_empty() {
+                "<anonymous>"
+            } else {
+                fn_name.as_str()
+            };
+            trace.push_str("\n    at ");
+            trace.push_str(display);
+            if let Some(point) = code.debug_point_before(pc) {
+                use std::fmt::Write;
+                let _ = write!(trace, " (offset {})", point.offset);
+            } else {
+                use std::fmt::Write;
+                let _ = write!(trace, " (pc {pc})");
+            }
+        }
+        if trace.is_empty() {
+            return;
+        }
+        if self.error_stacks.len() >= 64 {
+            self.error_stacks.pop_front();
+        }
+        self.error_stacks.push_back((error, trace));
+    }
+
+    /// Look up the recorded call-stack trace suffix for `error`, if present.
+    pub(crate) fn error_stack_trace(&self, error: ObjectId) -> Option<&str> {
+        self.error_stacks
+            .iter()
+            .rev()
+            .find_map(|(id, trace)| (*id == error).then_some(trace.as_str()))
+    }
+
     /// A new error object of `kind` with an own `message`.
     pub fn new_error(&mut self, kind: ErrorKind, message: &str) -> JsResult<Value> {
         let proto = match kind {
@@ -935,6 +976,7 @@ impl Agent {
             ErrorKind::UriError => self.intrinsics.uri_error_prototype,
         };
         let error = self.new_error_object_with(proto)?;
+        self.record_error_stack(error);
         let message = self.string(message)?;
         let key = PropertyKey::String(self.names.message);
         self.define_property_or_throw(

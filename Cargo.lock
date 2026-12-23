@@ -2177,6 +2177,7 @@ dependencies = [
  "rustic-js",
  "rustic-net",
  "rustic-paint",
+ "rustic-storage",
  "rustic-style",
  "rustic-url",
 ]

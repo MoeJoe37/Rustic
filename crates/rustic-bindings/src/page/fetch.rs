@@ -136,6 +136,32 @@ pub trait FetchHost: Debug {
     fn base_url(&self) -> Option<Url>;
     /// Run the request; `Err` is a network error (`TypeError` in script).
     fn fetch(&self, request: ScriptRequest) -> Result<ScriptResponse, NetworkFailure>;
+    /// Fetch a dynamically inserted script or module with script-destination
+    /// CSP semantics (`script-src`, nonce, `'strict-dynamic'`).
+    fn fetch_script(
+        &self,
+        url: &Url,
+        _module: bool,
+        _nonce: Option<&str>,
+    ) -> Result<Vec<u8>, NetworkFailure> {
+        let resp = self.fetch(ScriptRequest {
+            method: "GET".to_owned(),
+            url: url.clone(),
+            headers: Vec::new(),
+            body: None,
+            mode: "cors".to_owned(),
+            credentials: "same-origin".to_owned(),
+            redirect: "follow".to_owned(),
+            referrer_policy: String::new(),
+        })?;
+        if resp.status != 0 && !(200..300).contains(&resp.status) {
+            return Err(NetworkFailure);
+        }
+        match resp.reader {
+            Some(reader) => read_script_body(&*reader),
+            None => Ok(resp.body),
+        }
+    }
 }
 
 const HEADERS: &str = "Headers";

@@ -107,6 +107,7 @@ pub struct Document {
     child_revision: u64,
     mutation_revision: u64,
     journal: Option<Vec<MutationEntry>>,
+    journal_character_data: bool,
     /// Controls the HTML parser associated with its form element pointer.
     form_associations: Vec<(NodeId, NodeId)>,
     /// Live ranges and node iterators that mutations update.
@@ -163,6 +164,7 @@ impl Document {
             child_revision: 0,
             mutation_revision: 0,
             journal: None,
+            journal_character_data: true,
             form_associations: Vec::new(),
             live_set: live::LiveSet::default(),
             top_layer: Vec::new(),

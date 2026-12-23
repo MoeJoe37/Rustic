@@ -124,6 +124,7 @@ fn create_element(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResul
             custom_is,
         )
     })?;
+    super::browser_compat::register_created_script(agent, node)?;
     super::custom_elements::created(agent, node, registry)
 }
 
@@ -142,6 +143,7 @@ fn create_element_ns(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsRe
     let node = create_node(agent, Some(receiver), None, |document| {
         element_with_is(document, name, custom_is)
     })?;
+    super::browser_compat::register_created_script(agent, node)?;
     super::custom_elements::created(agent, node, registry)
 }
 

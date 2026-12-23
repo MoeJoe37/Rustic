@@ -325,8 +325,19 @@ pub(super) fn replace_child_value(
 fn replace_child(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult<Value> {
     let node = required_arg(agent, args, 0)?;
     let child = required_arg(agent, args, 1)?;
-    with_mut_tree(agent, receiver, |agent, document, wrappers, parent| {
+    let mut activated = Vec::new();
+    let result = with_mut_tree(agent, receiver, |agent, document, wrappers, parent| {
         let replacement = identity(agent, wrappers, node, WrapperKind::Node)?;
+        if matches!(
+            document.node(replacement).map(Node::kind),
+            Ok(NodeKind::DocumentFragment)
+        ) {
+            if let Ok(children) = document.children(replacement) {
+                activated.extend(children);
+            }
+        } else {
+            activated.push(replacement);
+        }
         let old = identity(agent, wrappers, child, WrapperKind::Node)?;
         // Same-document replacement lets the DOM order its validity checks.
         let not_child = old.document() != parent.document()
@@ -370,7 +381,9 @@ fn replace_child(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsResult
             .replace_child(parent, replacement, old)
             .map_err(|error| append_error(agent, error))?;
         Ok(child)
-    })
+    })?;
+    super::browser_compat::maybe_activate_nodes(agent, &activated)?;
+    Ok(result)
 }
 
 /// DOM `normalize()`: drop empty exclusive Text descendants and merge each

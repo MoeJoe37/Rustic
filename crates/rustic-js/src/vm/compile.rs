@@ -5017,11 +5017,59 @@ impl<'a, 't> Gen<'a, 't> {
                         }
                         Resolution::Binding { .. } => self.load_bool(dst, false),
                     },
-                    ExpressionKind::OptionalChain(_) => {
-                        return Err(CompileError::Unsupported(
-                            "delete of an optional chain",
-                            arg.span,
-                        ));
+                    ExpressionKind::OptionalChain(inner) => {
+                        let mark = self.mark();
+                        let mut exits = Vec::new();
+                        let mut target = inner.as_ref();
+                        while let ExpressionKind::Parenthesized(p) = &target.kind {
+                            target = p;
+                        }
+                        if let ExpressionKind::Member {
+                            object,
+                            property,
+                            optional,
+                        } = &target.kind
+                        {
+                            let o = self.temp()?;
+                            self.chain_expr(object, o, &mut exits)?;
+                            if *optional {
+                                exits.push(self.emit(Op::JumpIfNullish { src: o, target: 0 }));
+                            }
+                            let k = self.temp()?;
+                            match property {
+                                MemberProperty::Name(id) => {
+                                    let index = self.atom(&id.name)?;
+                                    self.emit(Op::Const { dst: k, index });
+                                }
+                                MemberProperty::Computed(x) => self.expr(x, k)?,
+                                MemberProperty::Private(_) => {
+                                    return Err(CompileError::Unsupported(
+                                        "private names",
+                                        target.span,
+                                    ));
+                                }
+                            }
+                            self.emit(Op::DeleteProp {
+                                dst,
+                                object: o,
+                                key: k,
+                            });
+                            if !exits.is_empty() {
+                                let end = self.jump();
+                                for j in exits {
+                                    self.patch_here(j);
+                                }
+                                self.load_bool(dst, true);
+                                self.patch_here(end);
+                            }
+                        } else {
+                            self.chain_expr(target, dst, &mut exits)?;
+                            for j in exits {
+                                self.patch_here(j);
+                            }
+                            self.load_bool(dst, true);
+                        }
+                        self.release(mark);
                     }
                     _ => {
                         self.expr(arg, dst)?;

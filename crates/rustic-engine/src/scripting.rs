@@ -9,13 +9,13 @@ use std::time::Duration;
 use rustic_base::{CancellationToken, Clock, SystemClock};
 use rustic_bindings::dom_exception;
 use rustic_bindings::page::{
-    self, ComputedStyleSnapshot, LayoutReadError, LifecycleEvent, PageTree,
+    self, ComputedStyleSnapshot, ElementMetrics, LayoutReadError, LifecycleEvent, PageTree,
 };
 use rustic_dom::{Document, NodeId};
 use rustic_html::{DocumentMode, HtmlDocumentParser, ParseError as HtmlParseError};
 use rustic_js::module::{GraphError, GraphLimits, ModuleEvalError, ModuleGraph};
 use rustic_js::runtime::{
-    Abrupt, Agent, DEFAULT_HEAP_BYTES, HostRoot, JsResult, JsStr, ObjectId, OutOfMemory,
+    Abrupt, Agent, DEFAULT_HEAP_BYTES, ErrorKind, HostRoot, JsResult, JsStr, ObjectId, OutOfMemory,
     RejectionEvent, Value,
 };
 use rustic_js::{CompileError, EvalError, ParseError, Source};
@@ -375,6 +375,72 @@ impl PageTree for ScriptTree {
         })
     }
 
+    fn element_metrics(&self, id: NodeId) -> Result<ElementMetrics, LayoutReadError> {
+        self.read_layout(ElementMetrics::default(), |geometry| {
+            Ok(geometry
+                .element_metrics
+                .get(&id)
+                .copied()
+                .unwrap_or_default())
+        })
+    }
+
+    fn element_from_point(&self, x: f64, y: f64) -> Result<Option<NodeId>, LayoutReadError> {
+        self.elements_from_point(x, y)
+            .map(|list| list.into_iter().next())
+    }
+
+    fn elements_from_point(&self, x: f64, y: f64) -> Result<Vec<NodeId>, LayoutReadError> {
+        if !x.is_finite() || !y.is_finite() {
+            return Ok(Vec::new());
+        }
+        let scroll = self.scroll.borrow().clone();
+        let root_element = self.read().and_then(|document| {
+            document.children(document.root()).ok()?.find(|&child| {
+                document
+                    .node(child)
+                    .is_ok_and(|n| matches!(n.kind(), rustic_dom::NodeKind::Element(_)))
+            })
+        });
+        self.read_layout(Vec::new(), |geometry| {
+            let [vw, vh] = geometry.viewport_size;
+            if x < 0.0 || y < 0.0 || x >= vw || y >= vh {
+                return Ok(Vec::new());
+            }
+            let mut out = Vec::new();
+            for &(node, mut rect) in geometry.hit_rects.iter().rev() {
+                if rect[2] <= 0.0 || rect[3] <= 0.0 {
+                    continue;
+                }
+                if let Some((viewport, containers)) = geometry.scroll_chains.get(&node) {
+                    if *viewport {
+                        rect[0] -= scroll.viewport.0;
+                        rect[1] -= scroll.viewport.1;
+                    }
+                    for container in containers {
+                        let (sx, sy) = scroll.elements.get(container).copied().unwrap_or_default();
+                        rect[0] -= sx;
+                        rect[1] -= sy;
+                    }
+                }
+                if x >= rect[0]
+                    && x < rect[0] + rect[2]
+                    && y >= rect[1]
+                    && y < rect[1] + rect[3]
+                    && !out.contains(&node)
+                {
+                    out.push(node);
+                }
+            }
+            if let Some(root) = root_element {
+                if !out.contains(&root) {
+                    out.push(root);
+                }
+            }
+            Ok(out)
+        })
+    }
+
     fn client_rect(&self, id: NodeId) -> Result<[f64; 4], LayoutReadError> {
         let scroll = self.scroll.borrow().clone();
         self.read_layout([0.0; 4], |geometry| {
@@ -515,7 +581,7 @@ pub struct ScriptedDocument<C = SystemClock> {
     inline_script_errors: u64,
     external_script_errors: u64,
     module_script_errors: u64,
-    module_map: RefCell<HashMap<ModuleKey, ModuleRoots>>,
+    module_map: Rc<RefCell<HashMap<ModuleKey, ModuleRoots>>>,
     pending_modules: Vec<HostRoot>,
     rendering: Rendering,
     clock: C,
@@ -610,7 +676,7 @@ impl<C: Clock> ScriptedDocument<C> {
             inline_script_errors: 0,
             external_script_errors: 0,
             module_script_errors: 0,
-            module_map: RefCell::default(),
+            module_map: Rc::default(),
             pending_modules: Vec::new(),
             rendering: Rendering::new(owner),
             clock,
@@ -663,13 +729,129 @@ impl<C: Clock> ScriptedDocument<C> {
         page::set_handler_policy(agent, policy).map_err(|_| ScriptStop::OutOfMemory)
     }
 
-    /// Give the document `fetch()`, backed by the host's network session.
+    /// Give the document `fetch()` and dynamic `import()`, backed by the host's network session.
     pub fn set_fetch_host(
         &mut self,
         host: std::rc::Rc<dyn crate::FetchHost>,
     ) -> Result<(), ScriptStop> {
+        let max_source_units = self.limits.pending_source_units.max(8 * 1024 * 1024);
+        let module_map = Rc::clone(&self.module_map);
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
-        page::attach_fetch(agent, host).map_err(|_| ScriptStop::OutOfMemory)
+        page::attach_fetch(agent, Rc::clone(&host)).map_err(|_| ScriptStop::OutOfMemory)?;
+        let graph_limits = GraphLimits {
+            max_modules: 256,
+            max_source_units,
+            ..GraphLimits::default()
+        };
+        let loader: rustic_js::module::DynamicImport = Rc::new(move |agent, referrer, request| {
+            let doc_url = page::document_url(agent);
+            let base = referrer
+                .and_then(|r| {
+                    let units: Vec<u16> = r.units().collect();
+                    let s = String::from_utf16_lossy(&units);
+                    rustic_url::Url::parse(&s, Some(&doc_url)).ok()
+                })
+                .unwrap_or(doc_url);
+            let spec = String::from_utf16_lossy(request.specifier());
+            let Some(entry_url) = resolve_module_specifier(&spec, &base, &ImportMap::default())
+            else {
+                return agent.type_error("failed to resolve dynamically imported module specifier");
+            };
+            let entry_key = ModuleKey::External(entry_url);
+            if let Some(root) = module_map.borrow().get(&entry_key).copied() {
+                return Ok(root.objects(agent));
+            }
+            let import_map = ImportMap::default();
+            let graph = ModuleGraph::load(
+                entry_key.clone(),
+                &graph_limits,
+                |importer, req| {
+                    let ModuleKey::External(importer_url) = importer else {
+                        return Err("missing module base URL".to_owned());
+                    };
+                    let dep_spec = String::from_utf16_lossy(req.specifier());
+                    resolve_module_specifier(&dep_spec, importer_url, &import_map)
+                        .map(ModuleKey::External)
+                        .ok_or_else(|| "failed to resolve module specifier".to_owned())
+                },
+                |key| {
+                    let ModuleKey::External(url) = key else {
+                        return Err("missing module URL".to_owned());
+                    };
+                    let body_bytes = host
+                        .fetch_script(url, true, None)
+                        .map_err(|_| "failed to fetch dynamically imported module".to_owned())?;
+                    if body_bytes.len() > max_source_units {
+                        return Err("dynamically imported module exceeds size limit".to_owned());
+                    }
+                    let text = String::from_utf8_lossy(&body_bytes);
+                    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text.as_ref());
+                    Source::from_str_limited(text, max_source_units).map_err(|_| {
+                        "dynamically imported module exceeds source unit limit".to_owned()
+                    })
+                },
+            )
+            .map_err(|err| match err {
+                GraphError::Host(msg) => agent.throw(ErrorKind::TypeError, &msg),
+                GraphError::Parse(_) => agent.throw(
+                    ErrorKind::SyntaxError,
+                    "failed to parse dynamically imported module",
+                ),
+                GraphError::UnresolvedExport { .. } => {
+                    agent.throw(ErrorKind::SyntaxError, "unresolved module export")
+                }
+                GraphError::GraphLimit | GraphError::ResolutionLimit => Abrupt::OutOfMemory,
+                GraphError::Cancelled => Abrupt::Cancelled,
+            })?;
+
+            let evaluation = agent.start_cached_module_evaluation(
+                &graph,
+                &graph_limits,
+                |key| match key {
+                    ModuleKey::External(url) => Some(JsStr::from_text(&url.serialize())),
+                    ModuleKey::Inline(_) => None,
+                },
+                |agent, key| module_map.borrow().get(key).map(|root| root.objects(agent)),
+                |agent, index, namespace, completion| {
+                    let (key, _) = graph.module(index).expect("evaluated graph module");
+                    store_module(
+                        agent,
+                        &mut module_map.borrow_mut(),
+                        key,
+                        namespace,
+                        completion,
+                    )?;
+                    Ok(())
+                },
+            );
+            let (namespace, completion) = evaluation.map_err(|err| match err {
+                ModuleEvalError::Runtime(abrupt) => abrupt,
+                ModuleEvalError::Graph(GraphError::Cancelled) => Abrupt::Cancelled,
+                ModuleEvalError::Graph(GraphError::GraphLimit | GraphError::ResolutionLimit) => {
+                    Abrupt::OutOfMemory
+                }
+                ModuleEvalError::Graph(GraphError::UnresolvedExport { .. }) => {
+                    agent.throw(ErrorKind::SyntaxError, "unresolved module export")
+                }
+                ModuleEvalError::Graph(GraphError::Parse(_))
+                | ModuleEvalError::Compile { .. }
+                | ModuleEvalError::InvalidJson { .. } => agent.throw(
+                    ErrorKind::SyntaxError,
+                    "failed to compile dynamically imported module",
+                ),
+                ModuleEvalError::Graph(GraphError::Host(never)) => match never {},
+            })?;
+            store_module(
+                agent,
+                &mut module_map.borrow_mut(),
+                &entry_key,
+                namespace,
+                completion,
+            )?;
+            Ok((namespace, completion))
+        });
+        agent.set_dynamic_import_loader(Some(loader));
+        Ok(())
     }
 
     /// Configure per-page M10 privacy and anti-fingerprinting settings
@@ -778,6 +960,25 @@ impl<C: Clock> ScriptedDocument<C> {
     ) -> Result<(), ScriptStop> {
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
         page::attach_storage(agent, host).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Give the document `document.cookie`, backed by the host's cookie jar.
+    pub fn set_cookie_host(
+        &mut self,
+        host: std::rc::Rc<dyn crate::CookieHost>,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::attach_cookies(agent, host).map_err(|_| ScriptStop::OutOfMemory)
+    }
+
+    /// Give the document an IndexedDB/Cache Storage profile for `key`.
+    pub fn set_profile(
+        &mut self,
+        profile: std::rc::Rc<RefCell<rustic_storage::Profile>>,
+        key: rustic_storage::StorageKey,
+    ) -> Result<(), ScriptStop> {
+        let agent = self.agent.as_mut().map_err(|reason| *reason)?;
+        page::attach_profile(agent, profile, key).map_err(|_| ScriptStop::OutOfMemory)
     }
 
     /// Supply the bounded layout pipeline serving synchronous script reads.
@@ -1159,6 +1360,15 @@ impl<C: Clock> ScriptedDocument<C> {
             .map_or_else(|_| Vec::new(), page::script_fonts)
     }
 
+    /// Constructable stylesheets currently attached via `adoptedStyleSheets`
+    /// on the document or its shadow roots, with owner `None` for the document
+    /// or `Some(shadow_root_id)` for a shadow root.
+    pub fn adopted_stylesheets(&mut self) -> Vec<(Option<NodeId>, String)> {
+        self.agent
+            .as_mut()
+            .map_or_else(|_| Vec::new(), page::adopted_stylesheets)
+    }
+
     /// The active `<canvas>` 2D backing stores in this document, for
     /// `rustic_paint::Resources::images`. A stopped page reports none.
     pub fn canvas_images(&mut self) -> HashMap<NodeId, std::sync::Arc<rustic_paint::Image>> {
@@ -1446,6 +1656,12 @@ impl<C: Clock> ScriptedDocument<C> {
         self.check_live()?;
         self.rendering.offer(self.clock.now());
         Ok(())
+    }
+
+    /// Whether any `requestAnimationFrame` callbacks are queued for the next
+    /// rendering opportunity.
+    pub fn has_pending_animation_frames(&self) -> bool {
+        self.pending.queue.borrow().has_frames()
     }
 
     /// Pump one script, timer, input, resource completion or rendering turn.
@@ -1827,7 +2043,7 @@ impl<C: Clock> ScriptedDocument<C> {
     fn stop(&mut self, reason: ScriptStop) -> ScriptStop {
         self.agent = Err(reason);
         self.pending.queue.borrow_mut().clear();
-        self.module_map.get_mut().clear();
+        self.module_map.borrow_mut().clear();
         self.pending_modules.clear();
         self.document.layout.borrow_mut().clear();
         self.rendering.clear();

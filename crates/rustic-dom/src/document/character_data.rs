@@ -153,8 +153,8 @@ impl Document {
         tail.extend_from_slice(suffix);
         let tail = DomString::from_units(tail);
         let data = self.data_entry(id)?;
-        let insertion = match (&data, parent) {
-            (Some(_), Some(parent)) => Some(MutationEntry::ChildList {
+        let insertion = match (self.mutation_journal_enabled(), parent) {
+            (true, Some(parent)) => Some(MutationEntry::ChildList {
                 target: parent,
                 connected: self.is_connected(parent),
                 added: Vec::new(),
@@ -166,7 +166,8 @@ impl Document {
         };
         let mut added = Vec::new();
         if insertion.is_some() {
-            self.reserve_journal(2)?;
+            let slots = 1 + usize::from(data.is_some());
+            self.reserve_journal(slots)?;
             added
                 .try_reserve_exact(1)
                 .map_err(|_| DomError::AllocationFailed)?;

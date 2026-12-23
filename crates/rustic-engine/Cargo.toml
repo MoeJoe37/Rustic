@@ -18,6 +18,7 @@ rustic-encoding = { path = "../rustic-encoding" }
 rustic-html = { path = "../rustic-html" }
 rustic-js = { path = "../rustic-js" }
 rustic-paint = { path = "../rustic-paint" }
+rustic-storage = { path = "../rustic-storage" }
 rustic-style = { path = "../rustic-style" }
 rustic-url = { path = "../rustic-url" }
 

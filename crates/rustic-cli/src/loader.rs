@@ -1349,8 +1349,129 @@ fn run_scripted_load(
 /// Most script, timer and input turns one live frame runs; the rest wait
 /// for the next frame, so a busy page cannot stall the window.
 const LIVE_TURNS_PER_FRAME: usize = 1_000;
+/// Maximum wall-clock time spent draining script turns per live input or frame.
+const LIVE_TURN_BUDGET: Duration = Duration::from_millis(100);
 /// Most the page's clock advances per live frame.
 const LIVE_MAX_STEP: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Debug, PartialEq)]
+struct LiveLayoutKey {
+    mutation_revision: u64,
+    view: rustic_layout::View,
+    applied_version: u64,
+    controls: ControlStates,
+    script_fonts_len: usize,
+    adopted_stylesheets: Vec<(Option<rustic_dom::NodeId>, String)>,
+}
+
+type CachedFind = Option<(String, u32)>;
+type CachedFound = Option<(u32, u32, f64, f64)>;
+
+struct CachedSurface {
+    key: LiveLayoutKey,
+    scroll: rustic_engine::ScrollState,
+    find: CachedFind,
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    found: CachedFound,
+}
+
+#[derive(Default)]
+struct LiveFrameCache {
+    laidout: Option<(LiveLayoutKey, Laidout)>,
+    hit_list: Option<(
+        LiveLayoutKey,
+        rustic_engine::ScrollState,
+        rustic_paint::DisplayList,
+    )>,
+    last_surface: Option<CachedSurface>,
+}
+
+impl LiveFrameCache {
+    fn clear(&mut self) {
+        self.laidout = None;
+        self.hit_list = None;
+        self.last_surface = None;
+    }
+
+    fn laidout_matches(&self, key: Option<&LiveLayoutKey>) -> bool {
+        match (key, self.laidout.as_ref()) {
+            (Some(key), Some((cached_key, _))) => cached_key == key,
+            _ => false,
+        }
+    }
+
+    fn set_laidout(&mut self, key: LiveLayoutKey, laidout: Laidout) {
+        if self.laidout.as_ref().map(|(k, _)| k) != Some(&key) {
+            self.hit_list = None;
+            self.last_surface = None;
+        }
+        self.laidout = Some((key, laidout));
+    }
+
+    fn hit_list(
+        &self,
+        key: Option<&LiveLayoutKey>,
+        scroll: &rustic_engine::ScrollState,
+    ) -> Option<&rustic_paint::DisplayList> {
+        let key = key?;
+        let (cached_key, cached_scroll, list) = self.hit_list.as_ref()?;
+        (cached_key == key && cached_scroll == scroll).then_some(list)
+    }
+
+    fn set_hit_list(
+        &mut self,
+        key: LiveLayoutKey,
+        scroll: rustic_engine::ScrollState,
+        list: rustic_paint::DisplayList,
+    ) {
+        self.hit_list = Some((key, scroll, list));
+    }
+
+    fn surface(
+        &self,
+        key: Option<&LiveLayoutKey>,
+        scroll: &rustic_engine::ScrollState,
+        find: &CachedFind,
+    ) -> Option<(u32, u32, Vec<u8>, CachedFound)> {
+        let key = key?;
+        let cached = self.last_surface.as_ref()?;
+        (cached.key == *key && cached.scroll == *scroll && cached.find == *find).then(|| {
+            (
+                cached.width,
+                cached.height,
+                cached.pixels.clone(),
+                cached.found,
+            )
+        })
+    }
+
+    fn set_surface(&mut self, surface: CachedSurface) {
+        self.last_surface = Some(surface);
+    }
+}
+
+fn live_layout_key(input: LayoutInput<'_>) -> Option<LiveLayoutKey> {
+    let mutation_revision = input.document.mutation_revision()?;
+    if let Some(animations) = input.animations {
+        let animations = animations.borrow();
+        if animations.wants_frames() || animations.animations().next().is_some() {
+            return None;
+        }
+    }
+    if input.canvas_images.is_some_and(|images| !images.is_empty()) {
+        return None;
+    }
+    Some(LiveLayoutKey {
+        mutation_revision,
+        view: input.view,
+        applied_version: input.applied_files.map_or(0, AppliedLocalFiles::version),
+        controls: input.controls.cloned().unwrap_or_default(),
+        script_fonts_len: input.script_fonts.len(),
+        adopted_stylesheets: input.adopted_stylesheets.to_vec(),
+    })
+}
 
 /// A long-lived page (TD-182): the loaded document stays in this
 /// renderer, input from the broker is delivered to it, scripts and timers
@@ -1400,7 +1521,11 @@ fn live_page(
         meta: bits & MODIFIER_META != 0,
     };
     let run = |document: &mut rustic_engine::ScriptedDocument<ManualClock>| {
-        for _ in 0..LIVE_TURNS_PER_FRAME {
+        let start = std::time::Instant::now();
+        for turn in 0..LIVE_TURNS_PER_FRAME {
+            if turn > 0 && start.elapsed() >= LIVE_TURN_BUDGET {
+                break;
+            }
             if document.run_next()?.is_none() {
                 break;
             }
@@ -1421,6 +1546,7 @@ fn live_page(
     let mut frames = 0usize;
     let mut pending_navigate: Option<String> = None;
     let frame_layout = RelayoutCache::default();
+    let mut frame_cache = LiveFrameCache::default();
     let result = (|| -> Result<(), LoadError> {
         loop {
             let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
@@ -1445,12 +1571,20 @@ fn live_page(
                     let (x, y) = (x / zoom, y / zoom);
                     let state = document.scroll_state();
                     let animations = document.animations();
+                    let live = document.accessibility_state();
+                    let controls = control_states(&live);
+                    let script_fonts = document.script_fonts();
                     let adopted_stylesheets = document.adopted_stylesheets();
+                    let canvas_images = document.canvas_images();
                     let engine_document = document.document();
-                    let list = display_list(LayoutInput {
+                    let input = LayoutInput {
                         scroll: Some(&state),
                         animations: Some(&*animations),
+                        controls: Some(&controls),
+                        script_fonts: &script_fonts,
                         adopted_stylesheets: &adopted_stylesheets,
+                        canvas_images: Some(&canvas_images),
+                        relayout: Some(&frame_layout),
                         ..LayoutInput::new(
                             &engine_document,
                             &source.path,
@@ -1459,12 +1593,38 @@ fn live_page(
                             Some(applied_files),
                             source.network.as_ref(),
                         )
-                    })?;
-                    drop(engine_document);
+                    };
+                    let layout_key = live_layout_key(input);
                     let point = rustic_layout::CssPx::new(x)
                         .and_then(|x| Ok((x, rustic_layout::CssPx::new(y)?)))
                         .map(|(x, y)| rustic_layout::CssPoint { x, y });
-                    if let Some(hit) = point.ok().and_then(|point| list.hit_test(point)) {
+                    let hit = if let Some(list) = frame_cache.hit_list(layout_key.as_ref(), &state)
+                    {
+                        point.ok().and_then(|point| list.hit_test(point))
+                    } else {
+                        let owned_fallback;
+                        let laidout = if frame_cache.laidout_matches(layout_key.as_ref()) {
+                            &frame_cache.laidout.as_ref().expect("checked").1
+                        } else {
+                            let computed = block_layout(input)?;
+                            if let Some(key) = layout_key.clone() {
+                                frame_cache.set_laidout(key, computed);
+                                &frame_cache.laidout.as_ref().expect("just stored").1
+                            } else {
+                                frame_cache.clear();
+                                owned_fallback = computed;
+                                &owned_fallback
+                            }
+                        };
+                        let list = display_list_laidout(input, laidout)?;
+                        let hit = point.ok().and_then(|point| list.hit_test(point));
+                        if let Some(key) = layout_key {
+                            frame_cache.set_hit_list(key, state, list);
+                        }
+                        hit
+                    };
+                    drop(engine_document);
+                    if let Some(hit) = hit {
                         let mods = modifiers(bits);
                         let event = rustic_engine::InputEvent::Click {
                             client_x: x as i32,
@@ -1612,26 +1772,37 @@ fn live_page(
                 }
                 PageInput::Accessibility => {
                     let live = document.accessibility_state();
+                    let controls = control_states(&live);
                     let state = document.scroll_state();
                     let animations = document.animations();
+                    let script_fonts = document.script_fonts();
                     let adopted_stylesheets = document.adopted_stylesheets();
+                    let canvas_images = document.canvas_images();
                     let engine_document = document.document();
-                    let tree = tree_of(
-                        LayoutInput {
-                            scroll: Some(&state),
-                            animations: Some(&*animations),
-                            adopted_stylesheets: &adopted_stylesheets,
-                            ..LayoutInput::new(
-                                &engine_document,
-                                &source.path,
-                                limits,
-                                view,
-                                Some(applied_files),
-                                source.network.as_ref(),
-                            )
-                        },
-                        &live,
-                    )?;
+                    let input = LayoutInput {
+                        scroll: Some(&state),
+                        animations: Some(&*animations),
+                        controls: Some(&controls),
+                        script_fonts: &script_fonts,
+                        adopted_stylesheets: &adopted_stylesheets,
+                        canvas_images: Some(&canvas_images),
+                        relayout: Some(&frame_layout),
+                        ..LayoutInput::new(
+                            &engine_document,
+                            &source.path,
+                            limits,
+                            view,
+                            Some(applied_files),
+                            source.network.as_ref(),
+                        )
+                    };
+                    let layout_key = live_layout_key(input);
+                    let tree = if frame_cache.laidout_matches(layout_key.as_ref()) {
+                        let laidout = &frame_cache.laidout.as_ref().expect("checked").1;
+                        tree_of_laidout(input, laidout, &live)?
+                    } else {
+                        tree_of(input, &live)?
+                    };
                     drop(engine_document);
                     let bytes = rustic_a11y::wire::encode(&tree);
                     crate::renderer::answer_page(&RendererMessage::Accessibility(bytes))
@@ -1740,6 +1911,21 @@ fn live_page(
                             source.network.as_ref(),
                         )
                     };
+                    let layout_key = live_layout_key(input);
+                    let owned_fallback;
+                    let laidout: &Laidout = if frame_cache.laidout_matches(layout_key.as_ref()) {
+                        &frame_cache.laidout.as_ref().expect("checked").1
+                    } else {
+                        let computed = block_layout(input)?;
+                        if let Some(key) = layout_key.clone() {
+                            frame_cache.set_laidout(key, computed);
+                            &frame_cache.laidout.as_ref().expect("just stored").1
+                        } else {
+                            frame_cache.clear();
+                            owned_fallback = computed;
+                            &owned_fallback
+                        }
+                    };
                     // A focused text field: the host's input method opens
                     // at its box (TD-197).
                     let editing =
@@ -1750,7 +1936,7 @@ fn live_page(
                                     focused,
                                 ) =>
                             {
-                                let tree = tree_of(input, &live)?;
+                                let tree = tree_of_laidout(input, laidout, &live)?;
                                 let bounds = tree
                                     .nodes
                                     .iter()
@@ -1762,41 +1948,64 @@ fn live_page(
                             }
                             _ => None,
                         };
-                    let surface = match render_scene(input, &mut scene)? {
-                        Some((surface, _)) => {
-                            painter = rustic_raster::Frames::new(view.scale(), raster);
-                            surface
+                    let (width, height, pixels, found) = if let Some(cached) =
+                        frame_cache.surface(layout_key.as_ref(), &state, &ask.find)
+                    {
+                        cached
+                    } else {
+                        let mut pending_hit_list = None;
+                        let surface = match render_scene_laidout(input, laidout, &mut scene)? {
+                            Some((surface, _)) => {
+                                painter = rustic_raster::Frames::new(view.scale(), raster);
+                                surface
+                            }
+                            None => {
+                                scene = rustic_raster::Scene::new(view.scale(), raster);
+                                let list = display_list_laidout(input, laidout)?;
+                                painter
+                                    .submit(list.clone(), &cancellation)
+                                    .map_err(LoadError::Raster)?;
+                                pending_hit_list = Some(list);
+                                painter.surface().expect("a frame was submitted").clone()
+                            }
+                        };
+                        // Find in page: reuse the frame's layout to locate matches,
+                        // marked over the frame (UI-01).
+                        let mut pixels = surface.premultiplied().to_vec();
+                        let found = match &ask.find {
+                            Some((text, index)) => {
+                                let query = crate::find::parse_query(text, *index as usize)
+                                    .map_err(LoadError::Broker)?;
+                                let matches = crate::find::matches(&laidout.0, &laidout.1, &query);
+                                let (active, _) = crate::find::report(&matches, query.index);
+                                crate::find::highlight(
+                                    &mut pixels,
+                                    (surface.width(), surface.height()),
+                                    &matches,
+                                    active,
+                                    state.viewport,
+                                    view.scale().get(),
+                                );
+                                Some(crate::find::found(&matches, active))
+                            }
+                            None => None,
+                        };
+                        let (width, height) = (surface.width(), surface.height());
+                        if let Some(key) = layout_key {
+                            if let Some(list) = pending_hit_list {
+                                frame_cache.set_hit_list(key.clone(), state.clone(), list);
+                            }
+                            frame_cache.set_surface(CachedSurface {
+                                key,
+                                scroll: state.clone(),
+                                find: ask.find.clone(),
+                                width,
+                                height,
+                                pixels: pixels.clone(),
+                                found,
+                            });
                         }
-                        None => {
-                            scene = rustic_raster::Scene::new(view.scale(), raster);
-                            let list = display_list(input)?;
-                            painter
-                                .submit(list, &cancellation)
-                                .map_err(LoadError::Raster)?;
-                            painter.surface().expect("a frame was submitted").clone()
-                        }
-                    };
-                    // Find in page: one more layout to locate the matches,
-                    // marked over the frame (UI-01).
-                    let mut pixels = surface.premultiplied().to_vec();
-                    let found = match &ask.find {
-                        Some((text, index)) => {
-                            let query = crate::find::parse_query(text, *index as usize)
-                                .map_err(LoadError::Broker)?;
-                            let (tree, layout, ..) = block_layout(input)?;
-                            let matches = crate::find::matches(&tree, &layout, &query);
-                            let (active, _) = crate::find::report(&matches, query.index);
-                            crate::find::highlight(
-                                &mut pixels,
-                                (surface.width(), surface.height()),
-                                &matches,
-                                active,
-                                state.viewport,
-                                view.scale().get(),
-                            );
-                            Some(crate::find::found(&matches, active))
-                        }
-                        None => None,
+                        (width, height, pixels, found)
                     };
                     drop(engine_document);
                     let next_frame_us = if document.wants_animation_frame() {
@@ -1820,8 +2029,8 @@ fn live_page(
                     .fold(0, |bits, (_, bit)| bits | bit);
                     crate::renderer::answer_page(&RendererMessage::Painted(Painted {
                         surface: rustic_ipc::protocol::Surface {
-                            width: surface.width(),
-                            height: surface.height(),
+                            width,
+                            height,
                             pixels,
                             layers: Vec::new(),
                         },
@@ -3327,30 +3536,43 @@ pub(crate) fn accessibility_tree(
     tree_of(parsed.layout_input(path, limits, view), &parsed.live)
 }
 
-fn tree_of(
+fn tree_of_laidout(
     input: LayoutInput<'_>,
+    laidout: &Laidout,
     live: &rustic_a11y::LiveState,
 ) -> Result<rustic_a11y::AxTree, LoadError> {
-    let rendering = match block_layout(input) {
-        Ok((tree, layout, viewport, ..)) => {
-            let layout = scrolled(layout, viewport, input.limits, input.scroll)?;
-            rendering_of(&tree, Some(&layout))?
-        }
-        // The block reference cannot lay out everything yet (form controls
-        // are special elements): what generated boxes still decides what
-        // is hidden, without bounds.
-        Err(LoadError::Flow(_) | LoadError::Formatting(_)) => {
-            let (tree, ..) = box_tree_with_styles(input)?;
-            rendering_of(&tree, None)?
-        }
-        Err(error) => return Err(error),
-    };
+    let (tree, layout, viewport, ..) = laidout;
+    let layout = scrolled(layout.clone(), *viewport, input.limits, input.scroll)?;
+    let rendering = rendering_of(tree, Some(&layout))?;
     Ok(rustic_a11y::build(
         input.document,
         Some(&rendering),
         live,
         rustic_a11y::TreeLimits::default(),
     ))
+}
+
+fn tree_of(
+    input: LayoutInput<'_>,
+    live: &rustic_a11y::LiveState,
+) -> Result<rustic_a11y::AxTree, LoadError> {
+    match block_layout(input) {
+        Ok(laidout) => tree_of_laidout(input, &laidout, live),
+        // The block reference cannot lay out everything yet (form controls
+        // are special elements): what generated boxes still decides what
+        // is hidden, without bounds.
+        Err(LoadError::Flow(_) | LoadError::Formatting(_)) => {
+            let (tree, ..) = box_tree_with_styles(input)?;
+            let rendering = rendering_of(&tree, None)?;
+            Ok(rustic_a11y::build(
+                input.document,
+                Some(&rendering),
+                live,
+                rustic_a11y::TreeLimits::default(),
+            ))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// The live DOM node an accessibility id names, if it is still there.
@@ -4716,8 +4938,17 @@ fn render_scene(
     input: LayoutInput<'_>,
     scene: &mut rustic_raster::Scene,
 ) -> Result<Option<(rustic_raster::Surface, rustic_raster::SceneStats)>, LoadError> {
-    let (tree, layout, viewport, images, _, fonts) = block_layout(input)?;
-    let scrolled_viewport = scroll_positions(&layout, input.limits, input.scroll).is_some();
+    let laidout = block_layout(input)?;
+    render_scene_laidout(input, &laidout, scene)
+}
+
+fn render_scene_laidout(
+    input: LayoutInput<'_>,
+    laidout: &Laidout,
+    scene: &mut rustic_raster::Scene,
+) -> Result<Option<(rustic_raster::Surface, rustic_raster::SceneStats)>, LoadError> {
+    let (tree, layout, viewport, images, _, fonts) = laidout;
+    let scrolled_viewport = scroll_positions(layout, input.limits, input.scroll).is_some();
     let fixed = layout.fragments().iter().any(|f| {
         f.scheme() == rustic_layout::PositionScheme::Fixed
             || f.sticky().is_some_and(|c| c.scroll_container().is_none())
@@ -4725,7 +4956,7 @@ fn render_scene(
     if !scrolled_viewport && !fixed {
         return Ok(None);
     }
-    let Some(lists) = scene_lists(input, &tree, &layout, viewport, &images, &fonts)? else {
+    let Some(lists) = scene_lists(input, tree, layout, *viewport, images, fonts)? else {
         return Ok(None);
     };
     scene
@@ -4735,19 +4966,27 @@ fn render_scene(
 }
 
 fn display_list(input: LayoutInput<'_>) -> Result<rustic_paint::DisplayList, LoadError> {
-    let (tree, layout, viewport, images, _, fonts) = block_layout(input)?;
-    let layout = scrolled(layout, viewport, input.limits, input.scroll)?;
+    let laidout = block_layout(input)?;
+    display_list_laidout(input, &laidout)
+}
+
+fn display_list_laidout(
+    input: LayoutInput<'_>,
+    laidout: &Laidout,
+) -> Result<rustic_paint::DisplayList, LoadError> {
+    let (tree, layout, viewport, images, _, fonts) = laidout;
+    let layout = scrolled(layout.clone(), *viewport, input.limits, input.scroll)?;
     let resources = rustic_paint::PaintResources::from_resources(rustic_paint::Resources {
-        fonts: Some(&fonts),
-        images: images.images,
-        svg_styles: images.svg_styles,
+        fonts: Some(fonts),
+        images: images.images.clone(),
+        svg_styles: images.svg_styles.clone(),
     })
-    .with_background_images(images.background_images);
+    .with_background_images(images.background_images.clone());
     rustic_paint::DisplayList::build_with_resources(
         input.document,
-        &tree,
+        tree,
         &layout,
-        viewport,
+        *viewport,
         &resources,
         rustic_paint::PaintLimits::default(),
         input.cancellation,
@@ -6618,5 +6857,78 @@ mod tests {
             tree.contains("local=\"data-count\" value=\"300\""),
             "settle_bounded must exceed the 256-turn static cap: {tree}"
         );
+    }
+
+    #[test]
+    fn live_frame_cache_hits_when_unchanged_and_invalidates_on_dom_mutation() {
+        let html = "<!doctype html><body><p>Hello</p></body>";
+        let file = TempFile::new(html.as_bytes());
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let view = default_view();
+        let applied = AppliedLocalFiles::new(4, 1024);
+        let controls = ControlStates::new();
+        let scroll = rustic_engine::ScrollState::default();
+
+        let input = LayoutInput {
+            applied_files: Some(&applied),
+            controls: Some(&controls),
+            ..loaded.layout_input(&file.0, limits, view)
+        };
+        let key1 = live_layout_key(input).expect("static document should be cacheable");
+        let laidout = block_layout(input).unwrap();
+        let list = display_list_laidout(input, &laidout).unwrap();
+        let mut cache = LiveFrameCache::default();
+        cache.set_laidout(key1.clone(), laidout);
+        cache.set_hit_list(key1.clone(), scroll.clone(), list);
+        cache.set_surface(CachedSurface {
+            key: key1.clone(),
+            scroll: scroll.clone(),
+            find: None,
+            width: 1,
+            height: 1,
+            pixels: vec![0; 4],
+            found: None,
+        });
+
+        assert!(cache.laidout_matches(Some(&key1)));
+        assert!(cache.hit_list(Some(&key1), &scroll).is_some());
+        assert!(cache.surface(Some(&key1), &scroll, &None).is_some());
+
+        // Scroll change misses hit_list/surface while reusing laidout.
+        let scrolled = rustic_engine::ScrollState {
+            viewport: (0.0, 20.0),
+            elements: HashMap::new(),
+        };
+        assert!(cache.laidout_matches(Some(&key1)));
+        assert!(cache.hit_list(Some(&key1), &scrolled).is_none());
+        assert!(cache.surface(Some(&key1), &scrolled, &None).is_none());
+
+        // DOM mutation changes key and invalidates cached layout, hit_list, and surface.
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(rustic_engine::TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        let src = "document.body.setAttribute('data-x', '1');";
+        scripted
+            .schedule_script(
+                Duration::ZERO,
+                rustic_js::Source::from_str_limited(src, src.len()).unwrap(),
+            )
+            .unwrap();
+        while scripted.run_next().unwrap().is_some() {}
+        let engine_doc = scripted.document();
+        let input2 = LayoutInput {
+            applied_files: Some(&applied),
+            controls: Some(&controls),
+            ..LayoutInput::new(&engine_doc, &file.0, limits, view, Some(&applied), None)
+        };
+        let key2 = live_layout_key(input2).expect("mutated document should be cacheable");
+        drop(engine_doc);
+        assert_ne!(key1, key2);
+        assert!(!cache.laidout_matches(Some(&key2)));
+        assert!(cache.hit_list(Some(&key2), &scroll).is_none());
+        assert!(cache.surface(Some(&key2), &scroll, &None).is_none());
     }
 }

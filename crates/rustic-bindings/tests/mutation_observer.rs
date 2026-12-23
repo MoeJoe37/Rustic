@@ -776,3 +776,33 @@ fn registered_custom_elements_can_disable_shadow_and_internals() {
         )
         .unwrap();
 }
+
+#[test]
+fn child_list_observer_sees_range_insert_node_text_split() {
+    let (mut agent, _tree) = page();
+    run(
+        &mut agent,
+        &format!(
+            "{DESCRIBE}
+            const p = document.createElement('p');
+            const text = document.createTextNode('helloworld');
+            p.appendChild(text);
+            document.body.appendChild(p);
+            const observer = new MutationObserver((records) => {{
+                log.push(...records.map(describe));
+            }});
+            observer.observe(p, {{ childList: true }});
+            const range = document.createRange();
+            range.setStart(text, 5);
+            range.setEnd(text, 5);
+            range.insertNode(document.createElement('span'));"
+        ),
+        r#"
+            const expected = [
+                'childList:p+#3-<#3>null=null',
+                'childList:p+span-<#3>#3=null',
+            ];
+            if (JSON.stringify(log) !== JSON.stringify(expected)) throw JSON.stringify(log);
+        "#,
+    );
+}

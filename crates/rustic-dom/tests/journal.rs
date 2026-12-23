@@ -295,6 +295,32 @@ fn split_text_inserts_before_replacing_data() {
 }
 
 #[test]
+fn split_text_records_child_list_when_character_data_journal_disabled() {
+    let mut document = document();
+    document.set_mutation_journal_character_data(false);
+    let parent = element(&mut document, "p");
+    let text = document.create_text("hello").unwrap();
+    let after = element(&mut document, "b");
+    document.append_child(parent, text).unwrap();
+    document.append_child(parent, after).unwrap();
+    document.take_mutation_entries();
+    let new = document
+        .split_text_with_preflight(text, 2, |_, id| Ok(id))
+        .unwrap();
+    assert_eq!(
+        document.take_mutation_entries(),
+        [child_list(
+            parent,
+            &[new],
+            &[],
+            Some(text),
+            Some(after),
+            false
+        )]
+    );
+}
+
+#[test]
 fn cross_document_moves_record_new_identities_in_the_destination() {
     let mut source = document();
     let mut target = document();

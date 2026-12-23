@@ -1847,6 +1847,10 @@ impl rustic_shell::Content for ViewPage {
             }
             return Response::HANDLED;
         }
+        if let Input::PageHover(x, y) = input {
+            self.hover = Some((*x, *y));
+            return Response::UNHANDLED;
+        }
         if let Input::Scroll(scroll) = input {
             if self.browser.focus() == Focus::Page
                 && self.browser.scroll(scroll, self.scale, self.page_height)
@@ -1893,9 +1897,6 @@ impl rustic_shell::Content for ViewPage {
                     y: *y,
                     modifiers: modifier_bits(m),
                 });
-            }
-            Input::PageHover(x, y) => {
-                self.hover = Some((*x, *y));
             }
             Input::Key(key, modifiers) => {
                 if let Some((key, code)) = dom_key(key, *modifiers) {

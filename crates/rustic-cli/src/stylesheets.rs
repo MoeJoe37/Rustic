@@ -183,6 +183,15 @@ struct AppliedFileState {
     max_bytes: usize,
     max_entries: usize,
     next_version: u64,
+    decoded_images: HashMap<String, (u64, Arc<rustic_paint::Image>)>,
+    decoded_bytes: usize,
+}
+
+fn decoded_image_bytes(image: &rustic_paint::Image) -> Option<usize> {
+    usize::try_from(image.width())
+        .ok()?
+        .checked_mul(usize::try_from(image.height()).ok()?)?
+        .checked_mul(4)
 }
 
 impl AppliedLocalFiles {
@@ -194,6 +203,8 @@ impl AppliedLocalFiles {
                 max_bytes,
                 max_entries,
                 next_version: 0,
+                decoded_images: HashMap::new(),
+                decoded_bytes: 0,
             })),
         }
     }
@@ -271,6 +282,10 @@ impl AppliedLocalFiles {
             .checked_add(1)
             .ok_or(FetchError::TooLarge)?;
         let new_bytes = staged.bytes.len();
+        if let Some((_, old_image)) = state.decoded_images.remove(&staged.key) {
+            let removed = decoded_image_bytes(&old_image).unwrap_or(0);
+            state.decoded_bytes = state.decoded_bytes.saturating_sub(removed);
+        }
         state.entries.insert(
             staged.key,
             AppliedFileEntry {
@@ -281,6 +296,58 @@ impl AppliedLocalFiles {
         state.bytes = state.bytes - old_bytes + new_bytes;
         state.next_version = version;
         Ok(())
+    }
+
+    /// Monotonic version bumped whenever an entry is added or replaced.
+    pub(crate) fn version(&self) -> u64 {
+        self.state
+            .try_borrow()
+            .map_or(0, |state| state.next_version)
+    }
+
+    /// The applied entry version for `url`, if already recorded.
+    pub(crate) fn entry_version(&self, url: &Url) -> Option<u64> {
+        let state = self.state.try_borrow().ok()?;
+        state.entries.get(&url.serialize()).map(|e| e.version)
+    }
+
+    /// Reuse a decoded image cached for `key` at `version`.
+    pub(crate) fn decoded_image(
+        &self,
+        key: &str,
+        version: u64,
+    ) -> Option<Arc<rustic_paint::Image>> {
+        let state = self.state.try_borrow().ok()?;
+        let (cached_version, image) = state.decoded_images.get(key)?;
+        (*cached_version == version).then(|| Arc::clone(image))
+    }
+
+    /// Cache a decoded image for `key` at `version` within `max_bytes`.
+    pub(crate) fn cache_decoded_image(
+        &self,
+        key: String,
+        version: u64,
+        image: Arc<rustic_paint::Image>,
+        max_bytes: usize,
+    ) {
+        let Some(bytes) = decoded_image_bytes(&image) else {
+            return;
+        };
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return;
+        };
+        if let Some((_, old_image)) = state.decoded_images.remove(&key) {
+            let removed = decoded_image_bytes(&old_image).unwrap_or(0);
+            state.decoded_bytes = state.decoded_bytes.saturating_sub(removed);
+        }
+        if bytes > max_bytes.saturating_sub(state.decoded_bytes) {
+            return;
+        }
+        if state.decoded_images.try_reserve(1).is_err() {
+            return;
+        }
+        state.decoded_images.insert(key, (version, image));
+        state.decoded_bytes += bytes;
     }
 
     /// Whether `url` already has an applied result (bytes or a failure).
@@ -835,5 +902,37 @@ mod tests {
         let base = Url::parse("file:///root/dir/page.html", None).unwrap();
         let url = Url::parse("../%2e%2E/x.css", Some(&base)).unwrap();
         assert_eq!(url.serialize(), "file:///x.css");
+    }
+
+    #[test]
+    fn decoded_image_cache_tracks_version_and_invalidates_on_commit() {
+        let applied = AppliedLocalFiles::new(4, 64);
+        assert_eq!(applied.version(), 0);
+        let url = Url::parse("file:///page/photo.png", None).unwrap();
+        let key = url.serialize();
+        assert_eq!(applied.entry_version(&url), None);
+
+        let _ = applied.read(&url, 32, || Ok(b"v1".to_vec())).unwrap();
+        let v1 = applied.entry_version(&url).unwrap();
+        assert_eq!(applied.version(), v1);
+
+        let image = Arc::new(rustic_paint::Image::new(2, 2, vec![0; 16]).unwrap());
+        applied.cache_decoded_image(key.clone(), v1, Arc::clone(&image), 16);
+        assert!(applied.decoded_image(&key, v1).is_some());
+        assert!(applied.decoded_image(&key, v1 + 1).is_none());
+
+        // Over-budget cache insertion does not evict or exceed max_bytes.
+        let big = Arc::new(rustic_paint::Image::new(4, 4, vec![0; 64]).unwrap());
+        applied.cache_decoded_image("file:///page/big.png".into(), v1, big, 16);
+        assert!(applied.decoded_image("file:///page/big.png", v1).is_none());
+
+        // Committing a new version invalidates the cached decoded image.
+        let staged = applied.stage(&url, 32, b"v2".to_vec()).unwrap();
+        applied.commit(staged).unwrap();
+        let v2 = applied.entry_version(&url).unwrap();
+        assert!(v2 > v1);
+        assert_eq!(applied.version(), v2);
+        assert!(applied.decoded_image(&key, v1).is_none());
+        assert!(applied.decoded_image(&key, v2).is_none());
     }
 }

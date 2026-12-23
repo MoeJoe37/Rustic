@@ -66,7 +66,7 @@ pub(crate) struct ImageRead<'a> {
 }
 
 /// Decoded images and the natural sizes layout needs, by element.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct LoadedImages {
     /// Decoded content for paint.
     pub images: HashMap<NodeId, Arc<Image>>,
@@ -239,6 +239,19 @@ pub(crate) fn load_applied(
     let mut decoded: HashMap<rustic_codecs::ImageId, Option<Arc<Image>>> = HashMap::new();
     let mut decoded_bytes = 0usize;
     let mut svg_images: HashMap<String, Option<Arc<Image>>> = HashMap::new();
+    let mut cached_images: HashMap<String, Arc<Image>> = HashMap::new();
+    let apply_img = |loaded: &mut LoadedImages, node: NodeId, image: Arc<Image>, density: f64| {
+        let density = if density > 0.0 { density } else { 1.0 };
+        if let (Ok(w), Ok(h)) = (
+            CssPx::new(f64::from(image.width()) / density),
+            CssPx::new(f64::from(image.height()) / density),
+        ) {
+            loaded
+                .sizes
+                .push((node, NaturalSize::from_dimensions(w, h)));
+            loaded.images.insert(node, image);
+        }
+    };
     for (node, src, density) in sources {
         if cancellation.check().is_err() {
             break;
@@ -263,18 +276,29 @@ pub(crate) fn load_applied(
             || url.serialize(),
             |file| file.to_string_lossy().into_owned(),
         );
+        if let Some(image) = cached_images.get(&key) {
+            apply_img(&mut loaded, node, Arc::clone(image), density);
+            continue;
+        }
+        if let (Some(applied), false) = (applied, is_data_url) {
+            if let Some(image) = applied
+                .entry_version(&url)
+                .and_then(|ver| applied.decoded_image(&key, ver))
+            {
+                let size = (image.width() as usize)
+                    .saturating_mul(image.height() as usize)
+                    .saturating_mul(4);
+                if size <= limits.max_decoded_bytes.saturating_sub(decoded_bytes) {
+                    decoded_bytes += size;
+                    cached_images.insert(key, Arc::clone(&image));
+                    apply_img(&mut loaded, node, image, density);
+                }
+                continue;
+            }
+        }
         if let Some(image) = svg_images.get(&key) {
             if let Some(image) = image.clone() {
-                let density = if density > 0.0 { density } else { 1.0 };
-                if let (Ok(w), Ok(h)) = (
-                    CssPx::new(f64::from(image.width()) / density),
-                    CssPx::new(f64::from(image.height()) / density),
-                ) {
-                    loaded
-                        .sizes
-                        .push((node, NaturalSize::from_dimensions(w, h)));
-                    loaded.images.insert(node, image);
-                }
+                apply_img(&mut loaded, node, image, density);
             }
             continue;
         }
@@ -329,16 +353,18 @@ pub(crate) fn load_applied(
                         Some(Arc::new(image))
                     });
                     if let Some(image) = image.clone() {
-                        let density = if density > 0.0 { density } else { 1.0 };
-                        if let (Ok(w), Ok(h)) = (
-                            CssPx::new(f64::from(image.width()) / density),
-                            CssPx::new(f64::from(image.height()) / density),
-                        ) {
-                            loaded
-                                .sizes
-                                .push((node, NaturalSize::from_dimensions(w, h)));
-                            loaded.images.insert(node, image);
+                        if let (Some(applied), false) = (applied, is_data_url) {
+                            if let Some(ver) = applied.entry_version(&url) {
+                                applied.cache_decoded_image(
+                                    key.clone(),
+                                    ver,
+                                    Arc::clone(&image),
+                                    limits.max_decoded_bytes,
+                                );
+                            }
                         }
+                        cached_images.insert(key, Arc::clone(&image));
+                        apply_img(&mut loaded, node, image, density);
                     }
                     continue;
                 }
@@ -365,19 +391,18 @@ pub(crate) fn load_applied(
         let Some(image) = image.clone() else {
             continue;
         };
-        // The selected density scales the natural size.
-        let density = if density > 0.0 { density } else { 1.0 };
-        let size = (
-            CssPx::new(f64::from(image.width()) / density),
-            CssPx::new(f64::from(image.height()) / density),
-        );
-        let (Ok(w), Ok(h)) = size else {
-            continue;
-        };
-        loaded
-            .sizes
-            .push((node, NaturalSize::from_dimensions(w, h)));
-        loaded.images.insert(node, image);
+        if let (Some(applied), false) = (applied, is_data_url) {
+            if let Some(ver) = applied.entry_version(&url) {
+                applied.cache_decoded_image(
+                    key.clone(),
+                    ver,
+                    Arc::clone(&image),
+                    limits.max_decoded_bytes,
+                );
+            }
+        }
+        cached_images.insert(key, Arc::clone(&image));
+        apply_img(&mut loaded, node, image, density);
     }
 
     // Load CSS `background-image: url(...)`, `mask-image: url(...)`, and
@@ -436,6 +461,28 @@ pub(crate) fn load_applied(
                 || url.serialize(),
                 |file| file.to_string_lossy().into_owned(),
             );
+            if let Some(image) = cached_images.get(&key) {
+                loaded
+                    .background_images
+                    .insert(raw_url.clone(), Arc::clone(image));
+                continue;
+            }
+            if let (Some(applied), false) = (applied, is_data_url) {
+                if let Some(image) = applied
+                    .entry_version(&url)
+                    .and_then(|ver| applied.decoded_image(&key, ver))
+                {
+                    let size = (image.width() as usize)
+                        .saturating_mul(image.height() as usize)
+                        .saturating_mul(4);
+                    if size <= limits.max_decoded_bytes.saturating_sub(decoded_bytes) {
+                        decoded_bytes += size;
+                        cached_images.insert(key, Arc::clone(&image));
+                        loaded.background_images.insert(raw_url.clone(), image);
+                    }
+                    continue;
+                }
+            }
             if let Some(image) = svg_images.get(&key) {
                 if let Some(image) = image.clone() {
                     loaded.background_images.insert(raw_url.clone(), image);
@@ -493,6 +540,17 @@ pub(crate) fn load_applied(
                             Some(Arc::new(image))
                         });
                         if let Some(image) = image.clone() {
+                            if let (Some(applied), false) = (applied, is_data_url) {
+                                if let Some(ver) = applied.entry_version(&url) {
+                                    applied.cache_decoded_image(
+                                        key.clone(),
+                                        ver,
+                                        Arc::clone(&image),
+                                        limits.max_decoded_bytes,
+                                    );
+                                }
+                            }
+                            cached_images.insert(key, Arc::clone(&image));
                             loaded.background_images.insert(raw_url.clone(), image);
                         }
                         continue;
@@ -516,6 +574,17 @@ pub(crate) fn load_applied(
                 Image::new(first.width, first.height, first.pixels).map(Arc::new)
             });
             if let Some(image) = image.clone() {
+                if let (Some(applied), false) = (applied, is_data_url) {
+                    if let Some(ver) = applied.entry_version(&url) {
+                        applied.cache_decoded_image(
+                            key.clone(),
+                            ver,
+                            Arc::clone(&image),
+                            limits.max_decoded_bytes,
+                        );
+                    }
+                }
+                cached_images.insert(key, Arc::clone(&image));
                 loaded.background_images.insert(raw_url.clone(), image);
             }
         }

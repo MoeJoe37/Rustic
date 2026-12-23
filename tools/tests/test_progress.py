@@ -242,8 +242,10 @@ class ProgressTests(unittest.TestCase):
         _, outputs = progress.generate(self.root)
         self.assertNotIn(self.root / progress.DEBT_OUTPUTS[0], outputs)
         (self.root / progress.DEBT_CATALOG).write_text(json.dumps(self.debt()))
-        with self.assertRaises(ValueError):
-            progress.generate(self.root)
+        # README tracker blocks are optional; the debt assets are still written.
+        _, outputs = progress.generate(self.root)
+        self.assertIn(self.root / progress.DEBT_OUTPUTS[0], outputs)
+        self.assertNotIn(progress.DEBT_START, outputs[self.root / "README.md"])
         (self.root / "README.md").write_text("# Test engine\n\n" + progress.START + "\n" + progress.END + "\n\n"
                                              + progress.DEBT_START + "\nold\n" + progress.DEBT_END + "\n")
         _, outputs = progress.generate(self.root)

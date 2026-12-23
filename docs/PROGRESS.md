@@ -390,8 +390,10 @@ python3 tools/progress.py --write
 python3 tools/progress.py --check
 ```
 
-Only the marked README block and `docs/progress/engine.svg`, `data.json`, and
-`summary.md` are generated. Do not hand-edit them. No timestamps or self-referential
+Only the marked README blocks (if present) and `docs/progress/engine.svg`, `data.json`, and
+`summary.md` are generated. The README marker pairs are optional; since
+2026-12-23 the README no longer embeds the trackers, and the reports live only
+under `docs/progress/`. Do not hand-edit generated files. No timestamps or self-referential
 commit SHAs are embedded: the source fingerprint identifies the exact content
 snapshot while avoiding an endless update loop. Publication tests exercise a
 local bare Git remote to verify changed/unchanged updates, CI dispatch, exclusion

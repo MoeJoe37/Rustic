@@ -108,7 +108,8 @@ def strip_block(text: str, start: str, end: str) -> str:
 
 
 def normalize_readme(text: str) -> str:
-    text = strip_block(text, START, END)
+    if START in text or END in text:
+        text = strip_block(text, START, END)
     if DEBT_START in text or DEBT_END in text:
         text = strip_block(text, DEBT_START, DEBT_END)
     if UI_START in text or UI_END in text:
@@ -494,7 +495,8 @@ def generate(root: Path) -> tuple[dict, dict[Path, str]]:
     validate(catalog, root)
     data = measure(catalog, source_fingerprint(root))
     readme = (root / "README.md").read_text(encoding="utf-8")
-    readme = replace_block(readme, START, END, readme_block(data))
+    if START in readme:
+        readme = replace_block(readme, START, END, readme_block(data))
     outputs = {root / OUTPUTS[0]: render_svg(data), root / OUTPUTS[1]: json.dumps(data, indent=2) + "\n",
                root / OUTPUTS[2]: summary(data)}
     debt_path = root / DEBT_CATALOG
@@ -505,9 +507,8 @@ def generate(root: Path) -> tuple[dict, dict[Path, str]]:
         outputs.update({root / DEBT_OUTPUTS[0]: render_svg(measured, DEBT),
                         root / DEBT_OUTPUTS[1]: json.dumps(measured, indent=2) + "\n",
                         root / DEBT_OUTPUTS[2]: summary(measured, DEBT)})
-        if DEBT_START not in readme:
-            raise ValueError("README needs the rustic-debt marker pair for the technical debt tracker")
-        readme = replace_block(readme, DEBT_START, DEBT_END, debt_block(measured))
+        if DEBT_START in readme:
+            readme = replace_block(readme, DEBT_START, DEBT_END, debt_block(measured))
     ui_path = root / UI_CATALOG
     if ui_path.is_file():
         ui = json.loads(ui_path.read_text(encoding="utf-8"))

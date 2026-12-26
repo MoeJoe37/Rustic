@@ -262,3 +262,58 @@ fn chained_variables_are_computed_once_and_shared() {
     // seconds even in release.
     assert!(elapsed.as_secs() < 30, "{elapsed:?}");
 }
+
+#[test]
+fn absolutize_resolves_registered_length_with_many_unregistered_properties() {
+    let mut css = String::from(
+        "@property --gap { syntax: '<length>'; inherits: true; initial-value: 0px; }\n:root { font-size: 16px; --gap: 2em;",
+    );
+    for i in 0..200 {
+        css.push_str(&format!(" --u{i}: {i}px;"));
+    }
+    css.push_str(" }\n p { font-size: 20px; width: var(--gap); }");
+    let page = Styled::new(
+        "<!doctype html><html><body><p id='t'>x</p></body></html>",
+        &css,
+    );
+    assert_eq!(page.get("t", PropertyId::Width), "32px");
+}
+
+#[test]
+fn set_base_url_resolves_value_and_unparsed_var_urls() {
+    let css = r#"
+        div { background-image: url("img/direct.png"); }
+        span { background-image: var(--img, url("img/fallback.png")); }
+    "#;
+    let parser = CssParser::default();
+    let (mut sheet, diagnostics) = StyleSheet::parse(&parser, css, Origin::Author).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let base = rustic_url::Url::parse("https://example.com/assets/style.css", None).unwrap();
+    sheet.set_base_url(Some(base));
+
+    let page =
+        document("<!doctype html><html><body><div id='a'></div><span id='b'></span></body></html>");
+    let mut cascade = Cascade::new();
+    cascade.push(sheet);
+    let doc = page.document();
+    let styles = style_tree(
+        doc,
+        doc.root(),
+        &cascade,
+        &parser,
+        &MatchContext::html(),
+        &ComputeContext::default(),
+    )
+    .unwrap();
+    let styled = Styled { page, styles };
+    let a = styled.get("a", PropertyId::BackgroundImage);
+    let b = styled.get("b", PropertyId::BackgroundImage);
+    assert!(
+        a.contains("https://example.com/assets/img/direct.png"),
+        "got {a}"
+    );
+    assert!(
+        b.contains("https://example.com/assets/img/fallback.png"),
+        "got {b}"
+    );
+}

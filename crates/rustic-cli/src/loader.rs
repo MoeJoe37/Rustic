@@ -1545,7 +1545,7 @@ fn live_page(
     let (crash_at, hang_at) = (fault_at("crash-on-frame:"), fault_at("hang-on-frame:"));
     let mut frames = 0usize;
     let mut pending_navigate: Option<String> = None;
-    let frame_layout = RelayoutCache::default();
+    let frame_layout = Rc::new(RelayoutCache::default());
     let mut frame_cache = LiveFrameCache::default();
     let result = (|| -> Result<(), LoadError> {
         loop {
@@ -1833,7 +1833,7 @@ fn live_page(
                             encoding,
                             applied_files: applied_files.clone(),
                             network: source.network.clone(),
-                            relayout: Rc::default(),
+                            relayout: Rc::clone(&frame_layout),
                         }))?;
                         document.rendering_inputs_changed()?;
                     }
@@ -3100,7 +3100,7 @@ type Styles = (
 );
 
 /// The document's `@font-face` and `@font-palette-values` rules.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct FontRules {
     faces: Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
     /// Per-rule `font-display` policy in cascade order (parallel to `faces`).
@@ -3291,12 +3291,79 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         applied_files,
         network,
         adopted_stylesheets,
+        relayout,
         ..
     } = input;
     let node_error = |error| LoadError::Dump(DumpError::Node(error));
     check_cancelled(cancellation)?;
+    let cascade_key = relayout.and_then(|_| CascadeCacheKey::from_input(input));
+    let style_key = cascade_key
+        .as_ref()
+        .and_then(|key| StyleResultKey::from_input(input, key));
+    if let (Some(cache), Some(key)) = (relayout, style_key.as_ref()) {
+        if let Some(cached) = cache.cached_styles(key) {
+            return Ok(cached);
+        }
+    }
     let parser =
         CssParser::new(CssLimits::default(), cancellation.clone()).map_err(LoadError::Css)?;
+    let viewport = view.viewport();
+    let (width, height) = (viewport.width().get(), viewport.height().get());
+    let run_style = |cascade: &rustic_style::Cascade,
+                     compute_fonts: std::sync::Arc<rustic_text::FontDatabase>|
+     -> Result<Vec<rustic_style::ElementStyle>, LoadError> {
+        let compute = ComputeContext {
+            viewport_width: width,
+            viewport_height: height,
+            ..ComputeContext::with_fonts(compute_fonts)
+        };
+        let mut cx = MatchContext::html();
+        cx.quirks = mode == DocumentMode::Quirks;
+        let empty_sizes = HashMap::new();
+        let container_sizes = input.container_sizes.unwrap_or(&empty_sizes);
+        match input.animations {
+            Some(animations) => rustic_style::style_tree_animated(
+                document,
+                document.root(),
+                cascade,
+                &parser,
+                &cx,
+                &compute,
+                container_sizes,
+                &mut animations.borrow_mut(),
+            ),
+            None => rustic_style::style_tree_with_sizes(
+                document,
+                document.root(),
+                cascade,
+                &parser,
+                &cx,
+                &compute,
+                container_sizes,
+            ),
+        }
+        .map_err(node_error)
+    };
+    if let (Some(cache), Some(key)) = (relayout, cascade_key.as_ref()) {
+        if cache.has_cascade(key) {
+            #[cfg(test)]
+            cache.cascade_hits.set(cache.cascade_hits.get() + 1);
+            let (styles, sheets, font_faces) = {
+                let guard = cache.cascade.borrow();
+                let cached = guard.as_ref().expect("checked");
+                let styles = run_style(
+                    &cached.cascade,
+                    std::sync::Arc::clone(&cached.compute_fonts),
+                )?;
+                (styles, cached.sheets.clone(), cached.font_faces.clone())
+            };
+            if let Some(style_key) = style_key {
+                cache.store_styles(style_key, styles.clone());
+            }
+            check_cancelled(cancellation)?;
+            return Ok((styles, sheets, font_faces));
+        }
+    }
     let (document_url, fetcher) = match network {
         Some(session) => (
             Some(session.document_url().clone()),
@@ -3370,8 +3437,6 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         path.to_path_buf()
     };
     // Media queries and viewport units see the view's layout viewport.
-    let viewport = view.viewport();
-    let (width, height) = (viewport.width().get(), viewport.height().get());
     let base_fonts = crate::fonts::explicit().unwrap_or_else(|| {
         static DEFAULT: std::sync::OnceLock<std::sync::Arc<rustic_text::FontDatabase>> =
             std::sync::OnceLock::new();
@@ -3380,7 +3445,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     let base_compute = ComputeContext {
         viewport_width: width,
         viewport_height: height,
-        ..ComputeContext::with_fonts(base_fonts)
+        ..ComputeContext::with_fonts(std::sync::Arc::clone(&base_fonts) as _)
     };
     let mut environment = media_environment(view, limits.print, limits.run_scripts);
     // Font-relative units in media queries use the same granted fonts.
@@ -3403,7 +3468,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         resolved: None,
     };
     script_font_rules(input.script_fonts, &mut font_faces);
-    let compute = if !font_faces.faces.is_empty() {
+    let compute_fonts = if !font_faces.faces.is_empty() {
         let loaded = document_fonts(
             &font_faces,
             &font_path,
@@ -3413,40 +3478,25 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         );
         let arc_db = std::sync::Arc::new(loaded.clone().into_owned());
         font_faces.resolved = Some(loaded);
-        ComputeContext {
-            viewport_width: width,
-            viewport_height: height,
-            ..ComputeContext::with_fonts(arc_db)
-        }
+        arc_db
     } else {
-        base_compute
+        base_fonts
     };
-    let mut cx = MatchContext::html();
-    cx.quirks = mode == DocumentMode::Quirks;
-    let empty_sizes = HashMap::new();
-    let container_sizes = input.container_sizes.unwrap_or(&empty_sizes);
-    let styles = match input.animations {
-        Some(animations) => rustic_style::style_tree_animated(
-            document,
-            document.root(),
-            &cascade,
-            &parser,
-            &cx,
-            &compute,
-            container_sizes,
-            &mut animations.borrow_mut(),
-        ),
-        None => rustic_style::style_tree_with_sizes(
-            document,
-            document.root(),
-            &cascade,
-            &parser,
-            &cx,
-            &compute,
-            container_sizes,
-        ),
+    let styles = run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?;
+    if let (Some(cache), Some(key)) = (relayout, cascade_key) {
+        #[cfg(test)]
+        cache.cascade_misses.set(cache.cascade_misses.get() + 1);
+        cache.store_cascade(CachedCascade {
+            key,
+            cascade,
+            sheets: sheets.clone(),
+            font_faces: font_faces.clone(),
+            compute_fonts,
+        });
+        if let Some(style_key) = style_key {
+            cache.store_styles(style_key, styles.clone());
+        }
     }
-    .map_err(node_error)?;
     check_cancelled(cancellation)?;
     Ok((styles, sheets, font_faces))
 }
@@ -3776,14 +3826,231 @@ struct LayoutInput<'a> {
     container_sizes: Option<&'a HashMap<rustic_dom::NodeId, rustic_style::ContainerSize>>,
 }
 
-/// A document's layout kept between flushes or frames: the next layout
-/// relays out only what changed (`rustic_layout::IncrementalLayout`) while
-/// the fonts stay the same.
+/// Deterministic FNV-1a hasher for stylesheet fingerprinting.
+struct FnvHasher(u64);
+
+impl FnvHasher {
+    fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::hash::Hasher for FnvHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 ^= u64::from(byte);
+            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+}
+
+fn hash_value(hasher: &mut FnvHasher, value: impl std::hash::Hash) {
+    value.hash(hasher);
+}
+
+fn hash_opt_attr(hasher: &mut FnvHasher, element: rustic_style::DomElement<'_>, name: &str) {
+    match crate::reftest::attribute(element, name) {
+        Some(value) => {
+            hash_value(hasher, 1u8);
+            hash_value(hasher, value);
+        }
+        None => hash_value(hasher, 0u8),
+    }
+}
+
+fn is_stylesheet_link_rel(rel: &str) -> bool {
+    rel.split(['\t', '\n', '\x0c', '\r', ' '])
+        .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+}
+
+/// Fingerprint of `<base href>`, `<style>`, and stylesheet `<link>` nodes across
+/// the document and any shadow trees, matching `document_cascade_with`.
+fn stylesheet_fingerprint(document: &Document) -> Option<(u64, usize, usize)> {
+    use rustic_style::ElementView;
+    use std::hash::Hasher;
+    let mut hasher = FnvHasher::new();
+    let mut count = 0usize;
+    let mut total_bytes = 0usize;
+    let mut seen_base = false;
+    let mut walks = vec![(document.walk(document.root()).ok()?, 0u64)];
+    while let Some((walk, context_tag)) = walks.last_mut() {
+        let context_tag = *context_tag;
+        let Some((id, _)) = walk.next() else {
+            walks.pop();
+            continue;
+        };
+        let Some(element) = rustic_style::DomElement::new(document, id) else {
+            continue;
+        };
+        if let Ok(rustic_dom::NodeKind::Element(data)) = document.node(id).map(|n| n.kind()) {
+            if let Some(shadow_root) = data.shadow_root() {
+                let mut ctx = FnvHasher::new();
+                hash_value(&mut ctx, shadow_root);
+                walks.push((document.walk(shadow_root).ok()?, ctx.finish()));
+            }
+        }
+        let is_html = element.namespace() == Some(rustic_dom::HTML_NAMESPACE);
+        let is_svg = element.namespace() == Some(rustic_dom::SVG_NAMESPACE);
+        let local = element.local_name();
+        if is_html && local == "base" && !seen_base {
+            if let Some(href) = crate::reftest::attribute(element, "href") {
+                seen_base = true;
+                hash_value(&mut hasher, 1u8);
+                hash_value(&mut hasher, href);
+            }
+        } else if (is_html || is_svg) && local == "style" {
+            count = count.saturating_add(1);
+            hash_value(&mut hasher, 2u8);
+            hash_value(&mut hasher, id);
+            hash_value(&mut hasher, context_tag);
+            hash_opt_attr(&mut hasher, element, "type");
+            hash_opt_attr(&mut hasher, element, "media");
+            hash_opt_attr(&mut hasher, element, "nonce");
+            let mut text_bytes = 0usize;
+            if let Ok(children) = document.children(id) {
+                for child in children {
+                    if let Ok(rustic_dom::NodeKind::Text(data)) =
+                        document.node(child).map(|n| n.kind())
+                    {
+                        for &unit in data.as_units() {
+                            hasher.write(&unit.to_le_bytes());
+                            text_bytes = text_bytes.saturating_add(2);
+                        }
+                    }
+                }
+            }
+            hash_value(&mut hasher, text_bytes);
+            total_bytes = total_bytes.saturating_add(text_bytes);
+        } else if is_html && local == "link" {
+            let Some(rel) = crate::reftest::attribute(element, "rel") else {
+                continue;
+            };
+            if !is_stylesheet_link_rel(&rel) {
+                continue;
+            }
+            count = count.saturating_add(1);
+            hash_value(&mut hasher, 3u8);
+            hash_value(&mut hasher, id);
+            hash_value(&mut hasher, context_tag);
+            hash_value(&mut hasher, rel);
+            hash_opt_attr(&mut hasher, element, "href");
+            hash_opt_attr(&mut hasher, element, "type");
+            hash_opt_attr(&mut hasher, element, "media");
+            hash_opt_attr(&mut hasher, element, "disabled");
+        }
+    }
+    Some((hasher.finish(), count, total_bytes))
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct CascadeCacheKey {
+    stylesheet_fingerprint: (u64, usize, usize),
+    mode: DocumentMode,
+    encoding: Encoding,
+    document_url: Option<String>,
+    local_path: Option<PathBuf>,
+    applied_version: u64,
+    adopted_stylesheets: Vec<(Option<rustic_dom::NodeId>, String)>,
+    viewport_bits: (u64, u64),
+    scale_bits: u64,
+    zoom_bits: u64,
+    print: bool,
+    run_scripts: bool,
+    csp_empty: bool,
+}
+
+impl CascadeCacheKey {
+    fn from_input(input: LayoutInput<'_>) -> Option<Self> {
+        let applied = input.applied_files?;
+        if !input.script_fonts.is_empty() {
+            return None;
+        }
+        let viewport = input.view.viewport();
+        let (document_url, local_path) = match input.network {
+            Some(session) => (Some(session.document_url().serialize()), None),
+            None => (None, Some(input.path.to_path_buf())),
+        };
+        Some(Self {
+            stylesheet_fingerprint: stylesheet_fingerprint(input.document)?,
+            mode: input.mode,
+            encoding: input.encoding,
+            document_url,
+            local_path,
+            applied_version: applied.version(),
+            adopted_stylesheets: input.adopted_stylesheets.to_vec(),
+            viewport_bits: (
+                viewport.width().get().to_bits(),
+                viewport.height().get().to_bits(),
+            ),
+            scale_bits: input.view.scale().get().to_bits(),
+            zoom_bits: input.view.zoom().to_bits(),
+            print: input.limits.print,
+            run_scripts: input.limits.run_scripts,
+            csp_empty: input.network.is_none_or(|session| session.csp().is_empty()),
+        })
+    }
+}
+
+struct CachedCascade {
+    key: CascadeCacheKey,
+    cascade: rustic_style::Cascade,
+    sheets: Vec<rustic_style::StyleElementSheet>,
+    font_faces: FontRules,
+    compute_fonts: std::sync::Arc<rustic_text::FontDatabase>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct StyleResultKey {
+    mutation_revision: u64,
+    cascade_key: CascadeCacheKey,
+}
+
+impl StyleResultKey {
+    fn from_input(input: LayoutInput<'_>, cascade_key: &CascadeCacheKey) -> Option<Self> {
+        let mutation_revision = input.document.mutation_revision()?;
+        if let Some(animations) = input.animations {
+            let animations = animations.borrow();
+            if animations.wants_frames() || animations.animations().next().is_some() {
+                return None;
+            }
+        }
+        if input.container_sizes.is_some_and(|sizes| !sizes.is_empty()) {
+            return None;
+        }
+        Some(Self {
+            mutation_revision,
+            cascade_key: cascade_key.clone(),
+        })
+    }
+}
+
+struct CachedStyles {
+    key: StyleResultKey,
+    styles: Vec<rustic_style::ElementStyle>,
+}
+
+/// A document's layout, parsed cascade, fonts, and computed styles kept
+/// between flushes or frames: unchanged stylesheets skip re-parsing and
+/// `@font-face` reloading, unchanged DOM revisions skip full restyling, and
+/// layout relays out only what changed (`rustic_layout::IncrementalLayout`)
+/// while the fonts stay the same.
 #[derive(Default)]
 pub(crate) struct RelayoutCache {
     state: RefCell<Option<(rustic_text::FontDatabase, rustic_layout::IncrementalLayout)>>,
+    cascade: RefCell<Option<CachedCascade>>,
+    styles: RefCell<Option<CachedStyles>>,
     /// Updates that reused the layout, relaid out one subtree or all.
     counts: std::cell::Cell<[u64; 3]>,
+    #[cfg(test)]
+    cascade_hits: std::cell::Cell<u64>,
+    #[cfg(test)]
+    cascade_misses: std::cell::Cell<u64>,
+    #[cfg(test)]
+    style_hits: std::cell::Cell<u64>,
 }
 
 impl std::fmt::Debug for RelayoutCache {
@@ -3835,10 +4102,55 @@ impl RelayoutCache {
         Ok(result)
     }
 
+    fn cached_styles(&self, key: &StyleResultKey) -> Option<Styles> {
+        let styles_ref = self.styles.borrow();
+        let cached_styles = styles_ref.as_ref()?;
+        if cached_styles.key != *key {
+            return None;
+        }
+        let cascade_ref = self.cascade.borrow();
+        let cached_cascade = cascade_ref.as_ref()?;
+        if cached_cascade.key != key.cascade_key {
+            return None;
+        }
+        #[cfg(test)]
+        self.style_hits.set(self.style_hits.get() + 1);
+        Some((
+            cached_styles.styles.clone(),
+            cached_cascade.sheets.clone(),
+            cached_cascade.font_faces.clone(),
+        ))
+    }
+
+    fn has_cascade(&self, key: &CascadeCacheKey) -> bool {
+        self.cascade
+            .borrow()
+            .as_ref()
+            .is_some_and(|cached| cached.key == *key)
+    }
+
+    fn store_cascade(&self, cached: CachedCascade) {
+        self.styles.borrow_mut().take();
+        *self.cascade.borrow_mut() = Some(cached);
+    }
+
+    fn store_styles(&self, key: StyleResultKey, styles: Vec<rustic_style::ElementStyle>) {
+        *self.styles.borrow_mut() = Some(CachedStyles { key, styles });
+    }
+
     /// How many layouts were reused, relaid out in one subtree, or in full.
     #[cfg(test)]
     pub(crate) fn counts(&self) -> [u64; 3] {
         self.counts.get()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cascade_stats(&self) -> (u64, u64, u64) {
+        (
+            self.cascade_hits.get(),
+            self.cascade_misses.get(),
+            self.style_hits.get(),
+        )
     }
 }
 
@@ -6930,5 +7242,103 @@ mod tests {
         assert!(!cache.laidout_matches(Some(&key2)));
         assert!(cache.hit_list(Some(&key2), &scroll).is_none());
         assert!(cache.surface(Some(&key2), &scroll, &None).is_none());
+    }
+
+    #[test]
+    fn relayout_cache_reuses_cascade_and_styles_and_invalidates_on_style_edit() {
+        let html = "<!doctype html><head><style id='s'>p { color: rgb(1, 2, 3); }</style></head><body><input id='i'><p id='p'>Hello</p></body>";
+        let file = TempFile::new(html.as_bytes());
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let view = default_view();
+        let applied = AppliedLocalFiles::new(4, 1024);
+        let relayout = RelayoutCache::default();
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(rustic_engine::TaskLimits::default(), ManualClock::default())
+            .unwrap();
+
+        let compute_with = |scripted: &rustic_engine::ScriptedDocument<ManualClock>,
+                            controls: &ControlStates| {
+            let engine_doc = scripted.document();
+            let input = LayoutInput {
+                applied_files: Some(&applied),
+                controls: Some(controls),
+                relayout: Some(&relayout),
+                ..LayoutInput::new(&engine_doc, &file.0, limits, view, Some(&applied), None)
+            };
+            compute_styles(input).expect("compute_styles")
+        };
+
+        // 1. Cold miss parses cascade and computes styles.
+        let controls1 = ControlStates::new();
+        let _ = compute_with(&scripted, &controls1);
+        assert_eq!(relayout.cascade_stats(), (0, 1, 0));
+
+        // 2. Typing into a control without mutating the DOM reuses cached styles directly.
+        let mut controls2 = ControlStates::new();
+        let input_node = {
+            let doc = scripted.document();
+            doc.parsed()
+                .document()
+                .walk(doc.parsed().document().root())
+                .unwrap()
+                .map(|(id, _)| id)
+                .find(|&id| {
+                    matches!(
+                        doc.parsed().document().node(id).unwrap().kind(),
+                        rustic_dom::NodeKind::Element(e) if e.name().local() == "input"
+                    )
+                })
+                .unwrap()
+        };
+        controls2.insert(
+            input_node,
+            rustic_layout::ControlState {
+                value: Some("hi".encode_utf16().collect()),
+                checked: None,
+            },
+        );
+        let _ = compute_with(&scripted, &controls2);
+        assert_eq!(relayout.cascade_stats(), (0, 1, 1));
+
+        // 3. Mutating an unrelated DOM attribute reuses the parsed Cascade (skips CSS re-parse).
+        let run_js = |scripted: &mut rustic_engine::ScriptedDocument<ManualClock>, code: &str| {
+            scripted
+                .schedule_script(
+                    Duration::ZERO,
+                    rustic_js::Source::from_str_limited(code, code.len()).unwrap(),
+                )
+                .unwrap();
+            while scripted.run_next().unwrap().is_some() {}
+        };
+        run_js(&mut scripted, "document.body.setAttribute('data-k', 'v');");
+        let _ = compute_with(&scripted, &controls2);
+        assert_eq!(relayout.cascade_stats(), (1, 1, 1));
+
+        // 4. Editing a <style> element invalidates the cached Cascade and reflects the new color.
+        run_js(
+            &mut scripted,
+            "document.getElementById('s').textContent = 'p { color: rgb(9, 8, 7); }';",
+        );
+        let (styles, _, _) = compute_with(&scripted, &controls2);
+        assert_eq!(relayout.cascade_stats(), (1, 2, 1));
+        let doc = scripted.document();
+        let p_color = styles
+            .iter()
+            .find(|s| {
+                matches!(
+                    doc.parsed().document().node(s.node).unwrap().kind(),
+                    rustic_dom::NodeKind::Element(e) if e.name().local() == "p"
+                )
+            })
+            .unwrap()
+            .computed
+            .get(PropertyId::Color);
+        assert_eq!(
+            p_color,
+            &rustic_css::PropertyValue::Color(rustic_css::Color::rgb(9, 8, 7))
+        );
     }
 }

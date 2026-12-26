@@ -135,17 +135,46 @@ struct Inbox {
 }
 
 impl Inbox {
-    /// The next job, `None` when the window is gone. A frame request
-    /// followed by another one is skipped: only the newest view is painted.
+    /// The next job, `None` when the window is gone. Interactive input queued
+    /// behind a frame runs first so clicks and keystrokes do not wait on a
+    /// stale paint (never crossing a lifecycle or navigation barrier). A frame
+    /// request followed by another one is skipped: only the newest view is
+    /// painted.
     fn next(&mut self) -> Option<Job> {
         loop {
             while let Ok(job) = self.jobs.try_recv() {
                 self.held.push_back(job);
             }
-            let job = match self.held.pop_front() {
-                Some(job) => job,
-                None => self.jobs.recv().ok()?,
-            };
+            if self.held.is_empty() {
+                self.held.push_back(self.jobs.recv().ok()?);
+                while let Ok(job) = self.jobs.try_recv() {
+                    self.held.push_back(job);
+                }
+            }
+            if matches!(self.held.front(), Some(Job::Frame { .. })) {
+                let mut promote = None;
+                for (index, job) in self.held.iter().enumerate().skip(1) {
+                    match job {
+                        Job::Click { .. }
+                        | Job::Key { .. }
+                        | Job::Compose { .. }
+                        | Job::Assist { .. } => {
+                            promote = Some(index);
+                            break;
+                        }
+                        Job::Open { .. }
+                        | Job::Close
+                        | Job::Hide
+                        | Job::Show { .. }
+                        | Job::Lifecycle { .. } => break,
+                        Job::Frame { .. } => {}
+                    }
+                }
+                if let Some(index) = promote {
+                    return self.held.remove(index);
+                }
+            }
+            let job = self.held.pop_front()?;
             let superseded = matches!(job, Job::Frame { .. })
                 && self
                     .held
@@ -2414,5 +2443,67 @@ mod tests {
             Some(("ArrowLeft".into(), "ArrowLeft".into()))
         );
         assert_eq!(modifier_bits(shift), MODIFIER_SHIFT);
+    }
+
+    #[test]
+    fn inbox_prioritizes_input_over_frames_without_crossing_barriers() {
+        let frame = |serial: u64| Job::Frame {
+            key: FrameKey {
+                tab: 1,
+                generation: 1,
+                serial,
+                css: (800, 600),
+                scale: 1.0,
+                zoom: 1.0,
+                scroll: (0.0, 0.0),
+                find: None,
+            },
+            ask: FrameAsk {
+                width: 800,
+                height: 600,
+                scale: 1.0,
+                zoom: 1.0,
+                scroll: None,
+                elapsed_us: 0,
+                find: None,
+            },
+            tree: false,
+        };
+        let (tx, rx) = channel();
+        let mut inbox = Inbox {
+            jobs: rx,
+            held: VecDeque::new(),
+        };
+        // Input queued behind frames runs first, in original order; stale frames coalesce.
+        tx.send(frame(1)).unwrap();
+        tx.send(frame(2)).unwrap();
+        tx.send(Job::Key {
+            key: "a".into(),
+            code: "KeyA".into(),
+            modifiers: 0,
+        })
+        .unwrap();
+        tx.send(Job::Click {
+            x: 10.0,
+            y: 20.0,
+            modifiers: 0,
+        })
+        .unwrap();
+        assert!(matches!(inbox.next(), Some(Job::Key { key, .. }) if key == "a"));
+        assert!(matches!(inbox.next(), Some(Job::Click { .. })));
+        assert!(matches!(inbox.next(), Some(Job::Frame { key, .. }) if key.serial == 2));
+
+        // Input behind a lifecycle/navigation barrier is not promoted ahead of a frame.
+        tx.send(frame(3)).unwrap();
+        tx.send(Job::Close).unwrap();
+        tx.send(Job::Key {
+            key: "b".into(),
+            code: "KeyB".into(),
+            modifiers: 0,
+        })
+        .unwrap();
+        assert!(matches!(inbox.next(), Some(Job::Frame { key, .. }) if key.serial == 3));
+        assert!(matches!(inbox.next(), Some(Job::Close)));
+        assert!(matches!(inbox.next(), Some(Job::Key { key, .. }) if key == "b"));
     }
 }

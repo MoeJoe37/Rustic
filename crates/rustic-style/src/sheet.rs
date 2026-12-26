@@ -1302,12 +1302,17 @@ impl StyleSheet {
     /// `var()` resolve after substitution, against the same base.
     pub fn set_base_url(&mut self, base: Option<Url>) {
         if let Some(base) = &base {
+            let mut serialized = None;
             for rule in &mut self.rules {
-                resolve_declaration_urls(&mut rule.declarations, base);
+                resolve_declaration_urls_cached(&mut rule.declarations, base, &mut serialized);
             }
             for rule in &mut self.keyframes {
                 for keyframe in &mut Arc::make_mut(rule).keyframes {
-                    resolve_declaration_urls(&mut keyframe.declarations, base);
+                    resolve_declaration_urls_cached(
+                        &mut keyframe.declarations,
+                        base,
+                        &mut serialized,
+                    );
                 }
             }
         }
@@ -1514,7 +1519,15 @@ pub(crate) fn resolve_css_url(url: &str, base: &Url) -> Option<String> {
 /// `var()` so they resolve after substitution. The longhands of one
 /// shorthand keep sharing one unparsed value.
 pub fn resolve_declaration_urls(declarations: &mut [PropertyDeclaration], base: &Url) {
-    let serialized: Arc<str> = base.serialize().into();
+    let mut serialized = None;
+    resolve_declaration_urls_cached(declarations, base, &mut serialized);
+}
+
+fn resolve_declaration_urls_cached(
+    declarations: &mut [PropertyDeclaration],
+    base: &Url,
+    serialized: &mut Option<Arc<str>>,
+) {
     let mut last: Option<(*const UnparsedValue, Arc<UnparsedValue>)> = None;
     for declaration in declarations {
         match &mut declaration.value {
@@ -1527,8 +1540,9 @@ pub fn resolve_declaration_urls(declarations: &mut [PropertyDeclaration], base: 
                         continue;
                     }
                 }
+                let base_str = serialized.get_or_insert_with(|| base.serialize().into());
                 let mut value = (**unparsed).clone();
-                value.set_url_base(Some(serialized.clone()));
+                value.set_url_base(Some(base_str.clone()));
                 *unparsed = Arc::new(value);
                 last = Some((original, unparsed.clone()));
             }

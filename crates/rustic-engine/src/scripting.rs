@@ -647,6 +647,7 @@ impl<C: Clock> ScriptedDocument<C> {
             Agent::with_heap_limit(limits.heap_bytes).map_err(|_| ScriptStop::OutOfMemory)?;
         agent.set_cancellation(Some(cancellation.clone()));
         agent.set_can_block(false);
+        agent.set_jit(rustic_js::JitConfig::browser_default());
         dom_exception::install(&mut agent).map_err(|_| ScriptStop::OutOfMemory)?;
         let animations: Rc<RefCell<rustic_style::AnimationController>> = Rc::default();
         let document = Rc::new(ScriptTree {

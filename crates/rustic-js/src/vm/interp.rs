@@ -131,10 +131,14 @@ pub(crate) struct VmState {
     /// When set, every cache epoch is unique, so no site ever hits.
     caches_off: Option<std::cell::Cell<u32>>,
     /// The PERF-02 fast paths (quickening, superinstructions, polymorphic
-    /// property caches, call caches) are off: the reference path.
+    /// property caches, megamorphic property cache, call caches) are off:
+    /// the reference path.
     fast_paths_off: bool,
     /// Counts of fast-path rewrites.
     fast_path_stats: FastPathStats,
+    /// Lazily allocated global megamorphic property stub cache (keyed by
+    /// shape, prototype, and interned property name; validated by epoch).
+    mega_cache: Option<Box<[MegaEntry; MEGA_CACHE_SIZE]>>,
     /// The embedder's script code cache and this agent's partition of it.
     code_cache: Option<super::code_cache::CodeCacheHandle>,
     /// `NewTarget` of the running native function: `None` when it was
@@ -172,6 +176,23 @@ pub(crate) struct VmState {
     pub(crate) gc_requested: bool,
     /// The JIT tiers' switch, statistics and buffers (PERF-03/PERF-04).
     pub(crate) jit: super::jit::JitState,
+}
+
+const MEGA_CACHE_SIZE: usize = 1024;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct MegaEntry {
+    name: u32,
+    writable: bool,
+    cache: SiteCache,
+}
+
+#[inline]
+fn mega_index(shape: u32, proto: u32, name: StringId) -> usize {
+    let h = shape.wrapping_mul(0x9e37_79b9)
+        ^ name.0.wrapping_mul(0x85eb_ca6b)
+        ^ proto.wrapping_mul(0xc2b2_ae35);
+    (h as usize) & (MEGA_CACHE_SIZE - 1)
 }
 
 fn stack_address() -> usize {
@@ -1364,10 +1385,67 @@ impl Agent {
         site.poly.get()?.iter().map(std::cell::Cell::get).find(hit)
     }
 
+    /// Probe the global megamorphic property stub cache for `(name, shape, proto)`
+    /// in `epoch`. Writes accept only writable own data slots or cached adds.
+    #[inline]
+    fn mega_probe(
+        &self,
+        name: StringId,
+        shape: u32,
+        proto: u32,
+        epoch: u32,
+        for_write: bool,
+    ) -> Option<SiteCache> {
+        if self.vm.fast_paths_off {
+            return None;
+        }
+        let table = self.vm.mega_cache.as_deref()?;
+        let entry = table[mega_index(shape, proto, name)];
+        let cache = entry.cache;
+        if cache.kind == CacheKind::Empty
+            || entry.name != name.0
+            || cache.epoch != epoch
+            || cache.shape != shape
+            || (cache.kind != CacheKind::Own && cache.proto != proto)
+        {
+            return None;
+        }
+        let ok = if for_write {
+            (cache.kind == CacheKind::Own && entry.writable) || cache.kind == CacheKind::Add
+        } else {
+            cache.kind == CacheKind::Own || cache.kind == CacheKind::Inherited
+        };
+        ok.then_some(cache)
+    }
+
+    /// Record a displaced property cache entry in the lazily allocated global
+    /// megamorphic stub cache (charged to the heap on first allocation).
+    fn mega_fill(&mut self, name: StringId, entry: SiteCache, writable: bool) {
+        if self.vm.fast_paths_off {
+            return;
+        }
+        if self.vm.mega_cache.is_none() {
+            let bytes = std::mem::size_of::<[MegaEntry; MEGA_CACHE_SIZE]>();
+            if self.heap.charge(bytes).is_err() {
+                return;
+            }
+            self.vm.mega_cache = Some(Box::new([MegaEntry::default(); MEGA_CACHE_SIZE]));
+        }
+        if let Some(table) = self.vm.mega_cache.as_deref_mut() {
+            table[mega_index(entry.shape, entry.proto, name)] = MegaEntry {
+                name: name.0,
+                writable,
+                cache: entry,
+            };
+            self.vm.fast_path_stats.megamorphic_fills += 1;
+        }
+    }
+
     /// Write `entry` as the inline entry of `site`. A live inline entry
     /// for another shape moves to the polymorphic entries (allocated and
-    /// charged on first use), the oldest of which is dropped.
-    fn site_fill(&mut self, site: &NamedSite, entry: SiteCache) {
+    /// charged on first use), the oldest of which is dropped, and spills
+    /// into the global megamorphic stub cache.
+    fn site_fill(&mut self, site: &NamedSite, entry: SiteCache, writable: bool) {
         let primary = site.cache.get();
         let displace = !self.vm.fast_paths_off
             && primary.kind != CacheKind::Empty
@@ -1388,6 +1466,7 @@ impl Agent {
                 }
                 poly[0].set(primary);
             }
+            self.mega_fill(site.name, entry, writable);
         }
         site.cache.set(entry);
     }
@@ -3350,6 +3429,11 @@ impl Agent {
         let site = &code.sites[usize::from(site)];
         let key = PropertyKey::String(site.name);
         let Some(o) = object.as_object() else {
+            if !self.vm.fast_paths_off && site.name == self.names.length {
+                if let Some(s) = object.as_string() {
+                    return Ok(Value::number(self.heap.string(s).len() as f64));
+                }
+            }
             if object.is_nullish() {
                 return Err(self.nullish_access(site.name));
             }
@@ -3357,7 +3441,25 @@ impl Agent {
         };
         let epoch = self.cache_epoch();
         let receiver = self.heap.object(o);
-        if let Some(cache) = self.site_probe(site, receiver.shape.0, receiver.proto_raw(), epoch) {
+        if !self.vm.fast_paths_off
+            && site.name == self.names.length
+            && receiver.class == Class::Array
+            && !receiver.has_flag(crate::runtime::FLAG_EXOTIC)
+        {
+            return Ok(Value::number(f64::from(receiver.length)));
+        }
+        let hit = self
+            .site_probe(site, receiver.shape.0, receiver.proto_raw(), epoch)
+            .or_else(|| {
+                self.mega_probe(
+                    site.name,
+                    receiver.shape.0,
+                    receiver.proto_raw(),
+                    epoch,
+                    false,
+                )
+            });
+        if let Some(cache) = hit {
             match cache.kind {
                 CacheKind::Own => return Ok(receiver.slots[cache.slot as usize]),
                 CacheKind::Inherited => {
@@ -3387,6 +3489,7 @@ impl Agent {
                     slot,
                     ..SiteCache::default()
                 },
+                false,
             );
             return Ok(self.heap.object(o).slots[slot as usize]);
         }
@@ -3413,6 +3516,7 @@ impl Agent {
                             other: holder.0,
                             proto,
                         },
+                        false,
                     );
                     return Ok(self.heap.object(holder).slots[slot as usize]);
                 }
@@ -3459,6 +3563,15 @@ impl Agent {
             None
         } else {
             self.site_probe(site, receiver.shape.0, receiver.proto_raw(), epoch)
+                .or_else(|| {
+                    self.mega_probe(
+                        site.name,
+                        receiver.shape.0,
+                        receiver.proto_raw(),
+                        epoch,
+                        true,
+                    )
+                })
         };
         if let Some(cache) = probe {
             let receiver = self.heap.object_mut(o);
@@ -3495,6 +3608,7 @@ impl Agent {
                         slot,
                         ..SiteCache::default()
                     },
+                    true,
                 );
             }
             self.heap.object_mut(o).slots[slot as usize] = value;
@@ -3526,6 +3640,7 @@ impl Agent {
                         other: after.shape.0,
                         proto,
                     },
+                    true,
                 );
             }
         }

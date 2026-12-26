@@ -476,6 +476,7 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
     FRAMES.with(|frames| *frames.borrow_mut() = Some(Rc::clone(&link)));
     LAST_ERROR.with(|slot| *slot.borrow_mut() = None);
     let mut engine = Engine::new(1);
+    engine.set_code_cache(Some(Rc::new(RefCell::new(rustic_js::CodeCache::default()))));
     let command = std::iter::once(OsString::from(&start.command))
         .chain(args)
         .collect::<Vec<_>>();

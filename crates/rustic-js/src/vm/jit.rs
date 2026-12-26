@@ -98,10 +98,25 @@ impl JitConfig {
                     config.baseline_after = 1;
                 }
                 "opt" | "optimizing" => config.tier = JitTier::Optimizing,
+                "off" | "0" | "false" | "none" => config.tier = JitTier::Off,
                 _ => {}
             }
             config
         })
+    }
+
+    /// The default JIT configuration for browser page and isolated-world
+    /// agents: respects `RUSTIC_JIT` when set and non-empty, otherwise
+    /// enables [`JitTier::Optimizing`]. [`JitConfig::default`] stays
+    /// [`JitTier::Off`] for reference differential tests.
+    pub fn browser_default() -> JitConfig {
+        match std::env::var("RUSTIC_JIT") {
+            Ok(value) if !value.trim().is_empty() => Self::from_env(),
+            _ => Self {
+                tier: JitTier::Optimizing,
+                ..Self::default()
+            },
+        }
     }
 }
 

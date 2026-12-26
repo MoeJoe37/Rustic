@@ -420,6 +420,9 @@ fn run_main() -> ExitCode {
         return ExitCode::from(broker::run(&args[0].to_string_lossy(), &args[1..]));
     }
     let mut engine = Engine::new(1);
+    engine.set_code_cache(Some(std::rc::Rc::new(std::cell::RefCell::new(
+        rustic_js::CodeCache::default(),
+    ))));
     if let Some(status) = run_command(&mut engine, &args) {
         return ExitCode::from(status);
     }

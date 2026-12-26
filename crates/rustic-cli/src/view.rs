@@ -290,10 +290,7 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                         code,
                         modifiers,
                     } => {
-                        let pressed = page
-                            .key(true, &key, &code, false, modifiers)
-                            .and_then(|()| page.key(false, &key, &code, false, modifiers));
-                        if let Err(error) = pressed {
+                        if let Err(error) = page.key_press(&key, &code, false, modifiers) {
                             eprintln!("rustic view: {}", EscapedText(&error));
                         }
                         Event::Handled

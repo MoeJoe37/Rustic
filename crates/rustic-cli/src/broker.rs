@@ -770,6 +770,28 @@ impl<'a> LivePage<'a> {
         self.exchange(&input).map(drop)
     }
 
+    /// Deliver a key press and release in one IPC round-trip (longer than
+    /// `MAX_KEY_BYTES` are dropped).
+    pub fn key_press(
+        &mut self,
+        key: &str,
+        code: &str,
+        repeat: bool,
+        modifiers: u8,
+    ) -> Result<(), String> {
+        let limit = rustic_ipc::protocol::MAX_KEY_BYTES;
+        if key.len() > limit || code.len() > limit {
+            return Ok(());
+        }
+        let input = PageInput::KeyPress {
+            key: key.to_owned(),
+            code: code.to_owned(),
+            repeat,
+            modifiers,
+        };
+        self.exchange(&input).map(drop)
+    }
+
     /// Deliver an IME composition step to the focused element (ADR 0073);
     /// over-long text is dropped.
     pub fn composition(

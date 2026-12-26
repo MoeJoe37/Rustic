@@ -224,6 +224,18 @@ pub enum PageInput {
         /// `MODIFIER_*` bits.
         modifiers: u8,
     },
+    /// A batched key press and release (dispatches `keydown` then `keyup`,
+    /// answered by one [`RendererMessage::Handled`]).
+    KeyPress {
+        /// The `key` value, such as `a` or `Enter`.
+        key: String,
+        /// The `code` value, such as `KeyA` or `Enter`.
+        code: String,
+        /// An automatic repeat.
+        repeat: bool,
+        /// `MODIFIER_*` bits.
+        modifiers: u8,
+    },
     /// An IME composition step for the focused element (answered by
     /// [`RendererMessage::Handled`]; ADR 0073).
     Composition {
@@ -962,6 +974,18 @@ fn put_page_input(writer: &mut Writer, input: &PageInput) {
             writer.bool(*repeat);
             writer.u8(*modifiers);
         }
+        PageInput::KeyPress {
+            key,
+            code,
+            repeat,
+            modifiers,
+        } => {
+            writer.u8(9);
+            writer.str(key);
+            writer.str(code);
+            writer.bool(*repeat);
+            writer.u8(*modifiers);
+        }
         PageInput::Composition { phase, text } => {
             writer.u8(3);
             writer.u8(match phase {
@@ -1101,6 +1125,12 @@ fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
             }
             PageInput::Lifecycle { hidden, purge }
         }
+        9 => PageInput::KeyPress {
+            key: short(reader.string()?)?,
+            code: short(reader.string()?)?,
+            repeat: reader.bool()?,
+            modifiers: reader.u8()?,
+        },
         tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
     })
 }

@@ -198,6 +198,12 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             hidden: false,
             purge: rustic_ipc::protocol::PURGE_NONE,
         }),
+        BrokerMessage::Page(PageInput::KeyPress {
+            key: "a".into(),
+            code: "KeyA".into(),
+            repeat: false,
+            modifiers: 0,
+        }),
         BrokerMessage::AutomationCommand {
             id: 17,
             line: Some("{\"id\":1,\"method\":\"page.info\"}".into()),

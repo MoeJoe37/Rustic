@@ -693,6 +693,17 @@ impl<C: Clock> ScriptedDocument<C> {
         })
     }
 
+    /// Enable the document's bounded style-mutation log for incremental restyling.
+    pub fn enable_style_mutation_log(&mut self) {
+        let mut state = self.document.state.borrow_mut();
+        if let ScriptTreeState::Ready(document) = &mut *state {
+            document
+                .parsed_mut()
+                .document_mut()
+                .set_style_mutation_log(true);
+        }
+    }
+
     /// HostEnsureCanCompileStrings for this document's agent (CSP
     /// `'unsafe-eval'`).
     /// The tree parsed so far (the whole tree once parsing has ended), for

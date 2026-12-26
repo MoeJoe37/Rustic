@@ -1054,6 +1054,7 @@ fn run_scripted_load(
         advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
         load.run_next()?;
     };
+    document.enable_style_mutation_log();
     // Rustic Block (ADR 0102): scriptlets in the page world, then hiding
     // and procedural rules in an isolated world that lives as long as the
     // page here, re-running on mutations. A failure leaves the page as is.
@@ -1683,6 +1684,45 @@ fn live_page(
                     };
                     if document.queue_input(target, event).is_ok() {
                         run(&mut document)?;
+                    }
+                    handled().map_err(LoadError::Broker)?;
+                }
+                PageInput::KeyPress {
+                    key,
+                    code,
+                    repeat,
+                    modifiers: bits,
+                } => {
+                    let mods = modifiers(bits);
+                    if let Some(target) = document.key_target() {
+                        let down = rustic_engine::KeyInput {
+                            key: rustic_dom::DomString::from(key.as_str()),
+                            code: rustic_dom::DomString::from(code.as_str()),
+                            repeat,
+                            location: 0,
+                            modifiers: mods,
+                        };
+                        if document
+                            .queue_input(target, rustic_engine::InputEvent::KeyDown(down))
+                            .is_ok()
+                        {
+                            run(&mut document)?;
+                        }
+                    }
+                    if let Some(target) = document.key_target() {
+                        let up = rustic_engine::KeyInput {
+                            key: rustic_dom::DomString::from(key.as_str()),
+                            code: rustic_dom::DomString::from(code.as_str()),
+                            repeat,
+                            location: 0,
+                            modifiers: mods,
+                        };
+                        if document
+                            .queue_input(target, rustic_engine::InputEvent::KeyUp(up))
+                            .is_ok()
+                        {
+                            run(&mut document)?;
+                        }
                     }
                     handled().map_err(LoadError::Broker)?;
                 }
@@ -3348,20 +3388,75 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         if cache.has_cascade(key) {
             #[cfg(test)]
             cache.cascade_hits.set(cache.cascade_hits.get() + 1);
-            let (styles, sheets, font_faces) = {
-                let guard = cache.cascade.borrow();
-                let cached = guard.as_ref().expect("checked");
-                let styles = run_style(
-                    &cached.cascade,
-                    std::sync::Arc::clone(&cached.compute_fonts),
-                )?;
-                (styles, cached.sheets.clone(), cached.font_faces.clone())
-            };
+            let mut cx = MatchContext::html();
+            cx.quirks = mode == DocumentMode::Quirks;
+            let guard = cache.cascade.borrow();
+            let cached = guard.as_ref().expect("checked");
             if let Some(style_key) = style_key {
-                cache.store_styles(style_key, styles.clone());
+                let compute = ComputeContext {
+                    viewport_width: width,
+                    viewport_height: height,
+                    ..ComputeContext::with_fonts(std::sync::Arc::clone(&cached.compute_fonts) as _)
+                };
+                // Try incremental restyle from the previous StyledDocument.
+                let mut incremental = None;
+                {
+                    let mut styles_guard = cache.styles.borrow_mut();
+                    if let Some(prev) = styles_guard.as_mut() {
+                        if prev.key.cascade_key == *key
+                            && prev.key.mutation_revision < style_key.mutation_revision
+                        {
+                            if let Some(mutations) =
+                                document.style_mutations_since(prev.key.mutation_revision)
+                            {
+                                for mutation in mutations {
+                                    prev.styled.note(document, map_style_mutation(mutation));
+                                }
+                                let stats = prev
+                                    .styled
+                                    .restyle(document, &cached.cascade, &parser, &cx, &compute)
+                                    .map_err(node_error)?;
+                                #[cfg(test)]
+                                cache.last_restyle.set(Some(stats));
+                                #[cfg(not(test))]
+                                let _ = stats;
+                                prev.key = style_key.clone();
+                                incremental = Some(prev.styled.styles().to_vec());
+                            }
+                        }
+                    }
+                }
+                let styles = match incremental {
+                    Some(styles) => styles,
+                    None => {
+                        let styled = rustic_style::StyledDocument::new(
+                            document,
+                            &cached.cascade,
+                            &parser,
+                            &cx,
+                            &compute,
+                        )
+                        .map_err(node_error)?;
+                        let styles = styled.styles().to_vec();
+                        #[cfg(test)]
+                        cache.last_restyle.set(None);
+                        cache.store_styled(style_key, styled);
+                        styles
+                    }
+                };
+                let result = (styles, cached.sheets.clone(), cached.font_faces.clone());
+                drop(guard);
+                check_cancelled(cancellation)?;
+                return Ok(result);
             }
+            let styles = run_style(
+                &cached.cascade,
+                std::sync::Arc::clone(&cached.compute_fonts),
+            )?;
+            let result = (styles, cached.sheets.clone(), cached.font_faces.clone());
+            drop(guard);
             check_cancelled(cancellation)?;
-            return Ok((styles, sheets, font_faces));
+            return Ok(result);
         }
     }
     let (document_url, fetcher) = match network {
@@ -3482,7 +3577,26 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     } else {
         base_fonts
     };
-    let styles = run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?;
+    let (styles, initial_styled) = match (relayout.is_some(), style_key.as_ref()) {
+        (true, Some(_)) => {
+            let compute = ComputeContext {
+                viewport_width: width,
+                viewport_height: height,
+                ..ComputeContext::with_fonts(std::sync::Arc::clone(&compute_fonts) as _)
+            };
+            let mut cx = MatchContext::html();
+            cx.quirks = mode == DocumentMode::Quirks;
+            let styled =
+                rustic_style::StyledDocument::new(document, &cascade, &parser, &cx, &compute)
+                    .map_err(node_error)?;
+            let styles = styled.styles().to_vec();
+            (styles, Some(styled))
+        }
+        _ => (
+            run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?,
+            None,
+        ),
+    };
     if let (Some(cache), Some(key)) = (relayout, cascade_key) {
         #[cfg(test)]
         cache.cascade_misses.set(cache.cascade_misses.get() + 1);
@@ -3493,8 +3607,10 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
             font_faces: font_faces.clone(),
             compute_fonts,
         });
-        if let Some(style_key) = style_key {
-            cache.store_styles(style_key, styles.clone());
+        if let (Some(style_key), Some(styled)) = (style_key, initial_styled) {
+            #[cfg(test)]
+            cache.last_restyle.set(None);
+            cache.store_styled(style_key, styled);
         }
     }
     check_cancelled(cancellation)?;
@@ -4030,14 +4146,31 @@ impl StyleResultKey {
 
 struct CachedStyles {
     key: StyleResultKey,
-    styles: Vec<rustic_style::ElementStyle>,
+    styled: rustic_style::StyledDocument,
 }
 
-/// A document's layout, parsed cascade, fonts, and computed styles kept
-/// between flushes or frames: unchanged stylesheets skip re-parsing and
-/// `@font-face` reloading, unchanged DOM revisions skip full restyling, and
-/// layout relays out only what changed (`rustic_layout::IncrementalLayout`)
-/// while the fonts stay the same.
+fn map_style_mutation(mutation: &rustic_dom::StyleMutation) -> rustic_style::Mutation {
+    match mutation {
+        rustic_dom::StyleMutation::Attribute { element, local } => {
+            rustic_style::Mutation::Attribute {
+                element: *element,
+                local: local.clone(),
+            }
+        }
+        rustic_dom::StyleMutation::Children { parent } => {
+            rustic_style::Mutation::Children { parent: *parent }
+        }
+        rustic_dom::StyleMutation::Text { node } => rustic_style::Mutation::Text { node: *node },
+        rustic_dom::StyleMutation::Everything => rustic_style::Mutation::Everything,
+    }
+}
+
+/// A document's layout, parsed cascade, fonts, and incrementally maintained
+/// computed styles kept between flushes or frames: unchanged stylesheets skip
+/// re-parsing and `@font-face` reloading, unchanged DOM revisions skip
+/// restyling, dirty DOM mutations restyle only affected elements via
+/// `rustic_style::StyledDocument`, and layout relays out only what changed
+/// (`rustic_layout::IncrementalLayout`) while the fonts stay the same.
 #[derive(Default)]
 pub(crate) struct RelayoutCache {
     state: RefCell<Option<(rustic_text::FontDatabase, rustic_layout::IncrementalLayout)>>,
@@ -4051,6 +4184,8 @@ pub(crate) struct RelayoutCache {
     cascade_misses: std::cell::Cell<u64>,
     #[cfg(test)]
     style_hits: std::cell::Cell<u64>,
+    #[cfg(test)]
+    last_restyle: std::cell::Cell<Option<rustic_style::RestyleStats>>,
 }
 
 impl std::fmt::Debug for RelayoutCache {
@@ -4114,9 +4249,15 @@ impl RelayoutCache {
             return None;
         }
         #[cfg(test)]
-        self.style_hits.set(self.style_hits.get() + 1);
+        {
+            self.style_hits.set(self.style_hits.get() + 1);
+            self.last_restyle.set(Some(rustic_style::RestyleStats {
+                recomputed: 0,
+                reused: cached_styles.styled.styles().len(),
+            }));
+        }
         Some((
-            cached_styles.styles.clone(),
+            cached_styles.styled.styles().to_vec(),
             cached_cascade.sheets.clone(),
             cached_cascade.font_faces.clone(),
         ))
@@ -4134,8 +4275,8 @@ impl RelayoutCache {
         *self.cascade.borrow_mut() = Some(cached);
     }
 
-    fn store_styles(&self, key: StyleResultKey, styles: Vec<rustic_style::ElementStyle>) {
-        *self.styles.borrow_mut() = Some(CachedStyles { key, styles });
+    fn store_styled(&self, key: StyleResultKey, styled: rustic_style::StyledDocument) {
+        *self.styles.borrow_mut() = Some(CachedStyles { key, styled });
     }
 
     /// How many layouts were reused, relaid out in one subtree, or in full.
@@ -4151,6 +4292,11 @@ impl RelayoutCache {
             self.cascade_misses.get(),
             self.style_hits.get(),
         )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn last_restyle(&self) -> Option<rustic_style::RestyleStats> {
+        self.last_restyle.get()
     }
 }
 
@@ -7340,5 +7486,80 @@ mod tests {
             p_color,
             &rustic_css::PropertyValue::Color(rustic_css::Color::rgb(9, 8, 7))
         );
+    }
+
+    #[test]
+    fn relayout_cache_incrementally_restyles_dirty_elements_and_matches_full() {
+        let mut html = String::from(
+            "<!doctype html><head><style>.hot { color: rgb(200, 10, 20); } p { color: rgb(1, 2, 3); }</style></head><body>",
+        );
+        for i in 0..30 {
+            html.push_str(&format!("<p id='p{i}'>Item {i}</p>"));
+        }
+        html.push_str("</body>");
+        let file = TempFile::new(html.as_bytes());
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let view = default_view();
+        let applied = AppliedLocalFiles::new(4, 1024);
+        let relayout = RelayoutCache::default();
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(rustic_engine::TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        scripted.enable_style_mutation_log();
+
+        let run_js = |scripted: &mut rustic_engine::ScriptedDocument<ManualClock>, code: &str| {
+            scripted
+                .schedule_script(
+                    Duration::ZERO,
+                    rustic_js::Source::from_str_limited(code, code.len()).unwrap(),
+                )
+                .unwrap();
+            while scripted.run_next().unwrap().is_some() {}
+        };
+        let compute_with = |scripted: &rustic_engine::ScriptedDocument<ManualClock>,
+                            cache: Option<&RelayoutCache>| {
+            let engine_doc = scripted.document();
+            let input = LayoutInput {
+                applied_files: Some(&applied),
+                relayout: cache,
+                ..LayoutInput::new(&engine_doc, &file.0, limits, view, Some(&applied), None)
+            };
+            compute_styles(input).expect("compute_styles")
+        };
+
+        // 1. Cold build populates Cascade and StyledDocument.
+        let (initial, _, _) = compute_with(&scripted, Some(&relayout));
+        let total = initial.len();
+        assert!(total >= 30);
+        assert_eq!(relayout.cascade_stats(), (0, 1, 0));
+
+        // 2. Setting an unused attribute recomputes 0 elements.
+        run_js(
+            &mut scripted,
+            "document.getElementById('p5').setAttribute('data-unused', '1');",
+        );
+        let (after_unused, _, _) = compute_with(&scripted, Some(&relayout));
+        let stats_unused = relayout.last_restyle().expect("incremental restyle stats");
+        assert_eq!(stats_unused.recomputed, 0);
+        assert_eq!(stats_unused.reused, total);
+        let (fresh_unused, _, _) = compute_with(&scripted, None);
+        assert_eq!(after_unused, fresh_unused);
+
+        // 3. Toggling a matched class recomputes strictly fewer than all elements.
+        run_js(
+            &mut scripted,
+            "document.getElementById('p5').className = 'hot';",
+        );
+        let (after_hot, _, _) = compute_with(&scripted, Some(&relayout));
+        let stats_hot = relayout.last_restyle().expect("incremental restyle stats");
+        assert!(
+            stats_hot.recomputed > 0 && stats_hot.recomputed < total,
+            "{stats_hot:?} total={total}"
+        );
+        let (fresh_hot, _, _) = compute_with(&scripted, None);
+        assert_eq!(after_hot, fresh_hot);
     }
 }

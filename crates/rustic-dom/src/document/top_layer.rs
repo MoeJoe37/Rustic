@@ -27,6 +27,7 @@ impl Document {
             .map_err(|_| DomError::AllocationFailed)?;
         self.top_layer.push((element, kind));
         self.note_mutation();
+        self.record_style_mutation(super::StyleMutation::Everything);
         Ok(())
     }
 
@@ -37,6 +38,7 @@ impl Document {
         let removed = self.top_layer.len() != before;
         if removed {
             self.note_mutation();
+            self.record_style_mutation(super::StyleMutation::Everything);
         }
         removed
     }

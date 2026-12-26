@@ -104,7 +104,14 @@ impl Surface {
         pixels: Vec<u8>,
         limits: RasterLimits,
     ) -> Option<Self> {
-        let expected = Self::new(width, height, limits).ok()?.pixels.len();
+        let surface = rustic_base::SurfaceLimits {
+            max_width: limits.max_width,
+            max_height: limits.max_height,
+            max_bytes: limits.max_bytes,
+        };
+        let expected = rustic_base::SurfaceAllocation::check(width, height, 4, surface)
+            .ok()?
+            .bytes();
         let premultiplied = pixels
             .chunks_exact(4)
             .all(|p| p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3]);
@@ -113,6 +120,73 @@ impl Surface {
             height,
             pixels,
         })
+    }
+
+    /// Copy the pixels within `rect` row by row as premultiplied RGBA bytes.
+    /// Returns `None` if `rect` leaves the surface or overflows size math.
+    pub fn copy_rect(&self, rect: DeviceRect) -> Option<Vec<u8>> {
+        let end_x = rect.x.checked_add(rect.width)?;
+        let end_y = rect.y.checked_add(rect.height)?;
+        if end_x > self.width || end_y > self.height {
+            return None;
+        }
+        let row_bytes = usize::try_from(u64::from(rect.width).checked_mul(4)?).ok()?;
+        let total_bytes = row_bytes.checked_mul(usize::try_from(rect.height).ok()?)?;
+        let stride = usize::try_from(u64::from(self.width).checked_mul(4)?).ok()?;
+        let start_col = usize::try_from(u64::from(rect.x).checked_mul(4)?).ok()?;
+        let mut out = Vec::with_capacity(total_bytes);
+        for row in 0..rect.height {
+            let y = usize::try_from(rect.y + row).ok()?;
+            let src_start = y.checked_mul(stride)?.checked_add(start_col)?;
+            let src_end = src_start.checked_add(row_bytes)?;
+            out.extend_from_slice(&self.pixels[src_start..src_end]);
+        }
+        Some(out)
+    }
+
+    /// Check that `pixels` is a valid premultiplied RGBA patch fitting `rect`
+    /// inside this surface.
+    pub fn validate_premultiplied_patch(&self, rect: DeviceRect, pixels: &[u8]) -> bool {
+        let (Some(end_x), Some(end_y)) = (
+            rect.x.checked_add(rect.width),
+            rect.y.checked_add(rect.height),
+        ) else {
+            return false;
+        };
+        if end_x > self.width || end_y > self.height {
+            return false;
+        }
+        let Some(expected) = u64::from(rect.width)
+            .checked_mul(u64::from(rect.height))
+            .and_then(|count| count.checked_mul(4))
+            .and_then(|bytes| usize::try_from(bytes).ok())
+        else {
+            return false;
+        };
+        if pixels.len() != expected {
+            return false;
+        }
+        pixels
+            .chunks_exact(4)
+            .all(|p| p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3])
+    }
+
+    /// Copy a validated premultiplied RGBA patch into `rect`. Returns `false`
+    /// without mutating this surface if the rectangle or pixels are invalid.
+    pub fn blit_premultiplied(&mut self, rect: DeviceRect, pixels: &[u8]) -> bool {
+        if !self.validate_premultiplied_patch(rect, pixels) {
+            return false;
+        }
+        let row_bytes = (rect.width as usize) * 4;
+        let stride = (self.width as usize) * 4;
+        let start_col = (rect.x as usize) * 4;
+        for row in 0..rect.height {
+            let dst_start = ((rect.y + row) as usize) * stride + start_col;
+            let src_start = (row as usize) * row_bytes;
+            self.pixels[dst_start..dst_start + row_bytes]
+                .copy_from_slice(&pixels[src_start..src_start + row_bytes]);
+        }
+        true
     }
 
     /// Composite `frame` into the `width × height` rectangle at `x, y`:
@@ -2810,5 +2884,77 @@ mod tests {
             ),
             Err(RasterError::SurfaceSize)
         );
+    }
+
+    #[test]
+    fn surface_copy_rect_and_blit_premultiplied_round_trip_and_reject_invalid() {
+        let limits = RasterLimits::default();
+        let mut src = Surface::new(4, 3, limits).unwrap();
+        let mut dst = Surface::new(4, 3, limits).unwrap();
+        for y in 0..3u32 {
+            for x in 0..4u32 {
+                let idx = ((y * 4 + x) * 4) as usize;
+                src.pixels[idx] = (x * 40) as u8;
+                src.pixels[idx + 1] = (y * 60) as u8;
+                src.pixels[idx + 2] = 50;
+                src.pixels[idx + 3] = 255;
+            }
+        }
+        let rect = DeviceRect {
+            x: 1,
+            y: 1,
+            width: 2,
+            height: 2,
+        };
+        let patch = src.copy_rect(rect).unwrap();
+        assert_eq!(patch.len(), 2 * 2 * 4);
+        assert!(dst.blit_premultiplied(rect, &patch));
+        assert_eq!(dst.copy_rect(rect).unwrap(), patch);
+        // Outside rect stays transparent.
+        assert_eq!(
+            dst.pixel(0, 0),
+            Some(Srgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0
+            })
+        );
+        assert_eq!(
+            dst.pixel(3, 2),
+            Some(Srgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0
+            })
+        );
+        // Out-of-bounds rect rejected without mutation.
+        let before = dst.clone();
+        assert!(
+            src.copy_rect(DeviceRect {
+                x: 3,
+                y: 0,
+                width: 2,
+                height: 1,
+            })
+            .is_none()
+        );
+        assert!(!dst.blit_premultiplied(
+            DeviceRect {
+                x: 3,
+                y: 0,
+                width: 2,
+                height: 1,
+            },
+            &[0; 8],
+        ));
+        assert_eq!(dst, before);
+        // Non-premultiplied pixel rejected without mutation.
+        let mut bad = patch;
+        bad[0] = 200;
+        bad[3] = 100;
+        assert!(!dst.blit_premultiplied(rect, &bad));
+        assert_eq!(dst, before);
     }
 }

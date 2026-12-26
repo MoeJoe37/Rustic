@@ -257,8 +257,8 @@ impl<C: Content> Shell<C> {
         };
         let (strip_h, sidebar_w) = present_with_sidebar(
             &painted.surface,
-            chrome.as_ref(),
-            sidebar.as_ref(),
+            chrome.as_deref(),
+            sidebar.as_deref(),
             size.width,
             size.height,
             &mut buffer,

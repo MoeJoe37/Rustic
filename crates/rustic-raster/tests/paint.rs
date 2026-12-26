@@ -1881,6 +1881,42 @@ fn submitted_frames_repaint_only_damage_and_equal_full_rasters() {
 }
 
 #[test]
+fn frames_submit_with_damage_reports_dirty_rects_and_empty_when_unchanged() {
+    use rustic_raster::Frames;
+    let scale = DeviceScale::new(1.0).unwrap();
+    let cancel = CancellationToken::default();
+    let frame = |color: &str| {
+        page(
+            "<div id=b></div>",
+            &format!("body {{ margin:0 }} #b {{ position:absolute; left:0; top:0; width:40px; height:40px; background:{color} }}"),
+            1000.0,
+            600.0,
+        )
+        .list()
+        .unwrap()
+    };
+    let mut frames = Frames::new(scale, RasterLimits::default());
+    let first = frame("#f00");
+    let (stats, damage) = frames.submit_with_damage(first.clone(), &cancel).unwrap();
+    assert!(stats.full);
+    assert!(damage.is_none());
+
+    let (stats, damage) = frames.submit_with_damage(first, &cancel).unwrap();
+    assert!(!stats.full);
+    assert_eq!(damage, Some(vec![]));
+
+    let edited = frame("#0f0");
+    let (stats, damage) = frames.submit_with_damage(edited.clone(), &cancel).unwrap();
+    assert!(!stats.full);
+    let regions = damage.expect("localized edit should return damage regions");
+    assert_eq!(regions.len(), 1);
+    assert_eq!(stats.repainted_tiles, 1);
+
+    let full = rasterize(&edited, scale, RasterLimits::default(), &cancel).unwrap();
+    assert_eq!(frames.surface().unwrap(), &full);
+}
+
+#[test]
 fn scenes_reuse_content_tiles_across_scrolls_and_equal_fresh_scenes() {
     use rustic_raster::{LayerKind, Scene, SceneFrame, SceneLayer};
     let scale = DeviceScale::new(1.0).unwrap();

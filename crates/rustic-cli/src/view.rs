@@ -402,7 +402,7 @@ fn dom_key(key: &Key, modifiers: Modifiers) -> Option<(String, String)> {
 /// A frame shown in a tab.
 struct Shown {
     key: FrameKey,
-    surface: rustic_raster::Surface,
+    surface: std::sync::Arc<rustic_raster::Surface>,
 }
 
 /// How many tabs keep a live page. Beyond this, the page of the tab shown
@@ -580,7 +580,7 @@ pub struct ViewPage {
     uses: u64,
     shown: HashMap<u64, Shown>,
     /// The last strip drawn: its document, width and scale.
-    strip: Option<(String, u32, u64, rustic_raster::Surface)>,
+    strip: Option<(String, u32, u64, std::sync::Arc<rustic_raster::Surface>)>,
     /// The page area's height in CSS pixels at the last frame.
     page_height: f64,
     scale: f64,
@@ -610,7 +610,13 @@ pub struct ViewPage {
     /// Live Zen vertical sidebar state (enabled by default in desktop windows).
     zen_sidebar: crate::zen_shell::LiveSidebarState,
     /// Cached vertical sidebar surface: `(html, width, height, scale_bits, surface)`.
-    sidebar_surface: Option<(String, u32, u32, u64, rustic_raster::Surface)>,
+    sidebar_surface: Option<(
+        String,
+        u32,
+        u32,
+        u64,
+        std::sync::Arc<rustic_raster::Surface>,
+    )>,
 }
 
 impl ViewPage {
@@ -907,6 +913,9 @@ impl ViewPage {
                     }
                 }
             }
+        }
+        if level != MemoryPressure::Normal {
+            self.shown.retain(|id, _| *id == active);
         }
         if level != MemoryPressure::Critical {
             return;
@@ -1603,7 +1612,9 @@ impl rustic_shell::Content for ViewPage {
                     &self.browser.theme(),
                 );
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1639,7 +1650,9 @@ impl rustic_shell::Content for ViewPage {
                     }
                 };
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1649,7 +1662,9 @@ impl rustic_shell::Content for ViewPage {
                     .browser
                     .internal_document(f64::from(css_size.0), f64::from(css_height));
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1669,7 +1684,9 @@ impl rustic_shell::Content for ViewPage {
                     None,
                 );
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1691,15 +1708,15 @@ impl rustic_shell::Content for ViewPage {
         let settled = stopped
             || (current && !pending && handling == 0 && self.browser.tab().load == Load::Idle);
         let surface = match self.shown.get(&key.tab) {
-            Some(shown) => shown.surface.clone(),
+            Some(shown) => std::sync::Arc::clone(&shown.surface),
             None if stopped => {
                 let label = self.browser.tab().entry().target.label();
-                self.message("Stopped", &label, size, scale)?
+                std::sync::Arc::new(self.message("Stopped", &label, size, scale)?)
             }
-            None => {
+            None => std::sync::Arc::new(
                 rustic_raster::Surface::new(size.0, size.1, rustic_raster::RasterLimits::default())
-                    .map_err(|_| "cannot size the page".to_owned())?
-            }
+                    .map_err(|_| "cannot size the page".to_owned())?,
+            ),
         };
         Ok(Painted { surface, settled })
     }
@@ -1731,7 +1748,11 @@ impl rustic_shell::Content for ViewPage {
             .collect()
     }
 
-    fn chrome(&mut self, width: u32, scale: f64) -> Result<Option<rustic_raster::Surface>, String> {
+    fn chrome(
+        &mut self,
+        width: u32,
+        scale: f64,
+    ) -> Result<Option<std::sync::Arc<rustic_raster::Surface>>, String> {
         if !self.browser.strip_shown() {
             return Ok(None);
         }
@@ -1745,12 +1766,18 @@ impl rustic_shell::Content for ViewPage {
             .with_strip(|strip| chrome::document(strip, css_width));
         if let Some((cached, w, s, surface)) = &self.strip {
             if *cached == html && *w == width && *s == scale.to_bits() {
-                return Ok(Some(surface.clone()));
+                return Ok(Some(std::sync::Arc::clone(surface)));
             }
         }
         let height = self.browser.with_strip(chrome::strip_height);
-        let surface = self.strip_cache.paint(html.clone(), width, height, scale)?;
-        self.strip = Some((html, width, scale.to_bits(), surface.clone()));
+        let surface =
+            std::sync::Arc::new(self.strip_cache.paint(html.clone(), width, height, scale)?);
+        self.strip = Some((
+            html,
+            width,
+            scale.to_bits(),
+            std::sync::Arc::clone(&surface),
+        ));
         Ok(Some(surface))
     }
 
@@ -1766,7 +1793,7 @@ impl rustic_shell::Content for ViewPage {
         width: u32,
         height: u32,
         scale: f64,
-    ) -> Result<Option<rustic_raster::Surface>, String> {
+    ) -> Result<Option<std::sync::Arc<rustic_raster::Surface>>, String> {
         if !self.browser.strip_shown() || self.zen_sidebar.width_css() <= 0.0 {
             return Ok(None);
         }
@@ -1807,11 +1834,22 @@ impl rustic_shell::Content for ViewPage {
         );
         if let Some((cached, w, h, s, surface)) = &self.sidebar_surface {
             if *cached == html && *w == width && *h == height && *s == eff_scale.to_bits() {
-                return Ok(Some(surface.clone()));
+                return Ok(Some(std::sync::Arc::clone(surface)));
             }
         }
-        let surface = chrome::paint_trusted(html.clone(), width, css_height, eff_scale)?;
-        self.sidebar_surface = Some((html, width, height, eff_scale.to_bits(), surface.clone()));
+        let surface = std::sync::Arc::new(chrome::paint_trusted(
+            html.clone(),
+            width,
+            css_height,
+            eff_scale,
+        )?);
+        self.sidebar_surface = Some((
+            html,
+            width,
+            height,
+            eff_scale.to_bits(),
+            std::sync::Arc::clone(&surface),
+        ));
         Ok(Some(surface))
     }
 

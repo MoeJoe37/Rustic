@@ -59,6 +59,19 @@ impl Frames {
         list: DisplayList,
         cancellation: &CancellationToken,
     ) -> Result<FrameStats, RasterError> {
+        self.submit_with_damage(list, cancellation)
+            .map(|(stats, _)| stats)
+    }
+
+    /// Make `list` the current frame, repainting only what changed since
+    /// the previous one, and return the frame statistics along with the
+    /// repainted tile rectangles (`None` when the full frame was rasterized,
+    /// `Some(vec![])` when nothing changed).
+    pub fn submit_with_damage(
+        &mut self,
+        list: DisplayList,
+        cancellation: &CancellationToken,
+    ) -> Result<(FrameStats, Option<Vec<DeviceRect>>), RasterError> {
         let (width, height) = crate::surface_size(&list, self.scale)?;
         let total_tiles = tiles(width, height);
         let previous = self.last.take();
@@ -109,6 +122,6 @@ impl Frames {
             },
         };
         self.last = Some((list, surface));
-        Ok(stats)
+        Ok((stats, regions))
     }
 }

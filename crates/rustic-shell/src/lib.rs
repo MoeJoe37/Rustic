@@ -70,7 +70,7 @@ pub struct WindowConfig {
 #[derive(Debug)]
 pub struct Painted {
     /// Premultiplied RGBA at device pixels.
-    pub surface: Surface,
+    pub surface: std::sync::Arc<Surface>,
     /// Whether this frame shows what the content was asked for (no load or
     /// repaint still pending). Only settled frames count toward
     /// [`WindowConfig::exit_after`] and let a [`Script`] continue.
@@ -265,7 +265,11 @@ pub trait Content {
     /// The trusted strip above the page at `width` device pixels, drawn by
     /// the host, never by the page. `None` leaves the whole window to the
     /// page.
-    fn chrome(&mut self, _width: u32, _scale: f64) -> Result<Option<Surface>, String> {
+    fn chrome(
+        &mut self,
+        _width: u32,
+        _scale: f64,
+    ) -> Result<Option<std::sync::Arc<Surface>>, String> {
         Ok(None)
     }
 
@@ -282,7 +286,7 @@ pub trait Content {
         _width: u32,
         _height: u32,
         _scale: f64,
-    ) -> Result<Option<Surface>, String> {
+    ) -> Result<Option<std::sync::Arc<Surface>>, String> {
         Ok(None)
     }
 

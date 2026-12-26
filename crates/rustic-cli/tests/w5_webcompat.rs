@@ -315,8 +315,8 @@ fn w5_zero_crash_zero_hang_bounded_memory_soak_gate() {
         };
         let (sh, sw) = present_with_sidebar(
             &painted.surface,
-            chrome.as_ref(),
-            sidebar.as_ref(),
+            chrome.as_deref(),
+            sidebar.as_deref(),
             960,
             600,
             &mut buffer,

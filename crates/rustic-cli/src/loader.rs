@@ -3476,7 +3476,9 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
             cx.quirks = mode == DocumentMode::Quirks;
             let guard = cache.cascade.borrow();
             let cached = guard.as_ref().expect("checked");
-            if let Some(style_key) = style_key {
+            if let Some(style_key) = style_key
+                .filter(|_| !(input.animations.is_some() && cached.has_animations_or_transitions))
+            {
                 let compute = ComputeContext {
                     viewport_width: width,
                     viewport_height: height,
@@ -3657,26 +3659,37 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
     } else {
         base_fonts
     };
-    let (styles, initial_styled) = match (relayout.is_some(), style_key.as_ref()) {
-        (true, Some(_)) => {
-            let compute = ComputeContext {
-                viewport_width: width,
-                viewport_height: height,
-                ..ComputeContext::with_fonts(std::sync::Arc::clone(&compute_fonts) as _)
-            };
-            let mut cx = MatchContext::html();
-            cx.quirks = mode == DocumentMode::Quirks;
-            let styled =
-                rustic_style::StyledDocument::new(document, &cascade, &parser, &cx, &compute)
-                    .map_err(node_error)?;
-            let styles = styled.styles().to_vec();
-            (styles, Some(styled))
-        }
-        _ => (
-            run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?,
-            None,
-        ),
-    };
+    let has_keyframes = cascade.has_keyframes();
+    let (styles, initial_styled, has_animations_or_transitions) =
+        match (relayout.is_some(), style_key.as_ref()) {
+            (true, Some(_)) if !(input.animations.is_some() && has_keyframes) => {
+                let compute = ComputeContext {
+                    viewport_width: width,
+                    viewport_height: height,
+                    ..ComputeContext::with_fonts(std::sync::Arc::clone(&compute_fonts) as _)
+                };
+                let mut cx = MatchContext::html();
+                cx.quirks = mode == DocumentMode::Quirks;
+                let styled =
+                    rustic_style::StyledDocument::new(document, &cascade, &parser, &cx, &compute)
+                        .map_err(node_error)?;
+                let styles = styled.styles().to_vec();
+                if input.animations.is_some() && styles_have_transitions(&styles) {
+                    (
+                        run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?,
+                        None,
+                        true,
+                    )
+                } else {
+                    (styles, Some(styled), has_keyframes)
+                }
+            }
+            _ => (
+                run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?,
+                None,
+                has_keyframes,
+            ),
+        };
     if let (Some(cache), Some(key)) = (relayout, cascade_key) {
         #[cfg(test)]
         cache.cascade_misses.set(cache.cascade_misses.get() + 1);
@@ -3686,6 +3699,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
             sheets: sheets.clone(),
             font_faces: font_faces.clone(),
             compute_fonts,
+            has_animations_or_transitions,
         });
         if let (Some(style_key), Some(styled)) = (style_key, initial_styled) {
             #[cfg(test)]
@@ -4197,12 +4211,25 @@ impl CascadeCacheKey {
     }
 }
 
+fn styles_have_transitions(styles: &[rustic_style::ElementStyle]) -> bool {
+    let initial_duration = rustic_css::PropertyId::TransitionDuration.initial_value();
+    let initial_delay = rustic_css::PropertyId::TransitionDelay.initial_value();
+    styles.iter().any(|style| {
+        style
+            .computed
+            .get(rustic_css::PropertyId::TransitionDuration)
+            != &initial_duration
+            || style.computed.get(rustic_css::PropertyId::TransitionDelay) != &initial_delay
+    })
+}
+
 struct CachedCascade {
     key: CascadeCacheKey,
     cascade: rustic_style::Cascade,
     sheets: Vec<rustic_style::StyleElementSheet>,
     font_faces: FontRules,
     compute_fonts: std::sync::Arc<rustic_text::FontDatabase>,
+    has_animations_or_transitions: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -3431,7 +3431,7 @@ impl Agent {
         let Some(o) = object.as_object() else {
             if !self.vm.fast_paths_off && site.name == self.names.length {
                 if let Some(s) = object.as_string() {
-                    return Ok(Value::number(self.heap.string(s).len() as f64));
+                    return Ok(Value::number(self.heap.string_len(s) as f64));
                 }
             }
             if object.is_nullish() {

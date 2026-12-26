@@ -135,17 +135,46 @@ struct Inbox {
 }
 
 impl Inbox {
-    /// The next job, `None` when the window is gone. A frame request
-    /// followed by another one is skipped: only the newest view is painted.
+    /// The next job, `None` when the window is gone. Interactive input queued
+    /// behind a frame runs first so clicks and keystrokes do not wait on a
+    /// stale paint (never crossing a lifecycle or navigation barrier). A frame
+    /// request followed by another one is skipped: only the newest view is
+    /// painted.
     fn next(&mut self) -> Option<Job> {
         loop {
             while let Ok(job) = self.jobs.try_recv() {
                 self.held.push_back(job);
             }
-            let job = match self.held.pop_front() {
-                Some(job) => job,
-                None => self.jobs.recv().ok()?,
-            };
+            if self.held.is_empty() {
+                self.held.push_back(self.jobs.recv().ok()?);
+                while let Ok(job) = self.jobs.try_recv() {
+                    self.held.push_back(job);
+                }
+            }
+            if matches!(self.held.front(), Some(Job::Frame { .. })) {
+                let mut promote = None;
+                for (index, job) in self.held.iter().enumerate().skip(1) {
+                    match job {
+                        Job::Click { .. }
+                        | Job::Key { .. }
+                        | Job::Compose { .. }
+                        | Job::Assist { .. } => {
+                            promote = Some(index);
+                            break;
+                        }
+                        Job::Open { .. }
+                        | Job::Close
+                        | Job::Hide
+                        | Job::Show { .. }
+                        | Job::Lifecycle { .. } => break,
+                        Job::Frame { .. } => {}
+                    }
+                }
+                if let Some(index) = promote {
+                    return self.held.remove(index);
+                }
+            }
+            let job = self.held.pop_front()?;
             let superseded = matches!(job, Job::Frame { .. })
                 && self
                     .held
@@ -261,10 +290,7 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                         code,
                         modifiers,
                     } => {
-                        let pressed = page
-                            .key(true, &key, &code, false, modifiers)
-                            .and_then(|()| page.key(false, &key, &code, false, modifiers));
-                        if let Err(error) = pressed {
+                        if let Err(error) = page.key_press(&key, &code, false, modifiers) {
                             eprintln!("rustic view: {}", EscapedText(&error));
                         }
                         Event::Handled
@@ -376,7 +402,7 @@ fn dom_key(key: &Key, modifiers: Modifiers) -> Option<(String, String)> {
 /// A frame shown in a tab.
 struct Shown {
     key: FrameKey,
-    surface: rustic_raster::Surface,
+    surface: std::sync::Arc<rustic_raster::Surface>,
 }
 
 /// How many tabs keep a live page. Beyond this, the page of the tab shown
@@ -554,7 +580,7 @@ pub struct ViewPage {
     uses: u64,
     shown: HashMap<u64, Shown>,
     /// The last strip drawn: its document, width and scale.
-    strip: Option<(String, u32, u64, rustic_raster::Surface)>,
+    strip: Option<(String, u32, u64, std::sync::Arc<rustic_raster::Surface>)>,
     /// The page area's height in CSS pixels at the last frame.
     page_height: f64,
     scale: f64,
@@ -584,7 +610,13 @@ pub struct ViewPage {
     /// Live Zen vertical sidebar state (enabled by default in desktop windows).
     zen_sidebar: crate::zen_shell::LiveSidebarState,
     /// Cached vertical sidebar surface: `(html, width, height, scale_bits, surface)`.
-    sidebar_surface: Option<(String, u32, u32, u64, rustic_raster::Surface)>,
+    sidebar_surface: Option<(
+        String,
+        u32,
+        u32,
+        u64,
+        std::sync::Arc<rustic_raster::Surface>,
+    )>,
 }
 
 impl ViewPage {
@@ -881,6 +913,9 @@ impl ViewPage {
                     }
                 }
             }
+        }
+        if level != MemoryPressure::Normal {
+            self.shown.retain(|id, _| *id == active);
         }
         if level != MemoryPressure::Critical {
             return;
@@ -1577,7 +1612,9 @@ impl rustic_shell::Content for ViewPage {
                     &self.browser.theme(),
                 );
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1613,7 +1650,9 @@ impl rustic_shell::Content for ViewPage {
                     }
                 };
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1623,7 +1662,9 @@ impl rustic_shell::Content for ViewPage {
                     .browser
                     .internal_document(f64::from(css_size.0), f64::from(css_height));
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1643,7 +1684,9 @@ impl rustic_shell::Content for ViewPage {
                     None,
                 );
                 return Ok(Painted {
-                    surface: chrome::paint_trusted(html, size.0, css_height, scale)?,
+                    surface: std::sync::Arc::new(chrome::paint_trusted(
+                        html, size.0, css_height, scale,
+                    )?),
                     settled: true,
                 });
             }
@@ -1665,15 +1708,15 @@ impl rustic_shell::Content for ViewPage {
         let settled = stopped
             || (current && !pending && handling == 0 && self.browser.tab().load == Load::Idle);
         let surface = match self.shown.get(&key.tab) {
-            Some(shown) => shown.surface.clone(),
+            Some(shown) => std::sync::Arc::clone(&shown.surface),
             None if stopped => {
                 let label = self.browser.tab().entry().target.label();
-                self.message("Stopped", &label, size, scale)?
+                std::sync::Arc::new(self.message("Stopped", &label, size, scale)?)
             }
-            None => {
+            None => std::sync::Arc::new(
                 rustic_raster::Surface::new(size.0, size.1, rustic_raster::RasterLimits::default())
-                    .map_err(|_| "cannot size the page".to_owned())?
-            }
+                    .map_err(|_| "cannot size the page".to_owned())?,
+            ),
         };
         Ok(Painted { surface, settled })
     }
@@ -1705,7 +1748,11 @@ impl rustic_shell::Content for ViewPage {
             .collect()
     }
 
-    fn chrome(&mut self, width: u32, scale: f64) -> Result<Option<rustic_raster::Surface>, String> {
+    fn chrome(
+        &mut self,
+        width: u32,
+        scale: f64,
+    ) -> Result<Option<std::sync::Arc<rustic_raster::Surface>>, String> {
         if !self.browser.strip_shown() {
             return Ok(None);
         }
@@ -1719,12 +1766,18 @@ impl rustic_shell::Content for ViewPage {
             .with_strip(|strip| chrome::document(strip, css_width));
         if let Some((cached, w, s, surface)) = &self.strip {
             if *cached == html && *w == width && *s == scale.to_bits() {
-                return Ok(Some(surface.clone()));
+                return Ok(Some(std::sync::Arc::clone(surface)));
             }
         }
         let height = self.browser.with_strip(chrome::strip_height);
-        let surface = self.strip_cache.paint(html.clone(), width, height, scale)?;
-        self.strip = Some((html, width, scale.to_bits(), surface.clone()));
+        let surface =
+            std::sync::Arc::new(self.strip_cache.paint(html.clone(), width, height, scale)?);
+        self.strip = Some((
+            html,
+            width,
+            scale.to_bits(),
+            std::sync::Arc::clone(&surface),
+        ));
         Ok(Some(surface))
     }
 
@@ -1740,7 +1793,7 @@ impl rustic_shell::Content for ViewPage {
         width: u32,
         height: u32,
         scale: f64,
-    ) -> Result<Option<rustic_raster::Surface>, String> {
+    ) -> Result<Option<std::sync::Arc<rustic_raster::Surface>>, String> {
         if !self.browser.strip_shown() || self.zen_sidebar.width_css() <= 0.0 {
             return Ok(None);
         }
@@ -1781,11 +1834,22 @@ impl rustic_shell::Content for ViewPage {
         );
         if let Some((cached, w, h, s, surface)) = &self.sidebar_surface {
             if *cached == html && *w == width && *h == height && *s == eff_scale.to_bits() {
-                return Ok(Some(surface.clone()));
+                return Ok(Some(std::sync::Arc::clone(surface)));
             }
         }
-        let surface = chrome::paint_trusted(html.clone(), width, css_height, eff_scale)?;
-        self.sidebar_surface = Some((html, width, height, eff_scale.to_bits(), surface.clone()));
+        let surface = std::sync::Arc::new(chrome::paint_trusted(
+            html.clone(),
+            width,
+            css_height,
+            eff_scale,
+        )?);
+        self.sidebar_surface = Some((
+            html,
+            width,
+            height,
+            eff_scale.to_bits(),
+            std::sync::Arc::clone(&surface),
+        ));
         Ok(Some(surface))
     }
 
@@ -2414,5 +2478,67 @@ mod tests {
             Some(("ArrowLeft".into(), "ArrowLeft".into()))
         );
         assert_eq!(modifier_bits(shift), MODIFIER_SHIFT);
+    }
+
+    #[test]
+    fn inbox_prioritizes_input_over_frames_without_crossing_barriers() {
+        let frame = |serial: u64| Job::Frame {
+            key: FrameKey {
+                tab: 1,
+                generation: 1,
+                serial,
+                css: (800, 600),
+                scale: 1.0,
+                zoom: 1.0,
+                scroll: (0.0, 0.0),
+                find: None,
+            },
+            ask: FrameAsk {
+                width: 800,
+                height: 600,
+                scale: 1.0,
+                zoom: 1.0,
+                scroll: None,
+                elapsed_us: 0,
+                find: None,
+            },
+            tree: false,
+        };
+        let (tx, rx) = channel();
+        let mut inbox = Inbox {
+            jobs: rx,
+            held: VecDeque::new(),
+        };
+        // Input queued behind frames runs first, in original order; stale frames coalesce.
+        tx.send(frame(1)).unwrap();
+        tx.send(frame(2)).unwrap();
+        tx.send(Job::Key {
+            key: "a".into(),
+            code: "KeyA".into(),
+            modifiers: 0,
+        })
+        .unwrap();
+        tx.send(Job::Click {
+            x: 10.0,
+            y: 20.0,
+            modifiers: 0,
+        })
+        .unwrap();
+        assert!(matches!(inbox.next(), Some(Job::Key { key, .. }) if key == "a"));
+        assert!(matches!(inbox.next(), Some(Job::Click { .. })));
+        assert!(matches!(inbox.next(), Some(Job::Frame { key, .. }) if key.serial == 2));
+
+        // Input behind a lifecycle/navigation barrier is not promoted ahead of a frame.
+        tx.send(frame(3)).unwrap();
+        tx.send(Job::Close).unwrap();
+        tx.send(Job::Key {
+            key: "b".into(),
+            code: "KeyB".into(),
+            modifiers: 0,
+        })
+        .unwrap();
+        assert!(matches!(inbox.next(), Some(Job::Frame { key, .. }) if key.serial == 3));
+        assert!(matches!(inbox.next(), Some(Job::Close)));
+        assert!(matches!(inbox.next(), Some(Job::Key { key, .. }) if key == "b"));
     }
 }

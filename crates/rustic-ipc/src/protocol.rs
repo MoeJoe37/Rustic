@@ -224,6 +224,18 @@ pub enum PageInput {
         /// `MODIFIER_*` bits.
         modifiers: u8,
     },
+    /// A batched key press and release (dispatches `keydown` then `keyup`,
+    /// answered by one [`RendererMessage::Handled`]).
+    KeyPress {
+        /// The `key` value, such as `a` or `Enter`.
+        key: String,
+        /// The `code` value, such as `KeyA` or `Enter`.
+        code: String,
+        /// An automatic repeat.
+        repeat: bool,
+        /// `MODIFIER_*` bits.
+        modifiers: u8,
+    },
     /// An IME composition step for the focused element (answered by
     /// [`RendererMessage::Handled`]; ADR 0073).
     Composition {
@@ -283,11 +295,58 @@ pub const BLOCK_UNSAVED_FORM: u8 = 4;
 /// Every `BLOCK_*` bit.
 pub const BLOCK_ALL: u8 = 7;
 
+/// Most dirty-rect patches in one [`PaintedSurface::Patches`] frame.
+pub const MAX_SURFACE_PATCHES: usize = 256;
+
+/// A premultiplied RGBA sub-rectangle update for a previously sent surface.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SurfacePatch {
+    /// Left edge in surface pixels.
+    pub x: u32,
+    /// Top edge in surface pixels.
+    pub y: u32,
+    /// Patch width in pixels.
+    pub width: u32,
+    /// Patch height in pixels.
+    pub height: u32,
+    /// Premultiplied RGBA bytes for the patch rectangle.
+    pub pixels: Vec<u8>,
+}
+
+/// How a [`Painted`] frame conveys its pixels to the broker.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PaintedSurface {
+    /// A complete surface (first frame, resize, iframe layers, or large damage).
+    Full(Surface),
+    /// Identical pixels to the previous frame of the same dimensions.
+    Unchanged {
+        /// Surface width in pixels.
+        width: u32,
+        /// Surface height in pixels.
+        height: u32,
+    },
+    /// Dirty-rect tile patches to apply on top of the previous frame of the same dimensions.
+    Patches {
+        /// Surface width in pixels.
+        width: u32,
+        /// Surface height in pixels.
+        height: u32,
+        /// Sub-rectangle updates, in paint order.
+        patches: Vec<SurfacePatch>,
+    },
+}
+
+impl Default for PaintedSurface {
+    fn default() -> Self {
+        Self::Full(Surface::default())
+    }
+}
+
 /// A long-lived page's answer to [`PageInput::Frame`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Painted {
-    /// The page at the asked size and scale.
-    pub surface: Surface,
+    /// The page at the asked size and scale (full frame, unchanged, or dirty-rect patches).
+    pub surface: PaintedSurface,
     /// The viewport position painted, in CSS pixels.
     pub scroll: (f64, f64),
     /// When the page wants its next frame (a timer or animation frame
@@ -916,6 +975,72 @@ fn get_surface(reader: &mut Reader<'_>) -> Result<Surface, DecodeError> {
     })
 }
 
+fn put_painted_surface(writer: &mut Writer, surface: &PaintedSurface) {
+    match surface {
+        PaintedSurface::Full(full) => {
+            writer.u8(0);
+            put_surface(writer, full);
+        }
+        PaintedSurface::Unchanged { width, height } => {
+            writer.u8(1);
+            writer.u32(*width);
+            writer.u32(*height);
+        }
+        PaintedSurface::Patches {
+            width,
+            height,
+            patches,
+        } => {
+            writer.u8(2);
+            writer.u32(*width);
+            writer.u32(*height);
+            writer.u32(u32::try_from(patches.len()).unwrap_or(u32::MAX));
+            for patch in patches {
+                writer.u32(patch.x);
+                writer.u32(patch.y);
+                writer.u32(patch.width);
+                writer.u32(patch.height);
+                writer.bytes(&patch.pixels);
+            }
+        }
+    }
+}
+
+fn get_painted_surface(reader: &mut Reader<'_>) -> Result<PaintedSurface, DecodeError> {
+    Ok(match reader.u8()? {
+        0 => PaintedSurface::Full(get_surface(reader)?),
+        1 => PaintedSurface::Unchanged {
+            width: reader.u32()?,
+            height: reader.u32()?,
+        },
+        2 => {
+            let width = reader.u32()?;
+            let height = reader.u32()?;
+            let count = reader.u32()? as usize;
+            if count > MAX_SURFACE_PATCHES {
+                return Err(DecodeError::OutOfRange);
+            }
+            let patches = (0..count)
+                .map(|_| {
+                    Ok(SurfacePatch {
+                        x: reader.u32()?,
+                        y: reader.u32()?,
+                        width: reader.u32()?,
+                        height: reader.u32()?,
+                        pixels: reader.bytes()?,
+                    })
+                })
+                .collect::<Result<_, DecodeError>>()?;
+            PaintedSurface::Patches {
+                width,
+                height,
+                patches,
+            }
+        }
+        tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
+    })
+}
+
 fn put_page_input(writer: &mut Writer, input: &PageInput) {
     match input {
         PageInput::Frame(ask) => {
@@ -957,6 +1082,18 @@ fn put_page_input(writer: &mut Writer, input: &PageInput) {
         } => {
             writer.u8(2);
             writer.bool(*down);
+            writer.str(key);
+            writer.str(code);
+            writer.bool(*repeat);
+            writer.u8(*modifiers);
+        }
+        PageInput::KeyPress {
+            key,
+            code,
+            repeat,
+            modifiers,
+        } => {
+            writer.u8(9);
             writer.str(key);
             writer.str(code);
             writer.bool(*repeat);
@@ -1101,6 +1238,12 @@ fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
             }
             PageInput::Lifecycle { hidden, purge }
         }
+        9 => PageInput::KeyPress {
+            key: short(reader.string()?)?,
+            code: short(reader.string()?)?,
+            repeat: reader.bool()?,
+            modifiers: reader.u8()?,
+        },
         tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
     })
 }
@@ -1629,7 +1772,7 @@ impl Message for RendererMessage {
             }
             Self::Painted(painted) => {
                 writer.u16(9);
-                put_surface(writer, &painted.surface);
+                put_painted_surface(writer, &painted.surface);
                 put_f64(writer, painted.scroll.0);
                 put_f64(writer, painted.scroll.1);
                 match painted.next_frame_us {
@@ -1799,7 +1942,7 @@ impl Message for RendererMessage {
                 Ok(Self::Accessibility(tree))
             }
             9 => Ok(Self::Painted(Painted {
-                surface: get_surface(reader)?,
+                surface: get_painted_surface(reader)?,
                 scroll: (get_f64(reader)?, get_f64(reader)?),
                 next_frame_us: match reader.u8()? {
                     0 => None,

@@ -51,6 +51,7 @@ impl Document {
         self.arena.resize_data(id, bytes)?;
         if changed {
             self.note_mutation();
+            self.record_style_mutation(super::StyleMutation::Text { node: id });
         }
         self.push_entry(entry);
         let old_len = self.character_data(id)?.as_units().len();
@@ -86,6 +87,7 @@ impl Document {
         self.character_data_mut(id)
             .replace_reserved(offset..plan.end, value, plan.new_len);
         self.note_mutation();
+        self.record_style_mutation(super::StyleMutation::Text { node: id });
         self.push_entry(entry);
         self.live_replace_data(id, offset, plan.end - offset, value.len());
         Ok(())
@@ -112,6 +114,7 @@ impl Document {
         self.prepare_character_edit(id, len, &plan)?;
         self.character_data_mut(id).append_utf8_reserved(value);
         self.note_mutation();
+        self.record_style_mutation(super::StyleMutation::Text { node: id });
         self.push_entry(entry);
         Ok(())
     }
@@ -199,6 +202,9 @@ impl Document {
         self.live_replace_data(id, offset, len - offset, 0);
         if parent.is_none() && offset != len {
             self.note_mutation();
+        }
+        if offset != len {
+            self.record_style_mutation(super::StyleMutation::Text { node: id });
         }
         // DOM splitText inserts the new node before replacing the old data.
         if let Some(MutationEntry::ChildList {

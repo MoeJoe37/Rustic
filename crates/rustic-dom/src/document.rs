@@ -91,6 +91,40 @@ impl DocumentFormat {
     }
 }
 
+/// A lightweight DOM mutation recorded for incremental restyling.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StyleMutation {
+    /// An attribute of `element` was set, changed or removed.
+    Attribute {
+        /// The element.
+        element: NodeId,
+        /// The attribute's local name.
+        local: String,
+    },
+    /// Nodes were inserted into, removed from or moved within `parent`.
+    Children {
+        /// The parent node.
+        parent: NodeId,
+    },
+    /// The data of a character-data node changed.
+    Text {
+        /// The character-data node.
+        node: NodeId,
+    },
+    /// A broader change (shadow root, top layer, manual slot assignment)
+    /// that requires restyling the full document.
+    Everything,
+}
+
+const MAX_STYLE_MUTATIONS: usize = 128;
+
+#[derive(Debug, Default)]
+struct StyleMutationLog {
+    enabled: bool,
+    entries: std::collections::VecDeque<(u64, StyleMutation)>,
+    base_revision: u64,
+}
+
 /// Sole owner of an arena and its tree links; it is deliberately not `Clone`.
 ///
 /// Checked moves operate within one document; [`Self::clone_node`] copies within
@@ -108,6 +142,7 @@ pub struct Document {
     mutation_revision: u64,
     journal: Option<Vec<MutationEntry>>,
     journal_character_data: bool,
+    style_log: StyleMutationLog,
     /// Controls the HTML parser associated with its form element pointer.
     form_associations: Vec<(NodeId, NodeId)>,
     /// Live ranges and node iterators that mutations update.
@@ -165,6 +200,7 @@ impl Document {
             mutation_revision: 0,
             journal: None,
             journal_character_data: true,
+            style_log: StyleMutationLog::default(),
             form_associations: Vec::new(),
             live_set: live::LiveSet::default(),
             top_layer: Vec::new(),
@@ -303,6 +339,7 @@ impl Document {
                 },
             ));
             self.note_mutation();
+            self.record_style_mutation(StyleMutation::Everything);
             return Ok(root);
         }
         let root = self.arena.insert(NodeKind::DocumentFragment)?;
@@ -310,6 +347,7 @@ impl Document {
         self.element_mut(host).rare_mut().shadow_root = Some((root, options));
         self.shadow_roots += 1;
         self.note_mutation();
+        self.record_style_mutation(StyleMutation::Everything);
         Ok(root)
     }
 
@@ -404,6 +442,44 @@ impl Document {
         (self.mutation_revision != u64::MAX).then_some(self.mutation_revision)
     }
 
+    /// Enable or disable recording lightweight [`StyleMutation`] entries for
+    /// incremental restyling. Turning logging on clears prior entries and
+    /// sets the base revision to the current [`Self::mutation_revision`].
+    pub fn set_style_mutation_log(&mut self, enabled: bool) {
+        self.style_log.entries.clear();
+        self.style_log.enabled = enabled;
+        self.style_log.base_revision = self.mutation_revision;
+    }
+
+    /// Whether lightweight style mutations are being recorded.
+    pub fn style_mutation_log_enabled(&self) -> bool {
+        self.style_log.enabled
+    }
+
+    /// Mutations recorded strictly after `since_revision`, or `None` if the
+    /// log is disabled, saturated, or older entries were dropped.
+    pub fn style_mutations_since(
+        &self,
+        since_revision: u64,
+    ) -> Option<impl Iterator<Item = &StyleMutation>> {
+        if self.mutation_revision == u64::MAX || since_revision > self.mutation_revision {
+            return None;
+        }
+        let empty = since_revision == self.mutation_revision;
+        if !empty && (!self.style_log.enabled || since_revision < self.style_log.base_revision) {
+            return None;
+        }
+        let limit = if empty { 0 } else { usize::MAX };
+        Some(
+            self.style_log
+                .entries
+                .iter()
+                .take(limit)
+                .filter(move |(rev, _)| *rev > since_revision)
+                .map(|(_, mutation)| mutation),
+        )
+    }
+
     fn note_mutation(&mut self) {
         self.mutation_revision = self.mutation_revision.saturating_add(1);
     }
@@ -411,6 +487,25 @@ impl Document {
     fn note_child_change(&mut self) {
         self.child_revision = self.child_revision.saturating_add(1);
         self.note_mutation();
+    }
+
+    fn record_style_mutation(&mut self, mutation: StyleMutation) {
+        if !self.style_log.enabled {
+            return;
+        }
+        if self.style_log.entries.len() >= MAX_STYLE_MUTATIONS {
+            if let Some((dropped_rev, _)) = self.style_log.entries.pop_front() {
+                self.style_log.base_revision = self.style_log.base_revision.max(dropped_rev);
+            }
+        }
+        if self.style_log.entries.try_reserve(1).is_err() {
+            self.style_log.entries.clear();
+            self.style_log.base_revision = self.mutation_revision;
+            return;
+        }
+        self.style_log
+            .entries
+            .push_back((self.mutation_revision, mutation));
     }
 
     /// Visit direct children in order, without copying IDs or allocating a stack.
@@ -855,6 +950,7 @@ impl Document {
     /// Unchecked link of a detached node before `before` (or last).
     fn link_before(&mut self, parent: NodeId, child: NodeId, before: Option<NodeId>) {
         self.note_child_change();
+        self.record_style_mutation(StyleMutation::Children { parent });
         let previous = before
             .map(|id| self.live(id).previous_sibling())
             .unwrap_or_else(|| self.live(parent).last_child());
@@ -1052,6 +1148,10 @@ impl Document {
         self.arena.resize_data(id, bytes)?;
         if changed {
             self.note_mutation();
+            if self.style_log.enabled {
+                let local = attribute.name.local().to_owned();
+                self.record_style_mutation(StyleMutation::Attribute { element: id, local });
+            }
         }
         if let Some(entry) = entry {
             self.push_reserved(entry);
@@ -1093,6 +1193,12 @@ impl Document {
         };
         self.arena.resize_data(id, bytes)?;
         self.note_mutation();
+        if self.style_log.enabled {
+            self.record_style_mutation(StyleMutation::Attribute {
+                element: id,
+                local: local.to_owned(),
+            });
+        }
         if let Some(entry) = entry {
             self.push_reserved(entry);
         }
@@ -1125,6 +1231,7 @@ impl Document {
     /// Unchecked append of a detached node, used only during destruction.
     fn link_last_child(&mut self, parent: NodeId, child: NodeId) {
         self.note_child_change();
+        self.record_style_mutation(StyleMutation::Children { parent });
         let previous = self.live(parent).last_child();
         if let Some(id) = previous {
             self.live_mut(id).next_sibling = Some(child);
@@ -1152,6 +1259,7 @@ impl Document {
         let node = self.live(id);
         let (previous, next) = (node.previous_sibling(), node.next_sibling());
         self.note_child_change();
+        self.record_style_mutation(StyleMutation::Children { parent });
         if let Some(previous) = previous {
             self.live_mut(previous).next_sibling = next;
         } else {

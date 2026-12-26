@@ -522,9 +522,12 @@ impl CustomProperties {
         let Some(reg) = self.registry.0.as_deref() else {
             return self.clone();
         };
+        if reg.is_empty() || self.map.is_empty() {
+            return self.clone();
+        }
         let mut changes: Vec<(&str, Option<CustomValue>)> = Vec::new();
-        for (name, value) in self.iter() {
-            let Some(registration) = reg.get(name) else {
+        for (name, registration) in reg {
+            let Some(value) = self.map.get(name.as_str()) else {
                 continue;
             };
             let Some(mut parsed) = registration.syntax.parse_value(value) else {
@@ -537,7 +540,7 @@ impl CustomProperties {
             });
             if needs {
                 parsed.map_lengths(compute);
-                changes.push((name, reparse(&parsed.to_string())));
+                changes.push((name.as_str(), reparse(&parsed.to_string())));
             }
         }
         if changes.is_empty() {

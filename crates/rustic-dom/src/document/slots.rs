@@ -82,6 +82,7 @@ impl Document {
             self.manual_slots.insert(slot, assigned);
         }
         self.note_mutation();
+        self.record_style_mutation(super::StyleMutation::Everything);
         Ok(())
     }
 

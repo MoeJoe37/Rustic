@@ -603,7 +603,7 @@ const LIVE_ANSWER_LIMIT: std::time::Duration = std::time::Duration::from_secs(30
 )]
 pub struct LiveFrame {
     /// The page at the asked size and scale.
-    pub surface: rustic_raster::Surface,
+    pub surface: std::sync::Arc<rustic_raster::Surface>,
     /// The viewport position painted, in CSS pixels (finite, at least 0).
     pub scroll: (f64, f64),
     /// When the page wants another frame (timers, animation frames).
@@ -647,6 +647,9 @@ struct LiveRenderer<'a> {
     broker: Broker<'a>,
     /// Whether the renderer answered once (finished loading).
     loaded: bool,
+    /// The most recent composited frame surface, kept for `Unchanged` and
+    /// dirty-rect `Patches` updates.
+    last_surface: Option<std::sync::Arc<rustic_raster::Surface>>,
 }
 
 impl Drop for LiveRenderer<'_> {
@@ -770,6 +773,28 @@ impl<'a> LivePage<'a> {
         self.exchange(&input).map(drop)
     }
 
+    /// Deliver a key press and release in one IPC round-trip (longer than
+    /// `MAX_KEY_BYTES` are dropped).
+    pub fn key_press(
+        &mut self,
+        key: &str,
+        code: &str,
+        repeat: bool,
+        modifiers: u8,
+    ) -> Result<(), String> {
+        let limit = rustic_ipc::protocol::MAX_KEY_BYTES;
+        if key.len() > limit || code.len() > limit {
+            return Ok(());
+        }
+        let input = PageInput::KeyPress {
+            key: key.to_owned(),
+            code: code.to_owned(),
+            repeat,
+            modifiers,
+        };
+        self.exchange(&input).map(drop)
+    }
+
     /// Deliver an IME composition step to the focused element (ADR 0073);
     /// over-long text is dropped.
     pub fn composition(
@@ -864,14 +889,67 @@ impl<'a> LivePage<'a> {
     /// Advance the page's clock by `ask.elapsed_us`, run what is due and
     /// paint it at the asked size, scale, zoom and scroll position.
     pub fn frame(&mut self, ask: FrameAsk) -> Result<LiveFrame, String> {
+        use rustic_ipc::protocol::PaintedSurface;
         let Answer::Painted(painted) = self.exchange(&PageInput::Frame(ask))? else {
             return Err("the page sent no frame".into());
         };
-        let surface = self
-            .running
-            .as_ref()
-            .and_then(|running| running.broker.composite(painted.surface))
-            .ok_or("the page's renderer sent an invalid frame")?;
+        let invalid = || "the page's renderer sent an invalid frame".to_owned();
+        let running = self.running.as_mut().ok_or_else(invalid)?;
+        let surface = match painted.surface {
+            PaintedSurface::Full(surface) => {
+                let composited = running
+                    .broker
+                    .composite(surface)
+                    .map(std::sync::Arc::new)
+                    .ok_or_else(invalid)?;
+                running.last_surface = Some(std::sync::Arc::clone(&composited));
+                composited
+            }
+            PaintedSurface::Unchanged { width, height } => {
+                let prev = running
+                    .last_surface
+                    .as_ref()
+                    .filter(|s| s.width() == width && s.height() == height)
+                    .ok_or_else(invalid)?;
+                std::sync::Arc::clone(prev)
+            }
+            PaintedSurface::Patches {
+                width,
+                height,
+                patches,
+            } => {
+                let prev = running
+                    .last_surface
+                    .as_mut()
+                    .filter(|s| s.width() == width && s.height() == height)
+                    .ok_or_else(invalid)?;
+                // Validate every patch before mutating so an invalid patch fails atomically.
+                for patch in &patches {
+                    let rect = rustic_raster::DeviceRect {
+                        x: patch.x,
+                        y: patch.y,
+                        width: patch.width,
+                        height: patch.height,
+                    };
+                    if !prev.validate_premultiplied_patch(rect, &patch.pixels) {
+                        return Err(invalid());
+                    }
+                }
+                let target = std::sync::Arc::make_mut(prev);
+                for patch in &patches {
+                    let rect = rustic_raster::DeviceRect {
+                        x: patch.x,
+                        y: patch.y,
+                        width: patch.width,
+                        height: patch.height,
+                    };
+                    if !target.blit_premultiplied(rect, &patch.pixels) {
+                        return Err(invalid());
+                    }
+                }
+                std::sync::Arc::clone(prev)
+            }
+        };
         let (x, y) = painted.scroll;
         let scroll = if x.is_finite() && y.is_finite() {
             (x.max(0.0), y.max(0.0))
@@ -1004,6 +1082,7 @@ impl<'a> LivePage<'a> {
             relay: Some(relay),
             broker: Broker::new(&prepared.grant, prepared.limits, &prepared.context),
             loaded: false,
+            last_surface: None,
         };
         running
             .channel
@@ -1042,7 +1121,18 @@ impl<'a> LivePage<'a> {
                 match running.channel.recv::<RendererMessage>()? {
                     RendererMessage::Diagnostic(text) => eprintln!("{}", EscapedText(&text)),
                     RendererMessage::Painted(painted) if frame => {
-                        let bytes = painted.surface.pixels.len();
+                        let bytes = match &painted.surface {
+                            rustic_ipc::protocol::PaintedSurface::Full(surface) => {
+                                surface.pixels.len()
+                            }
+                            rustic_ipc::protocol::PaintedSurface::Unchanged { .. } => 0,
+                            rustic_ipc::protocol::PaintedSurface::Patches { patches, .. } => {
+                                patches
+                                    .iter()
+                                    .try_fold(0usize, |acc, p| acc.checked_add(p.pixels.len()))
+                                    .unwrap_or(usize::MAX)
+                            }
+                        };
                         if bytes > limits.max_dump_bytes.max(256 << 20) {
                             return Err(IpcError::Malformed(rustic_ipc::DecodeError::OutOfRange));
                         }
@@ -1957,6 +2047,9 @@ impl<'a> Broker<'a> {
             surface.pixels,
             rustic_raster::RasterLimits::default(),
         )?;
+        if surface.layers.is_empty() {
+            return Some(page);
+        }
         let fits = |start: u32, extent: u32, limit: u32| {
             start.checked_add(extent).is_some_and(|end| end <= limit)
         };

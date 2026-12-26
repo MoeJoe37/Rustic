@@ -228,3 +228,73 @@ fn quickening_stops_after_repeated_deopts() {
     // Bounded flip-flopping: the code stops quickening after its budget.
     assert!(stats.deopts <= 64, "{stats:?}");
 }
+
+#[test]
+fn megamorphic_property_cache_matches_reference_and_respects_readonly() {
+    let source = "
+        'use strict';
+        function read(o) { return o.v; }
+        function write(o, x) { o.v = x; }
+        var proto = { v: 100 };
+        var objects = [];
+        for (var s = 0; s < 10; s++) {
+            var o = {};
+            for (var k = 0; k < s; k++) o['p' + k] = k;
+            o.v = s + 1;
+            objects.push(o);
+        }
+        var inh = Object.create(proto);
+        objects.push(inh);
+        var ro = { a: 1 };
+        Object.defineProperty(ro, 'v', { value: 42, writable: false, enumerable: true, configurable: false });
+        var sum = 0;
+        for (var i = 0; i < 60; i++) {
+            var o = objects[i % objects.length];
+            sum += read(o);
+            if (o !== inh) write(o, i % 7);
+        }
+        var roErr = false;
+        try { write(ro, 9); } catch (e) { roErr = e instanceof TypeError; }
+        sum + ':' + read(ro) + ':' + roErr
+    ";
+    let mut fast = Agent::new().unwrap();
+    let fast_val = fast.evaluate(source).unwrap();
+    let fast_out = fast.display(fast_val);
+    let mut slow = Agent::new().unwrap();
+    slow.set_fast_paths(false);
+    let slow_val = slow.evaluate(source).unwrap();
+    let slow_out = slow.display(slow_val);
+    assert_eq!(fast_out, slow_out);
+    assert!(fast_out.ends_with(":42:true"), "{fast_out}");
+    assert!(
+        fast.fast_path_stats().megamorphic_fills > 0,
+        "{:?}",
+        fast.fast_path_stats()
+    );
+}
+
+#[test]
+fn array_and_string_length_fast_paths_match_reference() {
+    let source = "
+        function len(x) { return x.length; }
+        var a = [1, 2, 3];
+        var sparse = [];
+        sparse[10] = 1;
+        var p = new Proxy(a, {
+            get: function (t, k) { return k === 'length' ? 99 : t[k]; }
+        });
+        var s_empty = '';
+        var s_ascii = 'hello';
+        var s_utf16 = 'a\\uD83D\\uDE00b';
+        [len(a), len(sparse), len(p), len(s_empty), len(s_ascii), len(s_utf16)].join(',')
+    ";
+    let mut fast = Agent::new().unwrap();
+    let fast_val = fast.evaluate(source).unwrap();
+    let fast_out = fast.display(fast_val);
+    let mut slow = Agent::new().unwrap();
+    slow.set_fast_paths(false);
+    let slow_val = slow.evaluate(source).unwrap();
+    let slow_out = slow.display(slow_val);
+    assert_eq!(fast_out, slow_out);
+    assert_eq!(fast_out, "3,11,99,0,5,4");
+}

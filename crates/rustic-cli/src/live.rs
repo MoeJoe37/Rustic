@@ -243,7 +243,7 @@ pub(crate) fn drive_command(args: &[OsString]) -> u8 {
         let mut report = String::new();
         let mut elapsed_us = 0u64;
         let mut scroll = None;
-        let mut last: Option<rustic_raster::Surface> = None;
+        let mut last: Option<std::sync::Arc<rustic_raster::Surface>> = None;
         let mut count = 0usize;
         let notes = |page: &mut crate::broker::LivePage<'_>| {
             for note in page.take_notes() {

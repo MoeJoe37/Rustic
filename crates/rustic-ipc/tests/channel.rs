@@ -6,9 +6,10 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 
 use rustic_ipc::protocol::{
     AssistiveRequest, BrokerMessage, CompositionPhase, DocumentFailure, DocumentGrant,
-    FetchRequest, FetchResponse, FrameAsk, FrameLayer, FrameRequest, MODIFIER_SHIFT, PageInput,
-    Painted, RendererMessage, ResourceBody, ResourceFailure, ResourceKind, Start, StorageArea,
-    StorageOp, StorageValue, Surface, WebSocketOp, WebSocketReply, WebSocketWireEvent,
+    FetchRequest, FetchResponse, FrameAsk, FrameLayer, FrameRequest, MAX_SURFACE_PATCHES,
+    MODIFIER_SHIFT, PageInput, Painted, PaintedSurface, RendererMessage, ResourceBody,
+    ResourceFailure, ResourceKind, Start, StorageArea, StorageOp, StorageValue, Surface,
+    SurfacePatch, WebSocketOp, WebSocketReply, WebSocketWireEvent,
 };
 use rustic_ipc::{
     Channel, DecodeError, IpcError, Limits, MAGIC, PROTOCOL_VERSION, Role, decode_frame,
@@ -197,6 +198,12 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
         BrokerMessage::Page(PageInput::Lifecycle {
             hidden: false,
             purge: rustic_ipc::protocol::PURGE_NONE,
+        }),
+        BrokerMessage::Page(PageInput::KeyPress {
+            key: "a".into(),
+            code: "KeyA".into(),
+            repeat: false,
+            modifiers: 0,
         }),
         BrokerMessage::AutomationCommand {
             id: 17,
@@ -396,18 +403,39 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             }],
         }),
         RendererMessage::Painted(Painted {
-            surface: Surface {
+            surface: PaintedSurface::Full(Surface {
                 width: 1,
                 height: 1,
                 pixels: vec![1, 2, 3, 255],
                 layers: Vec::new(),
-            },
+            }),
             scroll: (0.0, 40.0),
             next_frame_us: Some(16_667),
             found: Some((3, 1, 40.0, 56.0)),
             editing: Some((8.0, 30.0, 200.0, 22.0)),
             blockers: 5,
             navigate: Some("https://example.test/search?q=rustic".into()),
+        }),
+        RendererMessage::Painted(Painted {
+            surface: PaintedSurface::Unchanged {
+                width: 800,
+                height: 600,
+            },
+            ..Painted::default()
+        }),
+        RendererMessage::Painted(Painted {
+            surface: PaintedSurface::Patches {
+                width: 4,
+                height: 4,
+                patches: vec![SurfacePatch {
+                    x: 1,
+                    y: 2,
+                    width: 2,
+                    height: 1,
+                    pixels: vec![10, 20, 30, 255, 40, 50, 60, 255],
+                }],
+            },
+            ..Painted::default()
         }),
         RendererMessage::Handled,
         RendererMessage::PageHidden { blockers: 0 },
@@ -714,6 +742,18 @@ fn page_input_with_bad_numbers_or_long_keys_is_refused() {
         ..Painted::default()
     }));
     assert!(decode_frame::<RendererMessage>(&painted).is_err());
+    let too_many_patches = encode_frame(&RendererMessage::Painted(Painted {
+        surface: PaintedSurface::Patches {
+            width: 4,
+            height: 4,
+            patches: vec![SurfacePatch::default(); MAX_SURFACE_PATCHES + 1],
+        },
+        ..Painted::default()
+    }));
+    assert!(matches!(
+        decode_frame::<RendererMessage>(&too_many_patches),
+        Err(IpcError::Malformed(DecodeError::OutOfRange))
+    ));
 }
 
 #[test]

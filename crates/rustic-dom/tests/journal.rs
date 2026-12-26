@@ -510,3 +510,73 @@ fn child_list_connectivity_is_recorded_before_later_tree_edits() {
         ]
     );
 }
+
+#[test]
+fn style_mutation_log_records_edits_and_falls_back_on_overflow() {
+    use rustic_dom::StyleMutation;
+    let mut document = document();
+    assert!(!document.style_mutation_log_enabled());
+    let parent = element(&mut document, "div");
+    let child = element(&mut document, "p");
+    document.append_child(document.root(), parent).unwrap();
+    let before = document.mutation_revision().unwrap();
+    document.set_style_mutation_log(true);
+    assert!(document.style_mutation_log_enabled());
+    // When since == current revision, returns an empty iterator.
+    assert_eq!(
+        document
+            .style_mutations_since(before)
+            .unwrap()
+            .collect::<Vec<_>>(),
+        Vec::<&StyleMutation>::new()
+    );
+
+    document.append_child(parent, child).unwrap();
+    let class = QualifiedName::from_parsed(None, None, "class").unwrap();
+    document.set_attribute(child, class, "a").unwrap();
+    let text = document.create_text("hi").unwrap();
+    document.append_child(child, text).unwrap();
+    document.append_utf8_character_data(text, "!").unwrap();
+    document
+        .top_layer_add(child, rustic_dom::TopLayer::Modal)
+        .unwrap();
+
+    let recorded: Vec<StyleMutation> = document
+        .style_mutations_since(before)
+        .unwrap()
+        .cloned()
+        .collect();
+    assert_eq!(
+        recorded,
+        vec![
+            StyleMutation::Children { parent },
+            StyleMutation::Attribute {
+                element: child,
+                local: "class".into(),
+            },
+            StyleMutation::Children { parent: child },
+            StyleMutation::Text { node: text },
+            StyleMutation::Everything,
+        ]
+    );
+
+    // Past the 128-entry cap, querying the old base revision returns None.
+    let attr = QualifiedName::from_parsed(None, None, "data-n").unwrap();
+    for i in 0..140 {
+        document
+            .set_attribute(child, attr.clone(), format!("{i}"))
+            .unwrap();
+    }
+    assert!(document.style_mutations_since(before).is_none());
+    let latest = document.mutation_revision().unwrap();
+    assert_eq!(document.style_mutations_since(latest).unwrap().count(), 0);
+
+    // Disabling clears entries and returns None for stale revisions.
+    document.set_style_mutation_log(false);
+    assert!(!document.style_mutation_log_enabled());
+    assert!(
+        document
+            .style_mutations_since(latest.saturating_sub(1))
+            .is_none()
+    );
+}

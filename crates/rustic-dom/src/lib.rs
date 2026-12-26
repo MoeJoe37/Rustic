@@ -36,7 +36,8 @@ pub use document::is_custom_element_name;
 pub use document::marking::TreeMarks;
 pub use document::{
     Adopted, BoundaryPoint, Document, DocumentFormat, DocumentLimits, FlatWalk, InvariantViolation,
-    IteratorState, LiveId, MAX_LIVE_ENTRIES, MutationEntry, ReadyState, SlotMap, TopLayer,
+    IteratorState, LiveId, MAX_LIVE_ENTRIES, MutationEntry, ReadyState, SlotMap, StyleMutation,
+    TopLayer,
 };
 pub use dump::DumpError;
 pub use error::DomError;

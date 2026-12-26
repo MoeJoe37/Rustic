@@ -33,6 +33,8 @@ pub struct FastPathStats {
     pub fused: u64,
     /// Property sites that became polymorphic.
     pub polymorphic_sites: u64,
+    /// Megamorphic property stub cache entries written.
+    pub megamorphic_fills: u64,
     /// Call inline cache entries written (first calls and misses).
     pub call_cache_fills: u64,
 }

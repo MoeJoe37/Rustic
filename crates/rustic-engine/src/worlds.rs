@@ -159,6 +159,7 @@ impl<C: Clock> ScriptedDocument<C> {
         let mut agent = Agent::with_heap_limit(heap_bytes).map_err(|_| ScriptStop::OutOfMemory)?;
         agent.set_cancellation(Some(self.cancellation_token()));
         agent.set_can_block(false);
+        agent.set_jit(rustic_js::JitConfig::browser_default());
         let world_tree = Rc::new(WorldTree {
             tree: Rc::clone(&tree),
             key,

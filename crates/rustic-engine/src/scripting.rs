@@ -647,6 +647,7 @@ impl<C: Clock> ScriptedDocument<C> {
             Agent::with_heap_limit(limits.heap_bytes).map_err(|_| ScriptStop::OutOfMemory)?;
         agent.set_cancellation(Some(cancellation.clone()));
         agent.set_can_block(false);
+        agent.set_jit(rustic_js::JitConfig::browser_default());
         dom_exception::install(&mut agent).map_err(|_| ScriptStop::OutOfMemory)?;
         let animations: Rc<RefCell<rustic_style::AnimationController>> = Rc::default();
         let document = Rc::new(ScriptTree {
@@ -691,6 +692,17 @@ impl<C: Clock> ScriptedDocument<C> {
                 unreachable!("the host receives only finished documents")
             }
         })
+    }
+
+    /// Enable the document's bounded style-mutation log for incremental restyling.
+    pub fn enable_style_mutation_log(&mut self) {
+        let mut state = self.document.state.borrow_mut();
+        if let ScriptTreeState::Ready(document) = &mut *state {
+            document
+                .parsed_mut()
+                .document_mut()
+                .set_style_mutation_log(true);
+        }
     }
 
     /// HostEnsureCanCompileStrings for this document's agent (CSP

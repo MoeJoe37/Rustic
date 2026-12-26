@@ -1054,6 +1054,7 @@ fn run_scripted_load(
         advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
         load.run_next()?;
     };
+    document.enable_style_mutation_log();
     // Rustic Block (ADR 0102): scriptlets in the page world, then hiding
     // and procedural rules in an isolated world that lives as long as the
     // page here, re-running on mutations. A failure leaves the page as is.
@@ -1373,7 +1374,6 @@ struct CachedSurface {
     find: CachedFind,
     width: u32,
     height: u32,
-    pixels: Vec<u8>,
     found: CachedFound,
 }
 
@@ -1434,17 +1434,14 @@ impl LiveFrameCache {
         key: Option<&LiveLayoutKey>,
         scroll: &rustic_engine::ScrollState,
         find: &CachedFind,
-    ) -> Option<(u32, u32, Vec<u8>, CachedFound)> {
+    ) -> Option<(u32, u32, CachedFound)> {
         let key = key?;
         let cached = self.last_surface.as_ref()?;
-        (cached.key == *key && cached.scroll == *scroll && cached.find == *find).then(|| {
-            (
-                cached.width,
-                cached.height,
-                cached.pixels.clone(),
-                cached.found,
-            )
-        })
+        (cached.key == *key && cached.scroll == *scroll && cached.find == *find).then_some((
+            cached.width,
+            cached.height,
+            cached.found,
+        ))
     }
 
     fn set_surface(&mut self, surface: CachedSurface) {
@@ -1545,8 +1542,9 @@ fn live_page(
     let (crash_at, hang_at) = (fault_at("crash-on-frame:"), fault_at("hang-on-frame:"));
     let mut frames = 0usize;
     let mut pending_navigate: Option<String> = None;
-    let frame_layout = RelayoutCache::default();
+    let frame_layout = Rc::new(RelayoutCache::default());
     let mut frame_cache = LiveFrameCache::default();
+    let mut last_sent: Option<(u32, u32)> = None;
     let result = (|| -> Result<(), LoadError> {
         loop {
             let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
@@ -1686,6 +1684,45 @@ fn live_page(
                     }
                     handled().map_err(LoadError::Broker)?;
                 }
+                PageInput::KeyPress {
+                    key,
+                    code,
+                    repeat,
+                    modifiers: bits,
+                } => {
+                    let mods = modifiers(bits);
+                    if let Some(target) = document.key_target() {
+                        let down = rustic_engine::KeyInput {
+                            key: rustic_dom::DomString::from(key.as_str()),
+                            code: rustic_dom::DomString::from(code.as_str()),
+                            repeat,
+                            location: 0,
+                            modifiers: mods,
+                        };
+                        if document
+                            .queue_input(target, rustic_engine::InputEvent::KeyDown(down))
+                            .is_ok()
+                        {
+                            run(&mut document)?;
+                        }
+                    }
+                    if let Some(target) = document.key_target() {
+                        let up = rustic_engine::KeyInput {
+                            key: rustic_dom::DomString::from(key.as_str()),
+                            code: rustic_dom::DomString::from(code.as_str()),
+                            repeat,
+                            location: 0,
+                            modifiers: mods,
+                        };
+                        if document
+                            .queue_input(target, rustic_engine::InputEvent::KeyUp(up))
+                            .is_ok()
+                        {
+                            run(&mut document)?;
+                        }
+                    }
+                    handled().map_err(LoadError::Broker)?;
+                }
                 PageInput::Composition { phase, text } => {
                     if let Some(target) = document.key_target() {
                         let text = rustic_dom::DomString::from(text.as_str());
@@ -1738,6 +1775,10 @@ fn live_page(
                         };
                     }
                     if blockers == 0 {
+                        frame_cache.clear();
+                        last_sent = None;
+                        scene = rustic_raster::Scene::new(view.scale(), raster);
+                        painter = rustic_raster::Frames::new(view.scale(), raster);
                         document.page_transition(false, true)?;
                         run(&mut document)?;
                     }
@@ -1761,7 +1802,15 @@ fn live_page(
                         rustic_engine::Visibility::Visible
                     };
                     document.set_visibility(visibility)?;
+                    if hidden || purge >= rustic_ipc::protocol::PURGE_MODERATE {
+                        frame_cache.clear();
+                        last_sent = None;
+                        scene = rustic_raster::Scene::new(view.scale(), raster);
+                        painter = rustic_raster::Frames::new(view.scale(), raster);
+                    }
                     if purge >= rustic_ipc::protocol::PURGE_MODERATE {
+                        frame_layout.clear();
+                        applied_files.clear_decoded_images();
                         rustic_style::purge_style_sharing_cache();
                     }
                     if purge >= rustic_ipc::protocol::PURGE_CRITICAL {
@@ -1833,7 +1882,7 @@ fn live_page(
                             encoding,
                             applied_files: applied_files.clone(),
                             network: source.network.clone(),
-                            relayout: Rc::default(),
+                            relayout: Rc::clone(&frame_layout),
                         }))?;
                         document.rendering_inputs_changed()?;
                     }
@@ -1948,65 +1997,145 @@ fn live_page(
                             }
                             _ => None,
                         };
-                    let (width, height, pixels, found) = if let Some(cached) =
-                        frame_cache.surface(layout_key.as_ref(), &state, &ask.find)
-                    {
-                        cached
-                    } else {
-                        let mut pending_hit_list = None;
-                        let surface = match render_scene_laidout(input, laidout, &mut scene)? {
-                            Some((surface, _)) => {
-                                painter = rustic_raster::Frames::new(view.scale(), raster);
-                                surface
-                            }
-                            None => {
-                                scene = rustic_raster::Scene::new(view.scale(), raster);
-                                let list = display_list_laidout(input, laidout)?;
-                                painter
-                                    .submit(list.clone(), &cancellation)
-                                    .map_err(LoadError::Raster)?;
-                                pending_hit_list = Some(list);
-                                painter.surface().expect("a frame was submitted").clone()
-                            }
-                        };
-                        // Find in page: reuse the frame's layout to locate matches,
-                        // marked over the frame (UI-01).
-                        let mut pixels = surface.premultiplied().to_vec();
-                        let found = match &ask.find {
-                            Some((text, index)) => {
-                                let query = crate::find::parse_query(text, *index as usize)
-                                    .map_err(LoadError::Broker)?;
-                                let matches = crate::find::matches(&laidout.0, &laidout.1, &query);
-                                let (active, _) = crate::find::report(&matches, query.index);
-                                crate::find::highlight(
-                                    &mut pixels,
-                                    (surface.width(), surface.height()),
-                                    &matches,
-                                    active,
-                                    state.viewport,
-                                    view.scale().get(),
-                                );
-                                Some(crate::find::found(&matches, active))
-                            }
-                            None => None,
-                        };
-                        let (width, height) = (surface.width(), surface.height());
-                        if let Some(key) = layout_key {
-                            if let Some(list) = pending_hit_list {
-                                frame_cache.set_hit_list(key.clone(), state.clone(), list);
-                            }
-                            frame_cache.set_surface(CachedSurface {
-                                key,
-                                scroll: state.clone(),
-                                find: ask.find.clone(),
+                    let (width, height, painted_surface, found) =
+                        if let Some((width, height, found)) = frame_cache
+                            .surface(layout_key.as_ref(), &state, &ask.find)
+                            .filter(|&(w, h, _)| last_sent == Some((w, h)))
+                        {
+                            (
                                 width,
                                 height,
-                                pixels: pixels.clone(),
+                                rustic_ipc::protocol::PaintedSurface::Unchanged { width, height },
                                 found,
-                            });
-                        }
-                        (width, height, pixels, found)
-                    };
+                            )
+                        } else {
+                            let mut pending_hit_list = None;
+                            let build_full = |surface: &rustic_raster::Surface| -> Result<
+                                (rustic_ipc::protocol::PaintedSurface, CachedFound),
+                                LoadError,
+                            > {
+                                let mut pixels = surface.premultiplied().to_vec();
+                                let found = match &ask.find {
+                                    Some((text, index)) => {
+                                        let query = crate::find::parse_query(text, *index as usize)
+                                            .map_err(LoadError::Broker)?;
+                                        let matches =
+                                            crate::find::matches(&laidout.0, &laidout.1, &query);
+                                        let (active, _) =
+                                            crate::find::report(&matches, query.index);
+                                        crate::find::highlight(
+                                            &mut pixels,
+                                            (surface.width(), surface.height()),
+                                            &matches,
+                                            active,
+                                            state.viewport,
+                                            view.scale().get(),
+                                        );
+                                        Some(crate::find::found(&matches, active))
+                                    }
+                                    None => None,
+                                };
+                                Ok((
+                                    rustic_ipc::protocol::PaintedSurface::Full(
+                                        rustic_ipc::protocol::Surface {
+                                            width: surface.width(),
+                                            height: surface.height(),
+                                            pixels,
+                                            layers: Vec::new(),
+                                        },
+                                    ),
+                                    found,
+                                ))
+                            };
+                            let (width, height, painted_surface, found) =
+                                match render_scene_laidout(input, laidout, &mut scene)? {
+                                    Some((surface, _)) => {
+                                        painter = rustic_raster::Frames::new(view.scale(), raster);
+                                        let (painted_surface, found) = build_full(&surface)?;
+                                        (surface.width(), surface.height(), painted_surface, found)
+                                    }
+                                    None => {
+                                        scene = rustic_raster::Scene::new(view.scale(), raster);
+                                        let list = display_list_laidout(input, laidout)?;
+                                        let (stats, damage) = painter
+                                            .submit_with_damage(list.clone(), &cancellation)
+                                            .map_err(LoadError::Raster)?;
+                                        pending_hit_list = Some(list);
+                                        let surface =
+                                            painter.surface().expect("a frame was submitted");
+                                        let (width, height) = (surface.width(), surface.height());
+                                        let total_pixels = u64::from(width) * u64::from(height);
+                                        let patched = if ask.find.is_none()
+                                            && last_sent == Some((width, height))
+                                        {
+                                            match damage {
+                                        Some(regions) if regions.is_empty() => Some(
+                                            rustic_ipc::protocol::PaintedSurface::Unchanged {
+                                                width,
+                                                height,
+                                            },
+                                        ),
+                                        Some(regions)
+                                            if regions.len()
+                                                <= rustic_ipc::protocol::MAX_SURFACE_PATCHES
+                                                && stats.repainted_pixels.saturating_mul(2)
+                                                    < total_pixels =>
+                                        {
+                                            let mut patches = Vec::with_capacity(regions.len());
+                                            let mut ok = true;
+                                            for rect in regions {
+                                                match surface.copy_rect(rect) {
+                                                    Some(pixels) => patches.push(
+                                                        rustic_ipc::protocol::SurfacePatch {
+                                                            x: rect.x,
+                                                            y: rect.y,
+                                                            width: rect.width,
+                                                            height: rect.height,
+                                                            pixels,
+                                                        },
+                                                    ),
+                                                    None => {
+                                                        ok = false;
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                            ok.then_some(
+                                                rustic_ipc::protocol::PaintedSurface::Patches {
+                                                    width,
+                                                    height,
+                                                    patches,
+                                                },
+                                            )
+                                        }
+                                        _ => None,
+                                    }
+                                        } else {
+                                            None
+                                        };
+                                        let (painted_surface, found) = match patched {
+                                            Some(p) => (p, None),
+                                            None => build_full(surface)?,
+                                        };
+                                        (width, height, painted_surface, found)
+                                    }
+                                };
+                            if let Some(key) = layout_key {
+                                if let Some(list) = pending_hit_list {
+                                    frame_cache.set_hit_list(key.clone(), state.clone(), list);
+                                }
+                                frame_cache.set_surface(CachedSurface {
+                                    key,
+                                    scroll: state.clone(),
+                                    find: ask.find.clone(),
+                                    width,
+                                    height,
+                                    found,
+                                });
+                            }
+                            (width, height, painted_surface, found)
+                        };
+                    last_sent = Some((width, height));
                     drop(engine_document);
                     let next_frame_us = if document.wants_animation_frame() {
                         Some(FRAME_INTERVAL.as_micros() as u64)
@@ -2028,12 +2157,7 @@ fn live_page(
                     .filter(|(blocked, _)| *blocked)
                     .fold(0, |bits, (_, bit)| bits | bit);
                     crate::renderer::answer_page(&RendererMessage::Painted(Painted {
-                        surface: rustic_ipc::protocol::Surface {
-                            width,
-                            height,
-                            pixels,
-                            layers: Vec::new(),
-                        },
+                        surface: painted_surface,
                         scroll: state.viewport,
                         next_frame_us,
                         found,
@@ -3100,7 +3224,7 @@ type Styles = (
 );
 
 /// The document's `@font-face` and `@font-palette-values` rules.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct FontRules {
     faces: Vec<std::sync::Arc<rustic_style::FontFaceRule>>,
     /// Per-rule `font-display` policy in cascade order (parallel to `faces`).
@@ -3291,12 +3415,136 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         applied_files,
         network,
         adopted_stylesheets,
+        relayout,
         ..
     } = input;
     let node_error = |error| LoadError::Dump(DumpError::Node(error));
     check_cancelled(cancellation)?;
+    let cascade_key = relayout.and_then(|_| CascadeCacheKey::from_input(input));
+    let style_key = cascade_key
+        .as_ref()
+        .and_then(|key| StyleResultKey::from_input(input, key));
+    if let (Some(cache), Some(key)) = (relayout, style_key.as_ref()) {
+        if let Some(cached) = cache.cached_styles(key) {
+            return Ok(cached);
+        }
+    }
     let parser =
         CssParser::new(CssLimits::default(), cancellation.clone()).map_err(LoadError::Css)?;
+    let viewport = view.viewport();
+    let (width, height) = (viewport.width().get(), viewport.height().get());
+    let run_style = |cascade: &rustic_style::Cascade,
+                     compute_fonts: std::sync::Arc<rustic_text::FontDatabase>|
+     -> Result<Vec<rustic_style::ElementStyle>, LoadError> {
+        let compute = ComputeContext {
+            viewport_width: width,
+            viewport_height: height,
+            ..ComputeContext::with_fonts(compute_fonts)
+        };
+        let mut cx = MatchContext::html();
+        cx.quirks = mode == DocumentMode::Quirks;
+        let empty_sizes = HashMap::new();
+        let container_sizes = input.container_sizes.unwrap_or(&empty_sizes);
+        match input.animations {
+            Some(animations) => rustic_style::style_tree_animated(
+                document,
+                document.root(),
+                cascade,
+                &parser,
+                &cx,
+                &compute,
+                container_sizes,
+                &mut animations.borrow_mut(),
+            ),
+            None => rustic_style::style_tree_with_sizes(
+                document,
+                document.root(),
+                cascade,
+                &parser,
+                &cx,
+                &compute,
+                container_sizes,
+            ),
+        }
+        .map_err(node_error)
+    };
+    if let (Some(cache), Some(key)) = (relayout, cascade_key.as_ref()) {
+        if cache.has_cascade(key) {
+            #[cfg(test)]
+            cache.cascade_hits.set(cache.cascade_hits.get() + 1);
+            let mut cx = MatchContext::html();
+            cx.quirks = mode == DocumentMode::Quirks;
+            let guard = cache.cascade.borrow();
+            let cached = guard.as_ref().expect("checked");
+            if let Some(style_key) = style_key
+                .filter(|_| !(input.animations.is_some() && cached.has_animations_or_transitions))
+            {
+                let compute = ComputeContext {
+                    viewport_width: width,
+                    viewport_height: height,
+                    ..ComputeContext::with_fonts(std::sync::Arc::clone(&cached.compute_fonts) as _)
+                };
+                // Try incremental restyle from the previous StyledDocument.
+                let mut incremental = None;
+                {
+                    let mut styles_guard = cache.styles.borrow_mut();
+                    if let Some(prev) = styles_guard.as_mut() {
+                        if prev.key.cascade_key == *key
+                            && prev.key.mutation_revision < style_key.mutation_revision
+                        {
+                            if let Some(mutations) =
+                                document.style_mutations_since(prev.key.mutation_revision)
+                            {
+                                for mutation in mutations {
+                                    prev.styled.note(document, map_style_mutation(mutation));
+                                }
+                                let stats = prev
+                                    .styled
+                                    .restyle(document, &cached.cascade, &parser, &cx, &compute)
+                                    .map_err(node_error)?;
+                                #[cfg(test)]
+                                cache.last_restyle.set(Some(stats));
+                                #[cfg(not(test))]
+                                let _ = stats;
+                                prev.key = style_key.clone();
+                                incremental = Some(prev.styled.styles().to_vec());
+                            }
+                        }
+                    }
+                }
+                let styles = match incremental {
+                    Some(styles) => styles,
+                    None => {
+                        let styled = rustic_style::StyledDocument::new(
+                            document,
+                            &cached.cascade,
+                            &parser,
+                            &cx,
+                            &compute,
+                        )
+                        .map_err(node_error)?;
+                        let styles = styled.styles().to_vec();
+                        #[cfg(test)]
+                        cache.last_restyle.set(None);
+                        cache.store_styled(style_key, styled);
+                        styles
+                    }
+                };
+                let result = (styles, cached.sheets.clone(), cached.font_faces.clone());
+                drop(guard);
+                check_cancelled(cancellation)?;
+                return Ok(result);
+            }
+            let styles = run_style(
+                &cached.cascade,
+                std::sync::Arc::clone(&cached.compute_fonts),
+            )?;
+            let result = (styles, cached.sheets.clone(), cached.font_faces.clone());
+            drop(guard);
+            check_cancelled(cancellation)?;
+            return Ok(result);
+        }
+    }
     let (document_url, fetcher) = match network {
         Some(session) => (
             Some(session.document_url().clone()),
@@ -3370,17 +3618,11 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         path.to_path_buf()
     };
     // Media queries and viewport units see the view's layout viewport.
-    let viewport = view.viewport();
-    let (width, height) = (viewport.width().get(), viewport.height().get());
-    let base_fonts = crate::fonts::explicit().unwrap_or_else(|| {
-        static DEFAULT: std::sync::OnceLock<std::sync::Arc<rustic_text::FontDatabase>> =
-            std::sync::OnceLock::new();
-        std::sync::Arc::clone(DEFAULT.get_or_init(|| std::sync::Arc::new(fonts().clone())))
-    });
+    let base_fonts = crate::fonts::explicit().unwrap_or_else(default_fonts_arc);
     let base_compute = ComputeContext {
         viewport_width: width,
         viewport_height: height,
-        ..ComputeContext::with_fonts(base_fonts)
+        ..ComputeContext::with_fonts(std::sync::Arc::clone(&base_fonts) as _)
     };
     let mut environment = media_environment(view, limits.print, limits.run_scripts);
     // Font-relative units in media queries use the same granted fonts.
@@ -3403,7 +3645,7 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
         resolved: None,
     };
     script_font_rules(input.script_fonts, &mut font_faces);
-    let compute = if !font_faces.faces.is_empty() {
+    let compute_fonts = if !font_faces.faces.is_empty() {
         let loaded = document_fonts(
             &font_faces,
             &font_path,
@@ -3411,42 +3653,60 @@ fn compute_styles(input: LayoutInput<'_>) -> Result<Styles, LoadError> {
             cancellation,
             applied_files.map(|applied| (applied, network.map(|session| &**session))),
         );
-        let arc_db = std::sync::Arc::new(loaded.clone().into_owned());
+        let arc_db = std::sync::Arc::clone(&loaded);
         font_faces.resolved = Some(loaded);
-        ComputeContext {
-            viewport_width: width,
-            viewport_height: height,
-            ..ComputeContext::with_fonts(arc_db)
-        }
+        arc_db
     } else {
-        base_compute
+        base_fonts
     };
-    let mut cx = MatchContext::html();
-    cx.quirks = mode == DocumentMode::Quirks;
-    let empty_sizes = HashMap::new();
-    let container_sizes = input.container_sizes.unwrap_or(&empty_sizes);
-    let styles = match input.animations {
-        Some(animations) => rustic_style::style_tree_animated(
-            document,
-            document.root(),
-            &cascade,
-            &parser,
-            &cx,
-            &compute,
-            container_sizes,
-            &mut animations.borrow_mut(),
-        ),
-        None => rustic_style::style_tree_with_sizes(
-            document,
-            document.root(),
-            &cascade,
-            &parser,
-            &cx,
-            &compute,
-            container_sizes,
-        ),
+    let has_keyframes = cascade.has_keyframes();
+    let (styles, initial_styled, has_animations_or_transitions) =
+        match (relayout.is_some(), style_key.as_ref()) {
+            (true, Some(_)) if !(input.animations.is_some() && has_keyframes) => {
+                let compute = ComputeContext {
+                    viewport_width: width,
+                    viewport_height: height,
+                    ..ComputeContext::with_fonts(std::sync::Arc::clone(&compute_fonts) as _)
+                };
+                let mut cx = MatchContext::html();
+                cx.quirks = mode == DocumentMode::Quirks;
+                let styled =
+                    rustic_style::StyledDocument::new(document, &cascade, &parser, &cx, &compute)
+                        .map_err(node_error)?;
+                let styles = styled.styles().to_vec();
+                if input.animations.is_some() && styles_have_transitions(&styles) {
+                    (
+                        run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?,
+                        None,
+                        true,
+                    )
+                } else {
+                    (styles, Some(styled), has_keyframes)
+                }
+            }
+            _ => (
+                run_style(&cascade, std::sync::Arc::clone(&compute_fonts))?,
+                None,
+                has_keyframes,
+            ),
+        };
+    if let (Some(cache), Some(key)) = (relayout, cascade_key) {
+        #[cfg(test)]
+        cache.cascade_misses.set(cache.cascade_misses.get() + 1);
+        cache.store_cascade(CachedCascade {
+            key,
+            cascade,
+            sheets: sheets.clone(),
+            font_faces: font_faces.clone(),
+            compute_fonts,
+            has_animations_or_transitions,
+        });
+        if let (Some(style_key), Some(styled)) = (style_key, initial_styled) {
+            #[cfg(test)]
+            cache.last_restyle.set(None);
+            cache.store_styled(style_key, styled);
+        }
     }
-    .map_err(node_error)?;
     check_cancelled(cancellation)?;
     Ok((styles, sheets, font_faces))
 }
@@ -3659,7 +3919,12 @@ fn fonts() -> &'static rustic_text::FontDatabase {
 
 /// The fonts one document lays out and paints with: [`fonts`], plus the
 /// faces its `@font-face` rules load ([`crate::web_fonts`]).
-type DocumentFonts = std::borrow::Cow<'static, rustic_text::FontDatabase>;
+type DocumentFonts = std::sync::Arc<rustic_text::FontDatabase>;
+
+fn default_fonts_arc() -> DocumentFonts {
+    static DEFAULT: std::sync::OnceLock<DocumentFonts> = std::sync::OnceLock::new();
+    std::sync::Arc::clone(DEFAULT.get_or_init(|| std::sync::Arc::new(fonts().clone())))
+}
 
 /// Load the `@font-face` sources of a document under the image policy:
 /// through the applied snapshot (and network session) when there is one,
@@ -3672,11 +3937,11 @@ fn document_fonts(
     applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
 ) -> DocumentFonts {
     if let Some(resolved) = &font_rules.resolved {
-        return resolved.clone();
+        return std::sync::Arc::clone(resolved);
     }
     let mut db = document_face_fonts(font_rules, path, limits, cancellation, applied);
     if !font_rules.palettes.is_empty() {
-        db.to_mut().set_palette_values(font_rules.palettes.clone());
+        std::sync::Arc::make_mut(&mut db).set_palette_values(font_rules.palettes.clone());
     }
     db
 }
@@ -3688,10 +3953,9 @@ fn document_face_fonts(
     cancellation: &CancellationToken,
     applied: Option<(&AppliedLocalFiles, Option<&dyn crate::network::Session>)>,
 ) -> DocumentFonts {
-    use std::borrow::Cow;
     let rules = &font_rules.faces;
     if rules.is_empty() {
-        return Cow::Borrowed(fonts());
+        return default_fonts_arc();
     }
     if let Some((applied_files, Some(session))) = applied {
         let outcome = crate::web_fonts::load_session_web_fonts(
@@ -3704,7 +3968,9 @@ fn document_face_fonts(
             Some(applied_files),
             &font_rules.script_data,
         );
-        return outcome.database.map_or(Cow::Borrowed(fonts()), Cow::Owned);
+        return outcome
+            .database
+            .map_or_else(default_fonts_arc, std::sync::Arc::new);
     }
     let root = path.parent();
     let chunk = limits.read_chunk_bytes;
@@ -3744,7 +4010,7 @@ fn document_face_fonts(
             }
         },
     );
-    loaded.map_or(Cow::Borrowed(fonts()), Cow::Owned)
+    loaded.map_or_else(default_fonts_arc, std::sync::Arc::new)
 }
 
 #[derive(Clone, Copy)]
@@ -3776,14 +4042,268 @@ struct LayoutInput<'a> {
     container_sizes: Option<&'a HashMap<rustic_dom::NodeId, rustic_style::ContainerSize>>,
 }
 
-/// A document's layout kept between flushes or frames: the next layout
-/// relays out only what changed (`rustic_layout::IncrementalLayout`) while
-/// the fonts stay the same.
+/// Deterministic FNV-1a hasher for stylesheet fingerprinting.
+struct FnvHasher(u64);
+
+impl FnvHasher {
+    fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::hash::Hasher for FnvHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 ^= u64::from(byte);
+            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+}
+
+fn hash_value(hasher: &mut FnvHasher, value: impl std::hash::Hash) {
+    value.hash(hasher);
+}
+
+fn hash_opt_attr(hasher: &mut FnvHasher, element: rustic_style::DomElement<'_>, name: &str) {
+    match crate::reftest::attribute(element, name) {
+        Some(value) => {
+            hash_value(hasher, 1u8);
+            hash_value(hasher, value);
+        }
+        None => hash_value(hasher, 0u8),
+    }
+}
+
+fn is_stylesheet_link_rel(rel: &str) -> bool {
+    rel.split(['\t', '\n', '\x0c', '\r', ' '])
+        .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+}
+
+/// Fingerprint of `<base href>`, `<style>`, and stylesheet `<link>` nodes across
+/// the document and any shadow trees, matching `document_cascade_with`.
+fn stylesheet_fingerprint(document: &Document) -> Option<(u64, usize, usize)> {
+    use rustic_style::ElementView;
+    use std::hash::Hasher;
+    let mut hasher = FnvHasher::new();
+    let mut count = 0usize;
+    let mut total_bytes = 0usize;
+    let mut seen_base = false;
+    let mut walks = vec![(document.walk(document.root()).ok()?, 0u64)];
+    while let Some((walk, context_tag)) = walks.last_mut() {
+        let context_tag = *context_tag;
+        let Some((id, _)) = walk.next() else {
+            walks.pop();
+            continue;
+        };
+        let Some(element) = rustic_style::DomElement::new(document, id) else {
+            continue;
+        };
+        if let Ok(rustic_dom::NodeKind::Element(data)) = document.node(id).map(|n| n.kind()) {
+            if let Some(shadow_root) = data.shadow_root() {
+                let mut ctx = FnvHasher::new();
+                hash_value(&mut ctx, shadow_root);
+                walks.push((document.walk(shadow_root).ok()?, ctx.finish()));
+            }
+        }
+        let is_html = element.namespace() == Some(rustic_dom::HTML_NAMESPACE);
+        let is_svg = element.namespace() == Some(rustic_dom::SVG_NAMESPACE);
+        let local = element.local_name();
+        if is_html && local == "base" && !seen_base {
+            if let Some(href) = crate::reftest::attribute(element, "href") {
+                seen_base = true;
+                hash_value(&mut hasher, 1u8);
+                hash_value(&mut hasher, href);
+            }
+        } else if (is_html || is_svg) && local == "style" {
+            count = count.saturating_add(1);
+            hash_value(&mut hasher, 2u8);
+            hash_value(&mut hasher, id);
+            hash_value(&mut hasher, context_tag);
+            hash_opt_attr(&mut hasher, element, "type");
+            hash_opt_attr(&mut hasher, element, "media");
+            hash_opt_attr(&mut hasher, element, "nonce");
+            let mut text_bytes = 0usize;
+            if let Ok(children) = document.children(id) {
+                for child in children {
+                    if let Ok(rustic_dom::NodeKind::Text(data)) =
+                        document.node(child).map(|n| n.kind())
+                    {
+                        for &unit in data.as_units() {
+                            hasher.write(&unit.to_le_bytes());
+                            text_bytes = text_bytes.saturating_add(2);
+                        }
+                    }
+                }
+            }
+            hash_value(&mut hasher, text_bytes);
+            total_bytes = total_bytes.saturating_add(text_bytes);
+        } else if is_html && local == "link" {
+            let Some(rel) = crate::reftest::attribute(element, "rel") else {
+                continue;
+            };
+            if !is_stylesheet_link_rel(&rel) {
+                continue;
+            }
+            count = count.saturating_add(1);
+            hash_value(&mut hasher, 3u8);
+            hash_value(&mut hasher, id);
+            hash_value(&mut hasher, context_tag);
+            hash_value(&mut hasher, rel);
+            hash_opt_attr(&mut hasher, element, "href");
+            hash_opt_attr(&mut hasher, element, "type");
+            hash_opt_attr(&mut hasher, element, "media");
+            hash_opt_attr(&mut hasher, element, "disabled");
+        }
+    }
+    Some((hasher.finish(), count, total_bytes))
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct CascadeCacheKey {
+    stylesheet_fingerprint: (u64, usize, usize),
+    mode: DocumentMode,
+    encoding: Encoding,
+    document_url: Option<String>,
+    local_path: Option<PathBuf>,
+    applied_version: u64,
+    adopted_stylesheets: Vec<(Option<rustic_dom::NodeId>, String)>,
+    viewport_bits: (u64, u64),
+    scale_bits: u64,
+    zoom_bits: u64,
+    print: bool,
+    run_scripts: bool,
+    csp_empty: bool,
+}
+
+impl CascadeCacheKey {
+    fn from_input(input: LayoutInput<'_>) -> Option<Self> {
+        let applied = input.applied_files?;
+        if !input.script_fonts.is_empty() {
+            return None;
+        }
+        let viewport = input.view.viewport();
+        let (document_url, local_path) = match input.network {
+            Some(session) => (Some(session.document_url().serialize()), None),
+            None => (None, Some(input.path.to_path_buf())),
+        };
+        Some(Self {
+            stylesheet_fingerprint: stylesheet_fingerprint(input.document)?,
+            mode: input.mode,
+            encoding: input.encoding,
+            document_url,
+            local_path,
+            applied_version: applied.version(),
+            adopted_stylesheets: input.adopted_stylesheets.to_vec(),
+            viewport_bits: (
+                viewport.width().get().to_bits(),
+                viewport.height().get().to_bits(),
+            ),
+            scale_bits: input.view.scale().get().to_bits(),
+            zoom_bits: input.view.zoom().to_bits(),
+            print: input.limits.print,
+            run_scripts: input.limits.run_scripts,
+            csp_empty: input.network.is_none_or(|session| session.csp().is_empty()),
+        })
+    }
+}
+
+fn styles_have_transitions(styles: &[rustic_style::ElementStyle]) -> bool {
+    let initial_duration = rustic_css::PropertyId::TransitionDuration.initial_value();
+    let initial_delay = rustic_css::PropertyId::TransitionDelay.initial_value();
+    styles.iter().any(|style| {
+        style
+            .computed
+            .get(rustic_css::PropertyId::TransitionDuration)
+            != &initial_duration
+            || style.computed.get(rustic_css::PropertyId::TransitionDelay) != &initial_delay
+    })
+}
+
+struct CachedCascade {
+    key: CascadeCacheKey,
+    cascade: rustic_style::Cascade,
+    sheets: Vec<rustic_style::StyleElementSheet>,
+    font_faces: FontRules,
+    compute_fonts: std::sync::Arc<rustic_text::FontDatabase>,
+    has_animations_or_transitions: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct StyleResultKey {
+    mutation_revision: u64,
+    cascade_key: CascadeCacheKey,
+}
+
+impl StyleResultKey {
+    fn from_input(input: LayoutInput<'_>, cascade_key: &CascadeCacheKey) -> Option<Self> {
+        let mutation_revision = input.document.mutation_revision()?;
+        if let Some(animations) = input.animations {
+            let animations = animations.borrow();
+            if animations.wants_frames() || animations.animations().next().is_some() {
+                return None;
+            }
+        }
+        if input.container_sizes.is_some_and(|sizes| !sizes.is_empty()) {
+            return None;
+        }
+        Some(Self {
+            mutation_revision,
+            cascade_key: cascade_key.clone(),
+        })
+    }
+}
+
+struct CachedStyles {
+    key: StyleResultKey,
+    styled: rustic_style::StyledDocument,
+}
+
+fn map_style_mutation(mutation: &rustic_dom::StyleMutation) -> rustic_style::Mutation {
+    match mutation {
+        rustic_dom::StyleMutation::Attribute { element, local } => {
+            rustic_style::Mutation::Attribute {
+                element: *element,
+                local: local.clone(),
+            }
+        }
+        rustic_dom::StyleMutation::Children { parent } => {
+            rustic_style::Mutation::Children { parent: *parent }
+        }
+        rustic_dom::StyleMutation::Text { node } => rustic_style::Mutation::Text { node: *node },
+        rustic_dom::StyleMutation::Everything => rustic_style::Mutation::Everything,
+    }
+}
+
+/// A document's layout, parsed cascade, fonts, and incrementally maintained
+/// computed styles kept between flushes or frames: unchanged stylesheets skip
+/// re-parsing and `@font-face` reloading, unchanged DOM revisions skip
+/// restyling, dirty DOM mutations restyle only affected elements via
+/// `rustic_style::StyledDocument`, and layout relays out only what changed
+/// (`rustic_layout::IncrementalLayout`) while the fonts stay the same.
 #[derive(Default)]
 pub(crate) struct RelayoutCache {
-    state: RefCell<Option<(rustic_text::FontDatabase, rustic_layout::IncrementalLayout)>>,
+    state: RefCell<
+        Option<(
+            std::sync::Arc<rustic_text::FontDatabase>,
+            rustic_layout::IncrementalLayout,
+        )>,
+    >,
+    cascade: RefCell<Option<CachedCascade>>,
+    styles: RefCell<Option<CachedStyles>>,
     /// Updates that reused the layout, relaid out one subtree or all.
     counts: std::cell::Cell<[u64; 3]>,
+    #[cfg(test)]
+    cascade_hits: std::cell::Cell<u64>,
+    #[cfg(test)]
+    cascade_misses: std::cell::Cell<u64>,
+    #[cfg(test)]
+    style_hits: std::cell::Cell<u64>,
+    #[cfg(test)]
+    last_restyle: std::cell::Cell<Option<rustic_style::RestyleStats>>,
 }
 
 impl std::fmt::Debug for RelayoutCache {
@@ -3795,13 +4315,20 @@ impl std::fmt::Debug for RelayoutCache {
 }
 
 impl RelayoutCache {
+    /// Drop cached layout, cascade, and style state (under memory pressure).
+    pub(crate) fn clear(&self) {
+        *self.state.borrow_mut() = None;
+        *self.cascade.borrow_mut() = None;
+        *self.styles.borrow_mut() = None;
+    }
+
     /// Lay out `tree`, reusing the previous layout where nothing changed.
     fn layout(
         &self,
         tree: &rustic_layout::BoxTree,
         viewport: rustic_layout::CssSize,
         limits: rustic_layout::LayoutLimits,
-        fonts: &rustic_text::FontDatabase,
+        fonts: &std::sync::Arc<rustic_text::FontDatabase>,
         cancellation: &CancellationToken,
     ) -> Result<rustic_layout::BlockLayout, rustic_layout::FlowError> {
         let mut state = self.state.borrow_mut();
@@ -3820,7 +4347,11 @@ impl RelayoutCache {
                     Some(fonts),
                     cancellation,
                 )?;
-                (fonts.clone(), layout, rustic_layout::Relayout::Full)
+                (
+                    std::sync::Arc::clone(fonts),
+                    layout,
+                    rustic_layout::Relayout::Full,
+                )
             }
         };
         let mut counts = self.counts.get();
@@ -3835,10 +4366,66 @@ impl RelayoutCache {
         Ok(result)
     }
 
+    fn cached_styles(&self, key: &StyleResultKey) -> Option<Styles> {
+        let styles_ref = self.styles.borrow();
+        let cached_styles = styles_ref.as_ref()?;
+        if cached_styles.key != *key {
+            return None;
+        }
+        let cascade_ref = self.cascade.borrow();
+        let cached_cascade = cascade_ref.as_ref()?;
+        if cached_cascade.key != key.cascade_key {
+            return None;
+        }
+        #[cfg(test)]
+        {
+            self.style_hits.set(self.style_hits.get() + 1);
+            self.last_restyle.set(Some(rustic_style::RestyleStats {
+                recomputed: 0,
+                reused: cached_styles.styled.styles().len(),
+            }));
+        }
+        Some((
+            cached_styles.styled.styles().to_vec(),
+            cached_cascade.sheets.clone(),
+            cached_cascade.font_faces.clone(),
+        ))
+    }
+
+    fn has_cascade(&self, key: &CascadeCacheKey) -> bool {
+        self.cascade
+            .borrow()
+            .as_ref()
+            .is_some_and(|cached| cached.key == *key)
+    }
+
+    fn store_cascade(&self, cached: CachedCascade) {
+        self.styles.borrow_mut().take();
+        *self.cascade.borrow_mut() = Some(cached);
+    }
+
+    fn store_styled(&self, key: StyleResultKey, styled: rustic_style::StyledDocument) {
+        *self.styles.borrow_mut() = Some(CachedStyles { key, styled });
+    }
+
     /// How many layouts were reused, relaid out in one subtree, or in full.
     #[cfg(test)]
     pub(crate) fn counts(&self) -> [u64; 3] {
         self.counts.get()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cascade_stats(&self) -> (u64, u64, u64) {
+        (
+            self.cascade_hits.get(),
+            self.cascade_misses.get(),
+            self.style_hits.get(),
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn last_restyle(&self) -> Option<rustic_style::RestyleStats> {
+        self.last_restyle.get()
     }
 }
 
@@ -6888,7 +7475,6 @@ mod tests {
             find: None,
             width: 1,
             height: 1,
-            pixels: vec![0; 4],
             found: None,
         });
 
@@ -6930,5 +7516,217 @@ mod tests {
         assert!(!cache.laidout_matches(Some(&key2)));
         assert!(cache.hit_list(Some(&key2), &scroll).is_none());
         assert!(cache.surface(Some(&key2), &scroll, &None).is_none());
+    }
+
+    #[test]
+    fn relayout_cache_reuses_cascade_and_styles_and_invalidates_on_style_edit() {
+        let html = "<!doctype html><head><style id='s'>p { color: rgb(1, 2, 3); }</style></head><body><input id='i'><p id='p'>Hello</p></body>";
+        let file = TempFile::new(html.as_bytes());
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let view = default_view();
+        let applied = AppliedLocalFiles::new(4, 1024);
+        let relayout = RelayoutCache::default();
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(rustic_engine::TaskLimits::default(), ManualClock::default())
+            .unwrap();
+
+        let compute_with = |scripted: &rustic_engine::ScriptedDocument<ManualClock>,
+                            controls: &ControlStates| {
+            let engine_doc = scripted.document();
+            let input = LayoutInput {
+                applied_files: Some(&applied),
+                controls: Some(controls),
+                relayout: Some(&relayout),
+                ..LayoutInput::new(&engine_doc, &file.0, limits, view, Some(&applied), None)
+            };
+            compute_styles(input).expect("compute_styles")
+        };
+
+        // 1. Cold miss parses cascade and computes styles.
+        let controls1 = ControlStates::new();
+        let _ = compute_with(&scripted, &controls1);
+        assert_eq!(relayout.cascade_stats(), (0, 1, 0));
+
+        // 2. Typing into a control without mutating the DOM reuses cached styles directly.
+        let mut controls2 = ControlStates::new();
+        let input_node = {
+            let doc = scripted.document();
+            doc.parsed()
+                .document()
+                .walk(doc.parsed().document().root())
+                .unwrap()
+                .map(|(id, _)| id)
+                .find(|&id| {
+                    matches!(
+                        doc.parsed().document().node(id).unwrap().kind(),
+                        rustic_dom::NodeKind::Element(e) if e.name().local() == "input"
+                    )
+                })
+                .unwrap()
+        };
+        controls2.insert(
+            input_node,
+            rustic_layout::ControlState {
+                value: Some("hi".encode_utf16().collect()),
+                checked: None,
+            },
+        );
+        let _ = compute_with(&scripted, &controls2);
+        assert_eq!(relayout.cascade_stats(), (0, 1, 1));
+
+        // 3. Mutating an unrelated DOM attribute reuses the parsed Cascade (skips CSS re-parse).
+        let run_js = |scripted: &mut rustic_engine::ScriptedDocument<ManualClock>, code: &str| {
+            scripted
+                .schedule_script(
+                    Duration::ZERO,
+                    rustic_js::Source::from_str_limited(code, code.len()).unwrap(),
+                )
+                .unwrap();
+            while scripted.run_next().unwrap().is_some() {}
+        };
+        run_js(&mut scripted, "document.body.setAttribute('data-k', 'v');");
+        let _ = compute_with(&scripted, &controls2);
+        assert_eq!(relayout.cascade_stats(), (1, 1, 1));
+
+        // 4. Editing a <style> element invalidates the cached Cascade and reflects the new color.
+        run_js(
+            &mut scripted,
+            "document.getElementById('s').textContent = 'p { color: rgb(9, 8, 7); }';",
+        );
+        let (styles, _, _) = compute_with(&scripted, &controls2);
+        assert_eq!(relayout.cascade_stats(), (1, 2, 1));
+        let doc = scripted.document();
+        let p_color = styles
+            .iter()
+            .find(|s| {
+                matches!(
+                    doc.parsed().document().node(s.node).unwrap().kind(),
+                    rustic_dom::NodeKind::Element(e) if e.name().local() == "p"
+                )
+            })
+            .unwrap()
+            .computed
+            .get(PropertyId::Color);
+        assert_eq!(
+            p_color,
+            &rustic_css::PropertyValue::Color(rustic_css::Color::rgb(9, 8, 7))
+        );
+    }
+
+    #[test]
+    fn relayout_cache_incrementally_restyles_dirty_elements_and_matches_full() {
+        let mut html = String::from(
+            "<!doctype html><head><style>.hot { color: rgb(200, 10, 20); } p { color: rgb(1, 2, 3); }</style></head><body>",
+        );
+        for i in 0..30 {
+            html.push_str(&format!("<p id='p{i}'>Item {i}</p>"));
+        }
+        html.push_str("</body>");
+        let file = TempFile::new(html.as_bytes());
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let view = default_view();
+        let applied = AppliedLocalFiles::new(4, 1024);
+        let relayout = RelayoutCache::default();
+        let mut scripted = loaded
+            .document
+            .into_scripted_with_clock(rustic_engine::TaskLimits::default(), ManualClock::default())
+            .unwrap();
+        scripted.enable_style_mutation_log();
+
+        let run_js = |scripted: &mut rustic_engine::ScriptedDocument<ManualClock>, code: &str| {
+            scripted
+                .schedule_script(
+                    Duration::ZERO,
+                    rustic_js::Source::from_str_limited(code, code.len()).unwrap(),
+                )
+                .unwrap();
+            while scripted.run_next().unwrap().is_some() {}
+        };
+        let compute_with = |scripted: &rustic_engine::ScriptedDocument<ManualClock>,
+                            cache: Option<&RelayoutCache>| {
+            let engine_doc = scripted.document();
+            let input = LayoutInput {
+                applied_files: Some(&applied),
+                relayout: cache,
+                ..LayoutInput::new(&engine_doc, &file.0, limits, view, Some(&applied), None)
+            };
+            compute_styles(input).expect("compute_styles")
+        };
+
+        // 1. Cold build populates Cascade and StyledDocument.
+        let (initial, _, _) = compute_with(&scripted, Some(&relayout));
+        let total = initial.len();
+        assert!(total >= 30);
+        assert_eq!(relayout.cascade_stats(), (0, 1, 0));
+
+        // 2. Setting an unused attribute recomputes 0 elements.
+        run_js(
+            &mut scripted,
+            "document.getElementById('p5').setAttribute('data-unused', '1');",
+        );
+        let (after_unused, _, _) = compute_with(&scripted, Some(&relayout));
+        let stats_unused = relayout.last_restyle().expect("incremental restyle stats");
+        assert_eq!(stats_unused.recomputed, 0);
+        assert_eq!(stats_unused.reused, total);
+        let (fresh_unused, _, _) = compute_with(&scripted, None);
+        assert_eq!(after_unused, fresh_unused);
+
+        // 3. Toggling a matched class recomputes strictly fewer than all elements.
+        run_js(
+            &mut scripted,
+            "document.getElementById('p5').className = 'hot';",
+        );
+        let (after_hot, _, _) = compute_with(&scripted, Some(&relayout));
+        let stats_hot = relayout.last_restyle().expect("incremental restyle stats");
+        assert!(
+            stats_hot.recomputed > 0 && stats_hot.recomputed < total,
+            "{stats_hot:?} total={total}"
+        );
+        let (fresh_hot, _, _) = compute_with(&scripted, None);
+        assert_eq!(after_hot, fresh_hot);
+    }
+
+    #[test]
+    fn relayout_cache_clear_and_document_fonts_arc_sharing() {
+        let html = "<!doctype html><body><p>Hello</p></body>";
+        let file = TempFile::new(html.as_bytes());
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let view = default_view();
+        let applied = AppliedLocalFiles::new(4, 1024);
+        let relayout = RelayoutCache::default();
+
+        let input = LayoutInput {
+            applied_files: Some(&applied),
+            relayout: Some(&relayout),
+            ..loaded.layout_input(&file.0, limits, view)
+        };
+        let laid1 = block_layout(input).expect("first layout");
+        let laid2 = block_layout(input).expect("second layout");
+        assert!(std::sync::Arc::ptr_eq(&laid1.5, &laid2.5));
+        assert_eq!(relayout.cascade_stats(), (0, 1, 1));
+
+        // RelayoutCache::clear() empties state, cascade, and styles.
+        relayout.clear();
+        assert!(relayout.state.borrow().is_none());
+        assert!(relayout.cascade.borrow().is_none());
+        assert!(relayout.styles.borrow().is_none());
+        let _laid3 = block_layout(input).expect("layout after clear");
+        assert_eq!(relayout.cascade_stats(), (0, 2, 1));
+
+        // AppliedLocalFiles::clear_decoded_images() evicts cached decoded images.
+        let image = std::sync::Arc::new(rustic_paint::Image::new(2, 2, vec![0; 16]).unwrap());
+        let key = "file:///page/img.png".to_owned();
+        let version = applied.version();
+        applied.cache_decoded_image(key.clone(), version, image, 64);
+        assert!(applied.decoded_image(&key, version).is_some());
+        applied.clear_decoded_images();
+        assert!(applied.decoded_image(&key, version).is_none());
     }
 }

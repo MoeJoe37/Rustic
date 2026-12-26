@@ -350,6 +350,14 @@ impl AppliedLocalFiles {
         state.decoded_bytes += bytes;
     }
 
+    /// Drop every cached decoded image and reset the decoded byte counter.
+    pub(crate) fn clear_decoded_images(&self) {
+        if let Ok(mut state) = self.state.try_borrow_mut() {
+            state.decoded_images.clear();
+            state.decoded_bytes = 0;
+        }
+    }
+
     /// Whether `url` already has an applied result (bytes or a failure).
     pub(crate) fn contains(&self, url: &Url) -> bool {
         self.state

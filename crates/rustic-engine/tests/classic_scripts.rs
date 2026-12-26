@@ -793,3 +793,19 @@ fn the_engine_code_cache_is_shared_within_an_origin_only() {
     assert_eq!(cache.borrow().stats().hits, 1, "another origin hit");
     assert_eq!(cache.borrow().stats().inserts, 2);
 }
+
+#[test]
+fn browser_default_jit_runs_hot_loops_in_scripted_document() {
+    let mut engine = Engine::new(1);
+    let mut loader = load(&mut engine, ManualClock::default());
+    loader.feed(b"<!doctype html><body></body>").unwrap();
+    loader.close_input().unwrap();
+    let mut document = loader.take_document().unwrap().unwrap();
+    check(
+        &mut document,
+        "function hot(n) { var s = 0; for (var i = 0; i < n; i++) { s += (i * 3) % 7; } return s; }
+         var total = 0;
+         for (var r = 0; r < 10; r++) total += hot(500);
+         if (total !== 15000) throw new Error('unexpected total: ' + total);",
+    );
+}

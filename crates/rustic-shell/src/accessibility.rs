@@ -313,9 +313,9 @@ pub(crate) fn tree_update(
     title: &str,
     size: (u32, u32),
     scale: f64,
-    top: f64,
+    offset: (f64, f64),
 ) -> TreeUpdate {
-    let mut update = page_update(page, title, size, scale, top);
+    let mut update = page_update(page, title, size, scale, offset);
     if chrome.is_empty() {
         return update;
     }
@@ -338,7 +338,7 @@ fn page_update(
     title: &str,
     size: (u32, u32),
     scale: f64,
-    top: f64,
+    offset: (f64, f64),
 ) -> TreeUpdate {
     let mut window = Node::new(Role::Window);
     window.set_label(title);
@@ -371,7 +371,7 @@ fn page_update(
             .map(|child| NodeId(child.0))
             .collect();
         if i == 0 {
-            node.set_transform(Affine::scale(scale) * Affine::translate((0.0, top)));
+            node.set_transform(Affine::scale(scale) * Affine::translate(offset));
         }
         // Editable text: one text run holding the value, so assistive
         // technology can read characters and move the caret.
@@ -510,7 +510,7 @@ mod tests {
 
     #[test]
     fn the_page_sits_under_the_window_scaled_below_the_strip() {
-        let update = tree_update(Some(&sample()), &[], "Title", (800, 600), 2.0, 30.0);
+        let update = tree_update(Some(&sample()), &[], "Title", (800, 600), 2.0, (62., 30.0));
         assert_eq!(update.focus, NodeId(3));
         let get = |id: NodeId| {
             update
@@ -526,7 +526,7 @@ mod tests {
         let doc = get(NodeId(1));
         assert_eq!(doc.role(), Role::Document);
         let corner = *doc.transform().unwrap() * accesskit::Point::new(10.0, 20.0);
-        assert_eq!((corner.x, corner.y), (20.0, 100.0));
+        assert_eq!((corner.x, corner.y), (144.0, 100.0));
         let button = get(NodeId(2));
         assert_eq!(button.role(), Role::Button);
         assert_eq!(button.label(), Some("Send"));
@@ -546,7 +546,12 @@ mod tests {
             (1, 2)
         );
         // Without a page, only the window.
-        assert_eq!(tree_update(None, &[], "T", (1, 1), 1.0, 0.0).nodes.len(), 1);
+        assert_eq!(
+            tree_update(None, &[], "T", (1, 1), 1.0, (0., 0.))
+                .nodes
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -627,7 +632,7 @@ mod tests {
                 focused: true,
             },
         ];
-        let update = tree_update(Some(&sample()), &chrome, "T", (800, 600), 2.0, 77.0);
+        let update = tree_update(Some(&sample()), &chrome, "T", (800, 600), 2.0, (0., 77.0));
         let window = &update.nodes.iter().find(|(id, _)| *id == WINDOW).unwrap().1;
         assert_eq!(window.children()[0], STRIP);
         assert_eq!(window.children().len(), 2);

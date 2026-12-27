@@ -2414,6 +2414,13 @@ impl<'a> Broker<'a> {
 
     fn handle(&mut self, request: RendererMessage) -> BrokerMessage {
         match request {
+            RendererMessage::PollImage { id, url } => {
+                let pending = match (&self.grant, Url::parse(&url, None)) {
+                    (Grant::Network(session), Ok(url)) => session.image_pending(&url),
+                    _ => false,
+                };
+                BrokerMessage::ImagePending { id, pending }
+            }
             RendererMessage::Prefetch { id, requests } => {
                 self.prefetch(requests);
                 BrokerMessage::Prefetched { id }

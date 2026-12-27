@@ -1652,6 +1652,12 @@ impl<C: Clock> ScriptedDocument<C> {
         Ok(self.pending.queue.borrow().delay(self.clock.now()))
     }
 
+    /// Whether a task is eligible for `run_next` without advancing the clock
+    /// or polling external sources. This does not consume a scheduling turn.
+    pub fn has_ready_task(&self) -> bool {
+        self.pending.queue.borrow().has_ready_task(self.clock.now())
+    }
+
     /// Whether the next eligible task at the current clock time publishes a
     /// resource without entering JS. A manual-clock host can use this to
     /// enforce a script-turn budget before pumping the next task.

@@ -57,6 +57,10 @@ struct Shell<C: Content> {
     recreations: u32,
     /// Settled frames presented.
     presented: u32,
+    trace_start: Option<Instant>,
+    settled_input: Option<Instant>,
+    sequence: u64,
+    last_input: Option<Instant>,
     error: Option<String>,
     /// The cursor, in device pixels.
     cursor: (f64, f64),
@@ -64,6 +68,7 @@ struct Shell<C: Content> {
     strip: u32,
     /// The trusted left vertical sidebar's width in device pixels at the last frame.
     sidebar: u32,
+    sidebar_pressed: bool,
     /// The platform accessibility bridge (ADR 0073).
     adapter: Option<accesskit_winit::Adapter>,
     proxy: EventLoopProxy<accesskit_winit::Event>,
@@ -280,6 +285,32 @@ impl<C: Content> Shell<C> {
             let error = format!("cannot present the frame: {error}");
             return self.surface_lost(event_loop, error);
         }
+        if let Some(origin) = self.trace_start {
+            // Timestamp before encoding any screenshot. A submitted buffer
+            // may still be an intermediate frame while the renderer is busy.
+            let now = Instant::now();
+            if painted.settled {
+                let response = self
+                    .settled_input
+                    .take()
+                    .map(|t| now.duration_since(t).as_micros());
+                eprintln!(
+                    "rustic-live {{\"event\":\"settled_present\",\"frame\":{},\"input\":{},\"elapsed_us\":{},\"input_us\":{}}}",
+                    u64::from(self.presented) + 1,
+                    self.sequence,
+                    now.duration_since(origin).as_micros(),
+                    response.map_or_else(|| "null".to_owned(), |us| us.to_string())
+                );
+            }
+            if let Some(start) = self.last_input.take() {
+                eprintln!(
+                    "rustic-live {{\"event\":\"next_present\",\"input\":{},\"us\":{},\"settled\":{}}}",
+                    self.sequence,
+                    now.duration_since(start).as_micros(),
+                    painted.settled
+                );
+            }
+        }
         self.recreations = 0;
         self.sync_window_state();
         if self.accessible {
@@ -334,7 +365,14 @@ impl<C: Content> Shell<C> {
         let tree = self.tree.as_ref();
         let chrome = &self.chrome_nodes;
         adapter.update_if_active(|| {
-            accessibility::tree_update(tree, chrome, title, (size.width, size.height), scale, top)
+            accessibility::tree_update(
+                tree,
+                chrome,
+                title,
+                (size.width, size.height),
+                scale,
+                (f64::from(self.sidebar) / scale, top),
+            )
         });
     }
 
@@ -500,6 +538,11 @@ impl<C: Content> Shell<C> {
     /// Hand one input to the content and apply the shell's defaults to
     /// what it leaves.
     fn deliver(&mut self, event_loop: &ActiveEventLoop, input: &Input) {
+        if self.trace_start.is_some() && !matches!(input, Input::PageHover(..)) {
+            self.sequence += 1;
+            self.last_input = Some(Instant::now());
+            self.settled_input = self.last_input;
+        }
         let response = self.content.input(input);
         self.respond(event_loop, response);
         if response.handled {
@@ -548,10 +591,17 @@ impl<C: Content> Shell<C> {
 
     fn middle_click(&mut self, event_loop: &ActiveEventLoop) {
         let (x, y) = self.cursor;
-        if y < f64::from(self.strip) || x < f64::from(self.sidebar) {
+        if y < f64::from(self.strip) {
             return;
         }
         let scale = self.scale();
+        if x < f64::from(self.sidebar) {
+            self.deliver(
+                event_loop,
+                &Input::SidebarMiddleClick(x / scale, (y - f64::from(self.strip)) / scale),
+            );
+            return;
+        }
         let input = Input::PageMiddleClick(
             (x - f64::from(self.sidebar)) / scale,
             (y - f64::from(self.strip)) / scale,
@@ -587,9 +637,14 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
                 if let Some(index) = accessibility::strip_index(request.target_node) {
                     if let Some(control) = self.chrome_nodes.get(index) {
                         let (x, y, w, h) = control.bounds;
-                        let response = self
-                            .content
-                            .input(&crate::Input::ChromeClick(x + w / 2.0, y + h / 2.0));
+                        let top = f64::from(self.strip) / self.scale();
+                        let centre = (x + w / 2., y + h / 2.);
+                        let input = if centre.1 >= top {
+                            Input::SidebarClick(centre.0, centre.1 - top)
+                        } else {
+                            Input::ChromeClick(centre.0, centre.1)
+                        };
+                        let response = self.content.input(&input);
                         if response.redraw || response.handled {
                             self.update_accessibility();
                             if let Some(window) = &self.window {
@@ -707,7 +762,22 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
-            } => self.click(event_loop),
+            } => {
+                self.sidebar_pressed = self.cursor.0 < f64::from(self.sidebar)
+                    && self.cursor.1 >= f64::from(self.strip);
+                self.click(event_loop);
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                ..
+            } if std::mem::take(&mut self.sidebar_pressed) => {
+                let (x, y) = self.cursor;
+                let top = f64::from(self.strip);
+                let pos = (x >= 0. && x < f64::from(self.sidebar) && y >= top)
+                    .then(|| (x / self.scale(), (y - top) / self.scale()));
+                self.deliver(event_loop, &Input::SidebarDrop(pos));
+            }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Middle,
@@ -720,7 +790,16 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
                     }
                     MouseScrollDelta::PixelDelta(p) => ScrollInput::Pixels(p.x, p.y),
                 };
-                self.deliver(event_loop, &Input::Scroll(scroll));
+                let over_sidebar = self.cursor.0 < f64::from(self.sidebar)
+                    && self.cursor.1 >= f64::from(self.strip);
+                self.deliver(
+                    event_loop,
+                    &if over_sidebar {
+                        Input::SidebarScroll(scroll)
+                    } else {
+                        Input::Scroll(scroll)
+                    },
+                );
             }
             WindowEvent::KeyboardInput {
                 event:
@@ -822,10 +901,15 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
         surface: None,
         recreations: 0,
         presented: 0,
+        trace_start: std::env::var_os("RUSTIC_PHASE_TIMING").map(|_| Instant::now()),
+        settled_input: None,
+        sequence: 0,
+        last_input: None,
         error: None,
         cursor: (0.0, 0.0),
         strip: 0,
         sidebar: 0,
+        sidebar_pressed: false,
         modifiers: Modifiers::default(),
         occluded: false,
         visible: false,

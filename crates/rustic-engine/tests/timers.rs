@@ -22,6 +22,24 @@ fn document(engine: &mut Engine, limits: TaskLimits) -> ScriptedDocument<ManualC
 }
 
 #[test]
+fn frame_budget_can_end_exactly_on_the_final_task() {
+    let mut engine = Engine::new(1);
+    let mut scripts = document(&mut engine, TaskLimits::default());
+    let delay = Duration::from_millis(500);
+    scripts.schedule_script(delay, source("1")).unwrap();
+    scripts.queue_script(source("2")).unwrap();
+    assert!(scripts.has_ready_task());
+    assert_eq!(scripts.run_next(), Ok(Some(ScriptTurn::Completed)));
+    assert!(!scripts.has_ready_task());
+    assert_eq!(scripts.time_until_next_timer(), Ok(Some(delay)));
+    scripts.clock().advance(delay).unwrap();
+    assert!(scripts.has_ready_task());
+    assert_eq!(scripts.run_next(), Ok(Some(ScriptTurn::Completed)));
+    assert!(!scripts.has_ready_task());
+    assert_eq!(scripts.time_until_next_timer(), Ok(None));
+}
+
+#[test]
 fn timer_turns_follow_deadlines_and_alternate_with_immediate_tasks() {
     let mut engine = Engine::new(1);
     let mut scripts = document(&mut engine, TaskLimits::default());

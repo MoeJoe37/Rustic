@@ -453,6 +453,10 @@ impl ScriptQueue {
             && self.throttle.ready_at(now) <= now
     }
 
+    pub(crate) fn has_ready_task(&self, now: Duration) -> bool {
+        !self.immediate.is_empty() || self.timer_has_priority(now)
+    }
+
     pub(crate) fn next_ready_is_resource(&self, now: Duration) -> bool {
         !self.timer_has_priority(now)
             && matches!(self.immediate.front(), Some(Task::ResourceCompletion(_)))

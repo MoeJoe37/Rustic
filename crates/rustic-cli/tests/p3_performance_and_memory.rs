@@ -272,8 +272,11 @@ fn multi_tab_memory_tracker_enforces_per_tab_and_total_budgets() {
 
     // Verify 100-tab SavedSession serialization stays compact (< 128 KiB).
     let session = SavedSession {
+        collapsed: false,
         tabs: (0..100)
             .map(|i| SavedTab {
+                workspace: 0,
+                selected: false,
                 entries: vec![(format!("https://tab{i}.example/"), (0.0, 0.0))],
                 index: 0,
                 pinned: i < 2,

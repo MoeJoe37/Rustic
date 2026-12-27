@@ -91,7 +91,7 @@ pub fn audit_window_tree(
     scale: f64,
     strip_height_css: f64,
 ) -> ScreenReaderAuditReport {
-    let update = tree_update(page, chrome, title, size, scale, strip_height_css);
+    let update = tree_update(page, chrome, title, size, scale, (0., strip_height_css));
     let nodes: HashMap<NodeId, &Node> = update.nodes.iter().map(|(id, n)| (*id, n)).collect();
     let mut violations = Vec::new();
 

@@ -1073,6 +1073,11 @@ pub(crate) trait Session: fmt::Debug {
     /// priority. A session that cannot does nothing, and each loads on
     /// request.
     fn prefetch(&self, _requests: &[Preload]) {}
+
+    /// Advance existing transfers without waiting for a network event.
+    fn image_pending(&self, _url: &Url) -> bool {
+        false
+    }
     /// The `charset` label of a subresource already fetched.
     fn charset_of(&self, url: &Url) -> Option<String>;
     /// Run a script `fetch()`.
@@ -1131,6 +1136,25 @@ impl Session for NetworkSession {
         max_bytes: usize,
     ) -> Result<Vec<u8>, FetchError> {
         self.fetch_resource(url, kind, max_bytes)
+    }
+
+    fn image_pending(&self, url: &Url) -> bool {
+        {
+            let mut fetcher = self.fetcher.borrow_mut();
+            let mut state = self.inflight.borrow_mut();
+            let finished = state
+                .controller
+                .wait(&mut fetcher, Some(std::time::Instant::now()));
+            state.done.extend(finished);
+        }
+        self.pump();
+        let state = self.inflight.borrow();
+        let key = resource_key(url, &ResourceKind::Image);
+        state.queue_keys.contains(&key)
+            || state
+                .ids
+                .get(&key)
+                .is_some_and(|start| !state.done.contains_key(&start.id))
     }
 
     fn prefetch(&self, requests: &[Preload]) {

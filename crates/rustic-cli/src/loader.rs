@@ -1112,7 +1112,10 @@ fn run_scripted_load(
     let settle_now = |document: &mut rustic_engine::ScriptedDocument<ManualClock>,
                       queued: &mut usize,
                       turns: &mut usize| {
-        if animated {
+        if limits.live {
+            document.poll_host_sources()?;
+            Ok(())
+        } else if animated {
             run_ready(document, queued)
         } else if remote_devtools {
             settle_bounded(document, queued, turns, Duration::from_secs(5))
@@ -1351,12 +1354,13 @@ fn run_scripted_load(
 /// for the next frame, so a busy page cannot stall the window.
 const LIVE_TURNS_PER_FRAME: usize = 1_000;
 /// Maximum wall-clock time spent draining script turns per live input or frame.
-const LIVE_TURN_BUDGET: Duration = Duration::from_millis(100);
+const LIVE_TURN_BUDGET: Duration = Duration::from_millis(4);
 /// Most the page's clock advances per live frame.
 const LIVE_MAX_STEP: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, PartialEq)]
 struct LiveLayoutKey {
+    canvas_sizes: HashMap<rustic_dom::NodeId, (u32, u32)>,
     mutation_revision: u64,
     view: rustic_layout::View,
     applied_version: u64,
@@ -1389,6 +1393,29 @@ struct LiveFrameCache {
 }
 
 impl LiveFrameCache {
+    /// Canvas stores are attached after geometry is computed. A replacement
+    /// of equal dimensions affects the display list and surface only.
+    fn refresh_canvases(&mut self, key: Option<&LiveLayoutKey>, input: LayoutInput<'_>) {
+        if !self.laidout_matches(key) {
+            return;
+        }
+        let Some((_, layout)) = &mut self.laidout else {
+            return;
+        };
+        for (&node, image) in input.canvas_images.into_iter().flatten() {
+            if !layout
+                .3
+                .images
+                .get(&node)
+                .is_some_and(|old| std::sync::Arc::ptr_eq(image, old))
+            {
+                layout.3.images.insert(node, image.clone());
+                self.hit_list = None;
+                self.last_surface = None;
+            }
+        }
+    }
+
     fn clear(&mut self) {
         self.laidout = None;
         self.hit_list = None;
@@ -1457,10 +1484,13 @@ fn live_layout_key(input: LayoutInput<'_>) -> Option<LiveLayoutKey> {
             return None;
         }
     }
-    if input.canvas_images.is_some_and(|images| !images.is_empty()) {
-        return None;
-    }
     Some(LiveLayoutKey {
+        canvas_sizes: input
+            .canvas_images
+            .into_iter()
+            .flatten()
+            .map(|(&id, image)| (id, (image.width(), image.height())))
+            .collect(),
         mutation_revision,
         view: input.view,
         applied_version: input.applied_files.map_or(0, AppliedLocalFiles::version),
@@ -1517,14 +1547,23 @@ fn live_page(
         shift: bits & MODIFIER_SHIFT != 0,
         meta: bits & MODIFIER_META != 0,
     };
+    let trace = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
     let run = |document: &mut rustic_engine::ScriptedDocument<ManualClock>| {
         let start = std::time::Instant::now();
+        document.poll_host_sources()?;
         for turn in 0..LIVE_TURNS_PER_FRAME {
             if turn > 0 && start.elapsed() >= LIVE_TURN_BUDGET {
                 break;
             }
+            let task = std::time::Instant::now();
             if document.run_next()?.is_none() {
                 break;
+            }
+            if trace && task.elapsed() >= LIVE_TURN_BUDGET {
+                eprintln!(
+                    "rustic-live {{\"event\":\"long_task\",\"us\":{}}}",
+                    task.elapsed().as_micros()
+                );
             }
         }
         Ok::<(), LoadError>(())
@@ -1548,6 +1587,7 @@ fn live_page(
     let result = (|| -> Result<(), LoadError> {
         loop {
             let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
+            let frame_start = std::time::Instant::now();
             if matches!(input, PageInput::Frame(_)) {
                 frames += 1;
                 if crash_at == Some(frames) {
@@ -1593,6 +1633,7 @@ fn live_page(
                         )
                     };
                     let layout_key = live_layout_key(input);
+                    frame_cache.refresh_canvases(layout_key.as_ref(), input);
                     let point = rustic_layout::CssPx::new(x)
                         .and_then(|x| Ok((x, rustic_layout::CssPx::new(y)?)))
                         .map(|(x, y)| rustic_layout::CssPoint { x, y });
@@ -1846,6 +1887,7 @@ fn live_page(
                         )
                     };
                     let layout_key = live_layout_key(input);
+                    frame_cache.refresh_canvases(layout_key.as_ref(), input);
                     let tree = if frame_cache.laidout_matches(layout_key.as_ref()) {
                         let laidout = &frame_cache.laidout.as_ref().expect("checked").1;
                         tree_of_laidout(input, laidout, &live)?
@@ -1888,6 +1930,18 @@ fn live_page(
                     }
                     if let Some((x, y)) = ask.scroll {
                         document.scroll_viewport(x, y)?;
+                    }
+                    // Present once before collecting any nonblocking images.
+                    if frames > 1 {
+                        if let Some(session) = source.network.as_deref() {
+                            if let Some(url) = applied_files.take_ready_image(session) {
+                                let cap = limits.images.max_file_bytes;
+                                let _ = applied_files.read(&url, cap, || {
+                                    session.fetch(&url, &ResourceKind::Image, cap)
+                                });
+                                document.rendering_inputs_changed()?;
+                            }
+                        }
                     }
                     let step = Duration::from_micros(ask.elapsed_us).min(LIVE_MAX_STEP);
                     document
@@ -1961,8 +2015,15 @@ fn live_page(
                         )
                     };
                     let layout_key = live_layout_key(input);
+                    frame_cache.refresh_canvases(layout_key.as_ref(), input);
                     let owned_fallback;
-                    let laidout: &Laidout = if frame_cache.laidout_matches(layout_key.as_ref()) {
+                    let reuse = frame_cache.laidout_matches(layout_key.as_ref());
+                    if trace {
+                        eprintln!(
+                            "rustic-live {{\"event\":\"layout\",\"frame\":{frames},\"reused\":{reuse}}}"
+                        );
+                    }
+                    let laidout: &Laidout = if reuse {
                         &frame_cache.laidout.as_ref().expect("checked").1
                     } else {
                         let computed = block_layout(input)?;
@@ -2137,7 +2198,17 @@ fn live_page(
                         };
                     last_sent = Some((width, height));
                     drop(engine_document);
-                    let next_frame_us = if document.wants_animation_frame() {
+                    if trace {
+                        eprintln!(
+                            "rustic-live {{\"event\":\"frame\",\"frame\":{frames},\"us\":{},\"images\":{}}}",
+                            frame_start.elapsed().as_micros(),
+                            applied_files.pending_images()
+                        );
+                    }
+                    let next_frame_us = if document.wants_animation_frame()
+                        || document.has_ready_task()
+                        || applied_files.pending_images() > 0
+                    {
                         Some(FRAME_INTERVAL.as_micros() as u64)
                     } else {
                         document
@@ -2642,6 +2713,13 @@ fn queue_discovered_local_resources(
     let mut delivered = 0usize;
     for (url, kind) in requests {
         check_cancelled(cancellation)?;
+        if limits.live
+            && kind == LocalResourceKind::Image
+            && fetch.network().is_some_and(|s| !s.is_local())
+        {
+            applied.defer_image(url);
+            continue;
+        }
         let staged = match kind {
             LocalResourceKind::Stylesheet => {
                 fetch.stage_completion(applied, &url, limits.stylesheets.max_total_bytes)
@@ -7443,6 +7521,66 @@ mod tests {
         assert!(
             tree.contains("local=\"data-count\" value=\"300\""),
             "settle_bounded must exceed the 256-turn static cap: {tree}"
+        );
+    }
+
+    #[test]
+    fn canvas_pixel_changes_keep_geometry_but_drop_stale_surfaces() {
+        let file = TempFile::new(b"<!doctype html><canvas></canvas>");
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).unwrap();
+        let dom = loaded.parsed().document();
+        let node = dom
+            .walk(dom.root())
+            .unwrap()
+            .find(|(id, _)| {
+                rustic_style::DomElement::new(dom, *id)
+                    .is_some_and(|e| crate::reftest::is_html(e, "canvas"))
+            })
+            .unwrap()
+            .0;
+        let pixels = |n: u32, value| {
+            HashMap::from([(
+                node,
+                std::sync::Arc::new(
+                    rustic_paint::Image::new(n, 1, vec![value; 4 * n as usize]).unwrap(),
+                ),
+            )])
+        };
+        let (before, after, resized) = (pixels(1, 0), pixels(1, 255), pixels(2, 255));
+        let input = LayoutInput {
+            canvas_images: Some(&before),
+            ..loaded.layout_input(&file.0, limits, default_view())
+        };
+        let key = live_layout_key(input).unwrap();
+        let mut cache = LiveFrameCache::default();
+        cache.set_laidout(key.clone(), block_layout(input).unwrap());
+        cache.set_surface(CachedSurface {
+            key: key.clone(),
+            scroll: Default::default(),
+            find: None,
+            width: 1,
+            height: 1,
+            found: None,
+        });
+        let updated = LayoutInput {
+            canvas_images: Some(&after),
+            ..input
+        };
+        cache.refresh_canvases(live_layout_key(updated).as_ref(), updated);
+        assert!(cache.laidout_matches(Some(&key)));
+        assert!(cache.last_surface.is_none());
+        assert_eq!(
+            cache.laidout.as_ref().unwrap().1.3.images[&node],
+            after[&node]
+        );
+        assert_ne!(
+            Some(key),
+            live_layout_key(LayoutInput {
+                canvas_images: Some(&resized),
+                ..input
+            })
         );
     }
 

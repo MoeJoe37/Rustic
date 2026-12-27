@@ -415,6 +415,10 @@ pub const MAX_GROUP: usize = 40;
 /// its group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedTab {
+    /// Workspace membership. Legacy sessions start in Personal.
+    pub workspace: usize,
+    /// Last focused tab within this workspace.
+    pub selected: bool,
     /// Each entry's address text and scroll position, oldest first.
     pub entries: Vec<(String, (f64, f64))>,
     /// The current entry.
@@ -428,6 +432,8 @@ pub struct SavedTab {
 /// A window's tabs as a session keeps them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SavedSession {
+    /// Use the narrow vertical tab rail.
+    pub collapsed: bool,
     /// The tabs, left to right (pinned ones first).
     pub tabs: Vec<SavedTab>,
     /// The active tab.
@@ -446,10 +452,19 @@ impl SavedSession {
     /// (`entry X Y ADDRESS`, `*entry` for the current one).
     pub fn to_text(&self) -> String {
         let mut out = format!("{SESSION_HEADER}\nactive {}\n", self.active);
+        if self.collapsed {
+            out.push_str("collapsed\n");
+        }
         for tab in self.tabs.iter().take(MAX_SAVED_TABS) {
             out.push_str("tab");
             if tab.pinned {
                 out.push_str(" pinned");
+            }
+            if tab.selected {
+                out.push_str(" selected");
+            }
+            if tab.workspace != 0 {
+                out.push_str(&format!(" workspace={}", tab.workspace));
             }
             if let Some(group) = &tab.group {
                 out.push_str(&format!(" group {group}"));
@@ -473,7 +488,9 @@ impl SavedSession {
         let mut session = Self::default();
         let mut active = 0;
         for line in lines {
-            if let Some(n) = line.strip_prefix("active ") {
+            if line == "collapsed" {
+                session.collapsed = true;
+            } else if let Some(n) = line.strip_prefix("active ") {
                 active = n.trim().parse().unwrap_or(0);
             } else if let Some(rest) = line.strip_prefix("tab") {
                 if session.tabs.len() >= MAX_SAVED_TABS {
@@ -485,7 +502,13 @@ impl SavedSession {
                     .split_once("group ")
                     .map(|(_, name)| name.chars().take(MAX_GROUP).collect::<String>())
                     .and_then(|name| clean_label(&name));
+                let flags = rest.split_once("group ").map_or(rest, |(prefix, _)| prefix);
                 session.tabs.push(SavedTab {
+                    workspace: flags
+                        .split_whitespace()
+                        .find_map(|part| part.strip_prefix("workspace=")?.parse().ok())
+                        .unwrap_or(0),
+                    selected: flags.split_whitespace().any(|part| part == "selected"),
                     entries: Vec::new(),
                     index: 0,
                     pinned,
@@ -714,8 +737,11 @@ mod tests {
     #[test]
     fn sessions_round_trip_and_damage_is_dropped() {
         let session = SavedSession {
+            collapsed: true,
             tabs: vec![
                 SavedTab {
+                    workspace: 2,
+                    selected: false,
                     entries: vec![
                         ("https://a.example/".into(), (0.0, 0.0)),
                         ("https://a.example/b c".into(), (0.0, 120.5)),
@@ -725,6 +751,8 @@ mod tests {
                     group: Some("Work stuff".into()),
                 },
                 SavedTab {
+                    workspace: 2,
+                    selected: false,
                     entries: vec![("rustic://settings".into(), (0.0, 0.0))],
                     index: 0,
                     pinned: false,
@@ -756,6 +784,8 @@ mod tests {
         let mut closed = ClosedTabs::default();
         for n in 0..(MAX_CLOSED + 3) {
             closed.push(SavedTab {
+                workspace: 0,
+                selected: false,
                 entries: vec![(format!("https://{n}.example/"), (0.0, 0.0))],
                 index: 0,
                 pinned: false,

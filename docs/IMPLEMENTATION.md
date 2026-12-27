@@ -50,10 +50,22 @@ response. Other cases include fast, failed, style and busy. The negative
 control missing-handler must fail the color check.
 
 `RUSTIC_PHASE_TIMING=1` emits numeric frame, layout reuse, long task
-and next-presentation observations. A next presentation can be an
-intermediate frame. Use the PNGs for visible results. The script's window
-log includes synthetic test input and addresses. Keep it local. The run
-includes screenshot encoding time and is unsuitable for latency gates.
+and presentation observations. The first submitted buffer can be an
+intermediate frame. The shell also timestamps settled buffers, using
+the frame numbers in the PNG filenames. The fixture checks the colors
+corresponding to the values a, ab and a after typing and Backspace. Only
+trials with all checks passing contribute samples. The window log contains
+synthetic input and addresses. Keep it local.
+
+For paired measurements run
+`python3 tools/live_startup.py target/release/rustic --pairs 34 --out target/search-pairs`.
+This alternates which condition runs first, saves per-run traces and
+retains failures in trials.jsonl. First action measures shell initialization
+to the settled buffer for the first letter, including earlier screenshot
+encoding. Edit latency measures input dispatch to presentation of its
+settled buffer before PNG encoding. The script reports nearest-rank p95
+only after 100 verified edits per condition. These are diagnostics on a
+scripted desktop. The timestamps do not measure physical display scanout.
 
 Remaining work includes cross-process trace alignment, event-driven image
 wakeups, off-thread decode, full load-event ordering coverage, animation

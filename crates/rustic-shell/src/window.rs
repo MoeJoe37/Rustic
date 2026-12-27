@@ -57,7 +57,8 @@ struct Shell<C: Content> {
     recreations: u32,
     /// Settled frames presented.
     presented: u32,
-    trace: bool,
+    trace_start: Option<Instant>,
+    settled_input: Option<Instant>,
     sequence: u64,
     last_input: Option<Instant>,
     error: Option<String>,
@@ -284,12 +285,28 @@ impl<C: Content> Shell<C> {
             let error = format!("cannot present the frame: {error}");
             return self.surface_lost(event_loop, error);
         }
-        if self.trace {
+        if let Some(origin) = self.trace_start {
+            // Timestamp before encoding any screenshot. A submitted buffer
+            // may still be an intermediate frame while the renderer is busy.
+            let now = Instant::now();
+            if painted.settled {
+                let response = self
+                    .settled_input
+                    .take()
+                    .map(|t| now.duration_since(t).as_micros());
+                eprintln!(
+                    "rustic-live {{\"event\":\"settled_present\",\"frame\":{},\"input\":{},\"elapsed_us\":{},\"input_us\":{}}}",
+                    u64::from(self.presented) + 1,
+                    self.sequence,
+                    now.duration_since(origin).as_micros(),
+                    response.map_or_else(|| "null".to_owned(), |us| us.to_string())
+                );
+            }
             if let Some(start) = self.last_input.take() {
                 eprintln!(
                     "rustic-live {{\"event\":\"next_present\",\"input\":{},\"us\":{},\"settled\":{}}}",
                     self.sequence,
-                    start.elapsed().as_micros(),
+                    now.duration_since(start).as_micros(),
                     painted.settled
                 );
             }
@@ -521,9 +538,10 @@ impl<C: Content> Shell<C> {
     /// Hand one input to the content and apply the shell's defaults to
     /// what it leaves.
     fn deliver(&mut self, event_loop: &ActiveEventLoop, input: &Input) {
-        if self.trace && !matches!(input, Input::PageHover(..)) {
+        if self.trace_start.is_some() && !matches!(input, Input::PageHover(..)) {
             self.sequence += 1;
             self.last_input = Some(Instant::now());
+            self.settled_input = self.last_input;
         }
         let response = self.content.input(input);
         self.respond(event_loop, response);
@@ -883,7 +901,8 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
         surface: None,
         recreations: 0,
         presented: 0,
-        trace: std::env::var_os("RUSTIC_PHASE_TIMING").is_some(),
+        trace_start: std::env::var_os("RUSTIC_PHASE_TIMING").map(|_| Instant::now()),
+        settled_input: None,
         sequence: 0,
         last_input: None,
         error: None,

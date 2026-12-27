@@ -2,6 +2,8 @@ name: Release
 
 on:
   push:
+    branches: [main]
+    paths: [.github/alpha-version]
     tags:
       - "v*"
   workflow_dispatch:
@@ -9,7 +11,7 @@ on:
       tag:
         description: "Release tag (e.g. v0.1.0-alpha.1)"
         required: true
-        default: "v0.1.0-alpha.1"
+        default: "v0.1.0-alpha.8"
       prerelease:
         description: "Mark GitHub release as a pre-release"
         type: boolean
@@ -28,7 +30,39 @@ defaults:
     shell: bash
 
 jobs:
+  version:
+    name: Resolve release version
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: resolve
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+          REQUESTED_PRE: ${{ inputs.prerelease }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            TAG="$REQUESTED_TAG"
+            PRE="$REQUESTED_PRE"
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            TAG=$(cat .github/alpha-version)
+            [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-alpha[.][0-9]+$ ]] || exit 1
+            PRE=true
+          else
+            TAG="$GITHUB_REF_NAME"
+            PRE=false
+            if [[ "$TAG" == *-* ]]; then PRE=true; fi
+          fi
+          [[ "$TAG" =~ ^v[0-9][0-9A-Za-z.+_-]*$ ]] || exit 1
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
+
   build-linux:
+    needs: version
     name: Build Linux (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -50,11 +84,7 @@ jobs:
           persist-credentials: false
       - name: Resolve release version
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
+          TAG="${{ needs.version.outputs.tag }}"
           VERSION="${TAG#v}"
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION=${VERSION}" >> "$GITHUB_ENV"
@@ -183,6 +213,7 @@ jobs:
           path: release-dist/*
 
   build-windows:
+    needs: version
     name: Build Windows (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -204,11 +235,7 @@ jobs:
           persist-credentials: false
       - name: Resolve release version
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
+          TAG="${{ needs.version.outputs.tag }}"
           VERSION="${TAG#v}"
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION=${VERSION}" >> "$GITHUB_ENV"
@@ -304,6 +331,7 @@ jobs:
           path: release-dist/*
 
   build-macos:
+    needs: version
     name: Build macOS (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -323,11 +351,7 @@ jobs:
           persist-credentials: false
       - name: Resolve release version
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
+          TAG="${{ needs.version.outputs.tag }}"
           VERSION="${TAG#v}"
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION=${VERSION}" >> "$GITHUB_ENV"
@@ -389,7 +413,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     runs-on: ubuntu-24.04
-    needs: [build-linux, build-windows, build-macos]
+    needs: [version, build-linux, build-windows, build-macos]
     timeout-minutes: 15
     permissions:
       contents: write
@@ -406,17 +430,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-            IS_PRE="${{ inputs.prerelease }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-            if [[ "$TAG" == *-* ]]; then
-              IS_PRE="true"
-            else
-              IS_PRE="false"
-            fi
-          fi
+          TAG="${{ needs.version.outputs.tag }}"
+          IS_PRE="${{ needs.version.outputs.prerelease }}"
           VERSION="${TAG#v}"
 
           (cd release-assets && sha256sum * | sort -k2 > SHA256SUMS.txt)
@@ -452,10 +467,14 @@ jobs:
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+              echo "Refusing to replace an existing alpha release" >&2
+              exit 1
+            fi
             gh release edit "$TAG" --title "Rustic Browser ${TAG}" --notes-file release-notes.md "${FLAGS[@]}"
             gh release upload "$TAG" release-assets/* --clobber
           else
-            gh release create "$TAG" release-assets/* \
+            gh release create "$TAG" --target "$GITHUB_SHA" release-assets/* \
               --title "Rustic Browser ${TAG}" \
               --notes-file release-notes.md \
               "${FLAGS[@]}"

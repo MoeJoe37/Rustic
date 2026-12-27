@@ -23,7 +23,9 @@ paint. The renderer checks up to four queued URLs per frame and collects
 one available response through normal broker policy and snapshot limits.
 Stylesheets remain ordered. Snapshot commands retain their synchronous
 delivery path. The live loop yields between JS turns after 4 ms and asks
-for another frame while work remains. Equal-size canvas replacements
+for another frame when the queue still has eligible work. Finishing the
+last task at the budget boundary leaves the next timer deadline intact,
+even on slow emulated CPUs. Equal-size canvas replacements
 refresh pixels without invalidating geometry. Navigation and lifecycle
 events separate batches of coalesced frames.
 

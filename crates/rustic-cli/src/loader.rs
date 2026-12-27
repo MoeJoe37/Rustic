@@ -1548,10 +1548,8 @@ fn live_page(
         meta: bits & MODIFIER_META != 0,
     };
     let trace = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
-    let more = std::cell::Cell::new(false);
     let run = |document: &mut rustic_engine::ScriptedDocument<ManualClock>| {
         let start = std::time::Instant::now();
-        more.set(true);
         document.poll_host_sources()?;
         for turn in 0..LIVE_TURNS_PER_FRAME {
             if turn > 0 && start.elapsed() >= LIVE_TURN_BUDGET {
@@ -1559,7 +1557,6 @@ fn live_page(
             }
             let task = std::time::Instant::now();
             if document.run_next()?.is_none() {
-                more.set(false);
                 break;
             }
             if trace && task.elapsed() >= LIVE_TURN_BUDGET {
@@ -2209,7 +2206,7 @@ fn live_page(
                         );
                     }
                     let next_frame_us = if document.wants_animation_frame()
-                        || more.get()
+                        || document.has_ready_task()
                         || applied_files.pending_images() > 0
                     {
                         Some(FRAME_INTERVAL.as_micros() as u64)

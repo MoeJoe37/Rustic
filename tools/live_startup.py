@@ -31,6 +31,7 @@ document.body.style.backgroundColor=this.value==='a'?'lime':'aqua'}</script>
 def run(binary, case, folder):
     start = time.monotonic()
     events = {}
+    closed = threading.Event()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -50,8 +51,10 @@ def run(binary, case, folder):
             elif self.path == "/article":
                 data = "<meta charset=utf-8><h1>Article</h1><p dir=rtl>مرحبا Rustic</p>".encode()
             elif self.path == "/slow.png":
-                if case == "slow":
-                    time.sleep(10)
+                # Navigation can close the page before the delayed body.
+                # Stop the fixture worker once this browser exits.
+                if case == "slow" and closed.wait(10):
+                    return
                 events["image_reply"] = time.monotonic() - start
                 if case == "failed":
                     self.send_error(404)
@@ -69,8 +72,13 @@ def run(binary, case, folder):
             self.send_response(200)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                if self.path != "/slow.png":
+                    raise
+                events["image_disconnected"] = time.monotonic() - start
 
     mod = "meta" if sys.platform == "darwin" else "ctrl"
     script = ("click 274,100;key a;key b;key Backspace;key Enter;frame;"
@@ -85,6 +93,7 @@ def run(binary, case, folder):
                 [binary, "view", "--window", "1024x768", "--allow-origin", grant,
                  "http://fixture.test/"], env=env, capture_output=True, text=True, timeout=60)
         finally:
+            closed.set()
             server.shutdown()
     log = result.stdout + result.stderr
     (folder / "window.log").write_text(log, encoding="utf-8")

@@ -1,5 +1,7 @@
 # Performance and measurement plan
 
+See the [live search and workspace report](reviews/2026-12-27-live-startup.md) for the local fixture results.
+
 Comparative results so far are the
 [first cross-engine JavaScript report](reviews/2026-11-19-perf-01-m5.md)
 (PERF-01, M5 slice: the JS-09 corpus against V8, SpiderMonkey and

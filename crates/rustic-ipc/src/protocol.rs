@@ -606,6 +606,13 @@ pub enum WebSocketReply {
 /// Broker to renderer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrokerMessage {
+    /// True while the image is queued or in flight.
+    ImagePending {
+        /// Request number.
+        id: u32,
+        /// Still queued or in flight.
+        pending: bool,
+    },
     /// The job.
     Start(Start),
     /// The reply to [`RendererMessage::Prefetch`] number `id`: the
@@ -718,6 +725,13 @@ pub enum BrokerMessage {
 /// Renderer to broker.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RendererMessage {
+    /// Poll a previously requested image without waiting for its body.
+    PollImage {
+        /// Request number.
+        id: u32,
+        /// Image URL resolved by the document.
+        url: String,
+    },
     /// Start fetching subresources the renderer will ask for, side by
     /// side (TD-165); each still comes back through
     /// [`RendererMessage::Resource`].
@@ -1251,6 +1265,11 @@ fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
 impl Message for BrokerMessage {
     fn encode(&self, writer: &mut Writer) {
         match self {
+            Self::ImagePending { id, pending } => {
+                writer.u16(40);
+                writer.u32(*id);
+                writer.bool(*pending);
+            }
             Self::Prefetched { id } => {
                 writer.u16(8);
                 writer.u32(*id);
@@ -1530,6 +1549,10 @@ impl Message for BrokerMessage {
                 opened: reader.bool()?,
             }),
             7 => Ok(Self::Page(get_page_input(reader)?)),
+            40 => Ok(Self::ImagePending {
+                id: reader.u32()?,
+                pending: reader.bool()?,
+            }),
             8 => Ok(Self::Prefetched { id: reader.u32()? }),
             9 => {
                 let id = reader.u32()?;
@@ -1662,6 +1685,11 @@ impl Message for RendererMessage {
                 writer.u16(13);
                 writer.u32(*id);
                 writer.bool(*wait);
+            }
+            Self::PollImage { id, url } => {
+                writer.u16(40);
+                writer.u32(*id);
+                writer.str(url);
             }
             Self::Prefetch { id, requests } => {
                 writer.u16(12);
@@ -2012,6 +2040,10 @@ impl Message for RendererMessage {
                 }
                 Ok(Self::Prefetch { id, requests })
             }
+            40 => Ok(Self::PollImage {
+                id: reader.u32()?,
+                url: reader.string()?,
+            }),
             13 => Ok(Self::DocumentChunk {
                 id: reader.u32()?,
                 wait: reader.bool()?,

@@ -187,6 +187,12 @@ pub enum Input {
     /// A primary click inside the trusted left vertical sidebar, in CSS pixels
     /// from the sidebar's top-left corner (below the strip).
     SidebarClick(f64, f64),
+    /// Middle-click in trusted sidebar CSS coordinates.
+    SidebarMiddleClick(f64, f64),
+    /// Wheel input over the vertical tab rail.
+    SidebarScroll(ScrollInput),
+    /// Release after a press in the sidebar. None cancels the drag.
+    SidebarDrop(Option<(f64, f64)>),
     /// A primary click on the page, in CSS pixels from the page area's
     /// top-left corner (below the strip and to the right of the sidebar).
     PageClick(f64, f64, Modifiers),

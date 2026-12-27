@@ -229,6 +229,8 @@ pub type Entry = rustic_harness::session::Entry<Target>;
 /// One tab.
 #[derive(Clone, Debug)]
 pub struct Tab {
+    /// Owning workspace, including for pinned tabs.
+    pub workspace: usize,
     /// Its identity in this window (never reused).
     pub id: u64,
     history: History<Target>,
@@ -256,6 +258,7 @@ impl Tab {
     fn new(target: Target, id: u64) -> Self {
         Self {
             id,
+            workspace: 0,
             history: History::new(target),
             load: Load::Idle,
             zoom: 1.0,
@@ -271,6 +274,8 @@ impl Tab {
     /// The tab as a session keeps it.
     fn saved(&self) -> SavedTab {
         SavedTab {
+            workspace: self.workspace,
+            selected: false,
             entries: self
                 .history
                 .entries()
@@ -300,6 +305,9 @@ impl Tab {
         let history = History::restore(targets, index)?;
         let mut tab = Self::new(Target::Blank, id);
         tab.history = history;
+        if saved.workspace < crate::zen_shell::LIVE_WORKSPACES.len() {
+            tab.workspace = saved.workspace;
+        }
         tab.pinned = saved.pinned;
         tab.group = saved.group;
         tab.start_load();
@@ -357,7 +365,7 @@ impl Tab {
         self.start_load();
     }
 
-    fn title(&self) -> String {
+    pub(crate) fn title(&self) -> String {
         match (&self.committed, &self.entry().target) {
             (Some(url), _) => {
                 let address = chrome::address(url);
@@ -588,6 +596,8 @@ pub struct Effect {
 /// One browser window.
 #[derive(Debug)]
 pub struct Browser {
+    last_tab: [Option<u64>; crate::zen_shell::LIVE_WORKSPACES.len()],
+    pub(crate) collapsed: bool,
     tabs: Vec<Tab>,
     active: usize,
     focus: Focus,
@@ -685,6 +695,8 @@ impl Browser {
             Focus::Page
         };
         Self {
+            last_tab: Default::default(),
+            collapsed: false,
             tabs: vec![tab],
             active: 0,
             focus,
@@ -791,7 +803,20 @@ impl Browser {
     /// The window's tabs as a session keeps them.
     pub fn session(&self) -> SavedSession {
         SavedSession {
-            tabs: self.tabs.iter().map(Tab::saved).collect(),
+            collapsed: self.collapsed,
+            tabs: self
+                .tabs
+                .iter()
+                .map(|tab| {
+                    let mut saved = tab.saved();
+                    saved.selected = if tab.workspace == self.tab().workspace {
+                        tab.id == self.tab().id
+                    } else {
+                        self.last_tab[tab.workspace] == Some(tab.id)
+                    };
+                    saved
+                })
+                .collect(),
             active: self.active,
         }
     }
@@ -801,9 +826,14 @@ impl Browser {
     /// them as the active tab (a page named on the command line).
     pub fn restore(&mut self, session: SavedSession, keep_current: bool) {
         let mut tabs = Vec::new();
+        let mut last_tab = [None; crate::zen_shell::LIVE_WORKSPACES.len()];
         for saved in session.tabs.into_iter().take(MAX_TABS) {
+            let selected = saved.selected;
             if let Some(tab) = Tab::from_saved(saved, self.next_id, &self.base) {
                 self.next_id += 1;
+                if selected {
+                    last_tab[tab.workspace] = Some(tab.id);
+                }
                 tabs.push(tab);
             }
         }
@@ -816,6 +846,8 @@ impl Browser {
             tabs.push(current);
             active = tabs.len() - 1;
         }
+        self.collapsed = session.collapsed;
+        self.last_tab = last_tab;
         self.tabs = tabs;
         self.active = active;
         self.order_pinned();
@@ -1315,9 +1347,7 @@ impl Browser {
                 if self.tabs.len() >= MAX_TABS {
                     return Effect::default();
                 }
-                self.tabs.push(Tab::new(Target::Blank, self.next_id));
-                self.next_id += 1;
-                self.switch(self.tabs.len() - 1);
+                self.open_in(Target::Blank, self.tab().workspace);
                 self.focus_address();
             }
             Command::CloseTab(index) => {
@@ -1335,26 +1365,40 @@ impl Browser {
                         close: true,
                     };
                 }
+                let workspace = self.tab().workspace;
                 self.tabs.remove(index);
                 if self.active > index || self.active >= self.tabs.len() {
                     self.active = self.active.saturating_sub(1);
                 }
+                if self.tab().workspace != workspace {
+                    if let Some(i) = self.tabs.iter().position(|t| t.workspace == workspace) {
+                        self.active = i;
+                    }
+                }
                 self.after_switch();
             }
-            Command::NextTab => self.switch((self.active + 1) % self.tabs.len()),
-            Command::PreviousTab => {
-                self.switch((self.active + self.tabs.len() - 1) % self.tabs.len());
+            Command::NextTab | Command::PreviousTab => {
+                let step = if command == Command::NextTab {
+                    1
+                } else {
+                    self.tabs.len() - 1
+                };
+                let mut i = (self.active + step) % self.tabs.len();
+                while self.tabs[i].workspace != self.tab().workspace {
+                    i = (i + step) % self.tabs.len();
+                }
+                self.switch(i);
             }
             Command::SelectTab(index) => {
-                let index = if index >= 8 {
-                    self.tabs.len() - 1
+                let selected = if index >= 8 {
+                    self.workspace_tabs().last()
                 } else {
-                    index
+                    self.workspace_tabs().nth(index)
                 };
-                if index >= self.tabs.len() {
+                let Some((i, _)) = selected else {
                     return Effect::default();
-                }
-                self.switch(index);
+                };
+                self.switch(i);
             }
             Command::Back | Command::Forward => {
                 let tab = self.tab_mut();
@@ -1464,9 +1508,7 @@ impl Browser {
                     if self.tabs.len() >= MAX_TABS {
                         return Effect::default();
                     }
-                    self.tabs.push(Tab::new(target, self.next_id));
-                    self.next_id += 1;
-                    self.switch(self.tabs.len() - 1);
+                    self.open_in(target, self.tab().workspace);
                 }
             }
             Command::NewPrivateWindow => self.open_private = true,
@@ -1483,10 +1525,7 @@ impl Browser {
                 if self.tabs.len() >= MAX_TABS {
                     return Effect::default();
                 }
-                self.tabs
-                    .push(Tab::new(Target::Source(Box::new(target)), self.next_id));
-                self.next_id += 1;
-                self.switch(self.tabs.len() - 1);
+                self.open_in(Target::Source(Box::new(target)), self.tab().workspace);
             }
             Command::ReaderMode => {
                 let next = match &self.tab().entry().target {
@@ -1520,7 +1559,78 @@ impl Browser {
         redraw
     }
 
+    pub(crate) fn workspace_tabs(&self) -> impl Iterator<Item = (usize, &Tab)> {
+        self.tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.workspace == self.tab().workspace)
+    }
+
+    pub(crate) fn workspace_row(&self) -> usize {
+        self.workspace_tabs()
+            .position(|(index, _)| index == self.active)
+            .unwrap_or(0)
+    }
+
+    /// Only shift peers in the same workspace and pin group.
+    pub(crate) fn move_active(&mut self, row: usize) {
+        let Some((target, tab)) = self.workspace_tabs().nth(row) else {
+            return;
+        };
+        if tab.pinned != self.tab().pinned {
+            return;
+        }
+        let from = self.active;
+        let indices: Vec<_> = self
+            .workspace_tabs()
+            .map(|(i, _)| i)
+            .filter(|&i| (target.min(from)..=target.max(from)).contains(&i))
+            .collect();
+        if target > from {
+            for pair in indices.windows(2) {
+                self.tabs.swap(pair[0], pair[1]);
+            }
+        } else {
+            for pair in indices.windows(2).rev() {
+                self.tabs.swap(pair[0], pair[1]);
+            }
+        }
+        self.active = target;
+        self.close_suggestions();
+    }
+
+    fn open_in(&mut self, target: Target, workspace: usize) {
+        let mut tab = Tab::new(target, self.next_id);
+        tab.workspace = workspace;
+        self.tabs.push(tab);
+        self.next_id += 1;
+        self.switch(self.tabs.len() - 1);
+    }
+
+    pub(crate) fn select_workspace(&mut self, ws: usize) {
+        if ws >= self.last_tab.len() || ws == self.tab().workspace {
+            return;
+        }
+        let selected = self
+            .tabs
+            .iter()
+            .position(|t| t.workspace == ws && Some(t.id) == self.last_tab[ws])
+            .or_else(|| self.tabs.iter().position(|t| t.workspace == ws));
+        if let Some(i) = selected {
+            self.switch(i);
+        } else if self.tabs.len() < MAX_TABS {
+            self.open_in(Target::Blank, ws);
+        }
+    }
+
+    pub(crate) fn select_id(&mut self, id: u64) {
+        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+            self.switch(i);
+        }
+    }
+
     fn switch(&mut self, index: usize) {
+        self.last_tab[self.tab().workspace] = Some(self.tab().id);
         if index != self.active {
             // The prompt belongs to the tab's document; switching away
             // dismisses it, so its answer cannot land on another page.
@@ -1707,6 +1817,9 @@ impl Browser {
             Input::Scroll(_)
             | Input::PageMiddleClick(..)
             | Input::PageHover(..)
+            | Input::SidebarDrop(..)
+            | Input::SidebarScroll(..)
+            | Input::SidebarMiddleClick(..)
             | Input::SidebarClick(..) => (Response::UNHANDLED, Effect::default()),
         }
     }
@@ -1908,8 +2021,16 @@ impl Browser {
             close: false,
         };
         match region {
-            Region::Tab(index) => self.apply(Command::SelectTab(index.min(7))),
-            Region::CloseTab(index) => self.apply(Command::CloseTab(Some(index))),
+            Region::Tab(row) | Region::CloseTab(row) => {
+                let index = self.workspace_tabs().nth(row).map(|(i, _)| i);
+                if let Some(index) = index {
+                    if matches!(region, Region::CloseTab(_)) {
+                        return self.apply(Command::CloseTab(Some(index)));
+                    }
+                    self.switch(index);
+                }
+                redraw
+            }
             Region::NewTab => self.apply(Command::NewTab),
             Region::Back => self.apply(Command::Back),
             Region::Forward => self.apply(Command::Forward),
@@ -2031,9 +2152,8 @@ impl Browser {
     /// The strip for the current state.
     pub fn with_strip<R>(&self, f: impl FnOnce(&Strip<'_>) -> R) -> R {
         let tabs: Vec<TabView> = self
-            .tabs
-            .iter()
-            .map(|tab| {
+            .workspace_tabs()
+            .map(|(_, tab)| {
                 let group = tab.group.as_ref().map(|name| {
                     // Each group keeps one colour slot: its order of first
                     // appearance.
@@ -2107,7 +2227,7 @@ impl Browser {
         let download = self.download.clone().or_else(|| self.entry_error.clone());
         let strip = Strip {
             tabs: &tabs,
-            active: self.active,
+            active: self.workspace_row(),
             back: tab.can_back(),
             forward: tab.can_forward(),
             loading: tab.load == Load::Loading,
@@ -2205,15 +2325,18 @@ impl Browser {
         let mut out = Vec::new();
         for (region, bounds) in regions {
             let (role, label) = match region {
-                Region::Tab(i) => match self.tabs.get(i) {
-                    Some(t) => (ChromeRole::Tab(i == self.active), t.title()),
+                Region::Tab(i) => match self.workspace_tabs().nth(i) {
+                    Some((index, t)) => (ChromeRole::Tab(index == self.active), t.title()),
                     None => continue,
                 },
                 Region::CloseTab(i) => (
                     ChromeRole::Button,
                     format!(
                         "Close {}",
-                        self.tabs.get(i).map(Tab::title).unwrap_or_default()
+                        self.workspace_tabs()
+                            .nth(i)
+                            .map(|(_, t)| t.title())
+                            .unwrap_or_default()
                     ),
                 ),
                 Region::NewTab => (ChromeRole::Button, "New tab".to_owned()),
@@ -2562,6 +2685,52 @@ mod tests {
             ))));
         }
         assert_eq!(b.tab().history().0.len(), MAX_HISTORY);
+    }
+
+    #[test]
+    fn thirty_tabs_restore_workspace_selection_and_order() {
+        let mut b = browser();
+        let mut ids = vec![];
+        for ws in 0..3 {
+            b.select_workspace(ws);
+            for n in 0..10 {
+                if n != 0 {
+                    b.apply(Command::NewTab);
+                }
+                b.apply(Command::Navigate(Target::Url(format!(
+                    "https://example.test/{ws}/{n}"
+                ))));
+            }
+            let id = b.workspace_tabs().nth(8).unwrap().1.id;
+            b.select_id(id);
+            b.move_active(2);
+            assert_eq!(b.workspace_row(), 2);
+            assert_eq!(b.tab().id, id);
+            b.apply(Command::PinTab);
+            b.move_active(3);
+            assert_eq!(b.workspace_row(), 0);
+            ids.push(id);
+        }
+        b.collapsed = true;
+        for (ws, &id) in ids.iter().enumerate() {
+            b.select_workspace(ws);
+            assert_eq!(b.tab().id, id);
+            assert_eq!(b.workspace_tabs().count(), 10);
+        }
+        b.apply(Command::CloseTab(None));
+        b.apply(Command::ReopenClosedTab);
+        assert!(b.tab().pinned);
+        let text = b.session().to_text();
+        let mut restored = browser();
+        restored.restore(SavedSession::from_text(&text), false);
+        assert_eq!(restored.session().to_text(), text);
+        for ws in 0..3 {
+            restored.select_workspace(ws);
+            assert_eq!(
+                restored.tab().entry().target,
+                Target::Url(format!("https://example.test/{ws}/8"))
+            );
+        }
     }
 
     #[test]

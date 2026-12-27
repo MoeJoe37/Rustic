@@ -58,8 +58,11 @@ fn history() -> History {
 
 fn session(tabs: usize) -> SavedSession {
     SavedSession {
+        collapsed: false,
         tabs: (0..tabs)
             .map(|i| SavedTab {
+                workspace: 0,
+                selected: false,
                 entries: (0..10)
                     .map(|e| (format!("https://tab{i}.example/entry/{e}"), (0.0, 120.0)))
                     .collect(),

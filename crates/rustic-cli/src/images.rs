@@ -280,6 +280,9 @@ pub(crate) fn load_applied(
             apply_img(&mut loaded, node, Arc::clone(image), density);
             continue;
         }
+        if applied.is_some_and(|files| files.image_deferred(&url)) {
+            continue;
+        }
         if let (Some(applied), false) = (applied, is_data_url) {
             if let Some(image) = applied
                 .entry_version(&url)
@@ -465,6 +468,9 @@ pub(crate) fn load_applied(
                 loaded
                     .background_images
                     .insert(raw_url.clone(), Arc::clone(image));
+                continue;
+            }
+            if applied.is_some_and(|files| files.image_deferred(&url)) {
                 continue;
             }
             if let (Some(applied), false) = (applied, is_data_url) {

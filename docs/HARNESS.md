@@ -8,6 +8,34 @@ M13 plan. [ADR 0095](adr/0095-browser-harness-crate.md) records the crate
 boundary; [ADR 0074](adr/0074-browser-shell-and-native-hosts.md) the M8
 shell it grows out of.
 
+## Live workspace controls
+
+The five workspace buttons select a set of tabs within one window. They
+share the profile and its cookies, storage and permissions. A workspace
+is a way of organizing tabs and provides no security isolation. The three
+essential shortcuts are global. User-pinned tabs stay in their workspace.
+
+| Action | Pointer | Keyboard |
+| --- | --- | --- |
+| Switch workspace | Choose a badge, or cycle with the narrow badge | Ctrl+Shift+1 through 5 |
+| Switch tab | Click a row | Ctrl+Tab, Ctrl+Shift+Tab or Ctrl+1 through 9 |
+| Move tab | Drag onto a peer with the same pin state | Ctrl+Shift+Up or Down |
+| Close | Middle-click a row | Ctrl+W |
+| Reopen a closed page | | Ctrl+Shift+T |
+| Reveal more tabs | Scroll over the sidebar | Switch to the tab to reveal it |
+
+Use Command for the workspace and reorder shortcuts on macOS. A first
+visit to an empty workspace creates a blank tab if capacity permits.
+Closing its last tab returns to a remaining tab. Workspace selection
+uses the live tab ID. Session files store membership, order, selected
+rows and collapse state, with fresh IDs allocated on restore. Old files
+without workspace flags open in Personal. The tab search can cross
+workspaces. The horizontal strip still mirrors the current workspace.
+
+The sidebar caches its surface by visible rows, state, theme, viewport and
+scale. Its accessible controls use window bounds. A page's accessibility
+root is offset by both the toolbar height and the sidebar width.
+
 Status 2026-11-28: HAR-01 is done. The `rustic-harness` crate exists with
 the design tokens, the settings schema, the keymap and address-field
 interpretation (§13). The M8 browser model (`rustic-cli/src/browser.rs`)

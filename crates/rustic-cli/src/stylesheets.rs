@@ -178,6 +178,8 @@ struct AppliedFileEntry {
 
 #[derive(Debug)]
 struct AppliedFileState {
+    pending: std::collections::VecDeque<Url>,
+    pending_keys: std::collections::HashSet<String>,
     entries: HashMap<String, AppliedFileEntry>,
     bytes: usize,
     max_bytes: usize,
@@ -198,6 +200,8 @@ impl AppliedLocalFiles {
     pub(crate) fn new(max_entries: usize, max_bytes: usize) -> Self {
         Self {
             state: Rc::new(RefCell::new(AppliedFileState {
+                pending: Default::default(),
+                pending_keys: Default::default(),
                 entries: HashMap::new(),
                 bytes: 0,
                 max_bytes,
@@ -356,6 +360,39 @@ impl AppliedLocalFiles {
             state.decoded_images.clear();
             state.decoded_bytes = 0;
         }
+    }
+
+    /// Hold a bounded discovery record, never a second body.
+    pub(crate) fn defer_image(&self, url: Url) {
+        let mut state = self.state.borrow_mut();
+        if state.pending_keys.insert(url.serialize()) {
+            state.pending.push_back(url);
+        }
+    }
+
+    pub(crate) fn image_deferred(&self, url: &Url) -> bool {
+        self.state.borrow().pending_keys.contains(&url.serialize())
+    }
+
+    pub(crate) fn pending_images(&self) -> usize {
+        self.state.borrow().pending.len()
+    }
+
+    /// Rotate past slow transfers, bounding synchronous broker messages per frame.
+    pub(crate) fn take_ready_image(&self, session: &dyn Session) -> Option<Url> {
+        for _ in 0..self.pending_images().min(4) {
+            let url = self.state.borrow_mut().pending.pop_front()?;
+            if session.image_pending(&url) {
+                self.state.borrow_mut().pending.push_back(url);
+            } else {
+                self.state
+                    .borrow_mut()
+                    .pending_keys
+                    .remove(&url.serialize());
+                return Some(url);
+            }
+        }
+        None
     }
 
     /// Whether `url` already has an applied result (bytes or a failure).

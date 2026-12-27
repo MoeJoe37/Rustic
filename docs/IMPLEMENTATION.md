@@ -16,6 +16,51 @@ which describes the current state in one place. What is next is in the
 [roadmap queue](ROADMAP.md#18-current-implementation-queue), and the measured
 status is the [progress summary](progress/summary.md).
 
+## Live startup and workspace controls
+
+Live HTTP(S) images discovered after parsing can now arrive after first
+paint. The renderer checks up to four queued URLs per frame and collects
+one available response through normal broker policy and snapshot limits.
+Stylesheets remain ordered. Snapshot commands retain their synchronous
+delivery path. The live loop yields between JS turns after 4 ms and asks
+for another frame while work remains. Equal-size canvas replacements
+refresh pixels without invalidating geometry. Navigation and lifecycle
+events separate batches of coalesced frames.
+
+The [workspace controls](HARNESS.md#live-workspace-controls) use tab IDs,
+workspace-filtered rows and backwards-compatible session metadata.
+Regression coverage includes 30 tabs across three workspaces, canvas
+replacement, barrier ordering and desktop sidebar input.
+
+### Reproducing the local search journey
+
+Build both binaries and run on a desktop display at scale 1.
+
+```sh
+cargo build --locked --release -p rustic-cli -p rustic-renderer
+python3 tools/live_startup.py target/release/rustic --case slow --out target/search-slow
+```
+
+Use a fresh output directory for each run. The server is bound to
+loopback and explicitly granted to fixture.test. The script checks the CSS
+cascade, a visible input-handler color change, the edited query, result
+navigation, Back and opening and closing a tab. The slow case delays an
+offscreen image by ten seconds. The article request must precede its
+response. Other cases include fast, failed, style and busy. The negative
+control missing-handler must fail the color check.
+
+`RUSTIC_PHASE_TIMING=1` emits numeric frame, layout reuse, long task
+and next-presentation observations. A next presentation can be an
+intermediate frame. Use the PNGs for visible results. The script's window
+log includes synthetic test input and addresses. Keep it local. The run
+includes screenshot encoding time and is unsuitable for latency gates.
+
+Remaining work includes cross-process trace alignment, event-driven image
+wakeups, off-thread decode, full load-event ordering coverage, animation
+and scrolling equivalence tests, public-site comparisons, split panes and
+packaged platform validation. Run controlled benchmarks independently
+before applying performance thresholds.
+
 ## Real-World Web Compatibility — Live-Site Sandbox Fixes (YouTube & 12-Site Matrix)
 
 - **JS runtime (`crates/rustic-js`):** Raised `DEFAULT_HEAP_BYTES` to 512 MiB; implemented `UnaryOp::Delete` on `ExpressionKind::OptionalChain` (`delete a?.b`); added bounded call-stack frame recording (`Agent::error_stacks`, max 64 entries / 16 frames) surfaced by `Error.prototype.stack`; updated `Function.prototype.toString()` to emit `class { [native code] }` / `class Name { [native code] }` for ES6 class constructors so Polymer/YouTube `class` detection (`/\bclass\b/.test(class{}.toString())`) uses `Reflect.construct` instead of `F.apply`.

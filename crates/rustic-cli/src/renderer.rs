@@ -799,6 +799,7 @@ impl BrokerLink {
         }
         let reply_id = match &reply {
             BrokerMessage::Resource { id, .. }
+            | BrokerMessage::ImagePending { id, .. }
             | BrokerMessage::Prefetched { id }
             | BrokerMessage::DocumentChunk { id, .. }
             | BrokerMessage::Fetch { id, .. }
@@ -950,6 +951,18 @@ impl Session for BrokeredSession {
 
     fn poll_document_chunk(&self) -> Result<Option<Vec<u8>>, crate::network::NetworkLoadError> {
         self.document_chunk(false)
+    }
+
+    fn image_pending(&self, url: &Url) -> bool {
+        matches!(
+            self.link
+                .request(|id| RendererMessage::PollImage {
+                    id,
+                    url: url.serialize()
+                })
+                .unwrap_or_else(|error| lost(&error)),
+            BrokerMessage::ImagePending { pending: true, .. }
+        )
     }
 
     fn prefetch(&self, requests: &[crate::network::Preload]) {

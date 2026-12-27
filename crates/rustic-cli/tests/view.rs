@@ -1337,3 +1337,45 @@ fn the_browser_works_from_the_keyboard_alone() {
         "{last}"
     );
 }
+
+#[test]
+fn live_sidebar_switches_workspaces_and_restores_the_active_tab() {
+    if !has_window_system() {
+        return;
+    }
+    let _guard = window_guard();
+    let (dir, file) = page("workspaces", FINDABLE);
+    let out = Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .args(["view", "--window", "900x640", &file])
+        .env("RUSTIC_ZEN_SIDEBAR", "1")
+        .env(
+            "RUSTIC_TEST_WINDOW_SCRIPT",
+            "click 124,137;key mod+t;key mod+shift+1;key mod+shift+3;click 50,214;key mod+shift+Down",
+        )
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{log} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let rows: Vec<_> = log
+        .lines()
+        .filter(|l| l.starts_with("window: state"))
+        .collect();
+    assert_eq!(rows.len(), 7, "{log}");
+    for (row, expected) in rows.iter().zip([
+        "1 active=0",
+        "2 active=1",
+        "3 active=2",
+        "3 active=0",
+        "3 active=2",
+        "3 active=1",
+        "3 active=2",
+    ]) {
+        assert!(row.contains(&format!("tabs={expected}")), "{log}");
+        assert!(!row.contains("load=failed"), "{log}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

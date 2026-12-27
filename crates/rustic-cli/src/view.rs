@@ -179,6 +179,16 @@ impl Inbox {
                 && self
                     .held
                     .iter()
+                    .take_while(|later| {
+                        !matches!(
+                            later,
+                            Job::Open { .. }
+                                | Job::Close
+                                | Job::Hide
+                                | Job::Show { .. }
+                                | Job::Lifecycle { .. }
+                        )
+                    })
                     .any(|later| matches!(later, Job::Frame { .. }));
             if !superseded {
                 return Some(job);
@@ -609,21 +619,36 @@ pub struct ViewPage {
     discarded: u64,
     /// Live Zen vertical sidebar state (enabled by default in desktop windows).
     zen_sidebar: crate::zen_shell::LiveSidebarState,
-    /// Cached vertical sidebar surface: `(html, width, height, scale_bits, surface)`.
-    sidebar_surface: Option<(
-        String,
-        u32,
-        u32,
-        u64,
-        std::sync::Arc<rustic_raster::Surface>,
-    )>,
+    sidebar_surface: Option<SidebarSurface>,
+    first_row: usize,
+    dragged: Option<u64>,
+    revealed: Option<(u64, usize)>,
+}
+
+struct SidebarSurface {
+    state: crate::zen_shell::LiveSidebarState,
+    tabs: Vec<crate::zen_shell::LiveSidebarTab>,
+    theme: rustic_harness::tokens::ThemeName,
+    size: (u32, u32, u64),
+    pixels: std::sync::Arc<rustic_raster::Surface>,
 }
 
 impl ViewPage {
+    fn sidebar_rows(&self) -> usize {
+        ((self.page_height / self.browser.ui_scale() - 124. - 48.) / 38.)
+            .floor()
+            .max(1.) as usize
+    }
+    fn max_first_row(&self) -> usize {
+        (self.browser.workspace_tabs().count() + 1).saturating_sub(self.sidebar_rows())
+    }
+
     /// Construct a `ViewPage` for headless integration testing of the live
     /// desktop window compositor (`Content::chrome`, `Content::sidebar`,
     /// `Content::paint`, `Content::input`).
     pub fn new_headless_for_test(browser: Browser, zen_sidebar_enabled: bool) -> Self {
+        let collapsed = browser.collapsed;
+        let workspace_index = browser.tab().workspace;
         Self {
             browser,
             options: Vec::new(),
@@ -649,10 +674,15 @@ impl ViewPage {
             notice_up: false,
             sources: HashMap::new(),
             zen_sidebar: crate::zen_shell::LiveSidebarState {
+                collapsed,
+                workspace_index,
                 enabled: zen_sidebar_enabled,
                 ..crate::zen_shell::LiveSidebarState::default()
             },
             sidebar_surface: None,
+            first_row: 0,
+            dragged: None,
+            revealed: None,
         }
     }
 
@@ -1266,6 +1296,8 @@ impl ViewPage {
     /// crash loses at most the last input (HAR-09). A private window keeps
     /// nothing (its profile never writes).
     fn persist(&mut self) {
+        self.zen_sidebar.workspace_index = self.browser.tab().workspace;
+        self.browser.collapsed = self.zen_sidebar.collapsed;
         if self.browser.settings_dirty {
             self.browser.settings_dirty = false;
             let settings = self.browser.settings.clone();
@@ -1318,10 +1350,10 @@ impl ViewPage {
         }
         let session = self.browser.session().to_text();
         if session != self.saved_session {
-            if let Err(error) = crate::storage::save_session(&session) {
-                eprintln!("rustic view: cannot save the session: {error:?}");
+            match crate::storage::save_session(&session) {
+                Ok(()) => self.saved_session = session,
+                Err(error) => eprintln!("rustic view: cannot save the session: {error:?}"),
             }
-            self.saved_session = session;
         }
     }
 
@@ -1737,7 +1769,8 @@ impl rustic_shell::Content for ViewPage {
             return Vec::new();
         }
         let ui = self.browser.ui_scale();
-        self.browser
+        let mut nodes: Vec<_> = self
+            .browser
             .accessible_strip(self.strip_width)
             .into_iter()
             .map(|mut node| {
@@ -1745,7 +1778,81 @@ impl rustic_shell::Content for ViewPage {
                 node.bounds = (x * ui, y * ui, w * ui, h * ui);
                 node
             })
-            .collect()
+            .collect();
+        let width = self.zen_sidebar.width_css();
+        if width > 0.0 {
+            use rustic_shell::{ChromeNode, ChromeRole};
+            let mut add = |role, label, x: f64, y: f64, w: f64, h: f64| {
+                nodes.push(ChromeNode {
+                    role,
+                    label,
+                    bounds: (x * ui, self.chrome_height() + y * ui, w * ui, h * ui),
+                    focused: false,
+                })
+            };
+            add(
+                ChromeRole::Button,
+                if self.zen_sidebar.collapsed {
+                    "Expand sidebar"
+                } else {
+                    "Collapse sidebar"
+                }
+                .into(),
+                8.,
+                8.,
+                width - 16.,
+                32.,
+            );
+            let spaces = crate::zen_shell::LIVE_WORKSPACES;
+            if self.zen_sidebar.collapsed {
+                add(
+                    ChromeRole::Button,
+                    "Next workspace".into(),
+                    8.,
+                    46.,
+                    width - 16.,
+                    28.,
+                );
+            } else {
+                let w = (width - 16.) / spaces.len() as f64;
+                for (i, (name, _)) in spaces.iter().enumerate() {
+                    add(
+                        ChromeRole::Tab(i == self.browser.tab().workspace),
+                        format!("{name} workspace"),
+                        8. + w * i as f64,
+                        46.,
+                        w,
+                        28.,
+                    );
+                }
+            }
+            let mut y = 124.;
+            for (_, tab) in self.browser.workspace_tabs().skip(self.first_row) {
+                if y + 36. > self.page_height / ui - 44. {
+                    break;
+                }
+                add(
+                    ChromeRole::Tab(tab.id == self.browser.tab().id),
+                    tab.title(),
+                    8.,
+                    y,
+                    width - 16.,
+                    36.,
+                );
+                y += 38.;
+            }
+            if y + 36. <= self.page_height / ui - 44. {
+                add(
+                    ChromeRole::Button,
+                    "New tab".into(),
+                    8.,
+                    y,
+                    width - 16.,
+                    36.,
+                );
+            }
+        }
+        nodes
     }
 
     fn chrome(
@@ -1805,15 +1912,40 @@ impl rustic_shell::Content for ViewPage {
             rustic_harness::tokens::ThemeName::Light => (false, false),
             rustic_harness::tokens::ThemeName::HighContrast => (true, true),
         };
-        let ui_theme = rustic_harness::ui_theme::ThemeController::new(os_dark, os_hc, None, false);
         let active_id = self.browser.tab().id;
+        let active_row = self
+            .browser
+            .workspace_tabs()
+            .position(|(_, tab)| tab.id == active_id)
+            .unwrap_or(0);
+        let capacity = self.sidebar_rows();
+        if self.revealed != Some((active_id, active_row))
+            || self
+                .sidebar_surface
+                .as_ref()
+                .is_none_or(|c| c.size.1 != height || c.size.2 != eff_scale.to_bits())
+        {
+            self.first_row = self
+                .first_row
+                .min(active_row)
+                .max((active_row + 1).saturating_sub(capacity));
+            self.revealed = Some((active_id, active_row));
+        }
+        self.first_row = self.first_row.min(self.max_first_row());
         let tabs: Vec<crate::zen_shell::LiveSidebarTab> = self
             .browser
-            .tabs()
-            .iter()
-            .enumerate()
+            .workspace_tabs()
+            .skip(self.first_row)
             .map(|(index, tab)| {
-                let lbl = tab.entry().target.label();
+                let mut lbl = tab.title();
+                if tab.pinned {
+                    lbl.insert_str(0, "★ ");
+                }
+                match tab.load {
+                    Load::Loading => lbl.insert_str(0, "… "),
+                    Load::Failed(_) => lbl.insert_str(0, "! "),
+                    _ => {}
+                }
                 let title = if lbl.trim().is_empty() {
                     "New Tab".to_owned()
                 } else {
@@ -1826,42 +1958,108 @@ impl rustic_shell::Content for ViewPage {
                 }
             })
             .collect();
+        let size = (width, height, eff_scale.to_bits());
+        if let Some(cached) = &self.sidebar_surface {
+            if cached.state == self.zen_sidebar
+                && cached.tabs == tabs
+                && cached.theme == active_theme.name()
+                && cached.size == size
+            {
+                return Ok(Some(cached.pixels.clone()));
+            }
+        }
+        let ui_theme = rustic_harness::ui_theme::ThemeController::new(os_dark, os_hc, None, false);
         let html = crate::zen_shell::render_live_sidebar_html(
             ui_theme.theme(),
             &self.zen_sidebar,
             &tabs,
             css_height,
         );
-        if let Some((cached, w, h, s, surface)) = &self.sidebar_surface {
-            if *cached == html && *w == width && *h == height && *s == eff_scale.to_bits() {
-                return Ok(Some(std::sync::Arc::clone(surface)));
-            }
-        }
-        let surface = std::sync::Arc::new(chrome::paint_trusted(
-            html.clone(),
-            width,
-            css_height,
-            eff_scale,
-        )?);
-        self.sidebar_surface = Some((
-            html,
-            width,
-            height,
-            eff_scale.to_bits(),
-            std::sync::Arc::clone(&surface),
-        ));
+        let surface =
+            std::sync::Arc::new(chrome::paint_trusted(html, width, css_height, eff_scale)?);
+        self.sidebar_surface = Some(SidebarSurface {
+            state: self.zen_sidebar.clone(),
+            tabs,
+            theme: active_theme.name(),
+            size,
+            pixels: surface.clone(),
+        });
         Ok(Some(surface))
     }
 
     fn input(&mut self, input: &Input) -> Response {
-        if let Input::SidebarClick(x, y) = input {
+        if let Input::Key(Key::Character(c @ '1'..='5'), mods) = input {
+            if self.zen_sidebar.enabled && mods.command() && mods.shift && !mods.alt {
+                self.browser.select_workspace(*c as usize - '1' as usize);
+                self.persist();
+                return Response::REDRAW;
+            }
+        }
+        if let Input::Key(key @ (Key::Up | Key::Down), mods) = input {
+            if self.zen_sidebar.enabled && mods.command() && mods.shift && !mods.alt {
+                let row = self.browser.workspace_row();
+                self.browser.move_active(if *key == Key::Up {
+                    row.saturating_sub(1)
+                } else {
+                    row + 1
+                });
+                self.persist();
+                return Response::REDRAW;
+            }
+        }
+        if let Input::SidebarDrop(pos) = input {
+            let id = self.dragged.take();
+            if let Some((x, y)) = pos {
+                let ui = self.browser.ui_scale();
+                if id == Some(self.browser.tab().id) {
+                    if let Some(crate::zen_shell::LiveSidebarAction::SelectTab(row)) =
+                        crate::zen_shell::hit_test_live_sidebar(
+                            &self.zen_sidebar,
+                            self.browser
+                                .workspace_tabs()
+                                .count()
+                                .saturating_sub(self.first_row),
+                            x / ui,
+                            y / ui,
+                            self.page_height / ui,
+                        )
+                    {
+                        if row + self.first_row != self.browser.workspace_row() {
+                            self.browser.move_active(row + self.first_row);
+                            self.persist();
+                            return Response::REDRAW;
+                        }
+                    }
+                }
+            }
+            return Response::HANDLED;
+        }
+        if let Input::SidebarScroll(scroll) = input {
+            let delta = match scroll {
+                rustic_shell::ScrollInput::Lines(_, y)
+                | rustic_shell::ScrollInput::Pixels(_, y) => *y,
+                _ => 0.,
+            };
+            if delta < 0. {
+                self.first_row = (self.first_row + 1).min(self.max_first_row());
+            }
+            if delta > 0. {
+                self.first_row = self.first_row.saturating_sub(1);
+            }
+            return Response::REDRAW;
+        }
+        if let Input::SidebarClick(x, y) | Input::SidebarMiddleClick(x, y) = input {
             let ui = self.browser.ui_scale();
+            self.dragged = None;
             let sx = *x / ui;
             let sy = *y / ui;
             let height_css = (self.page_height / ui).max(200.0);
             if let Some(action) = crate::zen_shell::hit_test_live_sidebar(
                 &self.zen_sidebar,
-                self.browser.tabs().len(),
+                self.browser
+                    .workspace_tabs()
+                    .count()
+                    .saturating_sub(self.first_row),
                 sx,
                 sy,
                 height_css,
@@ -1869,12 +2067,30 @@ impl rustic_shell::Content for ViewPage {
                 use crate::browser::Command;
                 use crate::zen_shell::LiveSidebarAction;
                 use rustic_harness::omnibox::InternalPage;
+                if matches!(input, Input::SidebarMiddleClick(..)) {
+                    if let LiveSidebarAction::SelectTab(row) = action {
+                        let index = self
+                            .browser
+                            .workspace_tabs()
+                            .nth(row + self.first_row)
+                            .map(|(i, _)| i);
+                        if let Some(index) = index {
+                            let effect = self.browser.apply(Command::CloseTab(Some(index)));
+                            self.persist();
+                            return Response {
+                                close: effect.close,
+                                ..Response::REDRAW
+                            };
+                        }
+                    }
+                    return Response::HANDLED;
+                }
                 match action {
                     LiveSidebarAction::ToggleCollapse => {
                         self.zen_sidebar.collapsed = !self.zen_sidebar.collapsed;
                     }
                     LiveSidebarAction::SelectWorkspace(ws) => {
-                        self.zen_sidebar.workspace_index = ws;
+                        self.browser.select_workspace(ws);
                     }
                     LiveSidebarAction::NavigateEssential(url_str) => {
                         let _ = self
@@ -1882,7 +2098,15 @@ impl rustic_shell::Content for ViewPage {
                             .apply(Command::Navigate(Target::Url(url_str.to_owned())));
                     }
                     LiveSidebarAction::SelectTab(idx) => {
-                        let _ = self.browser.apply(Command::SelectTab(idx));
+                        let id = self
+                            .browser
+                            .workspace_tabs()
+                            .nth(idx + self.first_row)
+                            .map(|(_, tab)| tab.id);
+                        if let Some(id) = id {
+                            self.browser.select_id(id);
+                            self.dragged = Some(id);
+                        }
                     }
                     LiveSidebarAction::NewTab => {
                         let _ = self.browser.apply(Command::NewTab);
@@ -2371,6 +2595,8 @@ pub fn view_command(args: &[OsString]) -> u8 {
     if !revoked.is_empty() {
         let _ = crate::storage::save_permissions(&browser.permissions.store);
     }
+    let collapsed = browser.collapsed;
+    let workspace_index = browser.tab().workspace;
     let page = ViewPage {
         browser,
         options: rest,
@@ -2396,10 +2622,15 @@ pub fn view_command(args: &[OsString]) -> u8 {
         notice_up: false,
         sources: HashMap::new(),
         zen_sidebar: crate::zen_shell::LiveSidebarState {
+            collapsed,
+            workspace_index,
             enabled: script.is_none() || std::env::var_os("RUSTIC_ZEN_SIDEBAR").is_some(),
             ..crate::zen_shell::LiveSidebarState::default()
         },
         sidebar_surface: None,
+        first_row: 0,
+        dragged: None,
+        revealed: None,
     };
     let config = rustic_shell::WindowConfig {
         title,
@@ -2531,6 +2762,7 @@ mod tests {
         // Input behind a lifecycle/navigation barrier is not promoted ahead of a frame.
         tx.send(frame(3)).unwrap();
         tx.send(Job::Close).unwrap();
+        tx.send(frame(4)).unwrap();
         tx.send(Job::Key {
             key: "b".into(),
             code: "KeyB".into(),

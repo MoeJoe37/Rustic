@@ -398,16 +398,24 @@ fn w4_zen_live_window_sidebar_workspaces_tabs_collapse_and_compositing() {
     assert!(r.redraw);
     assert_eq!(page.zen_sidebar_state().workspace_index, 2);
 
+    // Empty workspaces start with a fresh tab. Personal remains hidden.
+    assert_eq!(page.tab_count(), 2);
+    assert_eq!(page.active_tab_index(), 1);
+    assert!(
+        page.chrome_accessibility()
+            .iter()
+            .any(|n| n.label == "Dev workspace")
+    );
     // 4. Click "+ New Tab" (row 1 at y = 124 + 38 + 10 = 172).
     let r = page.input(&Input::SidebarClick(80.0, 172.0));
     assert!(r.redraw);
-    assert_eq!(page.tab_count(), 2);
-    assert_eq!(page.active_tab_index(), 1);
+    assert_eq!(page.tab_count(), 3);
+    assert_eq!(page.active_tab_index(), 2);
 
     // 5. Click tab 0 (row 0 at y = 124 + 10 = 134).
     let r = page.input(&Input::SidebarClick(80.0, 134.0));
     assert!(r.redraw);
-    assert_eq!(page.active_tab_index(), 0);
+    assert_eq!(page.active_tab_index(), 1);
 
     // 6. Click bottom-right Settings button (inside bottom bar of page_h).
     let r = page.input(&Input::SidebarClick(220.0, f64::from(page_h) - 20.0));
@@ -424,4 +432,25 @@ fn w4_zen_live_window_sidebar_workspaces_tabs_collapse_and_compositing() {
         *page.active_target(),
         Target::Url("https://www.google.com/".to_owned())
     );
+}
+
+#[test]
+fn sidebar_scroll_drag_and_middle_click_preserve_row_identity() {
+    let mut browser = Browser::new(Target::Blank, "default".into(), ".".into());
+    for _ in 0..14 {
+        browser.apply(rustic_cli::browser::Command::NewTab);
+    }
+    let mut page = ViewPage::new_headless_for_test(browser, true);
+    page.paint((600, 400), 1.).unwrap();
+    page.sidebar(248, 400, 1.).unwrap();
+    page.input(&Input::SidebarScroll(rustic_shell::ScrollInput::Lines(
+        0., 1.,
+    )));
+    page.input(&Input::SidebarClick(40., 134.));
+    assert_eq!(page.active_tab_index(), 8);
+    page.input(&Input::SidebarDrop(Some((40., 172.))));
+    assert_eq!(page.active_tab_index(), 9);
+    page.input(&Input::SidebarMiddleClick(40., 134.));
+    assert_eq!(page.tab_count(), 14);
+    assert_eq!(page.active_tab_index(), 8);
 }

@@ -180,6 +180,8 @@ struct AppliedFileEntry {
 struct AppliedFileState {
     pending: std::collections::VecDeque<Url>,
     pending_keys: std::collections::HashSet<String>,
+    pending_fonts: std::collections::VecDeque<Url>,
+    pending_font_keys: std::collections::HashSet<String>,
     entries: HashMap<String, AppliedFileEntry>,
     bytes: usize,
     max_bytes: usize,
@@ -202,6 +204,8 @@ impl AppliedLocalFiles {
             state: Rc::new(RefCell::new(AppliedFileState {
                 pending: Default::default(),
                 pending_keys: Default::default(),
+                pending_fonts: Default::default(),
+                pending_font_keys: Default::default(),
                 entries: HashMap::new(),
                 bytes: 0,
                 max_bytes,
@@ -388,6 +392,36 @@ impl AppliedLocalFiles {
                 self.state
                     .borrow_mut()
                     .pending_keys
+                    .remove(&url.serialize());
+                return Some(url);
+            }
+        }
+        None
+    }
+
+    /// Record a prefetched web font that is still in flight so initial paint
+    /// can render with fallback glyphs and swap in the face when ready.
+    pub(crate) fn defer_font(&self, url: Url) {
+        let mut state = self.state.borrow_mut();
+        if state.pending_font_keys.insert(url.serialize()) {
+            state.pending_fonts.push_back(url);
+        }
+    }
+
+    pub(crate) fn pending_fonts(&self) -> usize {
+        self.state.borrow().pending_fonts.len()
+    }
+
+    /// Rotate past slow web font transfers, returning one whose network fetch finished.
+    pub(crate) fn take_ready_font(&self, session: &dyn Session) -> Option<Url> {
+        for _ in 0..self.pending_fonts().min(4) {
+            let url = self.state.borrow_mut().pending_fonts.pop_front()?;
+            if session.resource_pending(&url, &crate::network::ResourceKind::Font) {
+                self.state.borrow_mut().pending_fonts.push_back(url);
+            } else {
+                self.state
+                    .borrow_mut()
+                    .pending_font_keys
                     .remove(&url.serialize());
                 return Some(url);
             }

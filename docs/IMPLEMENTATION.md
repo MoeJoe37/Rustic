@@ -75,6 +75,36 @@ and scrolling equivalence tests, public-site comparisons, split panes and
 packaged platform validation. Run controlled benchmarks independently
 before applying performance thresholds.
 
+### Progressive First Contentful Paint & Non-Blocking Subresource Loading (Phase 2)
+
+- **Generalized resource polling (`crates/rustic-ipc`, `crates/rustic-cli`):** Added `RendererMessage::PollResource` / `BrokerMessage::ResourcePending` and `Session::resource_pending(url, kind)` so live renderers can check prefetched scripts, stylesheets, images, and fonts without blocking on slow transfers (`crates/rustic-ipc/tests/channel.rs`).
+- **Parser-blocking script priority & progressive live FCP (`crates/rustic-cli/src/loader.rs`):** `ScriptRequests::complete_next` now prioritizes `ClassicScriptMode::Blocking` scripts whenever the HTML parser is blocked so slow earlier `async`/`defer` scripts never stall HTML parsing. For live network pages, once HTML parsing finishes and `<head>` stylesheets load, in-flight `defer`/`async`/module scripts no longer block Frame 1: `live_page_loading` paints styled hero content and accepts viewport scrolling immediately while pumping completed scripts on subsequent frames (`crates/rustic-cli/tests/live.rs::progressive_fcp_paints_and_scrolls_before_slow_defer_script_finishes`).
+- **Non-blocking `font-display: swap` in live mode (`crates/rustic-cli/src/web_fonts.rs`, `stylesheets.rs`, `loader.rs`):** In live network pages, remote `@font-face` rules with `font-display: swap` whose downloads are still in flight defer into `AppliedLocalFiles::defer_font` so initial paint renders with fallback glyphs and swaps in the web font once `take_ready_font` collects it on a follow-up frame.
+
+### Shared Caches, TTL DNS Cache & Pre-Warmed Spare Renderer (Phase 3)
+
+- **Cross-navigation partitioned HTTP & CORS-preflight cache (`crates/rustic-net/src/fetch.rs`, `crates/rustic-cli/src/network.rs`):** Added `rustic_net::SharedCaches` and `Fetcher::with_shared_caches`, backed by `Arc<Mutex<HttpCache>>` and `Arc<Mutex<PreflightCache>>` with immediate streaming-body commit on stream completion. Non-private `rustic-cli` navigations attach a process-wide 64 MiB / 1024-entry `SharedCaches` while preserving top-level-site partition isolation; private profiles (`--private`) never share or write into it (`crates/rustic-net/tests/http_cache.rs::shared_caches_reuse_responses_across_fetchers_within_same_partition_only`, `crates/rustic-cli/tests/view.rs::shared_http_cache_and_warm_renderer_reuse_assets_across_navigations`).
+- **TTL-bounded DNS cache (`crates/rustic-net/src/policy.rs`, `transport.rs`):** Added `cached_system_resolver` (256-entry bounded cache, 60 s positive TTL, 5 s negative TTL, `clear_dns_cache()`) and switched `Transport::new` to use it by default while keeping `NetworkPolicy::address`'s public-IP (`is_public`) check on every resolution (`crates/rustic-net/src/policy.rs::tests::cached_system_resolver_caches_and_clears`).
+- **Pre-warmed spare sandboxed renderer with preloaded fonts (`crates/rustic-ipc/src/protocol.rs`, `crates/rustic-cli/src/{broker.rs, renderer.rs, view.rs}`):** Added `BrokerMessage::PreloadFonts` and `RendererMessage::FontsReady` (`crates/rustic-ipc/tests/channel.rs`) and a bounded single-slot `SPARE_RENDERER` pool enabled during interactive `view` sessions. While idle on a background thread, the spare sandboxed renderer completes process spawn, IPC handshake, and `configure_granted` font loading so `LivePage::start` hands off a lightweight `BrokerMessage::Start` with empty `fonts`/`families` without copying multi-megabyte font buffers over the IPC pipe on every navigation, and cleanly terminates any unused spare on exit.
+
+### Event-Driven UI Loop, Single-Turn Input+Paint & Debounced Persistence (Phase 4)
+
+- **Instant `EventLoopProxy` wakeup & exact deadlines (`crates/rustic-shell/src/{lib.rs, window.rs}`, `crates/rustic-cli/src/view.rs`):** Added `rustic_shell::Waker`, `Content::{set_waker, waker_driven, next_wake}`, and `ShellEvent::{AccessKit, Wake}` so `page_thread` wakes `winit` immediately (`< 0.1 ms`) whenever an `Event` arrives, replacing the blind 15 ms `POLL` loop with `ControlFlow::Wait` when idle and `ControlFlow::WaitUntil(next_wake)` for scheduled animation/debounce deadlines.
+- **Single-turn coalesced `InputAndFrame` (`crates/rustic-ipc/src/protocol.rs`, `crates/rustic-cli/src/{broker.rs, loader.rs, view.rs}`):** Added `PageInput::InputAndFrame` (depth-1 validated, round-tripped in `crates/rustic-ipc/tests/channel.rs`), `LivePage::input_and_frame`, and `Job::InputAndFrame` so clicks and key presses on an already-live page dispatch input, drain microtasks/tasks, and paint the updated frame in a single worker/IPC round-trip instead of two.
+- **Debounced scroll persistence & zero-copy strip cache (`crates/rustic-cli/src/{view.rs, chrome.rs}`):** Debounced scroll-only session writes (`SESSION_DEBOUNCE = 500 ms`, flushed in `poll()` and `Drop for ViewPage`) off the synchronous input path, and added `StripCache::paint_arc` storing `Arc<Surface>` so repeated toolbar cache hits return by `Arc::clone` with zero pixel copies (`crates/rustic-cli/src/view.rs::tests::phase4_waker_driven_scroll_debounce_and_zero_copy_strip_cache`).
+
+### Scene Mode Dirty-Tile Patches, Viewport Culling & O(1) Focused Bounds (Phase 5)
+
+- **Viewport-culled display list construction (`crates/rustic-paint/src/display.rs`, `crates/rustic-cli/src/loader.rs`):** Added `DisplayList::build_with_resources_culled` with an optional CSS `cull_rect` (viewport expanded by 256 px overscan) so non-transformed off-screen text runs and blocks without box-shadows skip glyph shaping and paint-command emission while preserving full hit-test regions.
+- **Eliminated redundant `scene_lists` display-list builds (`crates/rustic-raster`, `crates/rustic-cli/src/loader.rs`):** Added `rustic_raster::viewport_surface_size` (removing a full-document throwaway `DisplayList::build` per frame in `scene_lists`), reused the unscrolled `probe` display list directly as `page` when `page_positions == unscrolled`, culled the viewport-space overlay build, and preserved `hit_list` in `LiveFrameCache` for fixed-header/scrolled pages.
+- **Dirty-tile `PaintedSurface::Patches` in scene mode & O(1) focused editable bounds (`crates/rustic-cli/src/loader.rs`):** Added `diff_surface_patches` so scene-mode frames emit `PaintedSurface::Unchanged` or compact 256×256 tile `PaintedSurface::Patches` instead of multi-megabyte `PaintedSurface::Full` frames when fewer than half the pixels change, and replaced per-frame `tree_of_laidout` accessibility tree construction for focused `<input>`/`<textarea>` bounds with direct `focused_node_bounds` lookup (`crates/rustic-cli/src/loader.rs::tests::phase5_scene_patches_culling_and_focused_bounds`).
+
+### O(1) `getElementById`, Parallel Tile Rasterization & Vectorized Window Blit (Phase 6)
+
+- **O(1) `Document::get_element_by_id` index (`crates/rustic-dom/src/document.rs`, `crates/rustic-bindings/src/page/selectors.rs`):** Added a lazy `mutation_revision`-keyed `IdIndex` (`Mutex<Option<IdIndex>>`, preserving `Document: Send + Sync`) on `Document` so repeated `document.getElementById(...)` calls resolve in O(1) time while automatically invalidating on any DOM or attribute mutation and keeping exact first-in-tree-order semantics (`crates/rustic-dom/src/document.rs::id_index_tests::get_element_by_id_caches_first_tree_order_match_and_invalidates_on_mutation`).
+- **Multi-threaded deterministic tile rasterization (`crates/rustic-raster/src/raster.rs`):** Parallelized independent 256×256 tile rasterization in `paint_region` across bounded `std::thread::scope` workers (up to 8 threads when ≥ 4 tiles and default work budget), preserving bit-for-bit identical pixel output and exact total work-limit enforcement.
+- **Auto-vectorizable row-slice window presentation (`crates/rustic-shell/src/lib.rs`):** Replaced per-pixel bounds-checked loops in `present_over_white` and `present_with_sidebar` with tight row-slice `blit_row_over_white` loops with an opaque-alpha fast path (`a == 255`) and `.fill(...)` margin clears.
+
 ## Real-World Web Compatibility — Live-Site Sandbox Fixes (YouTube & 12-Site Matrix)
 
 - **JS runtime (`crates/rustic-js`):** Raised `DEFAULT_HEAP_BYTES` to 512 MiB; implemented `UnaryOp::Delete` on `ExpressionKind::OptionalChain` (`delete a?.b`); added bounded call-stack frame recording (`Agent::error_stacks`, max 64 entries / 16 frames) surfaced by `Error.prototype.stack`; updated `Function.prototype.toString()` to emit `class { [native code] }` / `class Name { [native code] }` for ES6 class constructors so Polymer/YouTube `class` detection (`/\bclass\b/.test(class{}.toString())`) uses `Reflect.construct` instead of `F.apply`.
@@ -3725,13 +3755,23 @@ the CLI's host is the document's network session.
 | `fetch()` | Builds a `Request`; any error rejects; the host runs it and the filtered response resolves with immutable headers; a network error rejects with `TypeError` | same, `script_fetch_applies_cors_and_connect_src` |
 | CLI host | Same session, cookies and cache as the document; CORS mode by default (`Origin` sent, cross-origin needs `Access-Control-Allow-Origin`); `connect-src` and mixed content rechecked on every hop before sending | `script_fetch_applies_cors_and_connect_src` |
 
-Bodies are whole byte strings and `fetch()` waits for the response on the
-script's thread (TD-169). In M9 the input now also accepts an unshared
-fixed-length `BufferSource` or `URLSearchParams`. A buffer body copies only
-the view's bytes and receives no implicit Content-Type. Search parameters
-receive the UTF-8 form Content-Type when the caller leaves it absent. Both
-classes expose `arrayBuffer()` and `bytes()`. These read the raw body bytes
-and share the consumption state of `text()` and `json()`.
+Bodies are buffered asynchronously without blocking the script turn on
+network I/O: when the `FetchHost` implements `start_fetch`, `poll_fetch`, and
+`abort_fetch` (used by `NetworkSession` and split-process `BrokeredSession`
+over `RendererMessage::AsyncFetch` / `BrokerMessage::AsyncFetch`), `fetch()`
+and async `XMLHttpRequest` start the transfer immediately, return control to
+script and interactive input, and settle through `ScriptedDocument::poll_host_sources`
+as network events arrive (bounded at `MAX_ASYNC_SCRIPT_FETCHES = 64` concurrent
+requests and 32 MiB buffered body per request). `RequestInit.signal`
+(`AbortSignal`) and `xhr.abort()` cancel in-flight transfers immediately via
+`FetchHost::abort_fetch` (`crates/rustic-engine/tests/async_fetch.rs`,
+`crates/rustic-ipc/tests/channel.rs`). Synchronous test hosts without
+`start_fetch` keep the blocking `FetchHost::fetch` fallback. In M9 the input now
+also accepts an unshared fixed-length `BufferSource` or `URLSearchParams`. A
+buffer body copies only the view's bytes and receives no implicit Content-Type.
+Search parameters receive the UTF-8 form Content-Type when the caller leaves it
+absent. Both classes expose `arrayBuffer()` and `bytes()`. These read the raw
+body bytes and share the consumption state of `text()` and `json()`.
 `fetch_binary_and_search_params_bodies_snapshot_the_input_and_consume_once`
 covers mutation, detachment, MIME defaults and body consumption. The pinned
 `request-structure.any.js` check for `Request.arrayBuffer()` now passes.

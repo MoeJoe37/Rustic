@@ -109,8 +109,8 @@ pub use events::{
     CONSOLE_CAPACITY, CONSOLE_MESSAGE_BYTES, ConsoleLevel, ConsoleLog, ConsoleMessage,
 };
 pub use fetch::{
-    DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader, ScriptRequest, ScriptResponse,
-    read_script_body,
+    AsyncFetchId, AsyncFetchPoll, DetachedBodyReader, FetchHost, NetworkFailure, ScriptBodyReader,
+    ScriptRequest, ScriptResponse, read_script_body,
 };
 pub use filesystem::{attach_opfs, set_opfs_limits};
 pub use fonts::ScriptFontFace;
@@ -400,6 +400,7 @@ struct Page {
     storage: RefCell<Option<Rc<dyn web_storage::StorageHost>>>,
     storage_objects: RefCell<[Option<(Value, rustic_js::runtime::HostRoot)>; 2]>,
     fetch: RefCell<Option<Rc<dyn fetch::FetchHost>>>,
+    pending_fetches: fetch::PendingFetches,
     websockets: websocket::Sockets,
     messaging: messaging::Messaging,
     blob_urls: blob_url::BlobUrls,
@@ -973,6 +974,7 @@ fn install_page(
         storage: RefCell::new(None),
         storage_objects: RefCell::new([None, None]),
         fetch: RefCell::new(None),
+        pending_fetches: fetch::PendingFetches::default(),
         websockets: websocket::Sockets::default(),
         messaging,
         blob_urls: blob_url::BlobUrls::default(),
@@ -1186,6 +1188,7 @@ pub(super) fn install_worker_page(
         storage: RefCell::new(None),
         storage_objects: RefCell::new([None, None]),
         fetch: RefCell::new(None),
+        pending_fetches: fetch::PendingFetches::default(),
         websockets: websocket::Sockets::default(),
         messaging,
         blob_urls: blob_url::BlobUrls::default(),
@@ -1360,6 +1363,17 @@ pub fn attach_websockets(agent: &mut Agent, host: Rc<dyn WebSocketHost>) -> JsRe
 /// source); the number queued. The event loop calls this between tasks.
 pub fn poll_websockets(agent: &mut Agent) -> JsResult<usize> {
     websocket::poll(agent)
+}
+
+/// Queue tasks for asynchronous `fetch()` and `XMLHttpRequest` transfers that
+/// have completed; the number queued. Never runs script and never blocks.
+pub fn poll_fetches(agent: &mut Agent) -> JsResult<usize> {
+    fetch::poll(agent)
+}
+
+/// Whether any asynchronous `fetch()` or `XMLHttpRequest` transfer is still in flight.
+pub fn has_pending_fetches(agent: &mut Agent) -> JsResult<bool> {
+    with_page(agent, |_, page| Ok(page.pending_fetches.has_pending()))
 }
 
 /// Why the back/forward cache cannot keep this page (ADR 0118), in a

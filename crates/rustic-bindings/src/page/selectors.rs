@@ -180,25 +180,13 @@ fn get_element_by_id(agent: &mut Agent, receiver: Value, args: &[Value]) -> JsRe
         return Ok(Value::NULL);
     }
     read_node(agent, receiver, |agent, wrappers, document, id, _| {
-        let walk = document
-            .walk(id)
+        agent.check_native_work()?;
+        let found = document
+            .get_element_by_id(id, &sought)
             .map_err(|error| dom_exception::from_dom_error(agent, error))?;
-        for (id, _) in walk.skip(1) {
-            agent.check_native_work()?;
-            let node = document
-                .node(id)
-                .map_err(|error| dom_exception::from_dom_error(agent, error))?;
-            if let NodeKind::Element(element) = node.kind() {
-                for attr in element.attributes() {
-                    agent.check_native_work()?;
-                    let name = attr.name();
-                    if name.namespace().is_none() && name.local() == "id" && attr.value() == &sought
-                    {
-                        return wrap(wrappers, agent, document, id);
-                    }
-                }
-            }
+        match found {
+            Some(node_id) => wrap(wrappers, agent, document, node_id),
+            None => Ok(Value::NULL),
         }
-        Ok(Value::NULL)
     })
 }

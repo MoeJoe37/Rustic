@@ -268,3 +268,51 @@ fn storable_bodies_stream_and_are_stored_once_read_to_the_end() {
     assert_eq!(get(&mut fetcher, "/slow", "http://a.test").1, b"first!");
     assert_eq!(hits(&server, "/slow"), 1);
 }
+
+#[test]
+fn shared_caches_reuse_responses_across_fetchers_within_same_partition_only() {
+    let server = FixtureServer::start([(
+        "/app.css",
+        Reply::response(
+            200,
+            &[("Cache-Control", "public, max-age=3600, immutable")],
+            b"body{color:green}",
+        ),
+    )])
+    .unwrap();
+    let shared = rustic_net::SharedCaches::default();
+    let (mut first_nav, _) = fetcher(&server);
+    first_nav = first_nav.with_shared_caches(&shared);
+    let (status, body) = get(&mut first_nav, "/app.css", "http://a.test");
+    assert_eq!(status, 200);
+    assert_eq!(body, b"body{color:green}");
+    assert_eq!(hits(&server, "/app.css"), 1);
+    assert_eq!(shared.http_entry_count(), 1);
+    // Dropping the first fetcher keeps the cached entry available to the next navigation.
+    drop(first_nav);
+
+    let (mut second_nav, _) = fetcher(&server);
+    second_nav = second_nav.with_shared_caches(&shared);
+    let (status, body) = get(&mut second_nav, "/app.css", "http://a.test");
+    assert_eq!(status, 200);
+    assert_eq!(body, b"body{color:green}");
+    assert_eq!(
+        hits(&server, "/app.css"),
+        1,
+        "second navigation on same site must reuse SharedCaches without hitting the network"
+    );
+
+    // A different top-level site partition must NOT observe site A's cached entry.
+    let (status, body) = get(&mut second_nav, "/app.css", "http://b.test");
+    assert_eq!(status, 200);
+    assert_eq!(body, b"body{color:green}");
+    assert_eq!(
+        hits(&server, "/app.css"),
+        2,
+        "cross-site partition must miss the shared HTTP cache"
+    );
+
+    shared.clear();
+    assert_eq!(shared.http_entry_count(), 0);
+    assert_eq!(shared.http_bytes(), 0);
+}

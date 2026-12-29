@@ -22,6 +22,6 @@ pub use frames::{FrameStats, Frames};
 pub use png::{PngError, encode_png};
 pub use raster::{
     DeviceRect, RasterError, RasterLimits, Surface, TILE_SIZE, rasterize, rasterize_reference,
-    rasterize_region, repaint, surface_size,
+    rasterize_region, repaint, surface_size, viewport_surface_size,
 };
 pub use scene::{LayerKind, Scene, SceneFrame, SceneLayer, SceneStats};

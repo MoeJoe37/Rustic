@@ -387,15 +387,33 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
             return 1;
         }
     };
-    let start = match channel.recv::<BrokerMessage>() {
-        Ok(BrokerMessage::Start(start)) => start,
-        Ok(_) => {
-            eprintln!("rustic renderer: the broker did not start with a job");
-            return 1;
-        }
-        Err(error) => {
-            eprintln!("rustic renderer: {error}");
-            return 1;
+    let mut fonts_preloaded = false;
+    let start = loop {
+        match channel.recv::<BrokerMessage>() {
+            Ok(BrokerMessage::PreloadFonts { fonts, families }) if !fonts_preloaded => {
+                if let Err(error) = crate::fonts::configure_granted(fonts, families) {
+                    eprintln!("rustic renderer: fonts: {error}");
+                    return 1;
+                }
+                fonts_preloaded = true;
+                if let Err(error) = channel.send(&RendererMessage::FontsReady) {
+                    eprintln!("rustic renderer: {error}");
+                    return 1;
+                }
+            }
+            Ok(BrokerMessage::Start(start)) => break start,
+            Ok(_) => {
+                eprintln!("rustic renderer: the broker did not start with a job");
+                return 1;
+            }
+            Err(rustic_ipc::IpcError::Closed) if fonts_preloaded => {
+                // Idle spare renderer released cleanly on broker shutdown.
+                return 0;
+            }
+            Err(error) => {
+                eprintln!("rustic renderer: {error}");
+                return 1;
+            }
         }
     };
     // Test hooks. They only change what this untrusted process does, which
@@ -422,9 +440,11 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
         Some("probe") => probe(&mut channel, &start.document.url),
         _ => {}
     }
-    if let Err(error) = crate::fonts::configure_granted(start.fonts, start.families) {
-        eprintln!("rustic renderer: fonts: {error}");
-        return 1;
+    if !fonts_preloaded {
+        if let Err(error) = crate::fonts::configure_granted(start.fonts, start.families) {
+            eprintln!("rustic renderer: fonts: {error}");
+            return 1;
+        }
     }
     let args: Vec<OsString> = start.args.into_iter().map(OsString::from).collect();
     // Only `--locale` remains of the run-wide options.
@@ -800,9 +820,11 @@ impl BrokerLink {
         let reply_id = match &reply {
             BrokerMessage::Resource { id, .. }
             | BrokerMessage::ImagePending { id, .. }
+            | BrokerMessage::ResourcePending { id, .. }
             | BrokerMessage::Prefetched { id }
             | BrokerMessage::DocumentChunk { id, .. }
             | BrokerMessage::Fetch { id, .. }
+            | BrokerMessage::AsyncFetch { id, .. }
             | BrokerMessage::FetchBody { id, .. }
             | BrokerMessage::Storage { id, .. }
             | BrokerMessage::Idb { id, .. }
@@ -813,7 +835,9 @@ impl BrokerLink {
             | BrokerMessage::Popup { id, .. }
             | BrokerMessage::AutomationCommand { id, .. }
             | BrokerMessage::WebSocket { id, .. } => Some(*id),
-            BrokerMessage::Start(_) | BrokerMessage::Page(_) => None,
+            BrokerMessage::Start(_)
+            | BrokerMessage::Page(_)
+            | BrokerMessage::PreloadFonts { .. } => None,
         };
         if reply_id != Some(id) {
             eprintln!("rustic renderer: the broker answered out of order");
@@ -902,6 +926,34 @@ impl std::fmt::Debug for BrokeredSession {
 }
 
 impl BrokeredSession {
+    fn script_response_from_wire(
+        &self,
+        response: rustic_ipc::protocol::FetchResponse,
+    ) -> rustic_engine::ScriptResponse {
+        let kind = match response.kind.as_str() {
+            "basic" => "basic",
+            "cors" => "cors",
+            "opaqueredirect" => "opaqueredirect",
+            _ => "opaque",
+        };
+        rustic_engine::ScriptResponse {
+            kind,
+            url: response.url.and_then(|url| Url::parse(&url, None).ok()),
+            redirected: response.redirected,
+            status: response.status,
+            status_text: response.status_text,
+            headers: response.headers,
+            body: response.body,
+            reader: response.stream.map(|stream| {
+                Rc::new(BrokerBodyReader {
+                    link: Rc::clone(&self.link),
+                    stream,
+                    done: std::cell::Cell::new(false),
+                }) as Rc<dyn rustic_engine::ScriptBodyReader>
+            }),
+        }
+    }
+
     /// The next piece of the streamed document body; without `wait`, an
     /// empty piece when none has arrived yet (ADR 0118).
     fn document_chunk(
@@ -962,6 +1014,22 @@ impl Session for BrokeredSession {
                 })
                 .unwrap_or_else(|error| lost(&error)),
             BrokerMessage::ImagePending { pending: true, .. }
+        )
+    }
+
+    fn resource_pending(&self, url: &Url, kind: &crate::network::ResourceKind) -> bool {
+        if self.local {
+            return false;
+        }
+        matches!(
+            self.link
+                .request(|id| RendererMessage::PollResource {
+                    id,
+                    url: url.serialize(),
+                    kind: ipc_kind(kind),
+                })
+                .unwrap_or_else(|error| lost(&error)),
+            BrokerMessage::ResourcePending { pending: true, .. }
         )
     }
 
@@ -1092,28 +1160,73 @@ impl Session for BrokeredSession {
         else {
             return Err(rustic_engine::NetworkFailure);
         };
-        let kind = match response.kind.as_str() {
-            "basic" => "basic",
-            "cors" => "cors",
-            "opaqueredirect" => "opaqueredirect",
-            _ => "opaque",
+        Ok(self.script_response_from_wire(response))
+    }
+
+    fn start_script_fetch(
+        &self,
+        request: rustic_engine::ScriptRequest,
+    ) -> Option<Result<rustic_engine::AsyncFetchId, rustic_engine::NetworkFailure>> {
+        use rustic_ipc::protocol::{AsyncFetchOp, AsyncFetchReply};
+        let wire = FetchRequest {
+            method: request.method,
+            url: request.url.serialize(),
+            headers: request.headers,
+            body: request.body,
+            mode: request.mode,
+            credentials: request.credentials,
+            redirect: request.redirect,
+            referrer_policy: request.referrer_policy,
         };
-        Ok(rustic_engine::ScriptResponse {
-            kind,
-            url: response.url.and_then(|url| Url::parse(&url, None).ok()),
-            redirected: response.redirected,
-            status: response.status,
-            status_text: response.status_text,
-            headers: response.headers,
-            body: response.body,
-            reader: response.stream.map(|stream| {
-                Rc::new(BrokerBodyReader {
-                    link: Rc::clone(&self.link),
-                    stream,
-                    done: std::cell::Cell::new(false),
-                }) as Rc<dyn rustic_engine::ScriptBodyReader>
-            }),
-        })
+        let reply = self
+            .link
+            .request(|id| RendererMessage::AsyncFetch {
+                id,
+                op: AsyncFetchOp::Start(Box::new(wire)),
+            })
+            .unwrap_or_else(|error| lost(&error));
+        match reply {
+            BrokerMessage::AsyncFetch {
+                reply: AsyncFetchReply::Started(Some(handle)),
+                ..
+            } => Some(Ok(handle)),
+            _ => Some(Err(rustic_engine::NetworkFailure)),
+        }
+    }
+
+    fn poll_script_fetch(
+        &self,
+        handle: rustic_engine::AsyncFetchId,
+    ) -> rustic_engine::AsyncFetchPoll {
+        use rustic_ipc::protocol::{AsyncFetchOp, AsyncFetchReply};
+        let reply = self
+            .link
+            .request(|id| RendererMessage::AsyncFetch {
+                id,
+                op: AsyncFetchOp::Poll { handle },
+            })
+            .unwrap_or_else(|error| lost(&error));
+        match reply {
+            BrokerMessage::AsyncFetch {
+                reply: AsyncFetchReply::Pending,
+                ..
+            } => rustic_engine::AsyncFetchPoll::Pending,
+            BrokerMessage::AsyncFetch {
+                reply: AsyncFetchReply::Ready(response),
+                ..
+            } => rustic_engine::AsyncFetchPoll::Ready(Ok(Box::new(
+                self.script_response_from_wire(*response),
+            ))),
+            _ => rustic_engine::AsyncFetchPoll::Ready(Err(rustic_engine::NetworkFailure)),
+        }
+    }
+
+    fn abort_script_fetch(&self, handle: rustic_engine::AsyncFetchId) {
+        use rustic_ipc::protocol::AsyncFetchOp;
+        let _ = self.link.request(|id| RendererMessage::AsyncFetch {
+            id,
+            op: AsyncFetchOp::Abort { handle },
+        });
     }
 
     fn open_popup(&self, popup: &rustic_engine::PopupRequest) -> Result<(), String> {

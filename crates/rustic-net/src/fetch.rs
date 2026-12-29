@@ -359,6 +359,31 @@ impl FetchResponse {
         }
     }
 
+    /// Bump `signal` whenever the body exchange receives an event.
+    pub fn attach_body_signal(&self, signal: Arc<Signal>) {
+        if matches!(self.kind, ResponseType::Basic | ResponseType::Cors) {
+            self.internal.exchange.attach(signal);
+        }
+    }
+
+    /// Non-blocking poll for the next piece of the filtered body.
+    ///
+    /// Returns `None` while waiting for the network, `Some(Ok(Some(chunk)))`
+    /// when a chunk arrived, `Some(Ok(None))` at EOF (or for opaque responses),
+    /// and `Some(Err(err))` on transport failure.
+    pub fn poll_body_chunk(&self) -> Option<Result<Option<Vec<u8>>, NetworkError>> {
+        if !matches!(self.kind, ResponseType::Basic | ResponseType::Cors) {
+            return Some(Ok(None));
+        }
+        match self.internal.exchange.next_event(Some(Duration::ZERO)) {
+            Some(NetEvent::Body(bytes)) => Some(Ok(Some(bytes))),
+            Some(NetEvent::Finished) => Some(Ok(None)),
+            Some(NetEvent::Failed(error)) => Some(Err(NetworkError::Transport(error))),
+            Some(NetEvent::Response(_)) => unreachable!("one head per exchange"),
+            None => None,
+        }
+    }
+
     /// Read the whole visible body, waiting at most `timeout` per piece.
     /// Opaque responses have no visible body and yield an empty one
     /// without reading the network.
@@ -417,41 +442,78 @@ pub fn default_sec_ch_ua_platform() -> &'static str {
     }
 }
 
+/// Partitioned HTTP and CORS-preflight caches shared across navigations
+/// of one non-private browser profile.
+///
+/// Entries remain keyed by top-level site partition, so sharing one
+/// [`SharedCaches`] across tabs or sequential navigations never leaks
+/// cached responses or preflight grants across sites. Private browsing
+/// profiles must not pass a shared cache here.
+#[derive(Clone, Debug)]
+pub struct SharedCaches {
+    http: Arc<Mutex<crate::http_cache::HttpCache>>,
+    preflight: Arc<Mutex<PreflightCache>>,
+}
+
+impl SharedCaches {
+    /// Empty shared caches with the given HTTP cache limits.
+    pub fn new(limits: crate::http_cache::CacheLimits) -> Self {
+        Self {
+            http: Arc::new(Mutex::new(crate::http_cache::HttpCache::new(limits))),
+            preflight: Arc::new(Mutex::new(PreflightCache::default())),
+        }
+    }
+
+    /// Remove every cached HTTP response and CORS-preflight grant.
+    pub fn clear(&self) {
+        self.http.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        *self.preflight.lock().unwrap_or_else(|e| e.into_inner()) = PreflightCache::default();
+    }
+
+    /// Number of stored HTTP cache entries.
+    pub fn http_entry_count(&self) -> usize {
+        self.http.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    /// Total response body bytes currently stored in the HTTP cache.
+    pub fn http_bytes(&self) -> usize {
+        self.http.lock().unwrap_or_else(|e| e.into_inner()).bytes()
+    }
+}
+
+impl Default for SharedCaches {
+    fn default() -> Self {
+        Self::new(crate::http_cache::CacheLimits::default())
+    }
+}
+
 /// Runs Fetch requests for one profile.
 pub struct Fetcher {
     transport: Transport,
     cookies: CookieJar,
-    preflight: PreflightCache,
-    cache: crate::http_cache::HttpCache,
+    preflight: Arc<Mutex<PreflightCache>>,
+    cache: Arc<Mutex<crate::http_cache::HttpCache>>,
     head_timeout: Duration,
     clock: Box<dyn Fn() -> i64 + Send>,
     accept_language: String,
     user_agent: String,
-    /// Bodies that finished streaming to their consumer, for the HTTP
-    /// cache to store at the next chance (TD-165).
-    fills: Arc<Mutex<Vec<CompletedFill>>>,
     /// The broker's content filters and extension hooks (ADR 0102).
     interceptor: Option<Arc<dyn RequestInterceptor>>,
     /// Bounce-tracking mitigation detector and clearance scheduler (M10).
     bounce_tracker: crate::privacy::BounceTracker,
 }
 
-/// A storable response whose body has been read to the end.
-struct CompletedFill {
-    partition: String,
-    url: Url,
-    request: Headers,
-    head: ResponseHead,
-    body: Vec<u8>,
-    now: i64,
-}
-
 impl fmt::Debug for Fetcher {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let preflight_len = self
+            .preflight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len();
         formatter
             .debug_struct("Fetcher")
             .field("cookies", &self.cookies)
-            .field("preflight", &self.preflight.len())
+            .field("preflight", &preflight_len)
             .finish_non_exhaustive()
     }
 }
@@ -519,16 +581,23 @@ impl Fetcher {
         Self {
             transport,
             cookies,
-            preflight: PreflightCache::default(),
-            cache: crate::http_cache::HttpCache::default(),
+            preflight: Arc::new(Mutex::new(PreflightCache::default())),
+            cache: Arc::new(Mutex::new(crate::http_cache::HttpCache::default())),
             head_timeout,
             clock: Box::new(system_seconds),
             accept_language: "en-US,en".to_owned(),
             user_agent: default_user_agent().to_owned(),
-            fills: Arc::default(),
             interceptor: None,
             bounce_tracker: crate::privacy::BounceTracker::default(),
         }
+    }
+
+    /// Share partitioned HTTP and CORS-preflight caches with other
+    /// fetchers in the same non-private profile.
+    pub fn with_shared_caches(mut self, caches: &SharedCaches) -> Self {
+        self.cache = Arc::clone(&caches.http);
+        self.preflight = Arc::clone(&caches.preflight);
+        self
     }
 
     /// Consult `interceptor` on every hop and response head of later
@@ -541,24 +610,6 @@ impl Fetcher {
     /// The interceptor consulted on every hop, if any.
     pub fn interceptor(&self) -> Option<&Arc<dyn RequestInterceptor>> {
         self.interceptor.as_ref()
-    }
-
-    /// Store the bodies that finished streaming since the last call.
-    fn store_fills(&mut self) {
-        let fills = match self.fills.lock() {
-            Ok(mut fills) => std::mem::take(&mut *fills),
-            Err(_) => return,
-        };
-        for fill in fills {
-            self.cache.store(
-                &fill.partition,
-                &fill.url,
-                &fill.request,
-                fill.head,
-                fill.body,
-                fill.now,
-            );
-        }
     }
 
     /// Replace the `Accept-Language` value (default `en-US,en`, a value
@@ -594,20 +645,18 @@ impl Fetcher {
     }
 
     /// The HTTP cache, with every body read to the end so far stored.
-    pub fn http_cache(&mut self) -> &crate::http_cache::HttpCache {
-        self.store_fills();
-        &self.cache
+    pub fn http_cache(&mut self) -> std::sync::MutexGuard<'_, crate::http_cache::HttpCache> {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The HTTP cache, to clear it.
-    pub fn http_cache_mut(&mut self) -> &mut crate::http_cache::HttpCache {
-        self.store_fills();
-        &mut self.cache
+    /// The HTTP cache, to clear or inspect it mutably.
+    pub fn http_cache_mut(&mut self) -> std::sync::MutexGuard<'_, crate::http_cache::HttpCache> {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The CORS-preflight cache.
-    pub fn preflight_cache(&self) -> &PreflightCache {
-        &self.preflight
+    pub fn preflight_cache(&self) -> std::sync::MutexGuard<'_, PreflightCache> {
+        self.preflight.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Export an `Alt-Svc` persistence snapshot from the transport pool
@@ -791,7 +840,6 @@ impl Fetcher {
         request: FetchRequest,
         allow: impl Into<Allow<'a>>,
     ) -> Result<PendingFetch<'a>, NetworkError> {
-        self.store_fills();
         if request.mode == RequestMode::Navigate && request.redirect == RedirectMode::Follow {
             let initial_origin = if request.origin.is_opaque() {
                 request.url.origin().serialize()
@@ -972,7 +1020,10 @@ impl Fetcher {
         let tainting = pending.hop.as_ref().expect("a running fetch").tainting;
         if tainting == ResponseTainting::Cors {
             if let Err(error) = cors_check(serialized_origin, request.credentials, head.headers()) {
-                self.preflight.clear_for(serialized_origin, current);
+                self.preflight
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clear_for(serialized_origin, current);
                 return Err(NetworkError::Cors(error));
             }
         }
@@ -1074,26 +1125,23 @@ impl Fetcher {
         let credentialed = request.credentials == CredentialsMode::Include;
         let now = Instant::now();
         let partition = self.partition_key(request);
-        let method_cached = (is_cors_safelisted_method(&hop.method) && !request.use_cors_preflight)
-            || self.preflight.allows_method_in(
-                &partition,
-                origin,
-                current,
-                credentialed,
-                &hop.method,
-                now,
-            );
-        let cached = method_cached
-            && unsafe_names.iter().all(|name| {
-                self.preflight.allows_header_in(
+        let cached = {
+            let preflight = self.preflight.lock().unwrap_or_else(|e| e.into_inner());
+            let method_cached = (is_cors_safelisted_method(&hop.method)
+                && !request.use_cors_preflight)
+                || preflight.allows_method_in(
                     &partition,
                     origin,
                     current,
                     credentialed,
-                    name,
+                    &hop.method,
                     now,
-                )
-            });
+                );
+            method_cached
+                && unsafe_names.iter().all(|name| {
+                    preflight.allows_header_in(&partition, origin, current, credentialed, name, now)
+                })
+        };
         if cached {
             return Ok(None);
         }
@@ -1132,14 +1180,17 @@ impl Fetcher {
         .map_err(NetworkError::Preflight)?;
         let credentialed = request.credentials == CredentialsMode::Include;
         let partition = self.partition_key(request);
-        self.preflight.insert_in(
-            &partition,
-            origin,
-            current,
-            credentialed,
-            &grant,
-            Instant::now(),
-        );
+        self.preflight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert_in(
+                &partition,
+                origin,
+                current,
+                credentialed,
+                &grant,
+                Instant::now(),
+            );
         Ok(())
     }
 
@@ -1282,7 +1333,13 @@ impl Fetcher {
         let wire_headers = wire.headers().clone();
         let mut revalidating = false;
         if cacheable {
-            match self.cache.lookup(&partition, current, &wire_headers, now) {
+            let lookup = self.cache.lock().unwrap_or_else(|e| e.into_inner()).lookup(
+                &partition,
+                current,
+                &wire_headers,
+                now,
+            );
+            match lookup {
                 crate::http_cache::Lookup::Fresh(head, body) => {
                     return Ok(Prepared::CachedBody(head, body));
                 }
@@ -1343,17 +1400,20 @@ impl Fetcher {
             }
         }
         if sent.revalidating && head.status() == 304 {
-            if let Some((head, body)) =
-                self.cache
-                    .freshen(partition, current, &sent.wire_headers, &head, now)
-            {
+            let freshened = self
+                .cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .freshen(partition, current, &sent.wire_headers, &head, now);
+            if let Some((head, body)) = freshened {
                 return Ok(HeadOutcome::Ready(head, Exchange::from_body(body)));
             }
         }
         if !matches!(hop.method.as_str(), "GET" | "HEAD" | "OPTIONS" | "TRACE")
             && (200..400).contains(&head.status())
         {
-            self.cache.invalidate(current);
+            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            cache.invalidate(current);
             // RFC 9111 §4.4: also invalidate same-origin Location and
             // Content-Location targets.
             for field in ["location", "content-location"] {
@@ -1361,7 +1421,7 @@ impl Fetcher {
                     if let Ok(text) = std::str::from_utf8(raw) {
                         if let Ok(target) = Url::parse(text.trim(), Some(current)) {
                             if target.origin().is_same_origin(&current.origin()) {
-                                self.cache.invalidate(&target);
+                                cache.invalidate(&target);
                             }
                         }
                     }
@@ -1369,28 +1429,34 @@ impl Fetcher {
             }
         }
         if sent.cacheable {
-            if let Some(max_bytes) = self.cache.may_store(&sent.wire_headers, &head) {
+            let may_store = self
+                .cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .may_store(&sent.wire_headers, &head);
+            if let Some(max_bytes) = may_store {
                 // A redirect is read whole before it is followed; any
                 // other body streams to its consumer, and the cache keeps
                 // a copy once it has all been read.
                 if (300..400).contains(&head.status()) {
                     return Ok(HeadOutcome::Fill(head, exchange, max_bytes));
                 }
-                let fills = Arc::clone(&self.fills);
-                let fill = CompletedFill {
-                    partition: sent.partition.clone(),
-                    url: current.clone(),
-                    request: sent.wire_headers.clone(),
-                    head: head.clone(),
-                    body: Vec::new(),
-                    now,
-                };
+                let cache = Arc::clone(&self.cache);
+                let partition = sent.partition.clone();
+                let url = current.clone();
+                let request = sent.wire_headers.clone();
+                let cached_head = head.clone();
                 *exchange.tee.borrow_mut() = Some(crate::transport::Tee::new(
                     max_bytes,
                     Box::new(move |body| {
-                        if let Ok(mut fills) = fills.lock() {
-                            fills.push(CompletedFill { body, ..fill });
-                        }
+                        cache.lock().unwrap_or_else(|e| e.into_inner()).store(
+                            &partition,
+                            &url,
+                            &request,
+                            cached_head,
+                            body,
+                            now,
+                        );
                     }),
                 ));
             }
@@ -1905,14 +1971,18 @@ impl PendingFetch<'_> {
                     }
                     if finished {
                         if !overflowed {
-                            fetcher.cache.store(
-                                &partition,
-                                &current,
-                                &wire_headers,
-                                head.clone(),
-                                body.clone(),
-                                now,
-                            );
+                            fetcher
+                                .cache
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .store(
+                                    &partition,
+                                    &current,
+                                    &wire_headers,
+                                    head.clone(),
+                                    body.clone(),
+                                    now,
+                                );
                         }
                         Stage::Ready {
                             head,

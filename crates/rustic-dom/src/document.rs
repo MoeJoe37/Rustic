@@ -125,6 +125,15 @@ struct StyleMutationLog {
     base_revision: u64,
 }
 
+/// Cached first-in-tree-order `id -> NodeId` index for
+/// [`Document::get_element_by_id`], invalidated automatically whenever
+/// `mutation_revision` advances.
+#[derive(Debug)]
+struct IdIndex {
+    revision: u64,
+    map: std::collections::HashMap<Vec<u16>, NodeId>,
+}
+
 /// Sole owner of an arena and its tree links; it is deliberately not `Clone`.
 ///
 /// Checked moves operate within one document; [`Self::clone_node`] copies within
@@ -152,6 +161,7 @@ pub struct Document {
     shadow_roots: usize,
     manual_slots: std::collections::HashMap<NodeId, Vec<NodeId>>,
     manual_owners: std::collections::HashMap<NodeId, NodeId>,
+    id_index: std::sync::Mutex<Option<IdIndex>>,
 }
 
 impl Document {
@@ -207,7 +217,70 @@ impl Document {
             shadow_roots: 0,
             manual_slots: std::collections::HashMap::new(),
             manual_owners: std::collections::HashMap::new(),
+            id_index: std::sync::Mutex::new(None),
         })
+    }
+
+    /// Look up the first element in tree order beneath `root` whose no-namespace
+    /// `id` attribute equals `id` (DOM `NonElementParentNode.getElementById`).
+    ///
+    /// For document-root lookups (`root == self.root()`), builds and reuses a
+    /// `mutation_revision`-keyed `HashMap` index so repeated lookups are O(1).
+    pub fn get_element_by_id(
+        &self,
+        root: NodeId,
+        id: &DomString,
+    ) -> Result<Option<NodeId>, DomError> {
+        let sought = id.as_units();
+        if sought.is_empty() {
+            return Ok(None);
+        }
+        if root == self.root && self.mutation_revision != u64::MAX {
+            let mut guard = self.id_index.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(index) = guard.as_ref() {
+                if index.revision == self.mutation_revision {
+                    return Ok(index.map.get(sought).copied());
+                }
+            }
+            let mut map = std::collections::HashMap::new();
+            for (node_id, _) in self.walk(self.root)?.skip(1) {
+                let node = self.node(node_id)?;
+                if let NodeKind::Element(element) = node.kind() {
+                    for attr in element.attributes() {
+                        let name = attr.name();
+                        if name.namespace().is_none()
+                            && name.local() == "id"
+                            && !attr.value().as_units().is_empty()
+                        {
+                            map.entry(attr.value().as_units().to_vec())
+                                .or_insert(node_id);
+                            break;
+                        }
+                    }
+                }
+            }
+            let found = map.get(sought).copied();
+            *guard = Some(IdIndex {
+                revision: self.mutation_revision,
+                map,
+            });
+            return Ok(found);
+        }
+        for (node_id, _) in self.walk(root)?.skip(1) {
+            let node = self.node(node_id)?;
+            if let NodeKind::Element(element) = node.kind() {
+                for attr in element.attributes() {
+                    let name = attr.name();
+                    if name.namespace().is_none()
+                        && name.local() == "id"
+                        && attr.value().as_units() == sought
+                    {
+                        return Ok(Some(node_id));
+                    }
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Current readiness.
@@ -1387,4 +1460,65 @@ pub fn is_custom_element_name(local: &str) -> bool {
                     | '\u{10000}'..='\u{effff}'
             )
         })
+}
+
+#[cfg(test)]
+mod id_index_tests {
+    use super::*;
+
+    #[test]
+    fn get_element_by_id_caches_first_tree_order_match_and_invalidates_on_mutation() {
+        let mut doc = Document::new(DocumentLimits::default()).unwrap();
+        let root = doc.root();
+        let html = doc
+            .create_element(QualifiedName::html("html").unwrap())
+            .expect("html");
+        doc.append_child(root, html).unwrap();
+        let first = doc
+            .create_element(QualifiedName::html("div").unwrap())
+            .unwrap();
+        let second = doc
+            .create_element(QualifiedName::html("div").unwrap())
+            .unwrap();
+        let id_attr = || QualifiedName::from_parsed(None, None, "id").unwrap();
+        doc.set_attribute(first, id_attr(), DomString::from("dup"))
+            .unwrap();
+        doc.set_attribute(second, id_attr(), DomString::from("dup"))
+            .unwrap();
+        doc.append_child(html, first).unwrap();
+        doc.append_child(html, second).unwrap();
+
+        // First lookup populates the index and returns the first node in tree order.
+        let dup = DomString::from("dup");
+        assert_eq!(doc.get_element_by_id(root, &dup).unwrap(), Some(first));
+        // Second lookup hits the cached index at the same mutation_revision.
+        assert_eq!(doc.get_element_by_id(root, &dup).unwrap(), Some(first));
+        assert_eq!(
+            doc.get_element_by_id(root, &DomString::from("")).unwrap(),
+            None
+        );
+
+        // Removing the id on `first` bumps mutation_revision and invalidates the index.
+        doc.remove_attribute(first, None, "id").unwrap();
+        assert_eq!(doc.get_element_by_id(root, &dup).unwrap(), Some(second));
+
+        // Detached fragment lookup works without polluting the document root index.
+        let frag = doc.create_document_fragment().unwrap();
+        let in_frag = doc
+            .create_element(QualifiedName::html("span").unwrap())
+            .unwrap();
+        doc.set_attribute(in_frag, id_attr(), DomString::from("frag-only"))
+            .unwrap();
+        doc.append_child(frag, in_frag).unwrap();
+        assert_eq!(
+            doc.get_element_by_id(frag, &DomString::from("frag-only"))
+                .unwrap(),
+            Some(in_frag)
+        );
+        assert_eq!(
+            doc.get_element_by_id(root, &DomString::from("frag-only"))
+                .unwrap(),
+            None
+        );
+    }
 }

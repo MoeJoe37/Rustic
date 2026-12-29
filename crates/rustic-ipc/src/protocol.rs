@@ -277,6 +277,15 @@ pub enum PageInput {
         /// [`PURGE_CRITICAL`].
         purge: u8,
     },
+    /// Dispatch an interactive input (`Click`, `Key`, `KeyPress`,
+    /// `Composition`, or `Assistive`) and immediately paint `frame` in the
+    /// same IPC turn (answered by [`RendererMessage::Painted`]).
+    InputAndFrame {
+        /// The interactive input to dispatch before painting.
+        input: Box<PageInput>,
+        /// The frame to paint immediately after dispatching `input`.
+        frame: FrameAsk,
+    },
 }
 
 /// [`PageInput::Lifecycle`]: no memory pressure.
@@ -456,6 +465,39 @@ pub struct FetchResponse {
     pub body: Vec<u8>,
     /// Broker-local stream handle when the body is deferred.
     pub stream: Option<u64>,
+}
+
+/// A non-blocking script `fetch()` / `XMLHttpRequest` operation from a renderer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AsyncFetchOp {
+    /// Start an asynchronous fetch; answered by [`AsyncFetchReply::Started`].
+    Start(Box<FetchRequest>),
+    /// Poll an in-flight fetch without blocking; answered by
+    /// [`AsyncFetchReply::Pending`], [`AsyncFetchReply::Ready`], or [`AsyncFetchReply::Failed`].
+    Poll {
+        /// Handle returned by [`AsyncFetchReply::Started`].
+        handle: u64,
+    },
+    /// Cancel and drop an in-flight fetch; answered by [`AsyncFetchReply::Aborted`].
+    Abort {
+        /// Handle returned by [`AsyncFetchReply::Started`].
+        handle: u64,
+    },
+}
+
+/// The broker's reply to [`AsyncFetchOp`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AsyncFetchReply {
+    /// Result of [`AsyncFetchOp::Start`]: a broker-local handle, or `None` if refused.
+    Started(Option<u64>),
+    /// The fetch is still waiting on network I/O.
+    Pending,
+    /// The fetch completed with a filtered response (and optional deferred body handle).
+    Ready(Box<FetchResponse>),
+    /// The fetch failed with a network error or unknown handle.
+    Failed,
+    /// The fetch was cancelled.
+    Aborted,
 }
 
 /// Which Web Storage area.
@@ -720,17 +762,51 @@ pub enum BrokerMessage {
         /// The StorageManager quota/persistence reply.
         reply: QuotaReply,
     },
+    /// The reply to [`RendererMessage::AsyncFetch`] number `id`.
+    AsyncFetch {
+        /// The request number.
+        id: u32,
+        /// The non-blocking fetch reply.
+        reply: AsyncFetchReply,
+    },
+    /// The reply to [`RendererMessage::PollResource`] number `id`.
+    ResourcePending {
+        /// The request number.
+        id: u32,
+        /// Whether the resource is still queued or in flight.
+        pending: bool,
+    },
+    /// Preload the broker's granted font bytes into an idle spare renderer
+    /// before a navigation's [`BrokerMessage::Start`] arrives.
+    PreloadFonts {
+        /// Font files granted to the renderer.
+        fonts: Vec<Vec<u8>>,
+        /// Default family order.
+        families: Vec<String>,
+    },
 }
 
 /// Renderer to broker.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RendererMessage {
+    /// Confirms that [`BrokerMessage::PreloadFonts`] has finished loading
+    /// and the spare renderer is ready for [`BrokerMessage::Start`].
+    FontsReady,
     /// Poll a previously requested image without waiting for its body.
     PollImage {
         /// Request number.
         id: u32,
         /// Image URL resolved by the document.
         url: String,
+    },
+    /// Poll a prefetched subresource of any kind without waiting for its body.
+    PollResource {
+        /// Request number.
+        id: u32,
+        /// Resource URL resolved by the document.
+        url: String,
+        /// Resource kind (must match the prefetched kind).
+        kind: ResourceKind,
     },
     /// Start fetching subresources the renderer will ask for, side by
     /// side (TD-165); each still comes back through
@@ -871,6 +947,13 @@ pub enum RendererMessage {
         /// The operation.
         op: QuotaOp,
     },
+    /// A non-blocking script `fetch()` / `XMLHttpRequest` operation.
+    AsyncFetch {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: AsyncFetchOp,
+    },
     /// The job finished: an exit status and the command's output.
     Done {
         /// 0 success, 1 load failure, 2 usage error.
@@ -878,6 +961,136 @@ pub enum RendererMessage {
         /// Standard output bytes.
         output: Vec<u8>,
     },
+}
+
+fn put_fetch_request(writer: &mut Writer, request: &FetchRequest) {
+    writer.str(&request.method);
+    writer.str(&request.url);
+    put_headers(writer, &request.headers);
+    put_opt_bytes(writer, request.body.as_deref());
+    writer.str(&request.mode);
+    writer.str(&request.credentials);
+    writer.str(&request.redirect);
+    writer.str(&request.referrer_policy);
+}
+
+fn get_fetch_request(reader: &mut Reader<'_>) -> Result<FetchRequest, DecodeError> {
+    Ok(FetchRequest {
+        method: reader.string()?,
+        url: reader.string()?,
+        headers: get_headers(reader)?,
+        body: get_opt_bytes(reader)?,
+        mode: reader.string()?,
+        credentials: reader.string()?,
+        redirect: reader.string()?,
+        referrer_policy: reader.string()?,
+    })
+}
+
+fn put_fetch_response(writer: &mut Writer, response: &FetchResponse) {
+    writer.str(&response.kind);
+    writer.opt_str(response.url.as_deref());
+    writer.bool(response.redirected);
+    writer.u16(response.status);
+    writer.bytes(&response.status_text);
+    put_headers(writer, &response.headers);
+    writer.bytes(&response.body);
+    match response.stream {
+        Some(stream) => {
+            writer.u8(1);
+            writer.u64(stream);
+        }
+        None => writer.u8(0),
+    }
+}
+
+fn get_fetch_response(reader: &mut Reader<'_>) -> Result<FetchResponse, DecodeError> {
+    Ok(FetchResponse {
+        kind: reader.string()?,
+        url: reader.opt_string()?,
+        redirected: reader.bool()?,
+        status: reader.u16()?,
+        status_text: reader.bytes()?,
+        headers: get_headers(reader)?,
+        body: reader.bytes()?,
+        stream: match reader.u8()? {
+            0 => None,
+            1 => Some(reader.u64()?),
+            _ => return Err(DecodeError::InvalidFlag),
+        },
+    })
+}
+
+fn put_async_fetch_op(writer: &mut Writer, op: &AsyncFetchOp) {
+    match op {
+        AsyncFetchOp::Start(request) => {
+            writer.u8(0);
+            put_fetch_request(writer, request);
+        }
+        AsyncFetchOp::Poll { handle } => {
+            writer.u8(1);
+            writer.u64(*handle);
+        }
+        AsyncFetchOp::Abort { handle } => {
+            writer.u8(2);
+            writer.u64(*handle);
+        }
+    }
+}
+
+fn get_async_fetch_op(reader: &mut Reader<'_>) -> Result<AsyncFetchOp, DecodeError> {
+    match reader.u8()? {
+        0 => Ok(AsyncFetchOp::Start(Box::new(get_fetch_request(reader)?))),
+        1 => Ok(AsyncFetchOp::Poll {
+            handle: reader.u64()?,
+        }),
+        2 => Ok(AsyncFetchOp::Abort {
+            handle: reader.u64()?,
+        }),
+        tag => Err(DecodeError::UnknownTag(u16::from(tag))),
+    }
+}
+
+fn put_async_fetch_reply(writer: &mut Writer, reply: &AsyncFetchReply) {
+    match reply {
+        AsyncFetchReply::Started(handle) => {
+            writer.u8(0);
+            match handle {
+                Some(h) => {
+                    writer.u8(1);
+                    writer.u64(*h);
+                }
+                None => writer.u8(0),
+            }
+        }
+        AsyncFetchReply::Pending => writer.u8(1),
+        AsyncFetchReply::Ready(response) => {
+            writer.u8(2);
+            put_fetch_response(writer, response);
+        }
+        AsyncFetchReply::Failed => writer.u8(3),
+        AsyncFetchReply::Aborted => writer.u8(4),
+    }
+}
+
+fn get_async_fetch_reply(reader: &mut Reader<'_>) -> Result<AsyncFetchReply, DecodeError> {
+    match reader.u8()? {
+        0 => {
+            let handle = match reader.u8()? {
+                0 => None,
+                1 => Some(reader.u64()?),
+                _ => return Err(DecodeError::InvalidFlag),
+            };
+            Ok(AsyncFetchReply::Started(handle))
+        }
+        1 => Ok(AsyncFetchReply::Pending),
+        2 => Ok(AsyncFetchReply::Ready(Box::new(get_fetch_response(
+            reader,
+        )?))),
+        3 => Ok(AsyncFetchReply::Failed),
+        4 => Ok(AsyncFetchReply::Aborted),
+        tag => Err(DecodeError::UnknownTag(u16::from(tag))),
+    }
 }
 
 pub(crate) fn put_headers(writer: &mut Writer, headers: &[(String, Vec<u8>)]) {
@@ -1147,10 +1360,22 @@ fn put_page_input(writer: &mut Writer, input: &PageInput) {
             writer.bool(*hidden);
             writer.u8(*purge);
         }
+        PageInput::InputAndFrame { input, frame } => {
+            writer.u8(10);
+            put_page_input(writer, input);
+            put_page_input(writer, &PageInput::Frame(frame.clone()));
+        }
     }
 }
 
 fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
+    get_page_input_inner(reader, true)
+}
+
+fn get_page_input_inner(
+    reader: &mut Reader<'_>,
+    allow_batch: bool,
+) -> Result<PageInput, DecodeError> {
     let short = |value: String| {
         if value.len() <= MAX_KEY_BYTES {
             Ok(value)
@@ -1258,6 +1483,26 @@ fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
             repeat: reader.bool()?,
             modifiers: reader.u8()?,
         },
+        10 if allow_batch => {
+            let inner = get_page_input_inner(reader, false)?;
+            if !matches!(
+                inner,
+                PageInput::Click { .. }
+                    | PageInput::Key { .. }
+                    | PageInput::KeyPress { .. }
+                    | PageInput::Composition { .. }
+                    | PageInput::Assistive { .. }
+            ) {
+                return Err(DecodeError::OutOfRange);
+            }
+            let PageInput::Frame(frame) = get_page_input_inner(reader, false)? else {
+                return Err(DecodeError::OutOfRange);
+            };
+            PageInput::InputAndFrame {
+                input: Box::new(inner),
+                frame,
+            }
+        }
         tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
     })
 }
@@ -1441,6 +1686,24 @@ impl Message for BrokerMessage {
                 writer.u32(*id);
                 put_quota_reply(writer, reply);
             }
+            Self::AsyncFetch { id, reply } => {
+                writer.u16(16);
+                writer.u32(*id);
+                put_async_fetch_reply(writer, reply);
+            }
+            Self::ResourcePending { id, pending } => {
+                writer.u16(17);
+                writer.u32(*id);
+                writer.bool(*pending);
+            }
+            Self::PreloadFonts { fonts, families } => {
+                writer.u16(18);
+                writer.u32(u32::try_from(fonts.len()).unwrap_or(u32::MAX));
+                for font in fonts {
+                    writer.bytes(font);
+                }
+                writer.strs(families);
+            }
         }
     }
 
@@ -1599,6 +1862,25 @@ impl Message for BrokerMessage {
                 id: reader.u32()?,
                 reply: get_quota_reply(reader)?,
             }),
+            16 => Ok(Self::AsyncFetch {
+                id: reader.u32()?,
+                reply: get_async_fetch_reply(reader)?,
+            }),
+            17 => Ok(Self::ResourcePending {
+                id: reader.u32()?,
+                pending: reader.bool()?,
+            }),
+            18 => {
+                let count = reader.u32()? as usize;
+                if count > MAX_FONTS {
+                    return Err(DecodeError::OutOfRange);
+                }
+                let fonts = (0..count)
+                    .map(|_| reader.bytes())
+                    .collect::<Result<_, _>>()?;
+                let families = reader.strings(MAX_STRINGS)?;
+                Ok(Self::PreloadFonts { fonts, families })
+            }
             tag => Err(DecodeError::UnknownTag(tag)),
         }
     }
@@ -1883,6 +2165,20 @@ impl Message for RendererMessage {
                 writer.u32(*id);
                 put_quota_op(writer, *op);
             }
+            Self::AsyncFetch { id, op } => {
+                writer.u16(41);
+                writer.u32(*id);
+                put_async_fetch_op(writer, op);
+            }
+            Self::PollResource { id, url, kind } => {
+                writer.u16(42);
+                writer.u32(*id);
+                writer.str(url);
+                put_resource_kind(writer, kind);
+            }
+            Self::FontsReady => {
+                writer.u16(43);
+            }
         }
     }
 
@@ -2075,6 +2371,16 @@ impl Message for RendererMessage {
                 id: reader.u32()?,
                 op: get_quota_op(reader)?,
             }),
+            41 => Ok(Self::AsyncFetch {
+                id: reader.u32()?,
+                op: get_async_fetch_op(reader)?,
+            }),
+            42 => Ok(Self::PollResource {
+                id: reader.u32()?,
+                url: reader.string()?,
+                kind: get_resource_kind(reader)?,
+            }),
+            43 => Ok(Self::FontsReady),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
     }

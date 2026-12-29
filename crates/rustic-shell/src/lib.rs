@@ -257,11 +257,57 @@ impl Response {
     };
 }
 
+/// Cross-thread wakeup handle for waking the window event loop immediately
+/// when background work (such as a renderer frame or async network reply)
+/// completes.
+#[derive(Clone)]
+pub struct Waker {
+    notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Waker {
+    /// Wrap a thread-safe wakeup callback.
+    pub fn new(notify: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            notify: std::sync::Arc::new(notify),
+        }
+    }
+
+    /// Wake the window event loop immediately.
+    pub fn wake(&self) {
+        (self.notify)();
+    }
+}
+
+impl std::fmt::Debug for Waker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Waker(..)")
+    }
+}
+
 /// What fills the window.
 pub trait Content {
     /// Paint the page for a page area of `size` device pixels at `scale`
     /// device pixels per CSS pixel.
     fn paint(&mut self, size: (u32, u32), scale: f64) -> Result<Painted, String>;
+
+    /// Install a cross-thread [`Waker`] that background workers can call to
+    /// wake the window event loop immediately instead of waiting on a poll
+    /// interval.
+    fn set_waker(&mut self, _waker: Waker) {}
+
+    /// Whether this content wakes the event loop via [`Content::set_waker`]
+    /// when background work finishes, allowing the shell to sleep until
+    /// [`Content::next_wake`] or the next wakeup instead of polling.
+    fn waker_driven(&self) -> bool {
+        false
+    }
+
+    /// Earliest scheduled timer or animation deadline at which the shell
+    /// should wake and call [`Content::poll`].
+    fn next_wake(&self) -> Option<std::time::Instant> {
+        None
+    }
 
     /// The trusted strip's height in CSS pixels (0 for none).
     fn chrome_height(&self) -> f64 {
@@ -436,6 +482,24 @@ pub fn present(
     present_with_sidebar(page, chrome, None, width, height, buffer).0
 }
 
+/// Blend one premultiplied RGBA row over white into a 0RGB `u32` destination
+/// slice (tight slice loop with no per-pixel bounds checks).
+#[inline]
+fn blit_row_over_white(dst: &mut [u32], src: &[u8]) {
+    for (out, px) in dst.iter_mut().zip(src.chunks_exact(4)) {
+        let a = px[3];
+        if a == 255 {
+            *out = (u32::from(px[0]) << 16) | (u32::from(px[1]) << 8) | u32::from(px[2]);
+        } else {
+            let white = 255 - u32::from(a);
+            let r = (u32::from(px[0]) + white).min(255);
+            let g = (u32::from(px[1]) + white).min(255);
+            let b = (u32::from(px[2]) + white).min(255);
+            *out = (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
 /// Write a frame into a window buffer of `width × height` 0RGB pixels: the
 /// `chrome` strip at the top, the optional trusted `sidebar` along the left
 /// below `chrome`, and `page` in the remaining viewport. Page pixels never
@@ -451,53 +515,67 @@ pub fn present_with_sidebar(
 ) -> (u32, u32) {
     let top = chrome.map_or(0, |chrome| chrome.height().min(height));
     let left = sidebar.map_or(0, |sb| sb.width().min(width));
+    let w = width as usize;
     if let Some(chrome) = chrome {
-        let start = (top as usize)
-            .saturating_mul(width as usize)
-            .min(buffer.len());
+        let start = (top as usize).saturating_mul(w).min(buffer.len());
         present_over_white(chrome, width, top, &mut buffer[..start]);
     }
     if left == 0 {
-        let start = (top as usize)
-            .saturating_mul(width as usize)
-            .min(buffer.len());
+        let start = (top as usize).saturating_mul(w).min(buffer.len());
         present_over_white(page, width, height - top, &mut buffer[start..]);
         return (top, 0);
     }
+    let left_u = left as usize;
+    let page_w = page.width() as usize;
+    let page_h = page.height() as usize;
     let page_pixels = page.premultiplied();
-    let sb_pixels = sidebar.map(Surface::premultiplied);
+    let sb_info = sidebar.map(|sb| {
+        (
+            sb.width() as usize,
+            sb.height() as usize,
+            sb.premultiplied(),
+        )
+    });
     for y in top..height {
-        let local_y = y - top;
-        let row_offset = (y as usize).saturating_mul(width as usize);
-        for x in 0..width {
-            let Some(slot) = buffer.get_mut(row_offset + x as usize) else {
-                return (top, left);
-            };
-            if x < left {
-                *slot = if let (Some(sb), Some(px)) = (sidebar, sb_pixels) {
-                    if x < sb.width() && local_y < sb.height() {
-                        let i = ((local_y * sb.width() + x) * 4) as usize;
-                        let bg = 255 - u32::from(px[i + 3]);
-                        let ch = |c: u8| (u32::from(c) + bg).min(255);
-                        (ch(px[i]) << 16) | (ch(px[i + 1]) << 8) | ch(px[i + 2])
-                    } else {
-                        0x0005_0505
-                    }
-                } else {
-                    0x0005_0505
-                };
+        let local_y = (y - top) as usize;
+        let row_start = (y as usize).saturating_mul(w);
+        if row_start >= buffer.len() {
+            return (top, left);
+        }
+        let row_end = row_start.saturating_add(w).min(buffer.len());
+        let row = &mut buffer[row_start..row_end];
+        let sb_end = left_u.min(row.len());
+        if let Some((sb_w, sb_h, sb_px)) = sb_info {
+            if local_y < sb_h {
+                let copy = sb_w.min(sb_end);
+                let src_start = local_y.saturating_mul(sb_w).saturating_mul(4);
+                let src_end = src_start.saturating_add(copy.saturating_mul(4));
+                if let Some(src) = sb_px.get(src_start..src_end) {
+                    blit_row_over_white(&mut row[..copy], src);
+                }
+                if copy < sb_end {
+                    row[copy..sb_end].fill(0x0005_0505);
+                }
             } else {
-                let px_x = x - left;
-                *slot = if px_x < page.width() && local_y < page.height() {
-                    let i = ((local_y * page.width() + px_x) * 4) as usize;
-                    let white = 255 - u32::from(page_pixels[i + 3]);
-                    let ch = |c: u8| (u32::from(c) + white).min(255);
-                    (ch(page_pixels[i]) << 16)
-                        | (ch(page_pixels[i + 1]) << 8)
-                        | ch(page_pixels[i + 2])
-                } else {
-                    0x00FF_FFFF
-                };
+                row[..sb_end].fill(0x0005_0505);
+            }
+        } else {
+            row[..sb_end].fill(0x0005_0505);
+        }
+        if sb_end < row.len() {
+            let page_dst = &mut row[sb_end..];
+            if local_y < page_h {
+                let copy = page_w.min(page_dst.len());
+                let src_start = local_y.saturating_mul(page_w).saturating_mul(4);
+                let src_end = src_start.saturating_add(copy.saturating_mul(4));
+                if let Some(src) = page_pixels.get(src_start..src_end) {
+                    blit_row_over_white(&mut page_dst[..copy], src);
+                }
+                if copy < page_dst.len() {
+                    page_dst[copy..].fill(0x00FF_FFFF);
+                }
+            } else {
+                page_dst.fill(0x00FF_FFFF);
             }
         }
     }
@@ -508,21 +586,29 @@ pub fn present_with_sidebar(
 /// over white: premultiplied color plus white times the missing alpha.
 /// Pixels the surface does not cover are white.
 pub fn present_over_white(surface: &Surface, width: u32, height: u32, buffer: &mut [u32]) {
+    let w = width as usize;
+    let sw = surface.width() as usize;
+    let sh = surface.height() as usize;
     let pixels = surface.premultiplied();
-    for y in 0..height {
-        for x in 0..width {
-            let target = (y * width + x) as usize;
-            let Some(slot) = buffer.get_mut(target) else {
-                return;
-            };
-            *slot = if x < surface.width() && y < surface.height() {
-                let i = ((y * surface.width() + x) * 4) as usize;
-                let white = 255 - u32::from(pixels[i + 3]);
-                let channel = |c: u8| (u32::from(c) + white).min(255);
-                (channel(pixels[i]) << 16) | (channel(pixels[i + 1]) << 8) | channel(pixels[i + 2])
-            } else {
-                0x00FF_FFFF
-            };
+    for y in 0..height as usize {
+        let row_start = y.saturating_mul(w);
+        if row_start >= buffer.len() {
+            return;
+        }
+        let row_end = row_start.saturating_add(w).min(buffer.len());
+        let dst = &mut buffer[row_start..row_end];
+        if y < sh {
+            let copy = sw.min(dst.len());
+            let src_start = y.saturating_mul(sw).saturating_mul(4);
+            let src_end = src_start.saturating_add(copy.saturating_mul(4));
+            if let Some(src) = pixels.get(src_start..src_end) {
+                blit_row_over_white(&mut dst[..copy], src);
+            }
+            if copy < dst.len() {
+                dst[copy..].fill(0x00FF_FFFF);
+            }
+        } else {
+            dst.fill(0x00FF_FFFF);
         }
     }
 }

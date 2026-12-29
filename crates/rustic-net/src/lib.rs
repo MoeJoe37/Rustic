@@ -76,11 +76,15 @@ pub mod webrtc;
 pub mod websocket;
 pub mod webtransport;
 
-pub use fetch::Destination;
+pub use fetch::{Destination, SharedCaches};
 pub use headers::{HeaderError, Headers, is_token, is_valid_value as is_valid_header_value};
+pub use http_cache::CacheLimits;
 pub use limits::{LimitsError, TransportLimits};
 pub use pipe::Signal;
-pub use policy::{NetworkPolicy, PolicyError, Resolver, is_public, system_resolver};
+pub use policy::{
+    NetworkPolicy, PolicyError, Resolver, cached_system_resolver, clear_dns_cache, is_public,
+    system_resolver,
+};
 pub use request::{Request, RequestError};
 pub use response::{HttpVersion, ProtocolError, ResponseHead, parse_response};
 pub use transport::{Exchange, NetEvent, TimeoutKind, Transport, TransportError};

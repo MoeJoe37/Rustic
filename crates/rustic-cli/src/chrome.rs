@@ -1900,7 +1900,7 @@ struct CachedStrip {
     css_height: u32,
     scale_bits: u64,
     list: rustic_paint::DisplayList,
-    surface: rustic_raster::Surface,
+    surface: std::sync::Arc<rustic_raster::Surface>,
 }
 
 /// The strip kept between redraws: its display list and surface, so a
@@ -1922,6 +1922,18 @@ impl StripCache {
         css_height: u32,
         scale: f64,
     ) -> Result<rustic_raster::Surface, String> {
+        Ok((*self.paint_arc(html, width, css_height, scale)?).clone())
+    }
+
+    /// Zero-copy variant of [`Self::paint`] returning a shared [`Arc`] handle
+    /// so repeated cache hits avoid cloning the strip pixel buffer.
+    pub fn paint_arc(
+        &mut self,
+        html: String,
+        width: u32,
+        css_height: u32,
+        scale: f64,
+    ) -> Result<std::sync::Arc<rustic_raster::Surface>, String> {
         let key = scale.to_bits();
         if let Some(pos) = self.slots.iter().position(|entry| {
             entry.width == width
@@ -1930,7 +1942,7 @@ impl StripCache {
                 && entry.html == html
         }) {
             let hit = self.slots.remove(pos);
-            let surface = hit.surface.clone();
+            let surface = std::sync::Arc::clone(&hit.surface);
             self.slots.push(hit);
             return Ok(surface);
         }
@@ -1943,7 +1955,7 @@ impl StripCache {
         let surface = if let Some(prev) = self.slots.last() {
             if prev.width == width && prev.css_height == css_height && prev.scale_bits == key {
                 if let Ok(regions) = rustic_raster::damage(&prev.list, &list, device) {
-                    let mut next = prev.surface.clone();
+                    let mut next = (*prev.surface).clone();
                     if rustic_raster::repaint(
                         &mut next,
                         &list,
@@ -1973,10 +1985,11 @@ impl StripCache {
                 .map_err(|error| format!("cannot draw the browser's own UI: {error:?}"))?
         };
 
+        let surface = std::sync::Arc::new(surface);
         if self.slots.len() >= MAX_STRIP_CACHE_SLOTS {
             self.slots.remove(0);
         }
-        let out = surface.clone();
+        let out = std::sync::Arc::clone(&surface);
         self.slots.push(CachedStrip {
             html,
             width,

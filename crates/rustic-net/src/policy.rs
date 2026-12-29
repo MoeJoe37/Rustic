@@ -38,6 +38,82 @@ pub fn system_resolver(host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>
     Ok((host, port).to_socket_addrs()?.collect())
 }
 
+const DNS_CACHE_MAX_ENTRIES: usize = 256;
+const DNS_CACHE_POSITIVE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+const DNS_CACHE_NEGATIVE_TTL: std::time::Duration = std::time::Duration::from_secs(5);
+
+struct DnsCacheEntry {
+    expires: std::time::Instant,
+    addresses: Option<Vec<SocketAddr>>,
+}
+
+static DNS_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<(String, u16), DnsCacheEntry>>,
+> = std::sync::OnceLock::new();
+
+fn dns_cache() -> &'static std::sync::Mutex<std::collections::HashMap<(String, u16), DnsCacheEntry>>
+{
+    DNS_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+/// Clear all cached DNS answers (e.g. on profile wipe or in tests).
+pub fn clear_dns_cache() {
+    if let Ok(mut guard) = dns_cache().lock() {
+        guard.clear();
+    }
+}
+
+/// The system resolver backed by a bounded, TTL-expiring in-memory cache
+/// (60 s positive TTL, 5 s negative TTL, at most 256 host/port entries).
+///
+/// [`NetworkPolicy::address`] still validates every returned address with
+/// [`is_public`] on each lookup, so caching never bypasses IP policy checks.
+pub fn cached_system_resolver(host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+    let key = (host.to_ascii_lowercase(), port);
+    let now = std::time::Instant::now();
+    if let Ok(guard) = dns_cache().lock() {
+        if let Some(entry) = guard.get(&key) {
+            if entry.expires > now {
+                return match &entry.addresses {
+                    Some(addrs) => Ok(addrs.clone()),
+                    None => Err(std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "cached DNS resolution failure",
+                    )),
+                };
+            }
+        }
+    }
+    let result = system_resolver(host, port);
+    if let Ok(mut guard) = dns_cache().lock() {
+        let now = std::time::Instant::now();
+        if guard.len() >= DNS_CACHE_MAX_ENTRIES && !guard.contains_key(&key) {
+            guard.retain(|_, entry| entry.expires > now);
+            if guard.len() >= DNS_CACHE_MAX_ENTRIES {
+                if let Some(oldest) = guard
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.expires)
+                    .map(|(k, _)| k.clone())
+                {
+                    guard.remove(&oldest);
+                }
+            }
+        }
+        let entry = match &result {
+            Ok(addrs) => DnsCacheEntry {
+                expires: now + DNS_CACHE_POSITIVE_TTL,
+                addresses: Some(addrs.clone()),
+            },
+            Err(_) => DnsCacheEntry {
+                expires: now + DNS_CACHE_NEGATIVE_TTL,
+                addresses: None,
+            },
+        };
+        guard.insert(key, entry);
+    }
+    result
+}
+
 /// Whether `ip` is a public unicast address: not loopback, private,
 /// shared (CGNAT), link-local, unique-local, documentation, benchmarking,
 /// multicast, reserved or unspecified (RFC 6890 special-purpose
@@ -417,5 +493,20 @@ mod tests {
         ] {
             assert!(is_public(ip.parse().unwrap()), "{ip}");
         }
+    }
+
+    #[test]
+    fn cached_system_resolver_caches_and_clears() {
+        clear_dns_cache();
+        let first = cached_system_resolver("localhost", 8080).unwrap();
+        assert!(!first.is_empty());
+        assert!(first.iter().all(|addr| addr.port() == 8080));
+        // Second lookup with a different port rewrites the cached IPs' port.
+        let second = cached_system_resolver("LOCALHOST", 9090).unwrap();
+        assert_eq!(first.len(), second.len());
+        assert!(second.iter().all(|addr| addr.port() == 9090));
+        clear_dns_cache();
+        let after_clear = cached_system_resolver("localhost", 8080).unwrap();
+        assert!(!after_clear.is_empty());
     }
 }

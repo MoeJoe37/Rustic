@@ -66,6 +66,14 @@ enum Job {
         ask: FrameAsk,
         tree: bool,
     },
+    /// Dispatch an interactive input (`Click`, `KeyPress`, etc.) and
+    /// immediately paint the resulting frame in a single worker/IPC turn.
+    InputAndFrame {
+        input: Box<rustic_ipc::protocol::PageInput>,
+        key: Box<FrameKey>,
+        ask: Box<FrameAsk>,
+        tree: bool,
+    },
     /// A primary click on the page.
     Click { x: f64, y: f64, modifiers: u8 },
     /// A key press and release on the page.
@@ -93,6 +101,23 @@ enum Job {
     /// The tab was shown or hidden, or the system is short of memory
     /// (`rustic_ipc::protocol::PURGE_*`; ADR 0119).
     Lifecycle { hidden: bool, purge: u8 },
+}
+
+/// Shared cross-thread wakeup handle registered by `rustic_shell`.
+type SharedWaker = std::sync::Arc<std::sync::Mutex<Option<rustic_shell::Waker>>>;
+
+fn wake_shell(waker: &SharedWaker) {
+    if let Some(w) = waker.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        w.wake();
+    }
+}
+
+fn send_event(events: &Sender<Event>, waker: &SharedWaker, event: Event) -> bool {
+    if events.send(event).is_err() {
+        return false;
+    }
+    wake_shell(waker);
+    true
 }
 
 /// What the page thread reports.
@@ -157,6 +182,7 @@ impl Inbox {
                     match job {
                         Job::Click { .. }
                         | Job::Key { .. }
+                        | Job::InputAndFrame { .. }
                         | Job::Compose { .. }
                         | Job::Assist { .. } => {
                             promote = Some(index);
@@ -205,7 +231,7 @@ enum Next {
 }
 
 /// Run the page thread until the window is gone.
-fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
+fn page_thread(mut inbox: Inbox, events: &Sender<Event>, waker: &SharedWaker) {
     let mut next = None;
     loop {
         let job = match next.take() {
@@ -225,11 +251,15 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
             continue;
         };
         let ran = broker::live(&args, |page| {
-            let _ = events.send(Event::Opened {
-                tab,
-                generation,
-                committed: broker::committed_url(),
-            });
+            let _ = send_event(
+                events,
+                waker,
+                Event::Opened {
+                    tab,
+                    generation,
+                    committed: broker::committed_url(),
+                },
+            );
             loop {
                 let Some(job) = inbox.next() else {
                     return Next::Quit;
@@ -240,7 +270,7 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                     Job::Hide => {
                         let blockers = page.hide();
                         let kept = blockers.as_ref().is_ok_and(Vec::is_empty);
-                        if events.send(Event::Hidden { blockers }).is_err() {
+                        if !send_event(events, waker, Event::Hidden { blockers }) {
                             return Next::Quit;
                         }
                         if !kept {
@@ -265,6 +295,24 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                             (tree && frame.is_ok()).then(|| page.accessibility().ok().flatten());
                         Event::Frame {
                             key,
+                            frame,
+                            error,
+                            notes: page.take_notes(),
+                            tree,
+                        }
+                    }
+                    Job::InputAndFrame {
+                        input,
+                        key,
+                        ask,
+                        tree,
+                    } => {
+                        let frame = page.input_and_frame(*input, *ask).map(Box::new);
+                        let error = page.take_error();
+                        let tree =
+                            (tree && frame.is_ok()).then(|| page.accessibility().ok().flatten());
+                        Event::Frame {
+                            key: *key,
                             frame,
                             error,
                             notes: page.take_notes(),
@@ -306,7 +354,7 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                         Event::Handled
                     }
                 };
-                if events.send(event).is_err() {
+                if !send_event(events, waker, event) {
                     return Next::Quit;
                 }
             }
@@ -322,7 +370,7 @@ fn page_thread(mut inbox: Inbox, events: &Sender<Event>) {
                     status,
                     failure: broker::last_failure(),
                 };
-                if events.send(failed).is_err() {
+                if !send_event(events, waker, failed) {
                     return;
                 }
             }
@@ -337,7 +385,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn start() -> Result<Self, String> {
+    fn start(waker: SharedWaker) -> Result<Self, String> {
         let (jobs, inbox) = channel();
         let (outbox, events) = channel();
         std::thread::Builder::new()
@@ -349,6 +397,7 @@ impl Worker {
                         held: VecDeque::new(),
                     },
                     &outbox,
+                    &waker,
                 );
             })
             .map_err(|error| format!("cannot start the page thread: {error}"))?;
@@ -623,6 +672,23 @@ pub struct ViewPage {
     first_row: usize,
     dragged: Option<u64>,
     revealed: Option<(u64, usize)>,
+    /// Shared wakeup handle registered by `rustic_shell` so page workers wake
+    /// the event loop immediately when frames or events arrive.
+    waker: SharedWaker,
+    /// Pending debounced session save deadline (used to coalesce rapid scroll
+    /// ticks off the input path).
+    session_flush_at: Option<Instant>,
+}
+
+/// Coalesce window for scroll-only session persistence writes.
+const SESSION_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(500);
+
+impl Drop for ViewPage {
+    fn drop(&mut self) {
+        if self.session_flush_at.take().is_some() {
+            self.flush_session();
+        }
+    }
 }
 
 struct SidebarSurface {
@@ -683,6 +749,8 @@ impl ViewPage {
             first_row: 0,
             dragged: None,
             revealed: None,
+            waker: SharedWaker::default(),
+            session_flush_at: None,
         }
     }
 
@@ -784,7 +852,7 @@ impl ViewPage {
             return;
         };
         if let std::collections::hash_map::Entry::Vacant(vacant) = self.slots.entry(id) {
-            match Worker::start() {
+            match Worker::start(std::sync::Arc::clone(&self.waker)) {
                 Ok(worker) => {
                     let mut slot = Slot::new(worker);
                     slot.used = uses;
@@ -1348,6 +1416,19 @@ impl ViewPage {
             self.browser.open_private = false;
             open_private_window();
         }
+        self.session_flush_at = None;
+        self.flush_session();
+    }
+
+    /// Schedule a debounced session save for rapid scroll updates without
+    /// hitting disk synchronously on every wheel/touchpad tick.
+    fn persist_scroll(&mut self) {
+        self.zen_sidebar.workspace_index = self.browser.tab().workspace;
+        self.browser.collapsed = self.zen_sidebar.collapsed;
+        self.session_flush_at = Some(Instant::now() + SESSION_DEBOUNCE);
+    }
+
+    fn flush_session(&mut self) {
         let session = self.browser.session().to_text();
         if session != self.saved_session {
             match crate::storage::save_session(&session) {
@@ -1618,6 +1699,69 @@ impl ViewPage {
             }
         }
     }
+
+    /// Dispatch an interactive click or key to the active page, coalescing
+    /// it with an immediate frame paint in one worker/IPC turn whenever the
+    /// page is already live, idle, and has a previous frame size/scale.
+    fn send_interactive_to_page(&mut self, input: rustic_ipc::protocol::PageInput, fallback: Job) {
+        let tab = self.browser.tab();
+        let tab_id = tab.id;
+        let stopped = tab.load == Load::Stopped;
+        let generation = tab.generation;
+        let prev_view = self
+            .shown
+            .get(&tab_id)
+            .filter(|shown| shown.key.generation == generation)
+            .map(|shown| (shown.key.css, shown.key.scale));
+        let can_coalesce = !stopped
+            && prev_view.is_some()
+            && self
+                .slots
+                .get(&tab_id)
+                .is_some_and(|slot| slot.live && slot.pending.is_none() && slot.handling == 0);
+        if can_coalesce {
+            let (css, scale) = prev_view.expect("checked above");
+            if let Some(slot) = self.slots.get_mut(&tab_id) {
+                slot.serial += 1;
+            }
+            let key = self.key(css, scale);
+            let tree = self.accessible;
+            if let Some(slot) = self.slots.get_mut(&tab_id) {
+                let now = Instant::now();
+                let elapsed = slot
+                    .last_ask
+                    .map_or(0, |at| now.saturating_duration_since(at).as_micros());
+                let ask = FrameAsk {
+                    width: key.css.0,
+                    height: key.css.1,
+                    scale: key.scale,
+                    zoom: key.zoom,
+                    scroll: (key.scroll != slot.reported).then_some(key.scroll),
+                    elapsed_us: u64::try_from(elapsed).unwrap_or(u64::MAX),
+                    find: key.find.as_ref().map(|(text, index)| {
+                        (text.clone(), u32::try_from(*index).unwrap_or(u32::MAX))
+                    }),
+                };
+                if slot
+                    .worker
+                    .jobs
+                    .send(Job::InputAndFrame {
+                        input: Box::new(input),
+                        key: Box::new(key.clone()),
+                        ask: Box::new(ask),
+                        tree,
+                    })
+                    .is_ok()
+                {
+                    slot.pending = Some(key);
+                    slot.last_ask = Some(now);
+                    slot.next_frame = None;
+                    return;
+                }
+            }
+        }
+        self.send_to_page(fallback);
+    }
 }
 
 impl rustic_shell::Content for ViewPage {
@@ -1877,8 +2021,9 @@ impl rustic_shell::Content for ViewPage {
             }
         }
         let height = self.browser.with_strip(chrome::strip_height);
-        let surface =
-            std::sync::Arc::new(self.strip_cache.paint(html.clone(), width, height, scale)?);
+        let surface = self
+            .strip_cache
+            .paint_arc(html.clone(), width, height, scale)?;
         self.strip = Some((
             html,
             width,
@@ -2143,7 +2288,7 @@ impl rustic_shell::Content for ViewPage {
             if self.browser.focus() == Focus::Page
                 && self.browser.scroll(scroll, self.scale, self.page_height)
             {
-                self.persist();
+                self.persist_scroll();
                 return Response::REDRAW;
             }
             return Response::HANDLED;
@@ -2170,29 +2315,54 @@ impl rustic_shell::Content for ViewPage {
             .is_some_and(|slot| slot.live && slot.editing.is_some());
         match input {
             Input::PageClick(x, y, modifiers) => {
-                self.send_to_page(Job::Click {
-                    x: *x,
-                    y: *y,
-                    modifiers: modifier_bits(*modifiers),
-                });
+                let bits = modifier_bits(*modifiers);
+                self.send_interactive_to_page(
+                    rustic_ipc::protocol::PageInput::Click {
+                        x: *x,
+                        y: *y,
+                        modifiers: bits,
+                    },
+                    Job::Click {
+                        x: *x,
+                        y: *y,
+                        modifiers: bits,
+                    },
+                );
             }
             Input::PageMiddleClick(x, y, modifiers) => {
                 // Middle-clicking a link opens it in a new tab (same as Ctrl+Click).
                 let mut m = *modifiers;
                 m.ctrl = true;
-                self.send_to_page(Job::Click {
-                    x: *x,
-                    y: *y,
-                    modifiers: modifier_bits(m),
-                });
+                let bits = modifier_bits(m);
+                self.send_interactive_to_page(
+                    rustic_ipc::protocol::PageInput::Click {
+                        x: *x,
+                        y: *y,
+                        modifiers: bits,
+                    },
+                    Job::Click {
+                        x: *x,
+                        y: *y,
+                        modifiers: bits,
+                    },
+                );
             }
             Input::Key(key, modifiers) => {
                 if let Some((key, code)) = dom_key(key, *modifiers) {
-                    self.send_to_page(Job::Key {
-                        key,
-                        code,
-                        modifiers: modifier_bits(*modifiers),
-                    });
+                    let bits = modifier_bits(*modifiers);
+                    self.send_interactive_to_page(
+                        rustic_ipc::protocol::PageInput::KeyPress {
+                            key: key.clone(),
+                            code: code.clone(),
+                            repeat: false,
+                            modifiers: bits,
+                        },
+                        Job::Key {
+                            key,
+                            code,
+                            modifiers: bits,
+                        },
+                    );
                     // Keys typed into a page field edit it; they do not
                     // also scroll the page.
                     if editing {
@@ -2269,6 +2439,30 @@ impl rustic_shell::Content for ViewPage {
         }
     }
 
+    fn set_waker(&mut self, waker: rustic_shell::Waker) {
+        *self.waker.lock().unwrap_or_else(|e| e.into_inner()) = Some(waker);
+    }
+
+    fn waker_driven(&self) -> bool {
+        true
+    }
+
+    fn next_wake(&self) -> Option<Instant> {
+        let mut earliest = self.session_flush_at;
+        if self.visible {
+            for slot in self.slots.values() {
+                if let Some(at) = slot.next_frame {
+                    earliest = Some(earliest.map_or(at, |cur| cur.min(at)));
+                }
+            }
+        }
+        if self.notice_up || self.browser.fullscreen_notice() {
+            let notice_check = Instant::now() + std::time::Duration::from_millis(100);
+            earliest = Some(earliest.map_or(notice_check, |cur| cur.min(notice_check)));
+        }
+        earliest
+    }
+
     fn busy(&self) -> bool {
         let active = self.browser.tab().id;
         self.active().is_some_and(Slot::busy)
@@ -2285,6 +2479,12 @@ impl rustic_shell::Content for ViewPage {
     }
 
     fn poll(&mut self) -> bool {
+        if let Some(flush_at) = self.session_flush_at {
+            if Instant::now() >= flush_at {
+                self.session_flush_at = None;
+                self.flush_session();
+            }
+        }
         // The full-screen notice ends: draw without the strip.
         if self.browser.fullscreen && !self.browser.strip_shown() && self.notice_up {
             self.notice_up = false;
@@ -2631,6 +2831,8 @@ pub fn view_command(args: &[OsString]) -> u8 {
         first_row: 0,
         dragged: None,
         revealed: None,
+        waker: SharedWaker::default(),
+        session_flush_at: None,
     };
     let config = rustic_shell::WindowConfig {
         title,
@@ -2639,13 +2841,16 @@ pub fn view_command(args: &[OsString]) -> u8 {
         script,
         capture: std::env::var_os(CAPTURE_VARIABLE).map(PathBuf::from),
     };
-    match rustic_shell::run(config, page) {
+    crate::broker::enable_spare_renderer();
+    let status = match rustic_shell::run(config, page) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("rustic view: {}", EscapedText(&error));
             1
         }
-    }
+    };
+    crate::broker::shutdown_spare_renderer();
+    status
 }
 
 /// Open a private window: this program again, with a private profile and
@@ -2772,5 +2977,36 @@ mod tests {
         assert!(matches!(inbox.next(), Some(Job::Frame { key, .. }) if key.serial == 3));
         assert!(matches!(inbox.next(), Some(Job::Close)));
         assert!(matches!(inbox.next(), Some(Job::Key { key, .. }) if key == "b"));
+    }
+
+    #[test]
+    fn phase4_waker_driven_scroll_debounce_and_zero_copy_strip_cache() {
+        use rustic_shell::Content as _;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let browser = Browser::new(Target::Blank, "test".into(), PathBuf::from("."));
+        let mut page = ViewPage::new_headless_for_test(browser, false);
+        assert!(page.waker_driven());
+
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&wakes);
+        page.set_waker(rustic_shell::Waker::new(move || {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }));
+        wake_shell(&page.waker);
+        assert_eq!(wakes.load(Ordering::Relaxed), 1);
+
+        // Scroll persistence is debounced into next_wake() instead of writing on every tick.
+        assert!(page.next_wake().is_none());
+        page.persist_scroll();
+        assert!(page.next_wake().is_some());
+
+        // StripCache::paint_arc returns the exact same Arc on repeated hits (zero pixel copies).
+        let mut cache = chrome::StripCache::default();
+        let html = "<!doctype html><html><body><div>strip</div></body></html>".to_owned();
+        let first = cache.paint_arc(html.clone(), 320, 48, 1.0).unwrap();
+        let second = cache.paint_arc(html, 320, 48, 1.0).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
     }
 }

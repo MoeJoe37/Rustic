@@ -61,7 +61,7 @@ impl Transport {
             limits,
             tls: Arc::new(std::sync::OnceLock::new()),
             connector: None,
-            resolver: ResolverHandle(Arc::new(crate::system_resolver)),
+            resolver: ResolverHandle(Arc::new(crate::cached_system_resolver)),
             pool: Arc::new(Pool::default()),
         })
     }

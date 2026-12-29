@@ -572,12 +572,21 @@ fn prepare(command: &str, args: &[OsString]) -> Result<Prepared, u8> {
     {
         renderer_args.extend(["--block-cosmetics".to_owned(), plan]);
     }
+    let is_live = args.iter().any(|arg| arg == "--live");
+    let (fonts, families) = if is_live {
+        (Vec::new(), Vec::new())
+    } else {
+        (
+            crate::fonts::granted_bytes().to_vec(),
+            crate::fonts::granted_families().to_vec(),
+        )
+    };
     let start = Start {
         command: command.to_owned(),
         args: renderer_args,
         document,
-        fonts: crate::fonts::granted_bytes().to_vec(),
-        families: crate::fonts::granted_families().to_vec(),
+        fonts,
+        families,
     };
     Ok(Prepared {
         grant,
@@ -889,8 +898,30 @@ impl<'a> LivePage<'a> {
     /// Advance the page's clock by `ask.elapsed_us`, run what is due and
     /// paint it at the asked size, scale, zoom and scroll position.
     pub fn frame(&mut self, ask: FrameAsk) -> Result<LiveFrame, String> {
+        self.exchange_frame(&PageInput::Frame(ask))
+    }
+
+    /// Dispatch an interactive input (`Click`, `Key`, `KeyPress`,
+    /// `Composition`, or `Assistive`) and immediately paint the resulting
+    /// frame in a single IPC turn.
+    #[cfg_attr(
+        not(feature = "window"),
+        expect(dead_code, reason = "called by the interactive view window")
+    )]
+    pub fn input_and_frame(
+        &mut self,
+        input: PageInput,
+        ask: FrameAsk,
+    ) -> Result<LiveFrame, String> {
+        self.exchange_frame(&PageInput::InputAndFrame {
+            input: Box::new(input),
+            frame: ask,
+        })
+    }
+
+    fn exchange_frame(&mut self, input: &PageInput) -> Result<LiveFrame, String> {
         use rustic_ipc::protocol::PaintedSurface;
-        let Answer::Painted(painted) = self.exchange(&PageInput::Frame(ask))? else {
+        let Answer::Painted(painted) = self.exchange(input)? else {
             return Err("the page sent no frame".into());
         };
         let invalid = || "the page's renderer sent an invalid frame".to_owned();
@@ -1050,6 +1081,22 @@ impl<'a> LivePage<'a> {
 
     fn start(&self) -> Result<LiveRenderer<'a>, String> {
         let prepared = self.prepared;
+        if let Some(parts) = take_warm_renderer() {
+            let mut running = LiveRenderer {
+                process: parts.process,
+                channel: parts.channel,
+                relay: Some(parts.relay),
+                broker: Broker::new(&prepared.grant, prepared.limits, &prepared.context),
+                loaded: false,
+                last_surface: None,
+            };
+            running
+                .channel
+                .send(&BrokerMessage::Start(prepared.start.clone()))
+                .map_err(|error| format!("cannot reach the renderer: {error}"))?;
+            warm_spare_renderer();
+            return Ok(running);
+        }
         let (process, stdout, stdin, relay) = spawn().map_err(|error| {
             if SANDBOX.load(Ordering::Relaxed)
                 && cfg!(not(any(windows, target_os = "macos")))
@@ -1084,10 +1131,16 @@ impl<'a> LivePage<'a> {
             loaded: false,
             last_surface: None,
         };
+        let mut start = prepared.start.clone();
+        if start.fonts.is_empty() {
+            start.fonts = crate::fonts::granted_bytes().to_vec();
+            start.families = crate::fonts::granted_families().to_vec();
+        }
         running
             .channel
-            .send(&BrokerMessage::Start(prepared.start.clone()))
+            .send(&BrokerMessage::Start(start))
             .map_err(|error| format!("cannot reach the renderer: {error}"))?;
+        warm_spare_renderer();
         Ok(running)
     }
 
@@ -1111,7 +1164,7 @@ impl<'a> LivePage<'a> {
                 kill();
             }
         });
-        let frame = matches!(input, PageInput::Frame(_));
+        let frame = matches!(input, PageInput::Frame(_) | PageInput::InputAndFrame { .. });
         let tree = matches!(input, PageInput::Accessibility);
         let hide = matches!(input, PageInput::Hide);
         let mut page_failure: Option<crate::error_pages::PageError> = None;
@@ -1158,7 +1211,8 @@ impl<'a> LivePage<'a> {
                         page_failure = Some(error);
                         return Err(IpcError::Closed);
                     }
-                    RendererMessage::Painted(_)
+                    RendererMessage::FontsReady
+                    | RendererMessage::Painted(_)
                     | RendererMessage::PageHidden { .. }
                     | RendererMessage::Accessibility(_)
                     | RendererMessage::Handled
@@ -1705,6 +1759,205 @@ fn spawn() -> io::Result<Spawned> {
         }
     });
     Ok((process, stdout, stdin, relay))
+}
+
+/// Ready-to-use handles extracted from a pre-warmed spare renderer.
+struct LiveParts {
+    process: Process,
+    channel: Channel<Box<dyn Read + Send>, Box<dyn Write + Send>>,
+    relay: std::thread::JoinHandle<()>,
+}
+
+/// An idle sandboxed renderer process that has already completed its IPC
+/// handshake and loaded the broker's granted fonts in memory.
+struct WarmRenderer {
+    inner: Option<LiveParts>,
+    sandbox: bool,
+    font_count: usize,
+}
+
+impl WarmRenderer {
+    fn matches_current(&self) -> bool {
+        self.sandbox == SANDBOX.load(Ordering::Relaxed)
+            && self.font_count == crate::fonts::granted_bytes().len()
+    }
+
+    fn into_parts(mut self) -> Option<LiveParts> {
+        self.inner.take()
+    }
+}
+
+impl Drop for WarmRenderer {
+    fn drop(&mut self) {
+        if let Some(mut parts) = self.inner.take() {
+            drop(parts.channel);
+            let _ = parts.process.kill();
+            let _ = parts.process.wait();
+            let _ = parts.relay.join();
+        }
+    }
+}
+
+enum WarmCommand {
+    Warm,
+    Shutdown,
+}
+
+struct SparePool {
+    ready: Option<WarmRenderer>,
+    warming: bool,
+    worker: Option<std::sync::mpsc::Sender<WarmCommand>>,
+}
+
+static SPARE_ENABLED: AtomicBool = AtomicBool::new(false);
+static SPARE_RENDERER: std::sync::Mutex<SparePool> = std::sync::Mutex::new(SparePool {
+    ready: None,
+    warming: false,
+    worker: None,
+});
+
+fn spare_allowed() -> bool {
+    SPARE_ENABLED.load(Ordering::Relaxed)
+        && !single_process()
+        && std::env::var_os("RUSTIC_TEST_RENDERER_CRASH").is_none()
+        && std::env::var_os("RUSTIC_TEST_RENDERER_HANG").is_none()
+        && std::env::var_os("RUSTIC_TEST_COMPROMISED_RENDERER").is_none()
+        && std::env::var_os("RUSTIC_TEST_FAULT").is_none()
+        && std::env::var_os("RUSTIC_TEST_FAULT_URL").is_none()
+}
+
+fn spawn_warm_renderer() -> Option<WarmRenderer> {
+    let sandbox = SANDBOX.load(Ordering::Relaxed);
+    let (mut process, stdout, stdin, relay) = spawn().ok()?;
+    let mut channel = match Channel::connect(stdout, stdin, Role::Broker, Limits::default()) {
+        Ok(channel) => channel,
+        Err(_) => {
+            let _ = process.kill();
+            let _ = process.wait();
+            let _ = relay.join();
+            return None;
+        }
+    };
+    let fonts = crate::fonts::granted_bytes().to_vec();
+    let families = crate::fonts::granted_families().to_vec();
+    let font_count = fonts.len();
+    let preloaded = channel
+        .send(&BrokerMessage::PreloadFonts { fonts, families })
+        .and_then(|()| channel.recv::<RendererMessage>());
+    if !matches!(preloaded, Ok(RendererMessage::FontsReady))
+        || !SPARE_ENABLED.load(Ordering::Relaxed)
+    {
+        drop(channel);
+        let _ = process.kill();
+        let _ = process.wait();
+        let _ = relay.join();
+        return None;
+    }
+    Some(WarmRenderer {
+        inner: Some(LiveParts {
+            process,
+            channel,
+            relay,
+        }),
+        sandbox,
+        font_count,
+    })
+}
+
+/// Enable the single-slot pre-warmed spare renderer pool for interactive
+/// browsing (`view`) and immediately warm the first spare process.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "called by the interactive view window")
+)]
+pub(crate) fn enable_spare_renderer() {
+    SPARE_ENABLED.store(true, Ordering::Relaxed);
+    warm_spare_renderer();
+}
+
+/// Spawn one idle sandboxed renderer on the persistent background warming
+/// thread and preload the broker's granted fonts into it so the next
+/// navigation skips process startup, IPC handshake, and font-byte transfer.
+///
+/// The warming thread stays alive for the lifetime of the browser so Linux
+/// `bwrap --die-with-parent` (`PR_SET_PDEATHSIG`) does not terminate the
+/// spare child when a short-lived thread exits.
+pub(crate) fn warm_spare_renderer() {
+    if !spare_allowed() {
+        return;
+    }
+    let mut pool = SPARE_RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if pool.ready.is_some() || pool.warming {
+        return;
+    }
+    let tx = if let Some(tx) = &pool.worker {
+        tx.clone()
+    } else {
+        let (tx, rx) = std::sync::mpsc::channel::<WarmCommand>();
+        let started = std::thread::Builder::new()
+            .name("rustic-warm-renderer".into())
+            .spawn(move || {
+                while let Ok(cmd) = rx.recv() {
+                    match cmd {
+                        WarmCommand::Warm => {
+                            let warm = spawn_warm_renderer();
+                            let mut pool = SPARE_RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+                            pool.warming = false;
+                            if SPARE_ENABLED.load(Ordering::Relaxed) && pool.ready.is_none() {
+                                pool.ready = warm;
+                            }
+                        }
+                        WarmCommand::Shutdown => break,
+                    }
+                }
+            });
+        if started.is_err() {
+            return;
+        }
+        pool.worker = Some(tx.clone());
+        tx
+    };
+    pool.warming = true;
+    drop(pool);
+    if tx.send(WarmCommand::Warm).is_err() {
+        let mut pool = SPARE_RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+        pool.warming = false;
+        pool.worker = None;
+    }
+}
+
+fn take_warm_renderer() -> Option<LiveParts> {
+    if !spare_allowed() {
+        return None;
+    }
+    let warm = SPARE_RENDERER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .ready
+        .take()?;
+    if warm.matches_current() {
+        warm.into_parts()
+    } else {
+        None
+    }
+}
+
+/// Disable spare renderer pre-warming and terminate any idle spare process.
+#[cfg_attr(
+    not(feature = "window"),
+    expect(dead_code, reason = "called when the interactive view window exits")
+)]
+pub(crate) fn shutdown_spare_renderer() {
+    SPARE_ENABLED.store(false, Ordering::Relaxed);
+    let (ready, worker) = {
+        let mut pool = SPARE_RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+        pool.warming = false;
+        (pool.ready.take(), pool.worker.take())
+    };
+    drop(ready);
+    if let Some(tx) = worker {
+        let _ = tx.send(WarmCommand::Shutdown);
+    }
 }
 
 /// How a renderer ended, when it did not finish normally.
@@ -2421,6 +2674,15 @@ impl<'a> Broker<'a> {
                 };
                 BrokerMessage::ImagePending { id, pending }
             }
+            RendererMessage::PollResource { id, url, kind } => {
+                let pending = match (&self.grant, Url::parse(&url, None)) {
+                    (Grant::Network(session), Ok(url)) => {
+                        session.resource_pending(&url, &resource_kind(kind))
+                    }
+                    _ => false,
+                };
+                BrokerMessage::ResourcePending { id, pending }
+            }
             RendererMessage::Prefetch { id, requests } => {
                 self.prefetch(requests);
                 BrokerMessage::Prefetched { id }
@@ -2441,6 +2703,10 @@ impl<'a> Broker<'a> {
             RendererMessage::Fetch { id, request } => BrokerMessage::Fetch {
                 id,
                 result: self.fetch(request),
+            },
+            RendererMessage::AsyncFetch { id, op } => BrokerMessage::AsyncFetch {
+                id,
+                reply: self.async_fetch(op),
             },
             RendererMessage::FetchBody { id, stream, close } => BrokerMessage::FetchBody {
                 id,
@@ -2501,7 +2767,8 @@ impl<'a> Broker<'a> {
             },
             // The loop handles Diagnostic, Surface and Done; anything else
             // is a request this broker refuses.
-            RendererMessage::Diagnostic(_)
+            RendererMessage::FontsReady
+            | RendererMessage::Diagnostic(_)
             | RendererMessage::Surface(_)
             | RendererMessage::Painted(_)
             | RendererMessage::Handled
@@ -2590,24 +2857,10 @@ impl<'a> Broker<'a> {
             })
     }
 
-    fn fetch(&mut self, request: rustic_ipc::protocol::FetchRequest) -> Option<FetchResponse> {
-        // Local documents have no network.
-        let Grant::Network(session) = self.grant else {
-            return None;
-        };
-        let url = Url::parse(&request.url, None).ok()?;
-        let response = session
-            .script_fetch(rustic_engine::ScriptRequest {
-                method: request.method,
-                url,
-                headers: request.headers,
-                body: request.body,
-                mode: request.mode,
-                credentials: request.credentials,
-                redirect: request.redirect,
-                referrer_policy: request.referrer_policy,
-            })
-            .ok()?;
+    fn fetch_response_to_wire(
+        &mut self,
+        response: rustic_engine::ScriptResponse,
+    ) -> Option<FetchResponse> {
         let mut body = response.body;
         let stream = if let Some(reader) = response.reader {
             if self.fetch_bodies.len() < MAX_STREAMED_FETCH_BODIES {
@@ -2633,6 +2886,76 @@ impl<'a> Broker<'a> {
             body,
             stream,
         })
+    }
+
+    fn fetch(&mut self, request: rustic_ipc::protocol::FetchRequest) -> Option<FetchResponse> {
+        // Local documents have no network.
+        let Grant::Network(session) = self.grant else {
+            return None;
+        };
+        let url = Url::parse(&request.url, None).ok()?;
+        let response = session
+            .script_fetch(rustic_engine::ScriptRequest {
+                method: request.method,
+                url,
+                headers: request.headers,
+                body: request.body,
+                mode: request.mode,
+                credentials: request.credentials,
+                redirect: request.redirect,
+                referrer_policy: request.referrer_policy,
+            })
+            .ok()?;
+        self.fetch_response_to_wire(response)
+    }
+
+    fn async_fetch(
+        &mut self,
+        op: rustic_ipc::protocol::AsyncFetchOp,
+    ) -> rustic_ipc::protocol::AsyncFetchReply {
+        use rustic_ipc::protocol::{AsyncFetchOp, AsyncFetchReply};
+        let Grant::Network(session) = self.grant else {
+            return match op {
+                AsyncFetchOp::Start(_) => AsyncFetchReply::Started(None),
+                AsyncFetchOp::Poll { .. } => AsyncFetchReply::Failed,
+                AsyncFetchOp::Abort { .. } => AsyncFetchReply::Aborted,
+            };
+        };
+        match op {
+            AsyncFetchOp::Start(request) => {
+                let Ok(url) = Url::parse(&request.url, None) else {
+                    return AsyncFetchReply::Started(None);
+                };
+                let script_req = rustic_engine::ScriptRequest {
+                    method: request.method,
+                    url,
+                    headers: request.headers,
+                    body: request.body,
+                    mode: request.mode,
+                    credentials: request.credentials,
+                    redirect: request.redirect,
+                    referrer_policy: request.referrer_policy,
+                };
+                match session.start_script_fetch(script_req) {
+                    Some(Ok(handle)) => AsyncFetchReply::Started(Some(handle)),
+                    _ => AsyncFetchReply::Started(None),
+                }
+            }
+            AsyncFetchOp::Poll { handle } => match session.poll_script_fetch(handle) {
+                rustic_engine::AsyncFetchPoll::Pending => AsyncFetchReply::Pending,
+                rustic_engine::AsyncFetchPoll::Ready(Ok(response)) => {
+                    match self.fetch_response_to_wire(*response) {
+                        Some(wire) => AsyncFetchReply::Ready(Box::new(wire)),
+                        None => AsyncFetchReply::Failed,
+                    }
+                }
+                rustic_engine::AsyncFetchPoll::Ready(Err(_)) => AsyncFetchReply::Failed,
+            },
+            AsyncFetchOp::Abort { handle } => {
+                session.abort_script_fetch(handle);
+                AsyncFetchReply::Aborted
+            }
+        }
     }
 
     /// A renderer's WebSocket operation (ADR 0100): the sockets live here,
@@ -2760,10 +3083,17 @@ impl<'a> Broker<'a> {
                             entry.ready = entry.socket.poll();
                         }
                     }
-                    if self.sockets.values().any(|entry| entry.ready.is_some()) {
+                    let (has_async_fetches, async_fetch_ready) = match self.grant {
+                        Grant::Network(session) => session.advance_async_script_fetches(),
+                        _ => (false, false),
+                    };
+                    if async_fetch_ready || self.sockets.values().any(|entry| entry.ready.is_some())
+                    {
                         return WebSocketReply::Woke(true);
                     }
-                    if self.sockets.is_empty() || !signal.wait(seen, deadline) {
+                    if (self.sockets.is_empty() && !has_async_fetches)
+                        || !signal.wait(seen, deadline)
+                    {
                         return WebSocketReply::Woke(false);
                     }
                 }

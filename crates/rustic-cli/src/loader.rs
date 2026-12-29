@@ -1012,8 +1012,10 @@ fn run_scripted_load(
     }
     let mut requests = ScriptRequests::new(source.url.clone());
     let mut turns = 0;
+    let mut doc_encoding = Encoding::Utf8;
     read(&mut |bytes, encoding| {
         if let Some(encoding) = encoding {
+            doc_encoding = encoding;
             load.set_initial_encoding(encoding)?;
             load.set_layout_source(Box::new(LocalLayout {
                 path: source.path.clone(),
@@ -1043,16 +1045,65 @@ fn run_scripted_load(
         Ok(())
     })?;
     load.close_input()?;
-    let mut document = loop {
-        while requests.complete_next(&mut load, &fetch, &applied_files, limits, &mut turns)? {}
-        if let Some(document) = load.take_document()? {
-            break document;
+    // Progressive First Contentful Paint (Phase 2): for interactive live
+    // network pages, start all discovered defer/async/module scripts and
+    // stylesheets in parallel; if any non-parser-blocking scripts are still
+    // downloading, enter `live_page_loading` immediately so Frame 1 paints
+    // the already-parsed HTML + <head> CSS and stays scrollable while the
+    // remaining bundles finish in the background.
+    let progressive_live = limits.live
+        && devtools.is_none()
+        && limits.clicks.iter().all(Option::is_none)
+        && source.network.as_ref().is_some_and(|s| !s.is_local());
+    let mut document = if progressive_live {
+        requests.start_ahead(&mut load, &fetch, limits);
+        let _ = requests.complete_ready(
+            &mut load,
+            &fetch,
+            &applied_files,
+            limits,
+            &mut turns,
+            LIVE_TURN_BUDGET,
+        )?;
+        // Load <head> stylesheets (already prefetched in parallel) so Frame 1
+        // renders with author styling rather than unstyled HTML.
+        fetch.set_quirks(load.live_document_mode() == Some(DocumentMode::Quirks));
+        let max_sheet_bytes = limits.stylesheets.max_total_bytes;
+        for url in requests.parsed_sheets(&load, limits) {
+            if requests.loaded.insert(url.serialize()) {
+                let _ = applied_files.read(&url, max_sheet_bytes, || {
+                    fetch.fetch_bytes(&url, max_sheet_bytes)
+                });
+            }
         }
-        let delay = load
-            .time_until_next_timer()?
-            .ok_or(LoadError::ScriptStalled)?;
-        advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
-        load.run_next()?;
+        if let Some(document) = load.take_document()? {
+            document
+        } else {
+            return Err(live_page_loading(
+                PendingLiveLoad {
+                    load,
+                    requests,
+                    fetch,
+                    turns,
+                    encoding: doc_encoding,
+                },
+                &source,
+                limits,
+                &applied_files,
+            ));
+        }
+    } else {
+        loop {
+            while requests.complete_next(&mut load, &fetch, &applied_files, limits, &mut turns)? {}
+            if let Some(document) = load.take_document()? {
+                break document;
+            }
+            let delay = load
+                .time_until_next_timer()?
+                .ok_or(LoadError::ScriptStalled)?;
+            advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
+            load.run_next()?;
+        }
     };
     document.enable_style_mutation_log();
     // Rustic Block (ADR 0102): scriptlets in the page world, then hiding
@@ -1500,6 +1551,240 @@ fn live_layout_key(input: LayoutInput<'_>) -> Option<LiveLayoutKey> {
     })
 }
 
+/// In-flight post-EOF `ClassicScriptLoad` handed into [`live_page_loading`]
+/// so Frame 1 paints immediately while `defer`/`async`/module scripts download.
+struct PendingLiveLoad {
+    load: ClassicScriptLoad<ManualClock>,
+    requests: ScriptRequests,
+    fetch: LocalStylesheetFetcher,
+    turns: usize,
+    encoding: Encoding,
+}
+
+/// Serve frames and scroll input immediately while non-parser-blocking scripts
+/// (`defer`, `async`, modules) finish downloading in the background, then hand
+/// off seamlessly into [`live_page_with_first_input`].
+fn live_page_loading(
+    mut pending: PendingLiveLoad,
+    source: &ScriptedSource,
+    limits: LoaderLimits,
+    applied_files: &AppliedLocalFiles,
+) -> LoadError {
+    use rustic_ipc::protocol::{PageInput, Painted, PaintedSurface, RendererMessage};
+
+    let handled = || crate::renderer::answer_page(&RendererMessage::Handled);
+    let limits = LoaderLimits {
+        scroll: (0.0, 0.0),
+        scroll_boxes: [None; MAX_CLICKS],
+        clicks: [None; MAX_CLICKS],
+        report_scroll: false,
+        report_a11y: false,
+        ..limits
+    };
+    let raster = rustic_raster::RasterLimits::default();
+    let mut view = limits.script_view;
+    let mut painter = rustic_raster::Frames::new(view.scale(), raster);
+    let cancellation = pending
+        .load
+        .cancellation()
+        .cloned()
+        .unwrap_or_else(CancellationToken::default);
+    let frame_layout = Rc::new(RelayoutCache::default());
+    let mut scroll = (0.0f64, 0.0f64);
+    let mut frames = 0usize;
+    let trace = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
+
+    let result = (|| -> Result<Option<(rustic_engine::ScriptedDocument<ManualClock>, PageInput)>, LoadError> {
+        loop {
+            let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
+            match input {
+                PageInput::Click { .. }
+                | PageInput::Key { .. }
+                | PageInput::KeyPress { .. }
+                | PageInput::Composition { .. }
+                | PageInput::Assistive { .. }
+                | PageInput::Show
+                | PageInput::Lifecycle { .. } => {
+                    handled().map_err(LoadError::Broker)?;
+                }
+                PageInput::Hide => {
+                    crate::renderer::answer_page(&RendererMessage::PageHidden { blockers: 1 })
+                        .map_err(LoadError::Broker)?;
+                }
+                PageInput::Accessibility => {
+                    crate::renderer::answer_page(&RendererMessage::Accessibility(Vec::new()))
+                        .map_err(LoadError::Broker)?;
+                }
+                PageInput::Frame(ask) | PageInput::InputAndFrame { frame: ask, .. } => {
+                    frames += 1;
+                    let next = rustic_layout::View::new(
+                        f64::from(ask.width),
+                        f64::from(ask.height),
+                        ask.scale,
+                        ask.zoom,
+                    )
+                    .map_err(|_| LoadError::Broker("the frame asks for an invalid view".into()))?;
+                    if next != view {
+                        if next.scale() != view.scale() {
+                            painter = rustic_raster::Frames::new(next.scale(), raster);
+                        }
+                        view = next;
+                    }
+                    if let Some((x, y)) = ask.scroll {
+                        if x.is_finite() && y.is_finite() {
+                            scroll = (x.max(0.0), y.max(0.0));
+                        }
+                    }
+                    // Frame 1 paints FCP immediately; subsequent frames pump
+                    // any scripts whose downloads have completed.
+                    if frames > 1 {
+                        let _ = pending.requests.complete_ready(
+                            &mut pending.load,
+                            &pending.fetch,
+                            applied_files,
+                            limits,
+                            &mut pending.turns,
+                            LIVE_TURN_BUDGET,
+                        )?;
+                        let step = Duration::from_micros(ask.elapsed_us).min(LIVE_MAX_STEP);
+                        if !step.is_zero() {
+                            run_timers_within(&mut pending.load, step, &mut pending.turns)?;
+                        }
+                        if let Some(document) = pending.load.take_document()? {
+                            return Ok(Some((document, PageInput::Frame(ask))));
+                        }
+                    }
+                    let frame_start = std::time::Instant::now();
+                    let mode = pending
+                        .load
+                        .live_document_mode()
+                        .unwrap_or(DocumentMode::NoQuirks);
+                    let state = rustic_engine::ScrollState {
+                        viewport: scroll,
+                        elements: HashMap::new(),
+                    };
+                    let doc_ref = pending
+                        .load
+                        .live_document()
+                        .ok_or(LoadError::ScriptStalled)?;
+                    let input = LayoutInput {
+                        document: &doc_ref,
+                        mode,
+                        encoding: pending.encoding,
+                        path: &source.path,
+                        limits,
+                        view,
+                        cancellation: &cancellation,
+                        applied_files: Some(applied_files),
+                        network: source.network.as_ref(),
+                        scroll: Some(&state),
+                        animations: None,
+                        controls: None,
+                        script_fonts: &[],
+                        adopted_stylesheets: &[],
+                        canvas_images: None,
+                        relayout: Some(&frame_layout),
+                        container_sizes: None,
+                    };
+                    let laidout = block_layout(input)?;
+                    let list = display_list_laidout(input, &laidout)?;
+                    drop(doc_ref);
+                    painter
+                        .submit(list, &cancellation)
+                        .map_err(LoadError::Raster)?;
+                    let surface = painter.surface().expect("a frame was submitted");
+                    let painted_surface = PaintedSurface::Full(rustic_ipc::protocol::Surface {
+                        width: surface.width(),
+                        height: surface.height(),
+                        pixels: surface.premultiplied().to_vec(),
+                        layers: Vec::new(),
+                    });
+                    if trace {
+                        eprintln!(
+                            "rustic-live {{\"event\":\"fcp_frame\",\"frame\":{frames},\"us\":{},\"scripts_left\":{}}}",
+                            frame_start.elapsed().as_micros(),
+                            pending.requests.queue.len()
+                        );
+                    }
+                    crate::renderer::answer_page(&RendererMessage::Painted(Painted {
+                        surface: painted_surface,
+                        scroll,
+                        next_frame_us: Some(FRAME_INTERVAL.as_micros() as u64),
+                        found: None,
+                        editing: None,
+                        blockers: 0,
+                        navigate: None,
+                    }))
+                    .map_err(LoadError::Broker)?;
+                }
+            }
+        }
+    })();
+
+    let (mut document, transition_frame) = match result {
+        Ok(Some(ready)) => ready,
+        Ok(None) => return LoadError::Cancelled,
+        Err(error) => return error,
+    };
+
+    // Finalize the now-completed document (cosmetics, extensions, deferred
+    // images) and transfer any scroll offset the user applied during FCP.
+    document.enable_style_mutation_log();
+    let mut block_world = crate::network::block_cosmetics(&source.url).and_then(|plan| {
+        rustic_block::content::apply_transport(&mut document, &plan).unwrap_or_else(|error| {
+            eprintln!("rustic: content filtering: {error}");
+            None
+        })
+    });
+    let ext_bundles = crate::network::extension_content_scripts(&source.url, 1, true);
+    let mut ext_worlds = std::collections::BTreeMap::new();
+    for run_at in [
+        rustic_extensions::manifest::RunAt::DocumentStart,
+        rustic_extensions::manifest::RunAt::DocumentEnd,
+        rustic_extensions::manifest::RunAt::DocumentIdle,
+    ] {
+        if let Err(error) = rustic_extensions::host::apply_content_scripts(
+            &mut document,
+            &mut ext_worlds,
+            &ext_bundles,
+            run_at,
+        ) {
+            eprintln!("rustic: extension content script: {error}");
+        }
+    }
+    if let Err(error) = queue_discovered_local_resources(
+        &mut document,
+        &source.url,
+        limits,
+        &pending.fetch,
+        applied_files,
+        &cancellation,
+        &mut pending.turns,
+    ) {
+        return error;
+    }
+    if let Err(error) = document.poll_host_sources() {
+        return error.into();
+    }
+    if let Some(world) = block_world.as_mut() {
+        if let Err(error) = rustic_block::content::reapply(&mut document, world) {
+            eprintln!("rustic: content filtering: {error}");
+        }
+    }
+    if scroll != (0.0, 0.0) {
+        let _ = document.scroll_viewport(scroll.0, scroll.1);
+    }
+    live_page_with_first_input(
+        document,
+        source,
+        limits,
+        applied_files,
+        block_world,
+        ext_worlds,
+        Some(transition_frame),
+    )
+}
+
 /// A long-lived page (TD-182): the loaded document stays in this
 /// renderer, input from the broker is delivered to it, scripts and timers
 /// run between frames on a clock the broker advances, and each frame
@@ -1507,6 +1792,31 @@ fn live_layout_key(input: LayoutInput<'_>) -> Option<LiveLayoutKey> {
 /// scroll position (scenes, ADR 0064). Ends, with the reason, when the
 /// broker closes the channel or the page fails.
 fn live_page(
+    document: rustic_engine::ScriptedDocument<ManualClock>,
+    source: &ScriptedSource,
+    limits: LoaderLimits,
+    applied_files: &AppliedLocalFiles,
+    block_world: Option<rustic_block::content::CosmeticWorld>,
+    ext_worlds: std::collections::BTreeMap<
+        rustic_extensions::package::ExtensionId,
+        (
+            rustic_engine::IsolatedWorld,
+            rustic_extensions::runtime::ApiBridge,
+        ),
+    >,
+) -> LoadError {
+    live_page_with_first_input(
+        document,
+        source,
+        limits,
+        applied_files,
+        block_world,
+        ext_worlds,
+        None,
+    )
+}
+
+fn live_page_with_first_input(
     mut document: rustic_engine::ScriptedDocument<ManualClock>,
     source: &ScriptedSource,
     limits: LoaderLimits,
@@ -1519,6 +1829,7 @@ fn live_page(
             rustic_extensions::runtime::ApiBridge,
         ),
     >,
+    mut first_input: Option<rustic_ipc::protocol::PageInput>,
 ) -> LoadError {
     use rustic_ipc::protocol::{
         AssistiveRequest, CompositionPhase, MODIFIER_ALT, MODIFIER_CONTROL, MODIFIER_META,
@@ -1584,9 +1895,29 @@ fn live_page(
     let frame_layout = Rc::new(RelayoutCache::default());
     let mut frame_cache = LiveFrameCache::default();
     let mut last_sent: Option<(u32, u32)> = None;
+    let mut last_scene_surface: Option<rustic_raster::Surface> = None;
     let result = (|| -> Result<(), LoadError> {
+        let mut suppress_handled = false;
+        let send_handled = |suppress: &mut bool| -> Result<(), LoadError> {
+            if std::mem::take(suppress) {
+                Ok(())
+            } else {
+                handled().map_err(LoadError::Broker)
+            }
+        };
         loop {
-            let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
+            let raw_input = match first_input.take() {
+                Some(input) => input,
+                None => crate::renderer::next_page_input().map_err(LoadError::Broker)?,
+            };
+            let input = match raw_input {
+                PageInput::InputAndFrame { input, frame } => {
+                    first_input = Some(PageInput::Frame(frame));
+                    suppress_handled = true;
+                    *input
+                }
+                other => other,
+            };
             let frame_start = std::time::Instant::now();
             if matches!(input, PageInput::Frame(_)) {
                 frames += 1;
@@ -1600,6 +1931,9 @@ fn live_page(
                 }
             }
             match input {
+                PageInput::InputAndFrame { .. } => {
+                    unreachable!("unpacked above before dispatch");
+                }
                 PageInput::Click {
                     x,
                     y,
@@ -1695,7 +2029,7 @@ fn live_page(
                             }
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Key {
                     down,
@@ -1705,7 +2039,7 @@ fn live_page(
                     modifiers: bits,
                 } => {
                     let Some(target) = document.key_target() else {
-                        handled().map_err(LoadError::Broker)?;
+                        send_handled(&mut suppress_handled)?;
                         continue;
                     };
                     let key = rustic_engine::KeyInput {
@@ -1723,7 +2057,7 @@ fn live_page(
                     if document.queue_input(target, event).is_ok() {
                         run(&mut document)?;
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::KeyPress {
                     key,
@@ -1762,7 +2096,7 @@ fn live_page(
                             run(&mut document)?;
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Composition { phase, text } => {
                     if let Some(target) = document.key_target() {
@@ -1777,7 +2111,7 @@ fn live_page(
                             run(&mut document)?;
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Assistive { node, request } => {
                     let target = {
@@ -1800,7 +2134,7 @@ fn live_page(
                             run(&mut document)?;
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Hide => {
                     // Back/forward cache (ADR 0118): an eligible page gets
@@ -1829,7 +2163,7 @@ fn live_page(
                 PageInput::Show => {
                     document.page_transition(true, true)?;
                     run(&mut document)?;
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Lifecycle { hidden, purge } => {
                     // Background tabs and memory pressure (ADR 0119): a
@@ -1858,7 +2192,7 @@ fn live_page(
                         document.purge_memory()?;
                     }
                     run(&mut document)?;
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Accessibility => {
                     let live = document.accessibility_state();
@@ -1931,13 +2265,20 @@ fn live_page(
                     if let Some((x, y)) = ask.scroll {
                         document.scroll_viewport(x, y)?;
                     }
-                    // Present once before collecting any nonblocking images.
+                    // Present once before collecting any nonblocking images or web fonts.
                     if frames > 1 {
                         if let Some(session) = source.network.as_deref() {
                             if let Some(url) = applied_files.take_ready_image(session) {
                                 let cap = limits.images.max_file_bytes;
                                 let _ = applied_files.read(&url, cap, || {
                                     session.fetch(&url, &ResourceKind::Image, cap)
+                                });
+                                document.rendering_inputs_changed()?;
+                            }
+                            if let Some(url) = applied_files.take_ready_font(session) {
+                                let cap = crate::web_fonts::WebFontLimits::default().max_bytes;
+                                let _ = applied_files.read(&url, cap, || {
+                                    session.fetch(&url, &ResourceKind::Font, cap)
                                 });
                                 document.rendering_inputs_changed()?;
                             }
@@ -2037,27 +2378,19 @@ fn live_page(
                         }
                     };
                     // A focused text field: the host's input method opens
-                    // at its box (TD-197).
-                    let editing =
-                        match live.focused {
-                            Some(focused)
-                                if rustic_a11y::editable(
-                                    engine_document.parsed().document(),
-                                    focused,
-                                ) =>
-                            {
-                                let tree = tree_of_laidout(input, laidout, &live)?;
-                                let bounds = tree
-                                    .nodes
-                                    .iter()
-                                    .find(|node| node.id.names(focused))
-                                    .and_then(|node| node.bounds);
-                                Some(bounds.map_or((0.0, 0.0, 0.0, 0.0), |r| {
-                                    (r.x, r.y, r.width, r.height)
-                                }))
-                            }
-                            _ => None,
-                        };
+                    // at its box (TD-197) without building the full a11y tree.
+                    let editing = match live.focused {
+                        Some(focused)
+                            if rustic_a11y::editable(
+                                engine_document.parsed().document(),
+                                focused,
+                            ) =>
+                        {
+                            let bounds = focused_node_bounds(input, laidout, focused)?;
+                            Some(bounds.unwrap_or((0.0, 0.0, 0.0, 0.0)))
+                        }
+                        _ => None,
+                    };
                     let (width, height, painted_surface, found) =
                         if let Some((width, height, found)) = frame_cache
                             .surface(layout_key.as_ref(), &state, &ask.find)
@@ -2070,7 +2403,7 @@ fn live_page(
                                 found,
                             )
                         } else {
-                            let mut pending_hit_list = None;
+                            let pending_hit_list;
                             let build_full = |surface: &rustic_raster::Surface| -> Result<
                                 (rustic_ipc::protocol::PaintedSurface, CachedFound),
                                 LoadError,
@@ -2110,12 +2443,28 @@ fn live_page(
                             };
                             let (width, height, painted_surface, found) =
                                 match render_scene_laidout(input, laidout, &mut scene)? {
-                                    Some((surface, _)) => {
+                                    Some((surface, _, scene_hit_list)) => {
                                         painter = rustic_raster::Frames::new(view.scale(), raster);
-                                        let (painted_surface, found) = build_full(&surface)?;
-                                        (surface.width(), surface.height(), painted_surface, found)
+                                        pending_hit_list = scene_hit_list;
+                                        let (width, height) = (surface.width(), surface.height());
+                                        let patched = if ask.find.is_none()
+                                            && last_sent == Some((width, height))
+                                        {
+                                            last_scene_surface.as_ref().and_then(|prev| {
+                                                diff_surface_patches(prev, &surface)
+                                            })
+                                        } else {
+                                            None
+                                        };
+                                        let (painted_surface, found) = match patched {
+                                            Some(p) => (p, None),
+                                            None => build_full(&surface)?,
+                                        };
+                                        last_scene_surface = Some(surface);
+                                        (width, height, painted_surface, found)
                                     }
                                     None => {
+                                        last_scene_surface = None;
                                         scene = rustic_raster::Scene::new(view.scale(), raster);
                                         let list = display_list_laidout(input, laidout)?;
                                         let (stats, damage) = painter
@@ -2208,6 +2557,8 @@ fn live_page(
                     let next_frame_us = if document.wants_animation_frame()
                         || document.has_ready_task()
                         || applied_files.pending_images() > 0
+                        || applied_files.pending_fonts() > 0
+                        || document.has_live_host_sources()?
                     {
                         Some(FRAME_INTERVAL.as_micros() as u64)
                     } else {
@@ -3014,6 +3365,10 @@ impl ScriptRequests {
     }
 
     /// Complete the next requested script; `false` when none is waiting.
+    ///
+    /// When the parser is blocked on a blocking classic script, prioritize the
+    /// first blocking script in the queue so slow earlier `async` or `defer`
+    /// scripts never stall HTML parsing.
     fn complete_next(
         &mut self,
         load: &mut ClassicScriptLoad<ManualClock>,
@@ -3023,9 +3378,68 @@ impl ScriptRequests {
         turns: &mut usize,
     ) -> Result<bool, LoadError> {
         self.start_ahead(load, fetch, limits);
-        let Some(request) = self.queue.pop_front() else {
+        let request = if load.is_parser_blocked() {
+            if let Some(idx) = self
+                .queue
+                .iter()
+                .position(|req| req.mode == rustic_engine::ClassicScriptMode::Blocking)
+            {
+                self.queue.remove(idx)
+            } else {
+                self.queue.pop_front()
+            }
+        } else {
+            self.queue.pop_front()
+        };
+        let Some(request) = request else {
             return Ok(false);
         };
+        self.complete_request(request, load, fetch, applied, limits, turns)?;
+        Ok(true)
+    }
+
+    /// Complete prefetched scripts whose network downloads have already
+    /// finished without blocking on slower in-flight scripts, within `budget`.
+    fn complete_ready(
+        &mut self,
+        load: &mut ClassicScriptLoad<ManualClock>,
+        fetch: &LocalStylesheetFetcher,
+        applied: &AppliedLocalFiles,
+        limits: LoaderLimits,
+        turns: &mut usize,
+        budget: Duration,
+    ) -> Result<usize, LoadError> {
+        self.start_ahead(load, fetch, limits);
+        let Some(session) = fetch.network() else {
+            return Ok(0);
+        };
+        let start = std::time::Instant::now();
+        let mut completed = 0usize;
+        while completed == 0 || start.elapsed() < budget {
+            self.start_ahead(load, fetch, limits);
+            let ready_idx = self
+                .queue
+                .iter()
+                .position(|req| !session.resource_pending(&req.url, &script_kind(req)));
+            let Some(idx) = ready_idx else {
+                break;
+            };
+            let request = self.queue.remove(idx).expect("checked index");
+            self.complete_request(request, load, fetch, applied, limits, turns)?;
+            completed += 1;
+        }
+        Ok(completed)
+    }
+
+    fn complete_request(
+        &mut self,
+        request: rustic_engine::ClassicScriptRequest,
+        load: &mut ClassicScriptLoad<ManualClock>,
+        fetch: &LocalStylesheetFetcher,
+        applied: &AppliedLocalFiles,
+        limits: LoaderLimits,
+        turns: &mut usize,
+    ) -> Result<(), LoadError> {
         let started = std::time::Instant::now();
         if request.mode != rustic_engine::ClassicScriptMode::Async {
             fetch.set_quirks(load.live_document_mode() == Some(DocumentMode::Quirks));
@@ -3069,7 +3483,7 @@ impl ScriptRequests {
             source.as_deref().map_err(|error| *error),
             charset,
         )?;
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -3874,6 +4288,145 @@ pub(crate) fn accessibility_tree(
     tree_of(parsed.layout_input(path, limits, view), &parsed.live)
 }
 
+/// Direct bounding-box lookup for a single focused editable node, avoiding
+/// building the full document accessibility tree on every frame/keystroke.
+fn focused_node_bounds(
+    input: LayoutInput<'_>,
+    laidout: &Laidout,
+    focused: rustic_dom::NodeId,
+) -> Result<Option<(f64, f64, f64, f64)>, LoadError> {
+    let (tree, layout, viewport, ..) = laidout;
+    let scrolled_layout;
+    let layout = if scroll_positions(layout, input.limits, input.scroll).is_some() {
+        scrolled_layout = scrolled(layout.clone(), *viewport, input.limits, input.scroll)?;
+        &scrolled_layout
+    } else {
+        layout
+    };
+    let boxes = tree.boxes();
+    let mut bounds: Option<(f64, f64, f64, f64)> = None;
+    let mut merge = |rect: rustic_layout::CssRect| {
+        let x = rect.origin().x.get();
+        let y = rect.origin().y.get();
+        let r = x + rect.size().width().get();
+        let b = y + rect.size().height().get();
+        bounds = Some(match bounds {
+            None => (x, y, r, b),
+            Some((x0, y0, r0, b0)) => (x0.min(x), y0.min(y), r0.max(r), b0.max(b)),
+        });
+    };
+    for fragment in layout.fragments() {
+        if boxes
+            .get(fragment.source_box())
+            .is_some_and(|b| b.node() == focused)
+        {
+            merge(fragment.border());
+        }
+    }
+    for inline in layout.inlines() {
+        if boxes
+            .get(inline.source_box())
+            .is_some_and(|b| b.node() == focused)
+        {
+            merge(inline.border());
+        }
+    }
+    Ok(bounds.map(|(x0, y0, r0, b0)| (x0, y0, (r0 - x0).max(0.0), (b0 - y0).max(0.0))))
+}
+
+/// Viewport cull rect expanded by 256 CSS pixels on each side so off-screen
+/// text shaping and non-transformed block painting are skipped without
+/// clipping ascenders, descenders, or subtle shadows.
+fn viewport_cull_rect(viewport: rustic_layout::CssSize) -> Option<rustic_layout::CssRect> {
+    const OVERSCAN: f64 = 256.0;
+    let origin = rustic_layout::CssPoint {
+        x: rustic_layout::CssPx::new(-OVERSCAN).ok()?,
+        y: rustic_layout::CssPx::new(-OVERSCAN).ok()?,
+    };
+    let size = rustic_layout::CssSize::new(
+        viewport.width().get() + OVERSCAN * 2.0,
+        viewport.height().get() + OVERSCAN * 2.0,
+    )
+    .ok()?;
+    rustic_layout::CssRect::new(origin, size).ok()
+}
+
+/// Compare two same-sized composited surfaces in tile blocks, returning
+/// `Unchanged` when bit-identical, `Patches` when fewer than half the pixels
+/// changed within `MAX_SURFACE_PATCHES`, or `None` to fall back to `Full`.
+fn diff_surface_patches(
+    prev: &rustic_raster::Surface,
+    cur: &rustic_raster::Surface,
+) -> Option<rustic_ipc::protocol::PaintedSurface> {
+    let (width, height) = (cur.width(), cur.height());
+    if prev.width() != width || prev.height() != height || width == 0 || height == 0 {
+        return None;
+    }
+    let prev_px = prev.premultiplied();
+    let cur_px = cur.premultiplied();
+    let stride = (width as usize).checked_mul(4)?;
+    if prev_px.len() != cur_px.len() || prev_px.len() != stride.checked_mul(height as usize)? {
+        return None;
+    }
+    let tile = rustic_raster::TILE_SIZE;
+    let total_pixels = u64::from(width) * u64::from(height);
+    let mut dirty = Vec::new();
+    let mut changed_pixels = 0u64;
+    let mut ty = 0u32;
+    while ty < height {
+        let th = tile.min(height - ty);
+        let mut tx = 0u32;
+        while tx < width {
+            let tw = tile.min(width - tx);
+            let row_bytes = (tw as usize) * 4;
+            let x_off = (tx as usize) * 4;
+            let mut differs = false;
+            for row in 0..th {
+                let off = ((ty + row) as usize) * stride + x_off;
+                if prev_px[off..off + row_bytes] != cur_px[off..off + row_bytes] {
+                    differs = true;
+                    break;
+                }
+            }
+            if differs {
+                changed_pixels = changed_pixels.saturating_add(u64::from(tw) * u64::from(th));
+                if dirty.len() >= rustic_ipc::protocol::MAX_SURFACE_PATCHES
+                    || changed_pixels.saturating_mul(2) >= total_pixels
+                {
+                    return None;
+                }
+                dirty.push(rustic_raster::DeviceRect {
+                    x: tx,
+                    y: ty,
+                    width: tw,
+                    height: th,
+                });
+            }
+            tx = tx.saturating_add(tile);
+        }
+        ty = ty.saturating_add(tile);
+    }
+    if dirty.is_empty() {
+        return Some(rustic_ipc::protocol::PaintedSurface::Unchanged { width, height });
+    }
+    let mut patches = Vec::with_capacity(dirty.len());
+    for rect in dirty {
+        let pixels = cur.copy_rect(rect)?;
+        patches.push(rustic_ipc::protocol::SurfacePatch {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+            pixels,
+        });
+    }
+    Some(rustic_ipc::protocol::PaintedSurface::Patches {
+        width,
+        height,
+        patches,
+    })
+}
+
 fn tree_of_laidout(
     input: LayoutInput<'_>,
     laidout: &Laidout,
@@ -4045,6 +4598,7 @@ fn document_face_fonts(
             cancellation,
             Some(applied_files),
             &font_rules.script_data,
+            limits.live && !session.is_local(),
         );
         return outcome
             .database
@@ -5237,6 +5791,7 @@ struct SceneLists {
     overlay: Option<rustic_paint::DisplayList>,
     offset: (u32, u32),
     size: (u32, u32),
+    hit_list: Option<rustic_paint::DisplayList>,
 }
 
 impl SceneLists {
@@ -5460,12 +6015,10 @@ fn scene_lists(
     for &c in &containers {
         unscrolled.set_box(c, 0.0, 0.0);
     }
-    let probe = build(
-        &layout
-            .scrolled(viewport, &unscrolled)
-            .map_err(LoadError::Flow)?,
-        area,
-    )?;
+    let unscrolled_layout = layout
+        .scrolled(viewport, &unscrolled)
+        .map_err(LoadError::Flow)?;
+    let probe = build(&unscrolled_layout, area)?;
     let probe_class = |source: usize| box_class.get(source).copied().unwrap_or(LayerClass::Page);
     let Some(classes) = command_classes(&probe, &probe_class) else {
         return Ok(None);
@@ -5496,10 +6049,15 @@ fn scene_lists(
     for &c in &layered {
         page_positions.set_box(c, 0.0, 0.0);
     }
-    let page_layout = layout
-        .scrolled(viewport, &page_positions)
-        .map_err(LoadError::Flow)?;
-    let page = build(&page_layout, area)?;
+    let (page_layout, page) = if page_positions == unscrolled {
+        (unscrolled_layout, probe)
+    } else {
+        let page_layout = layout
+            .scrolled(viewport, &page_positions)
+            .map_err(LoadError::Flow)?;
+        let page = build(&page_layout, area)?;
+        (page_layout, page)
+    };
     let Some(classes) = command_classes(&page, &class_of) else {
         return Ok(None);
     };
@@ -5571,28 +6129,46 @@ fn scene_lists(
     if layers.is_empty() {
         layers.push((page.retain(|_, _| false), LayerKind::Page));
     }
-    let window = rustic_raster::surface_size(&build(layout, viewport)?, input.view.scale())
+    let window = rustic_raster::viewport_surface_size(viewport, input.view.scale())
         .map_err(LoadError::Raster)?;
-    let overlay = if classes.iter().any(|(c, _)| *c == LayerClass::Overlay) {
+    let (overlay, hit_list) = if classes.iter().any(|(c, _)| *c == LayerClass::Overlay) {
         let scrolled = layout
             .scrolled(viewport, &positions)
             .map_err(LoadError::Flow)?;
-        let list = build(&scrolled, viewport)?;
+        let resources = rustic_paint::PaintResources::from_resources(rustic_paint::Resources {
+            fonts: Some(fonts),
+            images: loaded_images.images.clone(),
+            svg_styles: loaded_images.svg_styles.clone(),
+        })
+        .with_background_images(loaded_images.background_images.clone());
+        let list = rustic_paint::DisplayList::build_with_resources_culled(
+            input.document,
+            tree,
+            &scrolled,
+            viewport,
+            viewport_cull_rect(viewport),
+            &resources,
+            rustic_paint::PaintLimits::default(),
+            input.cancellation,
+        )
+        .map_err(LoadError::Paint)?;
         let Some(overlay_classes) = command_classes(&list, &class_of) else {
             return Ok(None);
         };
-        Some(
-            list.retain(|index, _| overlay_classes[index].0 == LayerClass::Overlay)
-                .over_transparent(),
-        )
+        let overlay_list = list
+            .retain(|index, _| overlay_classes[index].0 == LayerClass::Overlay)
+            .over_transparent();
+        (Some(overlay_list), Some(list))
     } else {
-        None
+        let hit = (vx == 0.0 && vy == 0.0 && page_positions == positions).then_some(page);
+        (None, hit)
     };
     Ok(Some(SceneLists {
         layers,
         overlay,
         offset: (device(vx), device(vy)),
         size: window,
+        hit_list,
     }))
 }
 
@@ -5604,14 +6180,20 @@ fn render_scene(
     scene: &mut rustic_raster::Scene,
 ) -> Result<Option<(rustic_raster::Surface, rustic_raster::SceneStats)>, LoadError> {
     let laidout = block_layout(input)?;
-    render_scene_laidout(input, &laidout, scene)
+    Ok(render_scene_laidout(input, &laidout, scene)?.map(|(surface, stats, _)| (surface, stats)))
 }
+
+type SceneRenderOutput = (
+    rustic_raster::Surface,
+    rustic_raster::SceneStats,
+    Option<rustic_paint::DisplayList>,
+);
 
 fn render_scene_laidout(
     input: LayoutInput<'_>,
     laidout: &Laidout,
     scene: &mut rustic_raster::Scene,
-) -> Result<Option<(rustic_raster::Surface, rustic_raster::SceneStats)>, LoadError> {
+) -> Result<Option<SceneRenderOutput>, LoadError> {
     let (tree, layout, viewport, images, _, fonts) = laidout;
     let scrolled_viewport = scroll_positions(layout, input.limits, input.scroll).is_some();
     let fixed = layout.fragments().iter().any(|f| {
@@ -5624,10 +6206,10 @@ fn render_scene_laidout(
     let Some(lists) = scene_lists(input, tree, layout, *viewport, images, fonts)? else {
         return Ok(None);
     };
-    scene
+    let (surface, stats) = scene
         .submit(lists.frame(), input.cancellation)
-        .map(Some)
-        .map_err(LoadError::Raster)
+        .map_err(LoadError::Raster)?;
+    Ok(Some((surface, stats, lists.hit_list)))
 }
 
 fn display_list(input: LayoutInput<'_>) -> Result<rustic_paint::DisplayList, LoadError> {
@@ -5647,11 +6229,12 @@ fn display_list_laidout(
         svg_styles: images.svg_styles.clone(),
     })
     .with_background_images(images.background_images.clone());
-    rustic_paint::DisplayList::build_with_resources(
+    rustic_paint::DisplayList::build_with_resources_culled(
         input.document,
         tree,
         &layout,
         *viewport,
+        viewport_cull_rect(*viewport),
         &resources,
         rustic_paint::PaintLimits::default(),
         input.cancellation,
@@ -7866,5 +8449,143 @@ mod tests {
         assert!(applied.decoded_image(&key, version).is_some());
         applied.clear_decoded_images();
         assert!(applied.decoded_image(&key, version).is_none());
+    }
+
+    #[test]
+    fn phase5_scene_patches_culling_and_focused_bounds() {
+        let raster_limits = rustic_raster::RasterLimits::default();
+        let prev = rustic_raster::Surface::from_premultiplied(
+            640,
+            480,
+            vec![255; 640 * 480 * 4],
+            raster_limits,
+        )
+        .unwrap();
+        let same = rustic_raster::Surface::from_premultiplied(
+            640,
+            480,
+            vec![255; 640 * 480 * 4],
+            raster_limits,
+        )
+        .unwrap();
+        assert!(matches!(
+            diff_surface_patches(&prev, &same),
+            Some(rustic_ipc::protocol::PaintedSurface::Unchanged {
+                width: 640,
+                height: 480
+            })
+        ));
+
+        // Changing pixels inside one 256x256 tile emits a single compact patch.
+        let mut small_px = vec![255; 640 * 480 * 4];
+        small_px[0] = 0;
+        let small =
+            rustic_raster::Surface::from_premultiplied(640, 480, small_px, raster_limits).unwrap();
+        match diff_surface_patches(&prev, &small) {
+            Some(rustic_ipc::protocol::PaintedSurface::Patches {
+                width: 640,
+                height: 480,
+                patches,
+            }) => {
+                assert_eq!(patches.len(), 1);
+                assert_eq!((patches[0].x, patches[0].y), (0, 0));
+            }
+            other => panic!("expected 1 tile patch, got {other:?}"),
+        }
+
+        // Changing the entire surface falls back to Full (None).
+        let full = rustic_raster::Surface::from_premultiplied(
+            640,
+            480,
+            vec![0; 640 * 480 * 4],
+            raster_limits,
+        )
+        .unwrap();
+        assert!(diff_surface_patches(&prev, &full).is_none());
+
+        // Viewport culling skips off-screen blocks & text on tall pages while
+        // focused_node_bounds matches tree_of_laidout without building an AxTree.
+        let mut html = String::from(
+            "<!doctype html><html><body style='margin:0'>\
+             <div style='position:fixed;top:0;left:0;width:100%;height:40px;background:#111'>Header</div>\
+             <input id='q' style='margin-top:50px;width:200px;height:30px'>",
+        );
+        for i in 0..40 {
+            html.push_str(&format!(
+                "<div style='height:200px;background:#eee'>Row {i}</div>"
+            ));
+        }
+        html.push_str("</body></html>");
+        let file = TempFile::new(html.as_bytes());
+        let limits = LoaderLimits::default();
+        let mut engine = Engine::new(1);
+        let loaded = load_document(&mut engine, &file.0, limits).expect("load");
+        let view = rustic_layout::View::new(800.0, 600.0, 1.0, 1.0).unwrap();
+        let input = loaded.layout_input(&file.0, limits, view);
+        let laidout = block_layout(input).expect("layout");
+        let (tree, layout, viewport, images, _, fonts) = &laidout;
+        let resources = rustic_paint::PaintResources::from_resources(rustic_paint::Resources {
+            fonts: Some(fonts),
+            images: images.images.clone(),
+            svg_styles: images.svg_styles.clone(),
+        })
+        .with_background_images(images.background_images.clone());
+        let unculled = rustic_paint::DisplayList::build_with_resources(
+            input.document,
+            tree,
+            layout,
+            *viewport,
+            &resources,
+            rustic_paint::PaintLimits::default(),
+            input.cancellation,
+        )
+        .unwrap();
+        let culled = rustic_paint::DisplayList::build_with_resources_culled(
+            input.document,
+            tree,
+            layout,
+            *viewport,
+            viewport_cull_rect(*viewport),
+            &resources,
+            rustic_paint::PaintLimits::default(),
+            input.cancellation,
+        )
+        .unwrap();
+        assert!(
+            culled.commands().len() < unculled.commands().len(),
+            "viewport culling should skip off-screen commands: culled={} unculled={}",
+            culled.commands().len(),
+            unculled.commands().len()
+        );
+        // Scene mode returns a cached hit_list for fixed-header pages.
+        let mut scene = rustic_raster::Scene::new(view.scale(), raster_limits);
+        let rendered = render_scene_laidout(input, &laidout, &mut scene)
+            .expect("scene")
+            .expect("fixed header uses scene mode");
+        assert!(rendered.2.is_some(), "scene mode should preserve hit_list");
+
+        // focused_node_bounds matches tree_of_laidout bounds for the input element.
+        let input_id = tree
+            .boxes()
+            .iter()
+            .map(|b| b.node())
+            .find(|&id| rustic_a11y::editable(input.document, id))
+            .expect("input element");
+        let fast = focused_node_bounds(input, &laidout, input_id)
+            .expect("fast bounds")
+            .expect("input has bounds");
+        let live = rustic_a11y::LiveState {
+            focused: Some(input_id),
+            ..Default::default()
+        };
+        let ax = tree_of_laidout(input, &laidout, &live).expect("ax tree");
+        let slow = ax
+            .nodes
+            .iter()
+            .find(|n| n.id.names(input_id))
+            .and_then(|n| n.bounds)
+            .expect("ax input bounds");
+        assert!((fast.0 - slow.x).abs() < 1e-3 && (fast.1 - slow.y).abs() < 1e-3);
+        assert!((fast.2 - slow.width).abs() < 1e-3 && (fast.3 - slow.height).abs() < 1e-3);
     }
 }

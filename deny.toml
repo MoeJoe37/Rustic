@@ -15,6 +15,7 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained, no vulnerability; AT-SPI D-Bus encoding under accesskit_unix, Linux only (TD-199)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained, no vulnerability; under accesskit_unix, Linux only (TD-199)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained, no vulnerability; under accesskit_unix, Linux only (TD-199)" },
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5.13.2 under accesskit_unix AT-SPI bridge (Linux only, desktop accessibility bus, not network/renderer); zbus >= 5.19.1 needs newer MSRV (TD-199)" },
 ]
 
 [licenses]

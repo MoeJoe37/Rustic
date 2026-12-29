@@ -1016,6 +1016,8 @@ pub struct NetworkSession {
     frame: Option<(Site, Origin)>,
     /// Subresource fetches started ahead of use (TD-165).
     inflight: RefCell<Inflight>,
+    /// Non-blocking script `fetch()` and `XMLHttpRequest` transfers in flight.
+    async_script_fetches: RefCell<AsyncScriptFetches>,
     /// The rest of a navigated document's body, read as the parser asks
     /// for it (TD-165), and how many more bytes it may have.
     document_rest: RefCell<Option<DocumentRest>>,
@@ -1080,11 +1082,24 @@ pub(crate) trait Session: fmt::Debug {
     }
     /// The `charset` label of a subresource already fetched.
     fn charset_of(&self, url: &Url) -> Option<String>;
-    /// Run a script `fetch()`.
+    /// Run a script `fetch()` synchronously.
     fn script_fetch(
         &self,
         request: rustic_engine::ScriptRequest,
     ) -> Result<rustic_engine::ScriptResponse, rustic_engine::NetworkFailure>;
+    /// Start a non-blocking script `fetch()` / `XMLHttpRequest`.
+    fn start_script_fetch(
+        &self,
+        _request: rustic_engine::ScriptRequest,
+    ) -> Option<Result<rustic_engine::AsyncFetchId, rustic_engine::NetworkFailure>> {
+        None
+    }
+    /// Poll a non-blocking script fetch started via [`Self::start_script_fetch`].
+    fn poll_script_fetch(&self, _id: rustic_engine::AsyncFetchId) -> rustic_engine::AsyncFetchPoll {
+        rustic_engine::AsyncFetchPoll::Ready(Err(rustic_engine::NetworkFailure))
+    }
+    /// Cancel a non-blocking script fetch started via [`Self::start_script_fetch`].
+    fn abort_script_fetch(&self, _id: rustic_engine::AsyncFetchId) {}
     /// Open a script `WebSocket` (a local document has none).
     fn websocket(
         &self,
@@ -1178,6 +1193,21 @@ impl Session for NetworkSession {
         request: rustic_engine::ScriptRequest,
     ) -> Result<rustic_engine::ScriptResponse, rustic_engine::NetworkFailure> {
         self.script_fetch_impl(request)
+    }
+
+    fn start_script_fetch(
+        &self,
+        request: rustic_engine::ScriptRequest,
+    ) -> Option<Result<rustic_engine::AsyncFetchId, rustic_engine::NetworkFailure>> {
+        Some(self.start_script_fetch_impl(request))
+    }
+
+    fn poll_script_fetch(&self, id: rustic_engine::AsyncFetchId) -> rustic_engine::AsyncFetchPoll {
+        self.poll_script_fetch_impl(id)
+    }
+
+    fn abort_script_fetch(&self, id: rustic_engine::AsyncFetchId) {
+        self.abort_script_fetch_impl(id);
     }
 
     fn websocket(
@@ -1974,6 +2004,7 @@ impl NetworkSession {
             isolation: rustic_net::isolation::IsolationPolicy::default(),
             frame: None,
             inflight: RefCell::default(),
+            async_script_fetches: RefCell::default(),
             document_rest: RefCell::new(None),
             no_store: false,
             rules: RefCell::new(None),
@@ -2103,6 +2134,7 @@ impl NetworkSession {
             isolation,
             frame: None,
             inflight: RefCell::default(),
+            async_script_fetches: RefCell::default(),
             document_rest: RefCell::new(None),
             no_store: false,
             rules: RefCell::new(None),
@@ -2258,6 +2290,7 @@ impl NetworkSession {
             isolation,
             frame: Some((top_level_site, for_cookies)),
             inflight: RefCell::default(),
+            async_script_fetches: RefCell::default(),
             document_rest: RefCell::new(None),
             no_store: false,
             rules: RefCell::new(None),
@@ -2925,6 +2958,44 @@ struct DocumentRest {
 /// a transfer thread and up to one body, so the rest load on request.
 const MAX_PREFETCHES: usize = 32;
 
+/// Most concurrent non-blocking script `fetch()` / `XMLHttpRequest` transfers per document.
+pub(crate) const MAX_ASYNC_SCRIPT_FETCHES: usize = 64;
+
+/// Maximum buffered body size for one asynchronous script `fetch()` / `XMLHttpRequest`.
+const MAX_SCRIPT_FETCH_BODY_BYTES: usize = 32 * 1024 * 1024;
+
+/// Non-blocking script `fetch()` / `XMLHttpRequest` transfers in flight.
+#[derive(Default)]
+struct AsyncScriptFetches {
+    next_id: u64,
+    active: HashMap<u64, AsyncScriptStage>,
+}
+
+/// Filtered response metadata captured once headers arrive.
+struct ScriptResponseHead {
+    kind: &'static str,
+    url: Option<Url>,
+    redirected: bool,
+    status: u16,
+    status_text: Vec<u8>,
+    headers: Vec<(String, Vec<u8>)>,
+}
+
+type HopAllowFn = Box<dyn FnMut(&Url, usize) -> bool + 'static>;
+
+struct AsyncScriptBody {
+    head: ScriptResponseHead,
+    response: FetchResponse,
+    body: Vec<u8>,
+    deadline: std::time::Instant,
+}
+
+enum AsyncScriptStage {
+    Head(Box<rustic_net::fetch::PendingFetch<'static>>),
+    Body(Box<AsyncScriptBody>),
+    Ready(Result<Box<rustic_engine::ScriptResponse>, rustic_engine::NetworkFailure>),
+}
+
 /// Fetches a document started ahead of use, those waiting for their
 /// turn, and those that finished while another was awaited.
 #[derive(Default)]
@@ -3095,6 +3166,21 @@ impl rustic_engine::FetchHost for SessionFetch {
         request: rustic_engine::ScriptRequest,
     ) -> Result<rustic_engine::ScriptResponse, rustic_engine::NetworkFailure> {
         self.0.script_fetch(request)
+    }
+
+    fn start_fetch(
+        &self,
+        request: rustic_engine::ScriptRequest,
+    ) -> Option<Result<rustic_engine::AsyncFetchId, rustic_engine::NetworkFailure>> {
+        self.0.start_script_fetch(request)
+    }
+
+    fn poll_fetch(&self, id: rustic_engine::AsyncFetchId) -> rustic_engine::AsyncFetchPoll {
+        self.0.poll_script_fetch(id)
+    }
+
+    fn abort_fetch(&self, id: rustic_engine::AsyncFetchId) {
+        self.0.abort_script_fetch(id);
     }
 
     fn fetch_script(
@@ -3365,6 +3451,270 @@ impl NetworkSession {
             body,
             reader,
         })
+    }
+
+    fn build_script_fetch_request(
+        &self,
+        request: rustic_engine::ScriptRequest,
+    ) -> Result<(FetchRequest, HopAllowFn), rustic_engine::NetworkFailure> {
+        let mut headers = rustic_net::Headers::new();
+        for (name, value) in &request.headers {
+            headers
+                .append(name, value)
+                .map_err(|_| rustic_engine::NetworkFailure)?;
+        }
+        let fetch_request = FetchRequest {
+            method: request.method,
+            headers,
+            body: request.body.unwrap_or_default(),
+            mode: match request.mode.as_str() {
+                "same-origin" => RequestMode::SameOrigin,
+                "no-cors" => RequestMode::NoCors,
+                _ => RequestMode::Cors,
+            },
+            credentials: match request.credentials.as_str() {
+                "omit" => CredentialsMode::Omit,
+                "include" => CredentialsMode::Include,
+                _ => CredentialsMode::SameOrigin,
+            },
+            redirect: match request.redirect.as_str() {
+                "error" => rustic_net::redirect::RedirectMode::Error,
+                "manual" => rustic_net::redirect::RedirectMode::Manual,
+                _ => rustic_net::redirect::RedirectMode::Follow,
+            },
+            referrer: Some(self.document_url.clone()),
+            referrer_policy: ReferrerPolicy::from_token(&request.referrer_policy)
+                .unwrap_or(self.referrer_policy),
+            destination: Destination::Empty,
+            top_level_site: self.frame.as_ref().map(|(site, _)| site.clone()),
+            site_for_cookies: self.frame.as_ref().map_or_else(
+                || Some(self.origin.clone()),
+                |(_, for_cookies)| Some(for_cookies.clone()),
+            ),
+            ..FetchRequest::new(request.url, self.origin.clone())
+        };
+        let secure = self.secure;
+        let csp = self.csp.clone();
+        let origin = self.origin.clone();
+        let allow: HopAllowFn = Box::new(move |hop, redirects| {
+            if mixed_content::check(hop, Destination::Empty, secure) != MixedContent::Allowed {
+                eprintln!("rustic: mixed content: blocked an insecure fetch()");
+                return false;
+            }
+            let verdict = csp.check_request(hop, FetchDirective::Connect, &origin, redirects);
+            report(&verdict);
+            verdict.allowed()
+        });
+        Ok((fetch_request, allow))
+    }
+
+    fn start_script_fetch_impl(
+        &self,
+        request: rustic_engine::ScriptRequest,
+    ) -> Result<rustic_engine::AsyncFetchId, rustic_engine::NetworkFailure> {
+        if self.cancellation.check().is_err() {
+            return Err(rustic_engine::NetworkFailure);
+        }
+        {
+            let state = self.async_script_fetches.borrow();
+            if state.active.len() >= MAX_ASYNC_SCRIPT_FETCHES {
+                return Err(rustic_engine::NetworkFailure);
+            }
+        }
+        let (fetch_request, allow) = self.build_script_fetch_request(request)?;
+        let mut pending = {
+            let mut fetcher = self
+                .fetcher
+                .try_borrow_mut()
+                .map_err(|_| rustic_engine::NetworkFailure)?;
+            fetcher
+                .begin_with(fetch_request, allow)
+                .map_err(|_| rustic_engine::NetworkFailure)?
+        };
+        pending.attach(std::sync::Arc::clone(websocket_signal()));
+        let mut state = self.async_script_fetches.borrow_mut();
+        let id = state
+            .next_id
+            .checked_add(1)
+            .ok_or(rustic_engine::NetworkFailure)?;
+        state.next_id = id;
+        state
+            .active
+            .insert(id, AsyncScriptStage::Head(Box::new(pending)));
+        Ok(id)
+    }
+
+    fn advance_async_stage(&self, stage: AsyncScriptStage) -> AsyncScriptStage {
+        if self.cancellation.check().is_err() {
+            return AsyncScriptStage::Ready(Err(rustic_engine::NetworkFailure));
+        }
+        match stage {
+            AsyncScriptStage::Ready(res) => AsyncScriptStage::Ready(res),
+            AsyncScriptStage::Head(mut pending) => {
+                let polled = match self.fetcher.try_borrow_mut() {
+                    Ok(mut fetcher) => pending.poll(&mut fetcher),
+                    Err(_) => return AsyncScriptStage::Head(pending),
+                };
+                match polled {
+                    None => AsyncScriptStage::Head(pending),
+                    Some(Err(_)) => AsyncScriptStage::Ready(Err(rustic_engine::NetworkFailure)),
+                    Some(Ok(response)) => {
+                        let kind = match response.response_type() {
+                            rustic_net::fetch::ResponseType::Basic => "basic",
+                            rustic_net::fetch::ResponseType::Cors => "cors",
+                            rustic_net::fetch::ResponseType::Opaque => "opaque",
+                            rustic_net::fetch::ResponseType::OpaqueRedirect => "opaqueredirect",
+                        };
+                        let url = response.url().cloned();
+                        let redirected = response.redirected();
+                        let status = response.status();
+                        let status_text = response.status_message().to_vec();
+                        let headers: Vec<_> = response
+                            .headers()
+                            .iter()
+                            .map(|(name, value)| (name.to_owned(), value.to_vec()))
+                            .collect();
+                        let mut content_type = headers
+                            .iter()
+                            .filter(|(name, _)| name.eq_ignore_ascii_case("content-type"));
+                        let wasm = content_type.next().is_some_and(|(_, value)| {
+                            value.trim_ascii().eq_ignore_ascii_case(b"application/wasm")
+                        }) && content_type.next().is_none();
+                        let in_flight = self.live_fetch_bodies.get();
+                        if wasm
+                            && matches!(kind, "basic" | "cors")
+                            && in_flight < MAX_STREAMED_FETCH_BODIES
+                        {
+                            self.live_fetch_bodies.set(in_flight + 1);
+                            let reader = WasmResponseReader {
+                                response: RefCell::new(Some(response)),
+                                live_bodies: Rc::clone(&self.live_fetch_bodies),
+                            };
+                            return AsyncScriptStage::Ready(Ok(Box::new(
+                                rustic_engine::ScriptResponse {
+                                    kind,
+                                    url,
+                                    redirected,
+                                    status,
+                                    status_text,
+                                    headers,
+                                    body: Vec::new(),
+                                    reader: Some(
+                                        Rc::new(reader) as Rc<dyn rustic_engine::ScriptBodyReader>
+                                    ),
+                                },
+                            )));
+                        }
+                        response.attach_body_signal(std::sync::Arc::clone(websocket_signal()));
+                        let head = ScriptResponseHead {
+                            kind,
+                            url,
+                            redirected,
+                            status,
+                            status_text,
+                            headers,
+                        };
+                        self.advance_async_stage(AsyncScriptStage::Body(Box::new(
+                            AsyncScriptBody {
+                                head,
+                                response,
+                                body: Vec::new(),
+                                deadline: std::time::Instant::now() + NETWORK_TIMEOUT,
+                            },
+                        )))
+                    }
+                }
+            }
+            AsyncScriptStage::Body(mut state) => loop {
+                if std::time::Instant::now() >= state.deadline {
+                    return AsyncScriptStage::Ready(Err(rustic_engine::NetworkFailure));
+                }
+                match state.response.poll_body_chunk() {
+                    None => {
+                        return AsyncScriptStage::Body(state);
+                    }
+                    Some(Ok(Some(chunk))) => {
+                        let Some(next_len) = state.body.len().checked_add(chunk.len()) else {
+                            return AsyncScriptStage::Ready(Err(rustic_engine::NetworkFailure));
+                        };
+                        if next_len > MAX_SCRIPT_FETCH_BODY_BYTES
+                            || state.body.try_reserve(chunk.len()).is_err()
+                        {
+                            return AsyncScriptStage::Ready(Err(rustic_engine::NetworkFailure));
+                        }
+                        state.body.extend_from_slice(&chunk);
+                    }
+                    Some(Ok(None)) => {
+                        return AsyncScriptStage::Ready(Ok(Box::new(
+                            rustic_engine::ScriptResponse {
+                                kind: state.head.kind,
+                                url: state.head.url,
+                                redirected: state.head.redirected,
+                                status: state.head.status,
+                                status_text: state.head.status_text,
+                                headers: state.head.headers,
+                                body: state.body,
+                                reader: None,
+                            },
+                        )));
+                    }
+                    Some(Err(_)) => {
+                        return AsyncScriptStage::Ready(Err(rustic_engine::NetworkFailure));
+                    }
+                }
+            },
+        }
+    }
+
+    fn poll_script_fetch_impl(
+        &self,
+        id: rustic_engine::AsyncFetchId,
+    ) -> rustic_engine::AsyncFetchPoll {
+        let Some(stage) = self.async_script_fetches.borrow_mut().active.remove(&id) else {
+            return rustic_engine::AsyncFetchPoll::Ready(Err(rustic_engine::NetworkFailure));
+        };
+        match self.advance_async_stage(stage) {
+            AsyncScriptStage::Ready(result) => rustic_engine::AsyncFetchPoll::Ready(result),
+            other => {
+                self.async_script_fetches
+                    .borrow_mut()
+                    .active
+                    .insert(id, other);
+                rustic_engine::AsyncFetchPoll::Pending
+            }
+        }
+    }
+
+    fn abort_script_fetch_impl(&self, id: rustic_engine::AsyncFetchId) {
+        self.async_script_fetches.borrow_mut().active.remove(&id);
+    }
+
+    /// Advance all in-flight asynchronous script fetches without blocking and
+    /// return `(has_any_active, any_ready)`.
+    pub(crate) fn advance_async_script_fetches(&self) -> (bool, bool) {
+        let ids: Vec<u64> = self
+            .async_script_fetches
+            .borrow()
+            .active
+            .keys()
+            .copied()
+            .collect();
+        let has_any = !ids.is_empty();
+        let mut any_ready = false;
+        for id in ids {
+            let Some(stage) = self.async_script_fetches.borrow_mut().active.remove(&id) else {
+                continue;
+            };
+            let next = self.advance_async_stage(stage);
+            if matches!(next, AsyncScriptStage::Ready(_)) {
+                any_ready = true;
+            }
+            self.async_script_fetches
+                .borrow_mut()
+                .active
+                .insert(id, next);
+        }
+        (has_any, any_ready)
     }
 }
 

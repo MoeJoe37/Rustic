@@ -960,6 +960,7 @@ struct XhrState {
     response_bytes: Vec<u8>,
     pending_body: Option<Vec<u8>>,
     cached_response: Option<Value>,
+    pending_fetch_token: Option<u64>,
 }
 
 impl Default for XhrState {
@@ -983,6 +984,7 @@ impl Default for XhrState {
             response_bytes: Vec::new(),
             pending_body: None,
             cached_response: None,
+            pending_fetch_token: None,
         }
     }
 }
@@ -1553,6 +1555,35 @@ fn complete_xhr_transfer(agent: &mut Agent, xhr: Value, expected_gen: u64) -> Js
         }
     };
 
+    deliver_xhr_response(agent, xhr, expected_gen, response)
+}
+
+pub(super) fn finish_async_xhr_transfer(
+    agent: &mut Agent,
+    xhr: Value,
+    expected_gen: u64,
+    outcome: Result<Box<super::fetch::ScriptResponse>, super::fetch::NetworkFailure>,
+) -> JsResult<()> {
+    if let Ok(st_rc) = xhr_state(agent, xhr) {
+        st_rc.borrow_mut().pending_fetch_token = None;
+    }
+    deliver_xhr_response(agent, xhr, expected_gen, outcome.ok().map(|resp| *resp))
+}
+
+fn deliver_xhr_response(
+    agent: &mut Agent,
+    xhr: Value,
+    expected_gen: u64,
+    response: Option<super::fetch::ScriptResponse>,
+) -> JsResult<()> {
+    let st_rc = xhr_state(agent, xhr)?;
+    {
+        let st = st_rc.borrow();
+        if st.generation != expected_gen || !st.send_flag {
+            return Ok(());
+        }
+    }
+
     let Some(resp) = response else {
         {
             let mut st = st_rc.borrow_mut();
@@ -1664,6 +1695,17 @@ fn xhr_async_deliver(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Va
     Ok(Value::UNDEFINED)
 }
 
+fn xhr_async_fail(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
+    let payload = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let Some(arr) = PrivateArray::from_value(payload) else {
+        return Ok(Value::UNDEFINED);
+    };
+    let xhr = arr.get(agent, 0)?;
+    let expected_gen = arr.get(agent, 1)?.as_number().unwrap_or(0.0) as u64;
+    deliver_xhr_response(agent, xhr, expected_gen, None)?;
+    Ok(Value::UNDEFINED)
+}
+
 fn xhr_send(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     let st_rc = xhr_state(agent, this)?;
     let (method, is_async) = {
@@ -1703,6 +1745,49 @@ fn xhr_send(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
     if is_async {
         fire_xhr_progress(agent, this, "loadstart", false, 0, 0)?;
         if st_rc.borrow().generation == generation {
+            let async_req = {
+                let st = st_rc.borrow();
+                st.url.as_ref().and_then(|url| {
+                    if url.scheme() == "blob" {
+                        return None;
+                    }
+                    let credentials = if st.with_credentials {
+                        "include".to_owned()
+                    } else {
+                        "same-origin".to_owned()
+                    };
+                    Some(ScriptRequest {
+                        method: st.method.clone(),
+                        url: url.clone(),
+                        headers: st.request_headers.clone(),
+                        body: st.pending_body.clone(),
+                        mode: "cors".to_owned(),
+                        credentials,
+                        redirect: "follow".to_owned(),
+                        referrer_policy: String::new(),
+                    })
+                })
+            };
+            let host = with_page(agent, |_, page| Ok(page.fetch.borrow().clone()))?;
+            if let (Some(req), Some(host)) = (async_req, host) {
+                if let Some(started) = host.start_fetch(req) {
+                    st_rc.borrow_mut().pending_body = None;
+                    if let Ok(id) = started {
+                        if let Some(token) =
+                            super::fetch::register_pending_xhr(agent, this, generation, id, host)?
+                        {
+                            st_rc.borrow_mut().pending_fetch_token = Some(token);
+                            return Ok(Value::UNDEFINED);
+                        }
+                    }
+                    let fail =
+                        Value::object(agent.new_native_function(xhr_async_fail, "xhrFail", 1)?);
+                    let payload =
+                        PrivateArray::new(agent, &[this, Value::number(generation as f64)])?;
+                    agent.enqueue_microtask(fail, payload.value())?;
+                    return Ok(Value::UNDEFINED);
+                }
+            }
             let deliver =
                 Value::object(agent.new_native_function(xhr_async_deliver, "xhrDeliver", 1)?);
             let payload = PrivateArray::new(agent, &[this, Value::number(generation as f64)])?;
@@ -1716,11 +1801,12 @@ fn xhr_send(agent: &mut Agent, this: Value, args: &[Value]) -> JsResult<Value> {
 
 fn xhr_abort(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
     let st_rc = xhr_state(agent, this)?;
-    let fire_events = {
+    let (fire_events, pending_token) = {
         let mut st = st_rc.borrow_mut();
         let active = (st.ready_state == XHR_OPENED && st.send_flag)
             || st.ready_state == XHR_HEADERS_RECEIVED
             || st.ready_state == XHR_LOADING;
+        let token = st.pending_fetch_token.take();
         st.generation = st.generation.wrapping_add(1);
         st.send_flag = false;
         st.pending_body = None;
@@ -1732,12 +1818,15 @@ fn xhr_abort(agent: &mut Agent, this: Value, _: &[Value]) -> JsResult<Value> {
         st.cached_response = None;
         if active {
             st.ready_state = XHR_DONE;
-            true
+            (true, token)
         } else {
             st.ready_state = XHR_UNSENT;
-            false
+            (false, token)
         }
     };
+    if let Some(token) = pending_token {
+        super::fetch::cancel_pending_xhr(agent, token)?;
+    }
     if fire_events {
         let _ = events::fire_plain_at_object(agent, this, "readystatechange", 0)?;
         fire_xhr_progress(agent, this, "abort", false, 0, 0)?;

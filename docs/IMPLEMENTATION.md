@@ -3725,13 +3725,23 @@ the CLI's host is the document's network session.
 | `fetch()` | Builds a `Request`; any error rejects; the host runs it and the filtered response resolves with immutable headers; a network error rejects with `TypeError` | same, `script_fetch_applies_cors_and_connect_src` |
 | CLI host | Same session, cookies and cache as the document; CORS mode by default (`Origin` sent, cross-origin needs `Access-Control-Allow-Origin`); `connect-src` and mixed content rechecked on every hop before sending | `script_fetch_applies_cors_and_connect_src` |
 
-Bodies are whole byte strings and `fetch()` waits for the response on the
-script's thread (TD-169). In M9 the input now also accepts an unshared
-fixed-length `BufferSource` or `URLSearchParams`. A buffer body copies only
-the view's bytes and receives no implicit Content-Type. Search parameters
-receive the UTF-8 form Content-Type when the caller leaves it absent. Both
-classes expose `arrayBuffer()` and `bytes()`. These read the raw body bytes
-and share the consumption state of `text()` and `json()`.
+Bodies are buffered asynchronously without blocking the script turn on
+network I/O: when the `FetchHost` implements `start_fetch`, `poll_fetch`, and
+`abort_fetch` (used by `NetworkSession` and split-process `BrokeredSession`
+over `RendererMessage::AsyncFetch` / `BrokerMessage::AsyncFetch`), `fetch()`
+and async `XMLHttpRequest` start the transfer immediately, return control to
+script and interactive input, and settle through `ScriptedDocument::poll_host_sources`
+as network events arrive (bounded at `MAX_ASYNC_SCRIPT_FETCHES = 64` concurrent
+requests and 32 MiB buffered body per request). `RequestInit.signal`
+(`AbortSignal`) and `xhr.abort()` cancel in-flight transfers immediately via
+`FetchHost::abort_fetch` (`crates/rustic-engine/tests/async_fetch.rs`,
+`crates/rustic-ipc/tests/channel.rs`). Synchronous test hosts without
+`start_fetch` keep the blocking `FetchHost::fetch` fallback. In M9 the input now
+also accepts an unshared fixed-length `BufferSource` or `URLSearchParams`. A
+buffer body copies only the view's bytes and receives no implicit Content-Type.
+Search parameters receive the UTF-8 form Content-Type when the caller leaves it
+absent. Both classes expose `arrayBuffer()` and `bytes()`. These read the raw
+body bytes and share the consumption state of `text()` and `json()`.
 `fetch_binary_and_search_params_bodies_snapshot_the_input_and_consume_once`
 covers mutation, detachment, MIME defaults and body consumption. The pinned
 `request-structure.any.js` check for `Request.arrayBuffer()` now passes.

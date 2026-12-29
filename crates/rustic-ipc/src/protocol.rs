@@ -458,6 +458,39 @@ pub struct FetchResponse {
     pub stream: Option<u64>,
 }
 
+/// A non-blocking script `fetch()` / `XMLHttpRequest` operation from a renderer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AsyncFetchOp {
+    /// Start an asynchronous fetch; answered by [`AsyncFetchReply::Started`].
+    Start(Box<FetchRequest>),
+    /// Poll an in-flight fetch without blocking; answered by
+    /// [`AsyncFetchReply::Pending`], [`AsyncFetchReply::Ready`], or [`AsyncFetchReply::Failed`].
+    Poll {
+        /// Handle returned by [`AsyncFetchReply::Started`].
+        handle: u64,
+    },
+    /// Cancel and drop an in-flight fetch; answered by [`AsyncFetchReply::Aborted`].
+    Abort {
+        /// Handle returned by [`AsyncFetchReply::Started`].
+        handle: u64,
+    },
+}
+
+/// The broker's reply to [`AsyncFetchOp`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AsyncFetchReply {
+    /// Result of [`AsyncFetchOp::Start`]: a broker-local handle, or `None` if refused.
+    Started(Option<u64>),
+    /// The fetch is still waiting on network I/O.
+    Pending,
+    /// The fetch completed with a filtered response (and optional deferred body handle).
+    Ready(Box<FetchResponse>),
+    /// The fetch failed with a network error or unknown handle.
+    Failed,
+    /// The fetch was cancelled.
+    Aborted,
+}
+
 /// Which Web Storage area.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StorageArea {
@@ -720,6 +753,13 @@ pub enum BrokerMessage {
         /// The StorageManager quota/persistence reply.
         reply: QuotaReply,
     },
+    /// The reply to [`RendererMessage::AsyncFetch`] number `id`.
+    AsyncFetch {
+        /// The request number.
+        id: u32,
+        /// The non-blocking fetch reply.
+        reply: AsyncFetchReply,
+    },
 }
 
 /// Renderer to broker.
@@ -871,6 +911,13 @@ pub enum RendererMessage {
         /// The operation.
         op: QuotaOp,
     },
+    /// A non-blocking script `fetch()` / `XMLHttpRequest` operation.
+    AsyncFetch {
+        /// The request number.
+        id: u32,
+        /// The operation.
+        op: AsyncFetchOp,
+    },
     /// The job finished: an exit status and the command's output.
     Done {
         /// 0 success, 1 load failure, 2 usage error.
@@ -878,6 +925,136 @@ pub enum RendererMessage {
         /// Standard output bytes.
         output: Vec<u8>,
     },
+}
+
+fn put_fetch_request(writer: &mut Writer, request: &FetchRequest) {
+    writer.str(&request.method);
+    writer.str(&request.url);
+    put_headers(writer, &request.headers);
+    put_opt_bytes(writer, request.body.as_deref());
+    writer.str(&request.mode);
+    writer.str(&request.credentials);
+    writer.str(&request.redirect);
+    writer.str(&request.referrer_policy);
+}
+
+fn get_fetch_request(reader: &mut Reader<'_>) -> Result<FetchRequest, DecodeError> {
+    Ok(FetchRequest {
+        method: reader.string()?,
+        url: reader.string()?,
+        headers: get_headers(reader)?,
+        body: get_opt_bytes(reader)?,
+        mode: reader.string()?,
+        credentials: reader.string()?,
+        redirect: reader.string()?,
+        referrer_policy: reader.string()?,
+    })
+}
+
+fn put_fetch_response(writer: &mut Writer, response: &FetchResponse) {
+    writer.str(&response.kind);
+    writer.opt_str(response.url.as_deref());
+    writer.bool(response.redirected);
+    writer.u16(response.status);
+    writer.bytes(&response.status_text);
+    put_headers(writer, &response.headers);
+    writer.bytes(&response.body);
+    match response.stream {
+        Some(stream) => {
+            writer.u8(1);
+            writer.u64(stream);
+        }
+        None => writer.u8(0),
+    }
+}
+
+fn get_fetch_response(reader: &mut Reader<'_>) -> Result<FetchResponse, DecodeError> {
+    Ok(FetchResponse {
+        kind: reader.string()?,
+        url: reader.opt_string()?,
+        redirected: reader.bool()?,
+        status: reader.u16()?,
+        status_text: reader.bytes()?,
+        headers: get_headers(reader)?,
+        body: reader.bytes()?,
+        stream: match reader.u8()? {
+            0 => None,
+            1 => Some(reader.u64()?),
+            _ => return Err(DecodeError::InvalidFlag),
+        },
+    })
+}
+
+fn put_async_fetch_op(writer: &mut Writer, op: &AsyncFetchOp) {
+    match op {
+        AsyncFetchOp::Start(request) => {
+            writer.u8(0);
+            put_fetch_request(writer, request);
+        }
+        AsyncFetchOp::Poll { handle } => {
+            writer.u8(1);
+            writer.u64(*handle);
+        }
+        AsyncFetchOp::Abort { handle } => {
+            writer.u8(2);
+            writer.u64(*handle);
+        }
+    }
+}
+
+fn get_async_fetch_op(reader: &mut Reader<'_>) -> Result<AsyncFetchOp, DecodeError> {
+    match reader.u8()? {
+        0 => Ok(AsyncFetchOp::Start(Box::new(get_fetch_request(reader)?))),
+        1 => Ok(AsyncFetchOp::Poll {
+            handle: reader.u64()?,
+        }),
+        2 => Ok(AsyncFetchOp::Abort {
+            handle: reader.u64()?,
+        }),
+        tag => Err(DecodeError::UnknownTag(u16::from(tag))),
+    }
+}
+
+fn put_async_fetch_reply(writer: &mut Writer, reply: &AsyncFetchReply) {
+    match reply {
+        AsyncFetchReply::Started(handle) => {
+            writer.u8(0);
+            match handle {
+                Some(h) => {
+                    writer.u8(1);
+                    writer.u64(*h);
+                }
+                None => writer.u8(0),
+            }
+        }
+        AsyncFetchReply::Pending => writer.u8(1),
+        AsyncFetchReply::Ready(response) => {
+            writer.u8(2);
+            put_fetch_response(writer, response);
+        }
+        AsyncFetchReply::Failed => writer.u8(3),
+        AsyncFetchReply::Aborted => writer.u8(4),
+    }
+}
+
+fn get_async_fetch_reply(reader: &mut Reader<'_>) -> Result<AsyncFetchReply, DecodeError> {
+    match reader.u8()? {
+        0 => {
+            let handle = match reader.u8()? {
+                0 => None,
+                1 => Some(reader.u64()?),
+                _ => return Err(DecodeError::InvalidFlag),
+            };
+            Ok(AsyncFetchReply::Started(handle))
+        }
+        1 => Ok(AsyncFetchReply::Pending),
+        2 => Ok(AsyncFetchReply::Ready(Box::new(get_fetch_response(
+            reader,
+        )?))),
+        3 => Ok(AsyncFetchReply::Failed),
+        4 => Ok(AsyncFetchReply::Aborted),
+        tag => Err(DecodeError::UnknownTag(u16::from(tag))),
+    }
 }
 
 pub(crate) fn put_headers(writer: &mut Writer, headers: &[(String, Vec<u8>)]) {
@@ -1441,6 +1618,11 @@ impl Message for BrokerMessage {
                 writer.u32(*id);
                 put_quota_reply(writer, reply);
             }
+            Self::AsyncFetch { id, reply } => {
+                writer.u16(16);
+                writer.u32(*id);
+                put_async_fetch_reply(writer, reply);
+            }
         }
     }
 
@@ -1598,6 +1780,10 @@ impl Message for BrokerMessage {
             15 => Ok(Self::Quota {
                 id: reader.u32()?,
                 reply: get_quota_reply(reader)?,
+            }),
+            16 => Ok(Self::AsyncFetch {
+                id: reader.u32()?,
+                reply: get_async_fetch_reply(reader)?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
@@ -1883,6 +2069,11 @@ impl Message for RendererMessage {
                 writer.u32(*id);
                 put_quota_op(writer, *op);
             }
+            Self::AsyncFetch { id, op } => {
+                writer.u16(41);
+                writer.u32(*id);
+                put_async_fetch_op(writer, op);
+            }
         }
     }
 
@@ -2074,6 +2265,10 @@ impl Message for RendererMessage {
             19 => Ok(Self::Quota {
                 id: reader.u32()?,
                 op: get_quota_op(reader)?,
+            }),
+            41 => Ok(Self::AsyncFetch {
+                id: reader.u32()?,
+                op: get_async_fetch_op(reader)?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }

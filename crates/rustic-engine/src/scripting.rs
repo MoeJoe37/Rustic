@@ -886,15 +886,17 @@ impl<C: Clock> ScriptedDocument<C> {
         page::attach_websockets(agent, host).map_err(|_| ScriptStop::OutOfMemory)
     }
 
-    /// Queue tasks for events the host's sources (WebSockets) have ready;
-    /// the number queued. Call it before [`Self::run_next`]; it never runs
-    /// script and never blocks.
+    /// Queue tasks for events the host's sources (WebSockets, async `fetch()` /
+    /// `XMLHttpRequest`, Wasm helper compilations, workers) have ready; the number
+    /// queued. Call it before [`Self::run_next`]; it never runs script and never blocks.
     pub fn poll_host_sources(&mut self) -> Result<usize, ScriptStop> {
         self.check_live()?;
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
         let polled = page::poll_websockets(agent).and_then(|sockets| {
-            page::poll_wasm_compilations(agent).and_then(|compiled| {
-                page::pump_workers(agent).map(|workers| sockets + compiled + workers)
+            page::poll_fetches(agent).and_then(|fetches| {
+                page::poll_wasm_compilations(agent).and_then(|compiled| {
+                    page::pump_workers(agent).map(|workers| sockets + fetches + compiled + workers)
+                })
             })
         });
         match polled {
@@ -922,12 +924,15 @@ impl<C: Clock> ScriptedDocument<C> {
         page::has_pending_wasm_compilations(agent).map_err(|_| ScriptStop::OutOfMemory)
     }
 
-    /// Whether a host source (a connecting, open or closing WebSocket) may
-    /// still deliver events, so the host should keep waiting for them.
+    /// Whether a host source (a connecting, open or closing WebSocket, or an
+    /// in-flight async `fetch()` / `XMLHttpRequest`) may still deliver events,
+    /// so the host should keep waiting for them.
     pub fn has_live_host_sources(&mut self) -> Result<bool, ScriptStop> {
         self.check_live()?;
         let agent = self.agent.as_mut().map_err(|reason| *reason)?;
-        page::has_live_websockets(agent).map_err(|_| ScriptStop::OutOfMemory)
+        let sockets = page::has_live_websockets(agent).map_err(|_| ScriptStop::OutOfMemory)?;
+        let fetches = page::has_pending_fetches(agent).map_err(|_| ScriptStop::OutOfMemory)?;
+        Ok(sockets || fetches)
     }
 
     /// Why the back/forward cache cannot keep this page, empty when it can

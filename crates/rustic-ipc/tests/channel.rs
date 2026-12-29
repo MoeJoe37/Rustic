@@ -5,11 +5,11 @@ use std::io::{Cursor, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 
 use rustic_ipc::protocol::{
-    AssistiveRequest, BrokerMessage, CompositionPhase, DocumentFailure, DocumentGrant,
-    FetchRequest, FetchResponse, FrameAsk, FrameLayer, FrameRequest, MAX_SURFACE_PATCHES,
-    MODIFIER_SHIFT, PageInput, Painted, PaintedSurface, RendererMessage, ResourceBody,
-    ResourceFailure, ResourceKind, Start, StorageArea, StorageOp, StorageValue, Surface,
-    SurfacePatch, WebSocketOp, WebSocketReply, WebSocketWireEvent,
+    AssistiveRequest, AsyncFetchOp, AsyncFetchReply, BrokerMessage, CompositionPhase,
+    DocumentFailure, DocumentGrant, FetchRequest, FetchResponse, FrameAsk, FrameLayer,
+    FrameRequest, MAX_SURFACE_PATCHES, MODIFIER_SHIFT, PageInput, Painted, PaintedSurface,
+    RendererMessage, ResourceBody, ResourceFailure, ResourceKind, Start, StorageArea, StorageOp,
+    StorageValue, Surface, SurfacePatch, WebSocketOp, WebSocketReply, WebSocketWireEvent,
 };
 use rustic_ipc::{
     Channel, DecodeError, IpcError, Limits, MAGIC, PROTOCOL_VERSION, Role, decode_frame,
@@ -264,6 +264,39 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             id: 26,
             reply: WebSocketReply::Woke(true),
         },
+        BrokerMessage::AsyncFetch {
+            id: 27,
+            reply: AsyncFetchReply::Started(Some(42)),
+        },
+        BrokerMessage::AsyncFetch {
+            id: 28,
+            reply: AsyncFetchReply::Started(None),
+        },
+        BrokerMessage::AsyncFetch {
+            id: 29,
+            reply: AsyncFetchReply::Pending,
+        },
+        BrokerMessage::AsyncFetch {
+            id: 30,
+            reply: AsyncFetchReply::Ready(Box::new(FetchResponse {
+                kind: "cors".into(),
+                url: Some("https://a.test/api".into()),
+                redirected: false,
+                status: 200,
+                status_text: b"OK".to_vec(),
+                headers: vec![("content-type".into(), b"application/json".to_vec())],
+                body: b"{\"ok\":true}".to_vec(),
+                stream: None,
+            })),
+        },
+        BrokerMessage::AsyncFetch {
+            id: 31,
+            reply: AsyncFetchReply::Failed,
+        },
+        BrokerMessage::AsyncFetch {
+            id: 32,
+            reply: AsyncFetchReply::Aborted,
+        },
     ];
     let renderer = vec![
         RendererMessage::DocumentChunk { id: 3, wait: true },
@@ -307,6 +340,27 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
                 redirect: "follow".into(),
                 referrer_policy: String::new(),
             },
+        },
+        RendererMessage::AsyncFetch {
+            id: 4,
+            op: AsyncFetchOp::Start(Box::new(FetchRequest {
+                method: "GET".into(),
+                url: "https://a.test/api".into(),
+                headers: vec![("accept".into(), b"application/json".to_vec())],
+                body: None,
+                mode: "cors".into(),
+                credentials: "same-origin".into(),
+                redirect: "follow".into(),
+                referrer_policy: String::new(),
+            })),
+        },
+        RendererMessage::AsyncFetch {
+            id: 5,
+            op: AsyncFetchOp::Poll { handle: 42 },
+        },
+        RendererMessage::AsyncFetch {
+            id: 6,
+            op: AsyncFetchOp::Abort { handle: 42 },
         },
         RendererMessage::FetchBody {
             id: 18,

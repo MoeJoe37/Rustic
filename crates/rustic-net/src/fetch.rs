@@ -359,6 +359,31 @@ impl FetchResponse {
         }
     }
 
+    /// Bump `signal` whenever the body exchange receives an event.
+    pub fn attach_body_signal(&self, signal: Arc<Signal>) {
+        if matches!(self.kind, ResponseType::Basic | ResponseType::Cors) {
+            self.internal.exchange.attach(signal);
+        }
+    }
+
+    /// Non-blocking poll for the next piece of the filtered body.
+    ///
+    /// Returns `None` while waiting for the network, `Some(Ok(Some(chunk)))`
+    /// when a chunk arrived, `Some(Ok(None))` at EOF (or for opaque responses),
+    /// and `Some(Err(err))` on transport failure.
+    pub fn poll_body_chunk(&self) -> Option<Result<Option<Vec<u8>>, NetworkError>> {
+        if !matches!(self.kind, ResponseType::Basic | ResponseType::Cors) {
+            return Some(Ok(None));
+        }
+        match self.internal.exchange.next_event(Some(Duration::ZERO)) {
+            Some(NetEvent::Body(bytes)) => Some(Ok(Some(bytes))),
+            Some(NetEvent::Finished) => Some(Ok(None)),
+            Some(NetEvent::Failed(error)) => Some(Err(NetworkError::Transport(error))),
+            Some(NetEvent::Response(_)) => unreachable!("one head per exchange"),
+            None => None,
+        }
+    }
+
     /// Read the whole visible body, waiting at most `timeout` per piece.
     /// Opaque responses have no visible body and yield an empty one
     /// without reading the network.

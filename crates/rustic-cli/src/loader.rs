@@ -2208,6 +2208,7 @@ fn live_page(
                     let next_frame_us = if document.wants_animation_frame()
                         || document.has_ready_task()
                         || applied_files.pending_images() > 0
+                        || document.has_live_host_sources()?
                     {
                         Some(FRAME_INTERVAL.as_micros() as u64)
                     } else {

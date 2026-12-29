@@ -17,7 +17,8 @@ use std::rc::Rc;
 use std::{borrow::Cow, cell::RefCell};
 
 use rustic_js::runtime::{
-    Abrupt, Agent, ErrorKind, JsResult, NativeFn, ObjectId, PropertyKey, StringId, Value, to_uint16,
+    Abrupt, Agent, ErrorKind, HostRoot, JsResult, NativeFn, ObjectId, PropertyKey, StringId, Value,
+    to_uint16,
 };
 use rustic_net::cors::{
     is_cors_safelisted_method, is_forbidden_method, is_forbidden_request_header,
@@ -129,13 +130,39 @@ pub fn read_script_body(reader: &dyn ScriptBodyReader) -> Result<Vec<u8>, Networ
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NetworkFailure;
 
-/// The embedder's network for one document. `fetch` may block; it must
-/// not call back into script.
+/// Identifier for an in-flight asynchronous script fetch started via [`FetchHost::start_fetch`].
+pub type AsyncFetchId = u64;
+
+/// Outcome of polling an in-flight asynchronous script fetch.
+#[derive(Debug)]
+pub enum AsyncFetchPoll {
+    /// The fetch is still waiting on network I/O.
+    Pending,
+    /// The response (or network error) is ready.
+    Ready(Result<Box<ScriptResponse>, NetworkFailure>),
+}
+
+/// The embedder's network for one document. `fetch` may block; `start_fetch`,
+/// `poll_fetch`, and `abort_fetch` must never block and must not call back into script.
 pub trait FetchHost: Debug {
     /// The document's API base URL.
     fn base_url(&self) -> Option<Url>;
-    /// Run the request; `Err` is a network error (`TypeError` in script).
+    /// Run the request synchronously; `Err` is a network error (`TypeError` in script).
     fn fetch(&self, request: ScriptRequest) -> Result<ScriptResponse, NetworkFailure>;
+    /// Start a non-blocking script fetch.
+    ///
+    /// Returns `Some(Ok(id))` when the host queued the request asynchronously,
+    /// `Some(Err(NetworkFailure))` when starting was refused (e.g. policy or
+    /// concurrency cap), or `None` when this host only supports synchronous [`Self::fetch`].
+    fn start_fetch(&self, _request: ScriptRequest) -> Option<Result<AsyncFetchId, NetworkFailure>> {
+        None
+    }
+    /// Non-blocking poll of an in-flight asynchronous fetch started by [`Self::start_fetch`].
+    fn poll_fetch(&self, _id: AsyncFetchId) -> AsyncFetchPoll {
+        AsyncFetchPoll::Ready(Err(NetworkFailure))
+    }
+    /// Cancel an in-flight asynchronous fetch (e.g. `AbortController.abort()` or `xhr.abort()`).
+    fn abort_fetch(&self, _id: AsyncFetchId) {}
     /// Fetch a dynamically inserted script or module with script-destination
     /// CSP semantics (`script-src`, nonce, `'strict-dynamic'`).
     fn fetch_script(
@@ -161,6 +188,58 @@ pub trait FetchHost: Debug {
             Some(reader) => read_script_body(&*reader),
             None => Ok(resp.body),
         }
+    }
+}
+
+/// Maximum concurrent asynchronous script `fetch()` / `XMLHttpRequest` transfers per page.
+pub(super) const MAX_PENDING_ASYNC_FETCHES: usize = 64;
+
+enum PendingKind {
+    Fetch {
+        promise: HostRoot,
+        signal: Option<(HostRoot, u32)>,
+    },
+    Xhr {
+        xhr: HostRoot,
+        expected_gen: u64,
+    },
+}
+
+struct PendingEntry {
+    /// Local monotonic token used in native tasks and abort callbacks.
+    token: u64,
+    /// Host-assigned handle from `FetchHost::start_fetch`.
+    id: AsyncFetchId,
+    host: Rc<dyn FetchHost>,
+    kind: PendingKind,
+    ready: Option<Result<Box<ScriptResponse>, NetworkFailure>>,
+    task_queued: bool,
+}
+
+/// The page's in-flight asynchronous `fetch()` and `XMLHttpRequest` transfers.
+#[derive(Default)]
+pub(super) struct PendingFetches {
+    next_token: std::cell::Cell<u64>,
+    entries: RefCell<Vec<PendingEntry>>,
+}
+
+impl Debug for PendingFetches {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingFetches")
+            .field("count", &self.entries.borrow().len())
+            .finish()
+    }
+}
+
+impl PendingFetches {
+    pub(super) fn has_pending(&self) -> bool {
+        !self.entries.borrow().is_empty()
+    }
+
+    fn alloc_token(&self) -> Option<u64> {
+        let next = self.next_token.get().checked_add(1)?;
+        self.next_token.set(next);
+        Some(next)
     }
 }
 
@@ -1783,15 +1862,294 @@ pub(super) fn page_origin(agent: &mut Agent) -> JsResult<String> {
     })
 }
 
+fn build_fetch_response(agent: &mut Agent, response: ScriptResponse) -> JsResult<Value> {
+    let parts = ResponseParts {
+        kind: response.kind,
+        url: response.url.as_ref(),
+        status: response.status,
+        status_text: &response.status_text,
+        headers: &response.headers,
+        guard: GUARD_IMMUTABLE,
+        body: Some(&response.body),
+        redirected: response.redirected,
+    };
+    if let Some(reader) = response.reader {
+        let object = agent.new_host_state(
+            RESPONSE_STREAM,
+            agent.intrinsics.object_prototype,
+            Source(RefCell::new(Some(reader))),
+            0,
+        )?;
+        new_response_with_body(agent, parts, Value::object(object))
+    } else {
+        new_response(agent, parts)
+    }
+}
+
+fn extract_init_signal(agent: &mut Agent, init: Value) -> JsResult<Option<Value>> {
+    if init.is_nullish() {
+        return Ok(None);
+    }
+    if init.as_object().is_none() {
+        return Ok(None);
+    }
+    let signal = member(agent, init, "signal")?;
+    if signal.is_nullish() {
+        return Ok(None);
+    }
+    if !super::abort::is_signal(agent, signal) {
+        return Err(type_error(
+            agent,
+            "RequestInit.signal must be an AbortSignal",
+        ));
+    }
+    Ok(Some(signal))
+}
+
+fn on_fetch_abort(agent: &mut Agent, data: Value, _: &[Value]) -> JsResult<Value> {
+    let token = data.as_number().unwrap_or(0.0) as u64;
+    let removed = with_page(agent, |_, page| {
+        let mut entries = page.pending_fetches.entries.borrow_mut();
+        Ok(entries
+            .iter()
+            .position(|entry| entry.token == token)
+            .map(|idx| entries.remove(idx)))
+    })?;
+    let Some(entry) = removed else {
+        return Ok(Value::UNDEFINED);
+    };
+    entry.host.abort_fetch(entry.id);
+    if let PendingKind::Fetch { promise, signal } = entry.kind {
+        let reason = if let Some((sig_root, _)) = signal {
+            let reason = agent
+                .rooted(sig_root)
+                .and_then(|sig| super::abort::status(agent, sig))
+                .map(|(_, reason)| reason);
+            agent.unroot(sig_root);
+            match reason {
+                Some(r) if r != Value::UNDEFINED => r,
+                _ => crate::dom_exception::new(agent, "AbortError", "The operation was aborted.")?,
+            }
+        } else {
+            crate::dom_exception::new(agent, "AbortError", "The operation was aborted.")?
+        };
+        if let Some(promise_val) = agent.rooted(promise) {
+            if let Some(promise_obj) = promise_val.as_object() {
+                agent.reject_host_promise(promise_obj, reason);
+            }
+        }
+        agent.unroot(promise);
+    }
+    Ok(Value::UNDEFINED)
+}
+
+fn deliver_async_fetch(agent: &mut Agent, data: Value) -> JsResult<()> {
+    let token = data.as_number().unwrap_or(0.0) as u64;
+    let removed = with_page(agent, |_, page| {
+        let mut entries = page.pending_fetches.entries.borrow_mut();
+        Ok(entries
+            .iter()
+            .position(|entry| entry.token == token)
+            .map(|idx| entries.remove(idx)))
+    })?;
+    let Some(entry) = removed else {
+        return Ok(());
+    };
+    let ready = entry.ready.unwrap_or(Err(NetworkFailure));
+    match entry.kind {
+        PendingKind::Fetch { promise, signal } => {
+            if let Some((sig_root, alg_id)) = signal {
+                if let Some(sig_val) = agent.rooted(sig_root) {
+                    super::abort::remove_algorithm(agent, sig_val, alg_id);
+                }
+                agent.unroot(sig_root);
+            }
+            let promise_obj = agent.rooted(promise).and_then(Value::as_object);
+            agent.unroot(promise);
+            let Some(promise_obj) = promise_obj else {
+                return Ok(());
+            };
+            let outcome = match ready {
+                Ok(response) => build_fetch_response(agent, *response),
+                Err(NetworkFailure) => Err(type_error(agent, "Failed to fetch")),
+            };
+            settle(agent, promise_obj, outcome)?;
+        }
+        PendingKind::Xhr { xhr, expected_gen } => {
+            let xhr_val = agent.rooted(xhr);
+            agent.unroot(xhr);
+            if let Some(xhr_val) = xhr_val {
+                super::modern_web::finish_async_xhr_transfer(agent, xhr_val, expected_gen, ready)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Poll in-flight asynchronous `fetch()` and `XMLHttpRequest` transfers and
+/// queue native tasks for each one that finished. Never runs script or blocks.
+pub(super) fn poll(agent: &mut Agent) -> JsResult<usize> {
+    let to_poll: Vec<(u64, AsyncFetchId, Rc<dyn FetchHost>)> = with_page(agent, |_, page| {
+        let entries = page.pending_fetches.entries.borrow();
+        Ok(entries
+            .iter()
+            .filter(|entry| !entry.task_queued && entry.ready.is_none())
+            .map(|entry| (entry.token, entry.id, Rc::clone(&entry.host)))
+            .collect())
+    })?;
+
+    for (token, id, host) in to_poll {
+        if let AsyncFetchPoll::Ready(outcome) = host.poll_fetch(id) {
+            with_page(agent, |_, page| {
+                if let Some(entry) = page
+                    .pending_fetches
+                    .entries
+                    .borrow_mut()
+                    .iter_mut()
+                    .find(|entry| entry.token == token)
+                {
+                    entry.ready = Some(outcome);
+                }
+                Ok(())
+            })?;
+        }
+    }
+
+    let ready_tokens: Vec<u64> = with_page(agent, |_, page| {
+        Ok(page
+            .pending_fetches
+            .entries
+            .borrow()
+            .iter()
+            .filter(|entry| !entry.task_queued && entry.ready.is_some())
+            .map(|entry| entry.token)
+            .collect())
+    })?;
+
+    let mut queued = 0usize;
+    for token in ready_tokens {
+        match super::window::queue_native_task(
+            agent,
+            deliver_async_fetch,
+            Value::number(token as f64),
+        ) {
+            Ok(true) => {
+                with_page(agent, |_, page| {
+                    if let Some(entry) = page
+                        .pending_fetches
+                        .entries
+                        .borrow_mut()
+                        .iter_mut()
+                        .find(|entry| entry.token == token)
+                    {
+                        entry.task_queued = true;
+                    }
+                    Ok(())
+                })?;
+                queued += 1;
+            }
+            Ok(false) => {}
+            // Queue full: try again on a later poll.
+            Err(Abrupt::Throw(_)) => break,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(queued)
+}
+
+/// Register an in-flight asynchronous `XMLHttpRequest` transfer started on `host`.
+/// Returns the local token on success, or `None` if the pending fetch cap is reached.
+pub(super) fn register_pending_xhr(
+    agent: &mut Agent,
+    xhr: Value,
+    expected_gen: u64,
+    id: AsyncFetchId,
+    host: Rc<dyn FetchHost>,
+) -> JsResult<Option<u64>> {
+    let can_fit = with_page(agent, |_, page| {
+        Ok(page.pending_fetches.entries.borrow().len() < MAX_PENDING_ASYNC_FETCHES)
+    })?;
+    if !can_fit {
+        host.abort_fetch(id);
+        return Ok(None);
+    }
+    let token = with_page(agent, |_, page| Ok(page.pending_fetches.alloc_token()))?;
+    let Some(token) = token else {
+        host.abort_fetch(id);
+        return Ok(None);
+    };
+    let xhr_root = match agent.root(xhr) {
+        Ok(root) => root,
+        Err(oom) => {
+            host.abort_fetch(id);
+            return Err(oom.into());
+        }
+    };
+    with_page(agent, |_, page| {
+        page.pending_fetches
+            .entries
+            .borrow_mut()
+            .push(PendingEntry {
+                token,
+                id,
+                host,
+                kind: PendingKind::Xhr {
+                    xhr: xhr_root,
+                    expected_gen,
+                },
+                ready: None,
+                task_queued: false,
+            });
+        Ok(())
+    })?;
+    Ok(Some(token))
+}
+
+/// Cancel an in-flight asynchronous `XMLHttpRequest` transfer by its local token.
+pub(super) fn cancel_pending_xhr(agent: &mut Agent, token: u64) -> JsResult<()> {
+    let removed = with_page(agent, |_, page| {
+        let mut entries = page.pending_fetches.entries.borrow_mut();
+        Ok(entries
+            .iter()
+            .position(|entry| entry.token == token)
+            .map(|idx| entries.remove(idx)))
+    })?;
+    if let Some(entry) = removed {
+        entry.host.abort_fetch(entry.id);
+        if let PendingKind::Xhr { xhr, .. } = entry.kind {
+            agent.unroot(xhr);
+        }
+    }
+    Ok(())
+}
+
 fn fetch(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
     let promise = agent.new_host_promise()?;
-    let outcome = (|| -> JsResult<Value> {
+    enum FetchOutcome {
+        Pending,
+        Settled(JsResult<Value>),
+    }
+    let outcome = (|| -> JsResult<FetchOutcome> {
         let input = required_arg(agent, args, 0)?;
         let init = args.get(1).copied().unwrap_or(Value::UNDEFINED);
+        let signal = extract_init_signal(agent, init)?;
         let state = request_state(agent, input, init)?;
+        if let Some(sig) = signal {
+            if let Some((true, reason)) = super::abort::status(agent, sig) {
+                let reason = if reason == Value::UNDEFINED {
+                    crate::dom_exception::new(agent, "AbortError", "The operation was aborted.")?
+                } else {
+                    reason
+                };
+                return Ok(FetchOutcome::Settled(Err(Abrupt::Throw(reason))));
+            }
+        }
         if state.url.scheme() == "blob" {
             let Some(response) = super::blob_url::fetch(agent, &state.url, &state.method)? else {
-                return Err(type_error(agent, "Failed to fetch"));
+                return Ok(FetchOutcome::Settled(Err(type_error(
+                    agent,
+                    "Failed to fetch",
+                ))));
             };
             let parts = ResponseParts {
                 kind: response.kind,
@@ -1803,11 +2161,14 @@ fn fetch(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
                 body: Some(&response.body),
                 redirected: response.redirected,
             };
-            return new_response(agent, parts);
+            return Ok(FetchOutcome::Settled(new_response(agent, parts)));
         }
         let host = with_page(agent, |_, page| Ok(page.fetch.borrow().clone()))?;
         let Some(host) = host else {
-            return Err(type_error(agent, "Failed to fetch: no network"));
+            return Ok(FetchOutcome::Settled(Err(type_error(
+                agent,
+                "Failed to fetch: no network",
+            ))));
         };
         let request = ScriptRequest {
             method: state.method,
@@ -1819,31 +2180,96 @@ fn fetch(agent: &mut Agent, _: Value, args: &[Value]) -> JsResult<Value> {
             redirect: state.redirect,
             referrer_policy: state.referrer_policy,
         };
-        let Ok(response) = host.fetch(request) else {
-            return Err(type_error(agent, "Failed to fetch"));
-        };
-        let parts = ResponseParts {
-            kind: response.kind,
-            url: response.url.as_ref(),
-            status: response.status,
-            status_text: &response.status_text,
-            headers: &response.headers,
-            guard: GUARD_IMMUTABLE,
-            body: Some(&response.body),
-            redirected: response.redirected,
-        };
-        if let Some(reader) = response.reader {
-            let object = agent.new_host_state(
-                RESPONSE_STREAM,
-                agent.intrinsics.object_prototype,
-                Source(RefCell::new(Some(reader))),
-                0,
-            )?;
-            new_response_with_body(agent, parts, Value::object(object))
-        } else {
-            new_response(agent, parts)
+        if let Some(started) = host.start_fetch(request.clone()) {
+            let Ok(id) = started else {
+                return Ok(FetchOutcome::Settled(Err(type_error(
+                    agent,
+                    "Failed to fetch",
+                ))));
+            };
+            let can_fit = with_page(agent, |_, page| {
+                Ok(page.pending_fetches.entries.borrow().len() < MAX_PENDING_ASYNC_FETCHES)
+            })?;
+            let token = if can_fit {
+                with_page(agent, |_, page| Ok(page.pending_fetches.alloc_token()))?
+            } else {
+                None
+            };
+            let Some(token) = token else {
+                host.abort_fetch(id);
+                return Ok(FetchOutcome::Settled(Err(type_error(
+                    agent,
+                    "Failed to fetch",
+                ))));
+            };
+            let promise_root = match agent.root(Value::object(promise)) {
+                Ok(root) => root,
+                Err(oom) => {
+                    host.abort_fetch(id);
+                    return Err(oom.into());
+                }
+            };
+            let signal_entry = match signal {
+                Some(sig) => {
+                    let sig_root = match agent.root(sig) {
+                        Ok(root) => root,
+                        Err(oom) => {
+                            agent.unroot(promise_root);
+                            host.abort_fetch(id);
+                            return Err(oom.into());
+                        }
+                    };
+                    let alg_id = match super::abort::add_algorithm(
+                        agent,
+                        sig,
+                        super::abort::Algorithm {
+                            run: on_fetch_abort,
+                            data: Value::number(token as f64),
+                        },
+                    ) {
+                        Ok(alg_id) => alg_id,
+                        Err(err) => {
+                            agent.unroot(sig_root);
+                            agent.unroot(promise_root);
+                            host.abort_fetch(id);
+                            return Err(err);
+                        }
+                    };
+                    Some((sig_root, alg_id))
+                }
+                None => None,
+            };
+            with_page(agent, |_, page| {
+                page.pending_fetches
+                    .entries
+                    .borrow_mut()
+                    .push(PendingEntry {
+                        token,
+                        id,
+                        host,
+                        kind: PendingKind::Fetch {
+                            promise: promise_root,
+                            signal: signal_entry,
+                        },
+                        ready: None,
+                        task_queued: false,
+                    });
+                Ok(())
+            })?;
+            return Ok(FetchOutcome::Pending);
         }
+        let Ok(response) = host.fetch(request) else {
+            return Ok(FetchOutcome::Settled(Err(type_error(
+                agent,
+                "Failed to fetch",
+            ))));
+        };
+        Ok(FetchOutcome::Settled(build_fetch_response(agent, response)))
     })();
-    settle(agent, promise, outcome)?;
+    match outcome {
+        Ok(FetchOutcome::Pending) => {}
+        Ok(FetchOutcome::Settled(result)) => settle(agent, promise, result)?,
+        Err(error) => settle(agent, promise, Err(error))?,
+    }
     Ok(Value::object(promise))
 }

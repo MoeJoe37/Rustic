@@ -238,3 +238,82 @@ fn a_page_that_loads_resources_takes_its_first_frame() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn async_fetch_does_not_block_live_click_over_http() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let addr = listener.local_addr().expect("local addr");
+    let origin = format!("http://async.test:{}", addr.port());
+    let grant = format!("{origin}={addr}");
+    let url = format!("{origin}/");
+
+    let server = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                if path == "/slow" {
+                    std::thread::sleep(Duration::from_millis(500));
+                    let body = "ok";
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                } else {
+                    let body = "<!doctype html><body style=\"margin:0;background:rgb(255,0,0)\"><script>\
+                        const paint = (c) => document.body.setAttribute('style', 'margin:0;background:' + c);\
+                        document.addEventListener('click', () => {\
+                            fetch('/slow').then(r => r.text()).then(t => { if (t === 'ok') paint('rgb(0,128,0)'); });\
+                            paint('rgb(0,0,255)');\
+                        });\
+                        </script>";
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                }
+            });
+        }
+    });
+
+    let output = rustic(
+        &[
+            "drive",
+            "--allow-origin",
+            &grant,
+            "--window",
+            "60x40",
+            "--input",
+            "frame; click 10,10; frame; probe 1,1",
+            &url,
+        ],
+        &[],
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    // Frame 1 must paint blue immediately while /slow is still in flight, and
+    // request a follow-up frame (next 16ms) so the pending fetch can settle.
+    assert!(
+        stdout.contains("frame 1: 60x40 scroll 0,0 next 16ms\nprobe 1,1: 0,0,255,255\n"),
+        "expected non-blocking blue paint with pending fetch wakeup, got:\n{stdout}\nstderr:\n{stderr}"
+    );
+    let _ = server.join();
+}

@@ -2442,6 +2442,10 @@ impl<'a> Broker<'a> {
                 id,
                 result: self.fetch(request),
             },
+            RendererMessage::AsyncFetch { id, op } => BrokerMessage::AsyncFetch {
+                id,
+                reply: self.async_fetch(op),
+            },
             RendererMessage::FetchBody { id, stream, close } => BrokerMessage::FetchBody {
                 id,
                 result: self.fetch_body(stream, close),
@@ -2590,24 +2594,10 @@ impl<'a> Broker<'a> {
             })
     }
 
-    fn fetch(&mut self, request: rustic_ipc::protocol::FetchRequest) -> Option<FetchResponse> {
-        // Local documents have no network.
-        let Grant::Network(session) = self.grant else {
-            return None;
-        };
-        let url = Url::parse(&request.url, None).ok()?;
-        let response = session
-            .script_fetch(rustic_engine::ScriptRequest {
-                method: request.method,
-                url,
-                headers: request.headers,
-                body: request.body,
-                mode: request.mode,
-                credentials: request.credentials,
-                redirect: request.redirect,
-                referrer_policy: request.referrer_policy,
-            })
-            .ok()?;
+    fn fetch_response_to_wire(
+        &mut self,
+        response: rustic_engine::ScriptResponse,
+    ) -> Option<FetchResponse> {
         let mut body = response.body;
         let stream = if let Some(reader) = response.reader {
             if self.fetch_bodies.len() < MAX_STREAMED_FETCH_BODIES {
@@ -2633,6 +2623,76 @@ impl<'a> Broker<'a> {
             body,
             stream,
         })
+    }
+
+    fn fetch(&mut self, request: rustic_ipc::protocol::FetchRequest) -> Option<FetchResponse> {
+        // Local documents have no network.
+        let Grant::Network(session) = self.grant else {
+            return None;
+        };
+        let url = Url::parse(&request.url, None).ok()?;
+        let response = session
+            .script_fetch(rustic_engine::ScriptRequest {
+                method: request.method,
+                url,
+                headers: request.headers,
+                body: request.body,
+                mode: request.mode,
+                credentials: request.credentials,
+                redirect: request.redirect,
+                referrer_policy: request.referrer_policy,
+            })
+            .ok()?;
+        self.fetch_response_to_wire(response)
+    }
+
+    fn async_fetch(
+        &mut self,
+        op: rustic_ipc::protocol::AsyncFetchOp,
+    ) -> rustic_ipc::protocol::AsyncFetchReply {
+        use rustic_ipc::protocol::{AsyncFetchOp, AsyncFetchReply};
+        let Grant::Network(session) = self.grant else {
+            return match op {
+                AsyncFetchOp::Start(_) => AsyncFetchReply::Started(None),
+                AsyncFetchOp::Poll { .. } => AsyncFetchReply::Failed,
+                AsyncFetchOp::Abort { .. } => AsyncFetchReply::Aborted,
+            };
+        };
+        match op {
+            AsyncFetchOp::Start(request) => {
+                let Ok(url) = Url::parse(&request.url, None) else {
+                    return AsyncFetchReply::Started(None);
+                };
+                let script_req = rustic_engine::ScriptRequest {
+                    method: request.method,
+                    url,
+                    headers: request.headers,
+                    body: request.body,
+                    mode: request.mode,
+                    credentials: request.credentials,
+                    redirect: request.redirect,
+                    referrer_policy: request.referrer_policy,
+                };
+                match session.start_script_fetch(script_req) {
+                    Some(Ok(handle)) => AsyncFetchReply::Started(Some(handle)),
+                    _ => AsyncFetchReply::Started(None),
+                }
+            }
+            AsyncFetchOp::Poll { handle } => match session.poll_script_fetch(handle) {
+                rustic_engine::AsyncFetchPoll::Pending => AsyncFetchReply::Pending,
+                rustic_engine::AsyncFetchPoll::Ready(Ok(response)) => {
+                    match self.fetch_response_to_wire(*response) {
+                        Some(wire) => AsyncFetchReply::Ready(Box::new(wire)),
+                        None => AsyncFetchReply::Failed,
+                    }
+                }
+                rustic_engine::AsyncFetchPoll::Ready(Err(_)) => AsyncFetchReply::Failed,
+            },
+            AsyncFetchOp::Abort { handle } => {
+                session.abort_script_fetch(handle);
+                AsyncFetchReply::Aborted
+            }
+        }
     }
 
     /// A renderer's WebSocket operation (ADR 0100): the sockets live here,
@@ -2760,10 +2820,17 @@ impl<'a> Broker<'a> {
                             entry.ready = entry.socket.poll();
                         }
                     }
-                    if self.sockets.values().any(|entry| entry.ready.is_some()) {
+                    let (has_async_fetches, async_fetch_ready) = match self.grant {
+                        Grant::Network(session) => session.advance_async_script_fetches(),
+                        _ => (false, false),
+                    };
+                    if async_fetch_ready || self.sockets.values().any(|entry| entry.ready.is_some())
+                    {
                         return WebSocketReply::Woke(true);
                     }
-                    if self.sockets.is_empty() || !signal.wait(seen, deadline) {
+                    if (self.sockets.is_empty() && !has_async_fetches)
+                        || !signal.wait(seen, deadline)
+                    {
                         return WebSocketReply::Woke(false);
                     }
                 }

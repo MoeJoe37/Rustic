@@ -297,10 +297,23 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             id: 32,
             reply: AsyncFetchReply::Aborted,
         },
+        BrokerMessage::ResourcePending {
+            id: 33,
+            pending: true,
+        },
     ];
     let renderer = vec![
         RendererMessage::DocumentChunk { id: 3, wait: true },
         RendererMessage::DocumentChunk { id: 4, wait: false },
+        RendererMessage::PollResource {
+            id: 40,
+            url: "https://a.test/app.js".into(),
+            kind: ResourceKind::Script {
+                nonce: None,
+                parser_inserted: true,
+                module: false,
+            },
+        },
         RendererMessage::Prefetch {
             id: 5,
             requests: vec![

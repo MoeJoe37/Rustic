@@ -470,6 +470,7 @@ pub fn load_network_web_fonts(
         &cancellation,
         None,
         &[],
+        false,
     )
 }
 
@@ -500,6 +501,7 @@ pub(crate) fn load_session_web_fonts(
     cancellation: &CancellationToken,
     applied: Option<&AppliedLocalFiles>,
     script_data: &[Vec<u8>],
+    nonblocking: bool,
 ) -> FontLoadOutcome {
     const SCRIPT_FONT_SCHEME: &str = "rustic-script-font";
 
@@ -520,6 +522,9 @@ pub(crate) fn load_session_web_fonts(
     let mut spent = 0usize;
     let mut faces = Vec::new();
     let mut entries = Vec::with_capacity(rules.len());
+    // Allow fast/cached `font-display: swap` fonts to finish within a brief
+    // 50 ms FCP grace window without FOUT; defer slower network downloads.
+    let fcp_font_deadline = Instant::now() + Duration::from_millis(50);
 
     for (index, rule) in rules.iter().enumerate() {
         let display = displays.get(index).copied().unwrap_or_default();
@@ -588,6 +593,24 @@ pub(crate) fn load_session_web_fonts(
                     let remaining = limits.max_bytes.saturating_sub(spent);
                     if remaining == 0 {
                         continue;
+                    }
+
+                    if nonblocking && display == FontDisplay::Swap {
+                        if let Some(applied_files) = applied {
+                            if !applied_files.contains(url) {
+                                while session.resource_pending(url, &ResourceKind::Font) {
+                                    if Instant::now() >= fcp_font_deadline {
+                                        applied_files.defer_font(url.clone());
+                                        break;
+                                    }
+                                    std::thread::sleep(Duration::from_millis(1));
+                                }
+                                if session.resource_pending(url, &ResourceKind::Font) {
+                                    applied_files.defer_font(url.clone());
+                                    continue;
+                                }
+                            }
+                        }
                     }
 
                     let started = Instant::now();

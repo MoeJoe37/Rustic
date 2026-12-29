@@ -800,6 +800,7 @@ impl BrokerLink {
         let reply_id = match &reply {
             BrokerMessage::Resource { id, .. }
             | BrokerMessage::ImagePending { id, .. }
+            | BrokerMessage::ResourcePending { id, .. }
             | BrokerMessage::Prefetched { id }
             | BrokerMessage::DocumentChunk { id, .. }
             | BrokerMessage::Fetch { id, .. }
@@ -991,6 +992,22 @@ impl Session for BrokeredSession {
                 })
                 .unwrap_or_else(|error| lost(&error)),
             BrokerMessage::ImagePending { pending: true, .. }
+        )
+    }
+
+    fn resource_pending(&self, url: &Url, kind: &crate::network::ResourceKind) -> bool {
+        if self.local {
+            return false;
+        }
+        matches!(
+            self.link
+                .request(|id| RendererMessage::PollResource {
+                    id,
+                    url: url.serialize(),
+                    kind: ipc_kind(kind),
+                })
+                .unwrap_or_else(|error| lost(&error)),
+            BrokerMessage::ResourcePending { pending: true, .. }
         )
     }
 

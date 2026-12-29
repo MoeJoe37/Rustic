@@ -75,6 +75,12 @@ and scrolling equivalence tests, public-site comparisons, split panes and
 packaged platform validation. Run controlled benchmarks independently
 before applying performance thresholds.
 
+### Progressive First Contentful Paint & Non-Blocking Subresource Loading (Phase 2)
+
+- **Generalized resource polling (`crates/rustic-ipc`, `crates/rustic-cli`):** Added `RendererMessage::PollResource` / `BrokerMessage::ResourcePending` and `Session::resource_pending(url, kind)` so live renderers can check prefetched scripts, stylesheets, images, and fonts without blocking on slow transfers (`crates/rustic-ipc/tests/channel.rs`).
+- **Parser-blocking script priority & progressive live FCP (`crates/rustic-cli/src/loader.rs`):** `ScriptRequests::complete_next` now prioritizes `ClassicScriptMode::Blocking` scripts whenever the HTML parser is blocked so slow earlier `async`/`defer` scripts never stall HTML parsing. For live network pages, once HTML parsing finishes and `<head>` stylesheets load, in-flight `defer`/`async`/module scripts no longer block Frame 1: `live_page_loading` paints styled hero content and accepts viewport scrolling immediately while pumping completed scripts on subsequent frames (`crates/rustic-cli/tests/live.rs::progressive_fcp_paints_and_scrolls_before_slow_defer_script_finishes`).
+- **Non-blocking `font-display: swap` in live mode (`crates/rustic-cli/src/web_fonts.rs`, `stylesheets.rs`, `loader.rs`):** In live network pages, remote `@font-face` rules with `font-display: swap` whose downloads are still in flight defer into `AppliedLocalFiles::defer_font` so initial paint renders with fallback glyphs and swaps in the web font once `take_ready_font` collects it on a follow-up frame.
+
 ## Real-World Web Compatibility — Live-Site Sandbox Fixes (YouTube & 12-Site Matrix)
 
 - **JS runtime (`crates/rustic-js`):** Raised `DEFAULT_HEAP_BYTES` to 512 MiB; implemented `UnaryOp::Delete` on `ExpressionKind::OptionalChain` (`delete a?.b`); added bounded call-stack frame recording (`Agent::error_stacks`, max 64 entries / 16 frames) surfaced by `Error.prototype.stack`; updated `Function.prototype.toString()` to emit `class { [native code] }` / `class Name { [native code] }` for ES6 class constructors so Polymer/YouTube `class` detection (`/\bclass\b/.test(class{}.toString())`) uses `Reflect.construct` instead of `F.apply`.

@@ -1012,8 +1012,10 @@ fn run_scripted_load(
     }
     let mut requests = ScriptRequests::new(source.url.clone());
     let mut turns = 0;
+    let mut doc_encoding = Encoding::Utf8;
     read(&mut |bytes, encoding| {
         if let Some(encoding) = encoding {
+            doc_encoding = encoding;
             load.set_initial_encoding(encoding)?;
             load.set_layout_source(Box::new(LocalLayout {
                 path: source.path.clone(),
@@ -1043,16 +1045,65 @@ fn run_scripted_load(
         Ok(())
     })?;
     load.close_input()?;
-    let mut document = loop {
-        while requests.complete_next(&mut load, &fetch, &applied_files, limits, &mut turns)? {}
-        if let Some(document) = load.take_document()? {
-            break document;
+    // Progressive First Contentful Paint (Phase 2): for interactive live
+    // network pages, start all discovered defer/async/module scripts and
+    // stylesheets in parallel; if any non-parser-blocking scripts are still
+    // downloading, enter `live_page_loading` immediately so Frame 1 paints
+    // the already-parsed HTML + <head> CSS and stays scrollable while the
+    // remaining bundles finish in the background.
+    let progressive_live = limits.live
+        && devtools.is_none()
+        && limits.clicks.iter().all(Option::is_none)
+        && source.network.as_ref().is_some_and(|s| !s.is_local());
+    let mut document = if progressive_live {
+        requests.start_ahead(&mut load, &fetch, limits);
+        let _ = requests.complete_ready(
+            &mut load,
+            &fetch,
+            &applied_files,
+            limits,
+            &mut turns,
+            LIVE_TURN_BUDGET,
+        )?;
+        // Load <head> stylesheets (already prefetched in parallel) so Frame 1
+        // renders with author styling rather than unstyled HTML.
+        fetch.set_quirks(load.live_document_mode() == Some(DocumentMode::Quirks));
+        let max_sheet_bytes = limits.stylesheets.max_total_bytes;
+        for url in requests.parsed_sheets(&load, limits) {
+            if requests.loaded.insert(url.serialize()) {
+                let _ = applied_files.read(&url, max_sheet_bytes, || {
+                    fetch.fetch_bytes(&url, max_sheet_bytes)
+                });
+            }
         }
-        let delay = load
-            .time_until_next_timer()?
-            .ok_or(LoadError::ScriptStalled)?;
-        advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
-        load.run_next()?;
+        if let Some(document) = load.take_document()? {
+            document
+        } else {
+            return Err(live_page_loading(
+                PendingLiveLoad {
+                    load,
+                    requests,
+                    fetch,
+                    turns,
+                    encoding: doc_encoding,
+                },
+                &source,
+                limits,
+                &applied_files,
+            ));
+        }
+    } else {
+        loop {
+            while requests.complete_next(&mut load, &fetch, &applied_files, limits, &mut turns)? {}
+            if let Some(document) = load.take_document()? {
+                break document;
+            }
+            let delay = load
+                .time_until_next_timer()?
+                .ok_or(LoadError::ScriptStalled)?;
+            advance_script_timer(load.clock().expect("active load"), delay, &mut turns)?;
+            load.run_next()?;
+        }
     };
     document.enable_style_mutation_log();
     // Rustic Block (ADR 0102): scriptlets in the page world, then hiding
@@ -1500,6 +1551,240 @@ fn live_layout_key(input: LayoutInput<'_>) -> Option<LiveLayoutKey> {
     })
 }
 
+/// In-flight post-EOF `ClassicScriptLoad` handed into [`live_page_loading`]
+/// so Frame 1 paints immediately while `defer`/`async`/module scripts download.
+struct PendingLiveLoad {
+    load: ClassicScriptLoad<ManualClock>,
+    requests: ScriptRequests,
+    fetch: LocalStylesheetFetcher,
+    turns: usize,
+    encoding: Encoding,
+}
+
+/// Serve frames and scroll input immediately while non-parser-blocking scripts
+/// (`defer`, `async`, modules) finish downloading in the background, then hand
+/// off seamlessly into [`live_page_with_first_input`].
+fn live_page_loading(
+    mut pending: PendingLiveLoad,
+    source: &ScriptedSource,
+    limits: LoaderLimits,
+    applied_files: &AppliedLocalFiles,
+) -> LoadError {
+    use rustic_ipc::protocol::{PageInput, Painted, PaintedSurface, RendererMessage};
+
+    let handled = || crate::renderer::answer_page(&RendererMessage::Handled);
+    let limits = LoaderLimits {
+        scroll: (0.0, 0.0),
+        scroll_boxes: [None; MAX_CLICKS],
+        clicks: [None; MAX_CLICKS],
+        report_scroll: false,
+        report_a11y: false,
+        ..limits
+    };
+    let raster = rustic_raster::RasterLimits::default();
+    let mut view = limits.script_view;
+    let mut painter = rustic_raster::Frames::new(view.scale(), raster);
+    let cancellation = pending
+        .load
+        .cancellation()
+        .cloned()
+        .unwrap_or_else(CancellationToken::default);
+    let frame_layout = Rc::new(RelayoutCache::default());
+    let mut scroll = (0.0f64, 0.0f64);
+    let mut frames = 0usize;
+    let trace = std::env::var_os("RUSTIC_PHASE_TIMING").is_some();
+
+    let result = (|| -> Result<Option<(rustic_engine::ScriptedDocument<ManualClock>, PageInput)>, LoadError> {
+        loop {
+            let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
+            match input {
+                PageInput::Click { .. }
+                | PageInput::Key { .. }
+                | PageInput::KeyPress { .. }
+                | PageInput::Composition { .. }
+                | PageInput::Assistive { .. }
+                | PageInput::Show
+                | PageInput::Lifecycle { .. } => {
+                    handled().map_err(LoadError::Broker)?;
+                }
+                PageInput::Hide => {
+                    crate::renderer::answer_page(&RendererMessage::PageHidden { blockers: 1 })
+                        .map_err(LoadError::Broker)?;
+                }
+                PageInput::Accessibility => {
+                    crate::renderer::answer_page(&RendererMessage::Accessibility(Vec::new()))
+                        .map_err(LoadError::Broker)?;
+                }
+                PageInput::Frame(ask) => {
+                    frames += 1;
+                    let next = rustic_layout::View::new(
+                        f64::from(ask.width),
+                        f64::from(ask.height),
+                        ask.scale,
+                        ask.zoom,
+                    )
+                    .map_err(|_| LoadError::Broker("the frame asks for an invalid view".into()))?;
+                    if next != view {
+                        if next.scale() != view.scale() {
+                            painter = rustic_raster::Frames::new(next.scale(), raster);
+                        }
+                        view = next;
+                    }
+                    if let Some((x, y)) = ask.scroll {
+                        if x.is_finite() && y.is_finite() {
+                            scroll = (x.max(0.0), y.max(0.0));
+                        }
+                    }
+                    // Frame 1 paints FCP immediately; subsequent frames pump
+                    // any scripts whose downloads have completed.
+                    if frames > 1 {
+                        let _ = pending.requests.complete_ready(
+                            &mut pending.load,
+                            &pending.fetch,
+                            applied_files,
+                            limits,
+                            &mut pending.turns,
+                            LIVE_TURN_BUDGET,
+                        )?;
+                        let step = Duration::from_micros(ask.elapsed_us).min(LIVE_MAX_STEP);
+                        if !step.is_zero() {
+                            run_timers_within(&mut pending.load, step, &mut pending.turns)?;
+                        }
+                        if let Some(document) = pending.load.take_document()? {
+                            return Ok(Some((document, PageInput::Frame(ask))));
+                        }
+                    }
+                    let frame_start = std::time::Instant::now();
+                    let mode = pending
+                        .load
+                        .live_document_mode()
+                        .unwrap_or(DocumentMode::NoQuirks);
+                    let state = rustic_engine::ScrollState {
+                        viewport: scroll,
+                        elements: HashMap::new(),
+                    };
+                    let doc_ref = pending
+                        .load
+                        .live_document()
+                        .ok_or(LoadError::ScriptStalled)?;
+                    let input = LayoutInput {
+                        document: &doc_ref,
+                        mode,
+                        encoding: pending.encoding,
+                        path: &source.path,
+                        limits,
+                        view,
+                        cancellation: &cancellation,
+                        applied_files: Some(applied_files),
+                        network: source.network.as_ref(),
+                        scroll: Some(&state),
+                        animations: None,
+                        controls: None,
+                        script_fonts: &[],
+                        adopted_stylesheets: &[],
+                        canvas_images: None,
+                        relayout: Some(&frame_layout),
+                        container_sizes: None,
+                    };
+                    let laidout = block_layout(input)?;
+                    let list = display_list_laidout(input, &laidout)?;
+                    drop(doc_ref);
+                    painter
+                        .submit(list, &cancellation)
+                        .map_err(LoadError::Raster)?;
+                    let surface = painter.surface().expect("a frame was submitted");
+                    let painted_surface = PaintedSurface::Full(rustic_ipc::protocol::Surface {
+                        width: surface.width(),
+                        height: surface.height(),
+                        pixels: surface.premultiplied().to_vec(),
+                        layers: Vec::new(),
+                    });
+                    if trace {
+                        eprintln!(
+                            "rustic-live {{\"event\":\"fcp_frame\",\"frame\":{frames},\"us\":{},\"scripts_left\":{}}}",
+                            frame_start.elapsed().as_micros(),
+                            pending.requests.queue.len()
+                        );
+                    }
+                    crate::renderer::answer_page(&RendererMessage::Painted(Painted {
+                        surface: painted_surface,
+                        scroll,
+                        next_frame_us: Some(FRAME_INTERVAL.as_micros() as u64),
+                        found: None,
+                        editing: None,
+                        blockers: 0,
+                        navigate: None,
+                    }))
+                    .map_err(LoadError::Broker)?;
+                }
+            }
+        }
+    })();
+
+    let (mut document, transition_frame) = match result {
+        Ok(Some(ready)) => ready,
+        Ok(None) => return LoadError::Cancelled,
+        Err(error) => return error,
+    };
+
+    // Finalize the now-completed document (cosmetics, extensions, deferred
+    // images) and transfer any scroll offset the user applied during FCP.
+    document.enable_style_mutation_log();
+    let mut block_world = crate::network::block_cosmetics(&source.url).and_then(|plan| {
+        rustic_block::content::apply_transport(&mut document, &plan).unwrap_or_else(|error| {
+            eprintln!("rustic: content filtering: {error}");
+            None
+        })
+    });
+    let ext_bundles = crate::network::extension_content_scripts(&source.url, 1, true);
+    let mut ext_worlds = std::collections::BTreeMap::new();
+    for run_at in [
+        rustic_extensions::manifest::RunAt::DocumentStart,
+        rustic_extensions::manifest::RunAt::DocumentEnd,
+        rustic_extensions::manifest::RunAt::DocumentIdle,
+    ] {
+        if let Err(error) = rustic_extensions::host::apply_content_scripts(
+            &mut document,
+            &mut ext_worlds,
+            &ext_bundles,
+            run_at,
+        ) {
+            eprintln!("rustic: extension content script: {error}");
+        }
+    }
+    if let Err(error) = queue_discovered_local_resources(
+        &mut document,
+        &source.url,
+        limits,
+        &pending.fetch,
+        applied_files,
+        &cancellation,
+        &mut pending.turns,
+    ) {
+        return error;
+    }
+    if let Err(error) = document.poll_host_sources() {
+        return error.into();
+    }
+    if let Some(world) = block_world.as_mut() {
+        if let Err(error) = rustic_block::content::reapply(&mut document, world) {
+            eprintln!("rustic: content filtering: {error}");
+        }
+    }
+    if scroll != (0.0, 0.0) {
+        let _ = document.scroll_viewport(scroll.0, scroll.1);
+    }
+    live_page_with_first_input(
+        document,
+        source,
+        limits,
+        applied_files,
+        block_world,
+        ext_worlds,
+        Some(transition_frame),
+    )
+}
+
 /// A long-lived page (TD-182): the loaded document stays in this
 /// renderer, input from the broker is delivered to it, scripts and timers
 /// run between frames on a clock the broker advances, and each frame
@@ -1507,6 +1792,31 @@ fn live_layout_key(input: LayoutInput<'_>) -> Option<LiveLayoutKey> {
 /// scroll position (scenes, ADR 0064). Ends, with the reason, when the
 /// broker closes the channel or the page fails.
 fn live_page(
+    document: rustic_engine::ScriptedDocument<ManualClock>,
+    source: &ScriptedSource,
+    limits: LoaderLimits,
+    applied_files: &AppliedLocalFiles,
+    block_world: Option<rustic_block::content::CosmeticWorld>,
+    ext_worlds: std::collections::BTreeMap<
+        rustic_extensions::package::ExtensionId,
+        (
+            rustic_engine::IsolatedWorld,
+            rustic_extensions::runtime::ApiBridge,
+        ),
+    >,
+) -> LoadError {
+    live_page_with_first_input(
+        document,
+        source,
+        limits,
+        applied_files,
+        block_world,
+        ext_worlds,
+        None,
+    )
+}
+
+fn live_page_with_first_input(
     mut document: rustic_engine::ScriptedDocument<ManualClock>,
     source: &ScriptedSource,
     limits: LoaderLimits,
@@ -1519,6 +1829,7 @@ fn live_page(
             rustic_extensions::runtime::ApiBridge,
         ),
     >,
+    mut first_input: Option<rustic_ipc::protocol::PageInput>,
 ) -> LoadError {
     use rustic_ipc::protocol::{
         AssistiveRequest, CompositionPhase, MODIFIER_ALT, MODIFIER_CONTROL, MODIFIER_META,
@@ -1586,7 +1897,10 @@ fn live_page(
     let mut last_sent: Option<(u32, u32)> = None;
     let result = (|| -> Result<(), LoadError> {
         loop {
-            let input = crate::renderer::next_page_input().map_err(LoadError::Broker)?;
+            let input = match first_input.take() {
+                Some(input) => input,
+                None => crate::renderer::next_page_input().map_err(LoadError::Broker)?,
+            };
             let frame_start = std::time::Instant::now();
             if matches!(input, PageInput::Frame(_)) {
                 frames += 1;
@@ -1931,13 +2245,20 @@ fn live_page(
                     if let Some((x, y)) = ask.scroll {
                         document.scroll_viewport(x, y)?;
                     }
-                    // Present once before collecting any nonblocking images.
+                    // Present once before collecting any nonblocking images or web fonts.
                     if frames > 1 {
                         if let Some(session) = source.network.as_deref() {
                             if let Some(url) = applied_files.take_ready_image(session) {
                                 let cap = limits.images.max_file_bytes;
                                 let _ = applied_files.read(&url, cap, || {
                                     session.fetch(&url, &ResourceKind::Image, cap)
+                                });
+                                document.rendering_inputs_changed()?;
+                            }
+                            if let Some(url) = applied_files.take_ready_font(session) {
+                                let cap = crate::web_fonts::WebFontLimits::default().max_bytes;
+                                let _ = applied_files.read(&url, cap, || {
+                                    session.fetch(&url, &ResourceKind::Font, cap)
                                 });
                                 document.rendering_inputs_changed()?;
                             }
@@ -2208,6 +2529,7 @@ fn live_page(
                     let next_frame_us = if document.wants_animation_frame()
                         || document.has_ready_task()
                         || applied_files.pending_images() > 0
+                        || applied_files.pending_fonts() > 0
                         || document.has_live_host_sources()?
                     {
                         Some(FRAME_INTERVAL.as_micros() as u64)
@@ -3015,6 +3337,10 @@ impl ScriptRequests {
     }
 
     /// Complete the next requested script; `false` when none is waiting.
+    ///
+    /// When the parser is blocked on a blocking classic script, prioritize the
+    /// first blocking script in the queue so slow earlier `async` or `defer`
+    /// scripts never stall HTML parsing.
     fn complete_next(
         &mut self,
         load: &mut ClassicScriptLoad<ManualClock>,
@@ -3024,9 +3350,68 @@ impl ScriptRequests {
         turns: &mut usize,
     ) -> Result<bool, LoadError> {
         self.start_ahead(load, fetch, limits);
-        let Some(request) = self.queue.pop_front() else {
+        let request = if load.is_parser_blocked() {
+            if let Some(idx) = self
+                .queue
+                .iter()
+                .position(|req| req.mode == rustic_engine::ClassicScriptMode::Blocking)
+            {
+                self.queue.remove(idx)
+            } else {
+                self.queue.pop_front()
+            }
+        } else {
+            self.queue.pop_front()
+        };
+        let Some(request) = request else {
             return Ok(false);
         };
+        self.complete_request(request, load, fetch, applied, limits, turns)?;
+        Ok(true)
+    }
+
+    /// Complete prefetched scripts whose network downloads have already
+    /// finished without blocking on slower in-flight scripts, within `budget`.
+    fn complete_ready(
+        &mut self,
+        load: &mut ClassicScriptLoad<ManualClock>,
+        fetch: &LocalStylesheetFetcher,
+        applied: &AppliedLocalFiles,
+        limits: LoaderLimits,
+        turns: &mut usize,
+        budget: Duration,
+    ) -> Result<usize, LoadError> {
+        self.start_ahead(load, fetch, limits);
+        let Some(session) = fetch.network() else {
+            return Ok(0);
+        };
+        let start = std::time::Instant::now();
+        let mut completed = 0usize;
+        while completed == 0 || start.elapsed() < budget {
+            self.start_ahead(load, fetch, limits);
+            let ready_idx = self
+                .queue
+                .iter()
+                .position(|req| !session.resource_pending(&req.url, &script_kind(req)));
+            let Some(idx) = ready_idx else {
+                break;
+            };
+            let request = self.queue.remove(idx).expect("checked index");
+            self.complete_request(request, load, fetch, applied, limits, turns)?;
+            completed += 1;
+        }
+        Ok(completed)
+    }
+
+    fn complete_request(
+        &mut self,
+        request: rustic_engine::ClassicScriptRequest,
+        load: &mut ClassicScriptLoad<ManualClock>,
+        fetch: &LocalStylesheetFetcher,
+        applied: &AppliedLocalFiles,
+        limits: LoaderLimits,
+        turns: &mut usize,
+    ) -> Result<(), LoadError> {
         let started = std::time::Instant::now();
         if request.mode != rustic_engine::ClassicScriptMode::Async {
             fetch.set_quirks(load.live_document_mode() == Some(DocumentMode::Quirks));
@@ -3070,7 +3455,7 @@ impl ScriptRequests {
             source.as_deref().map_err(|error| *error),
             charset,
         )?;
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -4046,6 +4431,7 @@ fn document_face_fonts(
             cancellation,
             Some(applied_files),
             &font_rules.script_data,
+            limits.live && !session.is_local(),
         );
         return outcome
             .database

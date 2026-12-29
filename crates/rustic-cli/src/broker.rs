@@ -2421,6 +2421,15 @@ impl<'a> Broker<'a> {
                 };
                 BrokerMessage::ImagePending { id, pending }
             }
+            RendererMessage::PollResource { id, url, kind } => {
+                let pending = match (&self.grant, Url::parse(&url, None)) {
+                    (Grant::Network(session), Ok(url)) => {
+                        session.resource_pending(&url, &resource_kind(kind))
+                    }
+                    _ => false,
+                };
+                BrokerMessage::ResourcePending { id, pending }
+            }
             RendererMessage::Prefetch { id, requests } => {
                 self.prefetch(requests);
                 BrokerMessage::Prefetched { id }

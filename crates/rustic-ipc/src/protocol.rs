@@ -760,6 +760,13 @@ pub enum BrokerMessage {
         /// The non-blocking fetch reply.
         reply: AsyncFetchReply,
     },
+    /// The reply to [`RendererMessage::PollResource`] number `id`.
+    ResourcePending {
+        /// The request number.
+        id: u32,
+        /// Whether the resource is still queued or in flight.
+        pending: bool,
+    },
 }
 
 /// Renderer to broker.
@@ -771,6 +778,15 @@ pub enum RendererMessage {
         id: u32,
         /// Image URL resolved by the document.
         url: String,
+    },
+    /// Poll a prefetched subresource of any kind without waiting for its body.
+    PollResource {
+        /// Request number.
+        id: u32,
+        /// Resource URL resolved by the document.
+        url: String,
+        /// Resource kind (must match the prefetched kind).
+        kind: ResourceKind,
     },
     /// Start fetching subresources the renderer will ask for, side by
     /// side (TD-165); each still comes back through
@@ -1623,6 +1639,11 @@ impl Message for BrokerMessage {
                 writer.u32(*id);
                 put_async_fetch_reply(writer, reply);
             }
+            Self::ResourcePending { id, pending } => {
+                writer.u16(17);
+                writer.u32(*id);
+                writer.bool(*pending);
+            }
         }
     }
 
@@ -1784,6 +1805,10 @@ impl Message for BrokerMessage {
             16 => Ok(Self::AsyncFetch {
                 id: reader.u32()?,
                 reply: get_async_fetch_reply(reader)?,
+            }),
+            17 => Ok(Self::ResourcePending {
+                id: reader.u32()?,
+                pending: reader.bool()?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
@@ -2074,6 +2099,12 @@ impl Message for RendererMessage {
                 writer.u32(*id);
                 put_async_fetch_op(writer, op);
             }
+            Self::PollResource { id, url, kind } => {
+                writer.u16(42);
+                writer.u32(*id);
+                writer.str(url);
+                put_resource_kind(writer, kind);
+            }
         }
     }
 
@@ -2269,6 +2300,11 @@ impl Message for RendererMessage {
             41 => Ok(Self::AsyncFetch {
                 id: reader.u32()?,
                 op: get_async_fetch_op(reader)?,
+            }),
+            42 => Ok(Self::PollResource {
+                id: reader.u32()?,
+                url: reader.string()?,
+                kind: get_resource_kind(reader)?,
             }),
             tag => Err(DecodeError::UnknownTag(tag)),
         }

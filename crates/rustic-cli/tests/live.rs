@@ -317,3 +317,89 @@ fn async_fetch_does_not_block_live_click_over_http() {
     );
     let _ = server.join();
 }
+
+#[test]
+fn progressive_fcp_paints_and_scrolls_before_slow_defer_script_finishes() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let addr = listener.local_addr().expect("local addr");
+    let origin = format!("http://fcp.test:{}", addr.port());
+    let grant = format!("{origin}={addr}");
+    let url = format!("{origin}/");
+
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                let (ct, body) = match path {
+                    "/style.css" => (
+                        "text/css",
+                        "body { margin: 0; background: rgb(0, 128, 0); } .tall { height: 2000px; }",
+                    ),
+                    "/bundle.js" => {
+                        // Simulate a slow 1.5s deferred JS bundle; FCP must not wait for this.
+                        std::thread::sleep(Duration::from_millis(1500));
+                        (
+                            "application/javascript",
+                            "document.body.style.background = 'rgb(255, 255, 0)';",
+                        )
+                    }
+                    _ => (
+                        "text/html; charset=utf-8",
+                        "<!doctype html><head><link rel=\"stylesheet\" href=\"/style.css\">\
+                         <script defer src=\"/bundle.js\"></script></head>\
+                         <body><div class=\"tall\"></div></body>",
+                    ),
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            });
+        }
+    });
+
+    let started = Instant::now();
+    let output = rustic(
+        &[
+            "drive",
+            "--allow-origin",
+            &grant,
+            "--window",
+            "80x60",
+            "--input",
+            "frame; probe 1,1; scroll 0,200; frame",
+            &url,
+        ],
+        &[],
+    );
+    let elapsed = started.elapsed();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    // Frame 0 must paint styled green hero content immediately (well before the 1.5s defer script)
+    // and Frame 1 must honor user scrolling while the deferred bundle is still in flight.
+    assert!(
+        elapsed < Duration::from_millis(1200),
+        "expected FCP before 1.5s defer script completed, took {elapsed:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("frame 0: 80x60 scroll 0,0 next 16ms\nprobe 1,1: 0,128,0,255\nframe 1: 80x60 scroll 0,200 next 16ms\n"),
+        "expected styled FCP + live scroll while defer script loads, got:\n{stdout}\nstderr:\n{stderr}"
+    );
+    let _ = server.join();
+}

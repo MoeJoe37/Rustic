@@ -1077,7 +1077,12 @@ pub(crate) trait Session: fmt::Debug {
     fn prefetch(&self, _requests: &[Preload]) {}
 
     /// Advance existing transfers without waiting for a network event.
-    fn image_pending(&self, _url: &Url) -> bool {
+    fn image_pending(&self, url: &Url) -> bool {
+        self.resource_pending(url, &ResourceKind::Image)
+    }
+    /// Whether a prefetched subresource of `kind` is still queued or in flight,
+    /// advancing existing transfers without waiting for a network event.
+    fn resource_pending(&self, _url: &Url, _kind: &ResourceKind) -> bool {
         false
     }
     /// The `charset` label of a subresource already fetched.
@@ -1153,7 +1158,7 @@ impl Session for NetworkSession {
         self.fetch_resource(url, kind, max_bytes)
     }
 
-    fn image_pending(&self, url: &Url) -> bool {
+    fn resource_pending(&self, url: &Url, kind: &ResourceKind) -> bool {
         {
             let mut fetcher = self.fetcher.borrow_mut();
             let mut state = self.inflight.borrow_mut();
@@ -1164,7 +1169,7 @@ impl Session for NetworkSession {
         }
         self.pump();
         let state = self.inflight.borrow();
-        let key = resource_key(url, &ResourceKind::Image);
+        let key = resource_key(url, kind);
         state.queue_keys.contains(&key)
             || state
                 .ids

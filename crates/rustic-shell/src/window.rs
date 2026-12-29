@@ -48,6 +48,18 @@ impl Wait {
     }
 }
 
+/// Custom user events delivered to the winit event loop.
+enum ShellEvent {
+    AccessKit(accesskit_winit::Event),
+    Wake,
+}
+
+impl From<accesskit_winit::Event> for ShellEvent {
+    fn from(event: accesskit_winit::Event) -> Self {
+        Self::AccessKit(event)
+    }
+}
+
 struct Shell<C: Content> {
     config: WindowConfig,
     content: C,
@@ -71,7 +83,7 @@ struct Shell<C: Content> {
     sidebar_pressed: bool,
     /// The platform accessibility bridge (ADR 0073).
     adapter: Option<accesskit_winit::Adapter>,
-    proxy: EventLoopProxy<accesskit_winit::Event>,
+    proxy: EventLoopProxy<ShellEvent>,
     /// An assistive technology is listening: send the tree each frame.
     accessible: bool,
     /// The page tree last sent, for mapping actions back.
@@ -625,8 +637,17 @@ impl<C: Content> Shell<C> {
     }
 }
 
-impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
-    fn user_event(&mut self, _: &ActiveEventLoop, event: accesskit_winit::Event) {
+impl<C: Content> ApplicationHandler<ShellEvent> for Shell<C> {
+    fn user_event(&mut self, _: &ActiveEventLoop, event: ShellEvent) {
+        let event = match event {
+            ShellEvent::Wake => {
+                if self.content.poll() {
+                    self.request_redraw();
+                }
+                return;
+            }
+            ShellEvent::AccessKit(event) => event,
+        };
         match event.window_event {
             accesskit_winit::WindowEvent::InitialTreeRequested => {
                 self.accessible = true;
@@ -855,11 +876,14 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
                 self.finish_wait(event_loop, outcome);
             }
         }
-        if self.content.busy() && self.content.poll() {
+        if self.content.poll() {
             self.request_redraw();
         }
         let mut wake = self.wait.map(Wait::deadline);
-        if self.content.busy() {
+        if let Some(at) = self.content.next_wake() {
+            wake = Some(wake.map_or(at, |existing| existing.min(at)));
+        }
+        if self.content.busy() && !self.content.waker_driven() {
             let poll = Instant::now() + POLL;
             wake = Some(wake.map_or(poll, |at| at.min(poll)));
         }
@@ -868,14 +892,13 @@ impl<C: Content> ApplicationHandler<accesskit_winit::Event> for Shell<C> {
 }
 
 /// Open the window and run its event loop on this thread until it closes.
-pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
+pub fn run(config: WindowConfig, mut content: impl Content) -> Result<(), String> {
     // winit panics when a display exists but a library it loads at run time
     // (libxkbcommon-x11) does not: that is a missing window system too,
     // reported like the others instead of as a crash.
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
-    let built =
-        std::panic::catch_unwind(|| EventLoop::<accesskit_winit::Event>::with_user_event().build());
+    let built = std::panic::catch_unwind(|| EventLoop::<ShellEvent>::with_user_event().build());
     std::panic::set_hook(hook);
     let event_loop = match built {
         Ok(Ok(event_loop)) => event_loop,
@@ -889,6 +912,10 @@ pub fn run(config: WindowConfig, content: impl Content) -> Result<(), String> {
             return Err(format!("cannot reach the window system: {reason}"));
         }
     };
+    let wake_proxy = event_loop.create_proxy();
+    content.set_waker(crate::Waker::new(move || {
+        let _ = wake_proxy.send_event(ShellEvent::Wake);
+    }));
     let mut shell = Shell {
         adapter: None,
         proxy: event_loop.create_proxy(),

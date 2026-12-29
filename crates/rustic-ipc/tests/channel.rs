@@ -305,6 +305,23 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             fonts: vec![vec![0, 1, 2, 3]],
             families: vec!["sans-serif".into()],
         },
+        BrokerMessage::Page(PageInput::InputAndFrame {
+            input: Box::new(PageInput::KeyPress {
+                key: "a".into(),
+                code: "KeyA".into(),
+                repeat: false,
+                modifiers: 0,
+            }),
+            frame: FrameAsk {
+                width: 800,
+                height: 600,
+                scale: 1.0,
+                zoom: 1.0,
+                scroll: None,
+                elapsed_us: 16_000,
+                find: None,
+            },
+        }),
     ];
     let renderer = vec![
         RendererMessage::FontsReady,

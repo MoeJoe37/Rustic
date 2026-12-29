@@ -257,11 +257,57 @@ impl Response {
     };
 }
 
+/// Cross-thread wakeup handle for waking the window event loop immediately
+/// when background work (such as a renderer frame or async network reply)
+/// completes.
+#[derive(Clone)]
+pub struct Waker {
+    notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Waker {
+    /// Wrap a thread-safe wakeup callback.
+    pub fn new(notify: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            notify: std::sync::Arc::new(notify),
+        }
+    }
+
+    /// Wake the window event loop immediately.
+    pub fn wake(&self) {
+        (self.notify)();
+    }
+}
+
+impl std::fmt::Debug for Waker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Waker(..)")
+    }
+}
+
 /// What fills the window.
 pub trait Content {
     /// Paint the page for a page area of `size` device pixels at `scale`
     /// device pixels per CSS pixel.
     fn paint(&mut self, size: (u32, u32), scale: f64) -> Result<Painted, String>;
+
+    /// Install a cross-thread [`Waker`] that background workers can call to
+    /// wake the window event loop immediately instead of waiting on a poll
+    /// interval.
+    fn set_waker(&mut self, _waker: Waker) {}
+
+    /// Whether this content wakes the event loop via [`Content::set_waker`]
+    /// when background work finishes, allowing the shell to sleep until
+    /// [`Content::next_wake`] or the next wakeup instead of polling.
+    fn waker_driven(&self) -> bool {
+        false
+    }
+
+    /// Earliest scheduled timer or animation deadline at which the shell
+    /// should wake and call [`Content::poll`].
+    fn next_wake(&self) -> Option<std::time::Instant> {
+        None
+    }
 
     /// The trusted strip's height in CSS pixels (0 for none).
     fn chrome_height(&self) -> f64 {

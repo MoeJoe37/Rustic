@@ -277,6 +277,15 @@ pub enum PageInput {
         /// [`PURGE_CRITICAL`].
         purge: u8,
     },
+    /// Dispatch an interactive input (`Click`, `Key`, `KeyPress`,
+    /// `Composition`, or `Assistive`) and immediately paint `frame` in the
+    /// same IPC turn (answered by [`RendererMessage::Painted`]).
+    InputAndFrame {
+        /// The interactive input to dispatch before painting.
+        input: Box<PageInput>,
+        /// The frame to paint immediately after dispatching `input`.
+        frame: FrameAsk,
+    },
 }
 
 /// [`PageInput::Lifecycle`]: no memory pressure.
@@ -1351,10 +1360,22 @@ fn put_page_input(writer: &mut Writer, input: &PageInput) {
             writer.bool(*hidden);
             writer.u8(*purge);
         }
+        PageInput::InputAndFrame { input, frame } => {
+            writer.u8(10);
+            put_page_input(writer, input);
+            put_page_input(writer, &PageInput::Frame(frame.clone()));
+        }
     }
 }
 
 fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
+    get_page_input_inner(reader, true)
+}
+
+fn get_page_input_inner(
+    reader: &mut Reader<'_>,
+    allow_batch: bool,
+) -> Result<PageInput, DecodeError> {
     let short = |value: String| {
         if value.len() <= MAX_KEY_BYTES {
             Ok(value)
@@ -1462,6 +1483,26 @@ fn get_page_input(reader: &mut Reader<'_>) -> Result<PageInput, DecodeError> {
             repeat: reader.bool()?,
             modifiers: reader.u8()?,
         },
+        10 if allow_batch => {
+            let inner = get_page_input_inner(reader, false)?;
+            if !matches!(
+                inner,
+                PageInput::Click { .. }
+                    | PageInput::Key { .. }
+                    | PageInput::KeyPress { .. }
+                    | PageInput::Composition { .. }
+                    | PageInput::Assistive { .. }
+            ) {
+                return Err(DecodeError::OutOfRange);
+            }
+            let PageInput::Frame(frame) = get_page_input_inner(reader, false)? else {
+                return Err(DecodeError::OutOfRange);
+            };
+            PageInput::InputAndFrame {
+                input: Box::new(inner),
+                frame,
+            }
+        }
         tag => return Err(DecodeError::UnknownTag(u16::from(tag))),
     })
 }

@@ -1615,7 +1615,7 @@ fn live_page_loading(
                     crate::renderer::answer_page(&RendererMessage::Accessibility(Vec::new()))
                         .map_err(LoadError::Broker)?;
                 }
-                PageInput::Frame(ask) => {
+                PageInput::Frame(ask) | PageInput::InputAndFrame { frame: ask, .. } => {
                     frames += 1;
                     let next = rustic_layout::View::new(
                         f64::from(ask.width),
@@ -1896,10 +1896,26 @@ fn live_page_with_first_input(
     let mut frame_cache = LiveFrameCache::default();
     let mut last_sent: Option<(u32, u32)> = None;
     let result = (|| -> Result<(), LoadError> {
+        let mut suppress_handled = false;
+        let send_handled = |suppress: &mut bool| -> Result<(), LoadError> {
+            if std::mem::take(suppress) {
+                Ok(())
+            } else {
+                handled().map_err(LoadError::Broker)
+            }
+        };
         loop {
-            let input = match first_input.take() {
+            let raw_input = match first_input.take() {
                 Some(input) => input,
                 None => crate::renderer::next_page_input().map_err(LoadError::Broker)?,
+            };
+            let input = match raw_input {
+                PageInput::InputAndFrame { input, frame } => {
+                    first_input = Some(PageInput::Frame(frame));
+                    suppress_handled = true;
+                    *input
+                }
+                other => other,
             };
             let frame_start = std::time::Instant::now();
             if matches!(input, PageInput::Frame(_)) {
@@ -1914,6 +1930,9 @@ fn live_page_with_first_input(
                 }
             }
             match input {
+                PageInput::InputAndFrame { .. } => {
+                    unreachable!("unpacked above before dispatch");
+                }
                 PageInput::Click {
                     x,
                     y,
@@ -2009,7 +2028,7 @@ fn live_page_with_first_input(
                             }
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Key {
                     down,
@@ -2019,7 +2038,7 @@ fn live_page_with_first_input(
                     modifiers: bits,
                 } => {
                     let Some(target) = document.key_target() else {
-                        handled().map_err(LoadError::Broker)?;
+                        send_handled(&mut suppress_handled)?;
                         continue;
                     };
                     let key = rustic_engine::KeyInput {
@@ -2037,7 +2056,7 @@ fn live_page_with_first_input(
                     if document.queue_input(target, event).is_ok() {
                         run(&mut document)?;
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::KeyPress {
                     key,
@@ -2076,7 +2095,7 @@ fn live_page_with_first_input(
                             run(&mut document)?;
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Composition { phase, text } => {
                     if let Some(target) = document.key_target() {
@@ -2091,7 +2110,7 @@ fn live_page_with_first_input(
                             run(&mut document)?;
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Assistive { node, request } => {
                     let target = {
@@ -2114,7 +2133,7 @@ fn live_page_with_first_input(
                             run(&mut document)?;
                         }
                     }
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Hide => {
                     // Back/forward cache (ADR 0118): an eligible page gets
@@ -2143,7 +2162,7 @@ fn live_page_with_first_input(
                 PageInput::Show => {
                     document.page_transition(true, true)?;
                     run(&mut document)?;
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Lifecycle { hidden, purge } => {
                     // Background tabs and memory pressure (ADR 0119): a
@@ -2172,7 +2191,7 @@ fn live_page_with_first_input(
                         document.purge_memory()?;
                     }
                     run(&mut document)?;
-                    handled().map_err(LoadError::Broker)?;
+                    send_handled(&mut suppress_handled)?;
                 }
                 PageInput::Accessibility => {
                     let live = document.accessibility_state();

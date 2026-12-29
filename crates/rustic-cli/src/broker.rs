@@ -898,8 +898,30 @@ impl<'a> LivePage<'a> {
     /// Advance the page's clock by `ask.elapsed_us`, run what is due and
     /// paint it at the asked size, scale, zoom and scroll position.
     pub fn frame(&mut self, ask: FrameAsk) -> Result<LiveFrame, String> {
+        self.exchange_frame(&PageInput::Frame(ask))
+    }
+
+    /// Dispatch an interactive input (`Click`, `Key`, `KeyPress`,
+    /// `Composition`, or `Assistive`) and immediately paint the resulting
+    /// frame in a single IPC turn.
+    #[cfg_attr(
+        not(feature = "window"),
+        expect(dead_code, reason = "called by the interactive view window")
+    )]
+    pub fn input_and_frame(
+        &mut self,
+        input: PageInput,
+        ask: FrameAsk,
+    ) -> Result<LiveFrame, String> {
+        self.exchange_frame(&PageInput::InputAndFrame {
+            input: Box::new(input),
+            frame: ask,
+        })
+    }
+
+    fn exchange_frame(&mut self, input: &PageInput) -> Result<LiveFrame, String> {
         use rustic_ipc::protocol::PaintedSurface;
-        let Answer::Painted(painted) = self.exchange(&PageInput::Frame(ask))? else {
+        let Answer::Painted(painted) = self.exchange(input)? else {
             return Err("the page sent no frame".into());
         };
         let invalid = || "the page's renderer sent an invalid frame".to_owned();
@@ -1142,7 +1164,7 @@ impl<'a> LivePage<'a> {
                 kill();
             }
         });
-        let frame = matches!(input, PageInput::Frame(_));
+        let frame = matches!(input, PageInput::Frame(_) | PageInput::InputAndFrame { .. });
         let tree = matches!(input, PageInput::Accessibility);
         let hide = matches!(input, PageInput::Hide);
         let mut page_failure: Option<crate::error_pages::PageError> = None;

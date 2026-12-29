@@ -387,15 +387,33 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
             return 1;
         }
     };
-    let start = match channel.recv::<BrokerMessage>() {
-        Ok(BrokerMessage::Start(start)) => start,
-        Ok(_) => {
-            eprintln!("rustic renderer: the broker did not start with a job");
-            return 1;
-        }
-        Err(error) => {
-            eprintln!("rustic renderer: {error}");
-            return 1;
+    let mut fonts_preloaded = false;
+    let start = loop {
+        match channel.recv::<BrokerMessage>() {
+            Ok(BrokerMessage::PreloadFonts { fonts, families }) if !fonts_preloaded => {
+                if let Err(error) = crate::fonts::configure_granted(fonts, families) {
+                    eprintln!("rustic renderer: fonts: {error}");
+                    return 1;
+                }
+                fonts_preloaded = true;
+                if let Err(error) = channel.send(&RendererMessage::FontsReady) {
+                    eprintln!("rustic renderer: {error}");
+                    return 1;
+                }
+            }
+            Ok(BrokerMessage::Start(start)) => break start,
+            Ok(_) => {
+                eprintln!("rustic renderer: the broker did not start with a job");
+                return 1;
+            }
+            Err(rustic_ipc::IpcError::Closed) if fonts_preloaded => {
+                // Idle spare renderer released cleanly on broker shutdown.
+                return 0;
+            }
+            Err(error) => {
+                eprintln!("rustic renderer: {error}");
+                return 1;
+            }
         }
     };
     // Test hooks. They only change what this untrusted process does, which
@@ -422,9 +440,11 @@ pub fn run_over(reader: Box<dyn Read>, writer: Box<dyn Write>) -> u8 {
         Some("probe") => probe(&mut channel, &start.document.url),
         _ => {}
     }
-    if let Err(error) = crate::fonts::configure_granted(start.fonts, start.families) {
-        eprintln!("rustic renderer: fonts: {error}");
-        return 1;
+    if !fonts_preloaded {
+        if let Err(error) = crate::fonts::configure_granted(start.fonts, start.families) {
+            eprintln!("rustic renderer: fonts: {error}");
+            return 1;
+        }
     }
     let args: Vec<OsString> = start.args.into_iter().map(OsString::from).collect();
     // Only `--locale` remains of the run-wide options.
@@ -815,7 +835,9 @@ impl BrokerLink {
             | BrokerMessage::Popup { id, .. }
             | BrokerMessage::AutomationCommand { id, .. }
             | BrokerMessage::WebSocket { id, .. } => Some(*id),
-            BrokerMessage::Start(_) | BrokerMessage::Page(_) => None,
+            BrokerMessage::Start(_)
+            | BrokerMessage::Page(_)
+            | BrokerMessage::PreloadFonts { .. } => None,
         };
         if reply_id != Some(id) {
             eprintln!("rustic renderer: the broker answered out of order");

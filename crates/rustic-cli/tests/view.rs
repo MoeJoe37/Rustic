@@ -1379,3 +1379,75 @@ fn live_sidebar_switches_workspaces_and_restores_the_active_tab() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn shared_http_cache_and_warm_renderer_reuse_assets_across_navigations() {
+    use rustic_net::fixture::{FixtureServer, Reply};
+    if !has_window_system() {
+        return;
+    }
+    let html = [("Content-Type", "text/html")];
+    let css = [
+        ("Content-Type", "text/css"),
+        ("Cache-Control", "public, max-age=3600, immutable"),
+    ];
+    let server = FixtureServer::start([
+        (
+            "/p1",
+            Reply::response(
+                200,
+                &html,
+                b"<!doctype html><link rel=stylesheet href=/shared.css><p>one",
+            ),
+        ),
+        (
+            "/p2",
+            Reply::response(
+                200,
+                &html,
+                b"<!doctype html><link rel=stylesheet href=/shared.css><p>two",
+            ),
+        ),
+        (
+            "/shared.css",
+            Reply::response(200, &css, b"body{color:navy}"),
+        ),
+    ])
+    .unwrap();
+    let grant = format!("http://cache.test={}", server.address());
+    let _guard = window_guard();
+    let output = Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .args([
+            "view",
+            "--window",
+            "320x240",
+            "--allow-origin",
+            &grant,
+            "http://cache.test/p1",
+        ])
+        .env(
+            "RUSTIC_TEST_WINDOW_SCRIPT",
+            "frame; frame; key mod+l; text http://cache.test/p2; key Enter; frame; frame",
+        )
+        .output()
+        .expect("run rustic");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("window: ").map(str::to_owned))
+        .collect();
+    let last = *states(&lines).last().unwrap();
+    assert!(last.contains("history=2/2"), "{last}");
+    assert!(!last.contains("load=failed"), "{last}");
+    let requests = server.requests();
+    let css_hits: Vec<_> = requests
+        .iter()
+        .filter(|r| r.target == "/shared.css")
+        .collect();
+    assert_eq!(
+        css_hits.len(),
+        1,
+        "second navigation must reuse /shared.css from SharedCaches: {requests:?}"
+    );
+}

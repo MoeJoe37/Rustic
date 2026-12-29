@@ -767,11 +767,22 @@ pub enum BrokerMessage {
         /// Whether the resource is still queued or in flight.
         pending: bool,
     },
+    /// Preload the broker's granted font bytes into an idle spare renderer
+    /// before a navigation's [`BrokerMessage::Start`] arrives.
+    PreloadFonts {
+        /// Font files granted to the renderer.
+        fonts: Vec<Vec<u8>>,
+        /// Default family order.
+        families: Vec<String>,
+    },
 }
 
 /// Renderer to broker.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RendererMessage {
+    /// Confirms that [`BrokerMessage::PreloadFonts`] has finished loading
+    /// and the spare renderer is ready for [`BrokerMessage::Start`].
+    FontsReady,
     /// Poll a previously requested image without waiting for its body.
     PollImage {
         /// Request number.
@@ -1644,6 +1655,14 @@ impl Message for BrokerMessage {
                 writer.u32(*id);
                 writer.bool(*pending);
             }
+            Self::PreloadFonts { fonts, families } => {
+                writer.u16(18);
+                writer.u32(u32::try_from(fonts.len()).unwrap_or(u32::MAX));
+                for font in fonts {
+                    writer.bytes(font);
+                }
+                writer.strs(families);
+            }
         }
     }
 
@@ -1810,6 +1829,17 @@ impl Message for BrokerMessage {
                 id: reader.u32()?,
                 pending: reader.bool()?,
             }),
+            18 => {
+                let count = reader.u32()? as usize;
+                if count > MAX_FONTS {
+                    return Err(DecodeError::OutOfRange);
+                }
+                let fonts = (0..count)
+                    .map(|_| reader.bytes())
+                    .collect::<Result<_, _>>()?;
+                let families = reader.strings(MAX_STRINGS)?;
+                Ok(Self::PreloadFonts { fonts, families })
+            }
             tag => Err(DecodeError::UnknownTag(tag)),
         }
     }
@@ -2105,6 +2135,9 @@ impl Message for RendererMessage {
                 writer.str(url);
                 put_resource_kind(writer, kind);
             }
+            Self::FontsReady => {
+                writer.u16(43);
+            }
         }
     }
 
@@ -2306,6 +2339,7 @@ impl Message for RendererMessage {
                 url: reader.string()?,
                 kind: get_resource_kind(reader)?,
             }),
+            43 => Ok(Self::FontsReady),
             tag => Err(DecodeError::UnknownTag(tag)),
         }
     }

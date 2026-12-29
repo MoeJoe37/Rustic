@@ -1899,6 +1899,20 @@ pub(crate) fn save_download(
     ))
 }
 
+/// Process-wide partitioned HTTP and CORS-preflight cache for non-private
+/// browsing profiles (64 MiB total, 1024 entries, 8 MiB per entry).
+static SHARED_CACHES: OnceLock<rustic_net::SharedCaches> = OnceLock::new();
+
+fn shared_caches() -> &'static rustic_net::SharedCaches {
+    SHARED_CACHES.get_or_init(|| {
+        rustic_net::SharedCaches::new(rustic_net::CacheLimits {
+            max_entries: 1024,
+            max_total_bytes: 64 * 1024 * 1024,
+            max_entry_bytes: 8 * 1024 * 1024,
+        })
+    })
+}
+
 fn build_fetcher(config: &NetworkConfig, max_bytes: usize) -> Result<Fetcher, NetworkLoadError> {
     let access = effective_policy(config);
     build_fetcher_with_policy(&access, config, max_bytes)
@@ -1923,12 +1937,16 @@ fn build_fetcher_with_policy(
         ..TransportLimits::default()
     };
     let jar = CookieJar::new(PublicSuffixList::bundled(), CookieLimits::default());
+    let shared = (!crate::storage::is_private()).then(shared_caches);
     if !access.in_process_transport && !crate::broker::single_process() {
         // Split run: exchanges (sockets, TLS, HTTP parsing) run in the
         // network process; this process keeps the decisions (ISO-07).
         let transport = crate::netproc::transport(policy, limits, config.ca_pem.as_deref())
             .map_err(NetworkLoadError::Tls)?;
         let mut fetcher = Fetcher::new(transport, jar, NETWORK_TIMEOUT);
+        if let Some(caches) = shared {
+            fetcher = fetcher.with_shared_caches(caches);
+        }
         install_blocker(access, config, &mut fetcher);
         return Ok(fetcher);
     }
@@ -1940,6 +1958,9 @@ fn build_fetcher_with_policy(
     }
     .map_err(|e| NetworkLoadError::Tls(e.to_string()))?;
     let mut fetcher = Fetcher::new(transport.with_tls(tls), jar, NETWORK_TIMEOUT);
+    if let Some(caches) = shared {
+        fetcher = fetcher.with_shared_caches(caches);
+    }
     install_blocker(access, config, &mut fetcher);
     Ok(fetcher)
 }

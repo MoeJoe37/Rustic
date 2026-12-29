@@ -301,8 +301,13 @@ fn samples() -> (Vec<BrokerMessage>, Vec<RendererMessage>) {
             id: 33,
             pending: true,
         },
+        BrokerMessage::PreloadFonts {
+            fonts: vec![vec![0, 1, 2, 3]],
+            families: vec!["sans-serif".into()],
+        },
     ];
     let renderer = vec![
+        RendererMessage::FontsReady,
         RendererMessage::DocumentChunk { id: 3, wait: true },
         RendererMessage::DocumentChunk { id: 4, wait: false },
         RendererMessage::PollResource {

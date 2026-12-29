@@ -2639,13 +2639,16 @@ pub fn view_command(args: &[OsString]) -> u8 {
         script,
         capture: std::env::var_os(CAPTURE_VARIABLE).map(PathBuf::from),
     };
-    match rustic_shell::run(config, page) {
+    crate::broker::enable_spare_renderer();
+    let status = match rustic_shell::run(config, page) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("rustic view: {}", EscapedText(&error));
             1
         }
-    }
+    };
+    crate::broker::shutdown_spare_renderer();
+    status
 }
 
 /// Open a private window: this program again, with a private profile and

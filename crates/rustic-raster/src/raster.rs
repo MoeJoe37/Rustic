@@ -2288,6 +2288,7 @@ fn paint_region(
         let hi = end.saturating_add(margin).min(limit as usize);
         (lo, hi - lo)
     };
+    let mut tiles = Vec::new();
     for ty in (ry0 / tile)..ry1.div_ceil(tile) {
         for tx in (rx0 / tile)..rx1.div_ceil(tile) {
             let (x0, y0) = (tx * tile, ty * tile);
@@ -2295,31 +2296,97 @@ fn paint_region(
                 (x0 + tile).min(width as usize),
                 (y0 + tile).min(height as usize),
             );
-            let (fx, fw) = grow(x0, x1, width);
-            let (fy, fh) = grow(y0, y1, height);
-            let frame = Frame {
-                x: fx,
-                y: fy,
-                w: fw,
-                h: fh,
-            };
-            let painted = render(list, factor, frame, limits, culling.as_ref(), &mut work)?;
-            // Copy the part of the tile inside the region.
-            let (cx0, cy0) = (x0.max(rx0), y0.max(ry0));
-            let (cx1, cy1) = (x1.min(rx1), y1.min(ry1));
-            let row = (cx1 - cx0) * 4;
-            let into = Frame {
-                x: rx0,
-                y: ry0,
-                w: region.width as usize,
-                h: region.height as usize,
-            };
-            for y in cy0..cy1 {
-                let from = frame.offset(cx0, y);
-                let to = into.offset(cx0, y);
-                out.pixels[to..to + row].copy_from_slice(&painted.pixels[from..from + row]);
+            tiles.push((x0, y0, x1, y1));
+        }
+    }
+    let into = Frame {
+        x: rx0,
+        y: ry0,
+        w: region.width as usize,
+        h: region.height as usize,
+    };
+    let copy_tile = |out: &mut Surface,
+                     frame: Frame,
+                     painted: &Surface,
+                     (x0, y0, x1, y1): (usize, usize, usize, usize)| {
+        let (cx0, cy0) = (x0.max(rx0), y0.max(ry0));
+        let (cx1, cy1) = (x1.min(rx1), y1.min(ry1));
+        let row = (cx1 - cx0) * 4;
+        for y in cy0..cy1 {
+            let from = frame.offset(cx0, y);
+            let to = into.offset(cx0, y);
+            out.pixels[to..to + row].copy_from_slice(&painted.pixels[from..from + row]);
+        }
+    };
+    let workers = if cull && tiles.len() >= 4 && limits.max_work >= RasterLimits::default().max_work
+    {
+        std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .clamp(1, 8)
+            .min(tiles.len())
+    } else {
+        1
+    };
+    if workers > 1 {
+        type TileResult = (Frame, (usize, usize, usize, usize), Surface, u64);
+        let chunk_size = tiles.len().div_ceil(workers);
+        let culling_ref = culling.as_ref();
+        let results: Vec<Result<Vec<TileResult>, RasterError>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = tiles
+                .chunks(chunk_size)
+                .map(|chunk| {
+                    scope.spawn(move || {
+                        let mut local = Vec::with_capacity(chunk.len());
+                        for &(x0, y0, x1, y1) in chunk {
+                            let (fx, fw) = grow(x0, x1, width);
+                            let (fy, fh) = grow(y0, y1, height);
+                            let frame = Frame {
+                                x: fx,
+                                y: fy,
+                                w: fw,
+                                h: fh,
+                            };
+                            let mut local_work = Work {
+                                used: 0,
+                                limit: limits.max_work,
+                                cancellation,
+                            };
+                            let painted =
+                                render(list, factor, frame, limits, culling_ref, &mut local_work)?;
+                            local.push((frame, (x0, y0, x1, y1), painted, local_work.used));
+                        }
+                        Ok(local)
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or(Err(RasterError::Cancelled)))
+                .collect()
+        });
+        let mut total_used = 0u64;
+        for batch in results {
+            for (frame, bounds, painted, used) in batch? {
+                total_used = total_used.saturating_add(used);
+                if total_used > limits.max_work {
+                    return Err(RasterError::WorkLimit);
+                }
+                copy_tile(&mut out, frame, &painted, bounds);
             }
         }
+        return Ok(out);
+    }
+    for (x0, y0, x1, y1) in tiles {
+        let (fx, fw) = grow(x0, x1, width);
+        let (fy, fh) = grow(y0, y1, height);
+        let frame = Frame {
+            x: fx,
+            y: fy,
+            w: fw,
+            h: fh,
+        };
+        let painted = render(list, factor, frame, limits, culling.as_ref(), &mut work)?;
+        copy_tile(&mut out, frame, &painted, (x0, y0, x1, y1));
     }
     Ok(out)
 }

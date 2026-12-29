@@ -3254,6 +3254,7 @@ impl DisplayList {
             tree,
             layout,
             viewport,
+            None,
             resources.fonts,
             &resources.images,
             &resources.svg_styles,
@@ -3274,11 +3275,42 @@ impl DisplayList {
         limits: PaintLimits,
         cancellation: &CancellationToken,
     ) -> Result<Self, PaintError> {
+        Self::build_with_resources_culled(
+            document,
+            tree,
+            layout,
+            viewport,
+            None,
+            resources,
+            limits,
+            cancellation,
+        )
+    }
+
+    /// Like [`DisplayList::build_with_resources`], optionally culling
+    /// non-transformed off-screen text runs and blocks outside `cull_rect`
+    /// (in CSS viewport coordinates, typically the viewport expanded by an
+    /// overscan margin). Hit-test regions remain intact.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors build_with_resources with an optional cull rect"
+    )]
+    pub fn build_with_resources_culled(
+        document: &Document,
+        tree: &BoxTree,
+        layout: &BlockLayout,
+        viewport: CssSize,
+        cull_rect: Option<CssRect>,
+        resources: &PaintResources<'_>,
+        limits: PaintLimits,
+        cancellation: &CancellationToken,
+    ) -> Result<Self, PaintError> {
         Self::build_inner(
             document,
             tree,
             layout,
             viewport,
+            cull_rect,
             resources.fonts,
             &resources.images,
             &resources.svg_styles,
@@ -3297,6 +3329,7 @@ impl DisplayList {
         tree: &BoxTree,
         layout: &BlockLayout,
         viewport: CssSize,
+        cull_rect: Option<CssRect>,
         fonts: Fonts<'_>,
         replaced_images: &HashMap<NodeId, Arc<Image>>,
         svg_styles: &HashMap<NodeId, Arc<ComputedStyle>>,
@@ -3304,6 +3337,7 @@ impl DisplayList {
         limits: PaintLimits,
         cancellation: &CancellationToken,
     ) -> Result<Self, PaintError> {
+        let cull_bounds = cull_rect.map(edges);
         let mut builder = Builder {
             document,
             viewport,
@@ -3795,6 +3829,14 @@ impl DisplayList {
                             });
                             for &t in line_texts[line].iter().filter(|_| !muted) {
                                 let text = &layout.texts()[t];
+                                if transform.is_none() {
+                                    if let Some((cx0, cy0, cx1, cy1)) = cull_bounds {
+                                        let (tx0, ty0, tx1, ty1) = edges(text.rect());
+                                        if tx1 < cx0 || tx0 > cx1 || ty1 < cy0 || ty0 > cy1 {
+                                            continue;
+                                        }
+                                    }
+                                }
                                 let style = box_style(text.source_box())?;
                                 if visible(style) {
                                     let lines = decorations(tree, text.source_box())?;
@@ -3839,6 +3881,17 @@ impl DisplayList {
                         });
                         if muted {
                             continue;
+                        }
+                        if transform.is_none()
+                            && canvas_source != Some(i)
+                            && matches!(style.get(P::BoxShadow), V::BoxShadow(s) if s.is_empty())
+                        {
+                            if let Some((cx0, cy0, cx1, cy1)) = cull_bounds {
+                                let (bx0, by0, bx1, by1) = edges(fragment.border());
+                                if bx1 < cx0 || bx0 > cx1 || by1 < cy0 || by0 > cy1 {
+                                    continue;
+                                }
+                            }
                         }
                         let mut geometry =
                             Geometry::block(fragment, local_clip[i], rounded[i], outer_clip[i]);

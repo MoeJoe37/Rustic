@@ -2063,7 +2063,12 @@ impl DeviceRect {
 /// The surface size `list` rasterizes to at `scale`: the viewport times
 /// `scale`, rounded up past a millionth of a pixel (so float error in a
 /// zoomed viewport, the window over the zoom, does not add a pixel).
-pub fn surface_size(list: &DisplayList, scale: DeviceScale) -> Result<(u32, u32), RasterError> {
+/// Device surface dimensions for `viewport` at `scale`, without needing a
+/// [`DisplayList`].
+pub fn viewport_surface_size(
+    viewport: rustic_layout::CssSize,
+    scale: DeviceScale,
+) -> Result<(u32, u32), RasterError> {
     let device = |css: f64| -> Result<u32, RasterError> {
         let v = rustic_layout::CssPx::new(css)
             .map_err(|_| RasterError::SurfaceSize)?
@@ -2076,11 +2081,15 @@ pub fn surface_size(list: &DisplayList, scale: DeviceScale) -> Result<(u32, u32)
             Err(RasterError::SurfaceSize)
         }
     };
-    let viewport = list.viewport();
     Ok((
         device(viewport.width().get())?,
         device(viewport.height().get())?,
     ))
+}
+
+/// Device surface dimensions for `list`'s viewport at `scale`.
+pub fn surface_size(list: &DisplayList, scale: DeviceScale) -> Result<(u32, u32), RasterError> {
+    viewport_surface_size(list.viewport(), scale)
 }
 
 /// Device pixels per CSS pixel.
